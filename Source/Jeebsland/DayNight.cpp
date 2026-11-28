@@ -33,8 +33,8 @@ namespace JeebBlackSky
 	static TAutoConsoleVariable<int32> On(TEXT("jeeb.Sky.Black"), 0, TEXT("1: black sky with dark haze over the far land (the LOW graphics setting sets it)"));
 	static TAutoConsoleVariable<float> Radius(TEXT("jeeb.Sky.BlackRadius"), 1500.f, TEXT("m: how far out the black dome sits (nothing past it is seen)"));
 	static TAutoConsoleVariable<float> FogMul(TEXT("jeeb.Sky.BlackFog"), 4.f, TEXT("Height fog density times this under the black sky"));
-	static TAutoConsoleVariable<float> HazeMul(TEXT("jeeb.Sky.BlackHaze"), 0.3f, TEXT("The haze colour times this under the black sky, so the far land fades to near black"));
-	static TAutoConsoleVariable<float> HazeStart(TEXT("jeeb.Sky.BlackStart"), 300.f, TEXT("cm: where the haze starts under the black sky"));
+	static TAutoConsoleVariable<float> HazeMul(TEXT("jeeb.Sky.BlackHaze"), 0.f, TEXT("The haze colour times this under the black sky: 0 the far land fades into black and the dome stays black (it takes the haze too); 0.3 a dark grey horizon"));
+	static TAutoConsoleVariable<float> HazeStart(TEXT("jeeb.Sky.BlackStart"), 2000.f, TEXT("cm: where the haze starts under the black sky"));
 }
 
 // The picture's look (2026-11-12, owner: "more professional, Breath of the Wild meets Overwatch"). Console variables, so a
@@ -780,7 +780,7 @@ void ADayNight::TickBlackSky()
 	const bool bOn = JeebBlackSky::On.GetValueOnGameThread() != 0 && !JeebLook::Old();
 	if (bOn && !BlackSky)
 	{
-		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));   // (opaque black: the black haze over it keeps it black. A see-through unlit no-fog material crashed the GPU skinning, 2026-11-28)
 		if (!Base) { UE_LOG(LogTemp, Warning, TEXT("JEEBSKY black sky: M_Color missing")); return; }
 		// a 1 m sphere, every triangle both ways round (an engine sphere scaled by minus stays culled from inside)
 		BlackSky = NewObject<UProceduralMeshComponent>(this, TEXT("BlackSky"));
@@ -810,11 +810,7 @@ void ADayNight::TickBlackSky()
 		BlackSky->SetVisibleInRayTracing(false);
 		BlackSky->bVisibleInReflectionCaptures = false;
 		BlackSky->bVisibleInRealTimeSkyCaptures = false;   // (the sky light keeps gathering the real sky: the world stays lit)
-		if (UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, this))
-		{
-			D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black);
-			BlackSky->SetMaterial(0, D);
-		}
+		if (UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, this)) { D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); BlackSky->SetMaterial(0, D); }
 		BlackSky->RegisterComponent();
 		UE_LOG(LogTemp, Log, TEXT("JEEBSKY black sky dome on, radius %.0f m"), JeebBlackSky::Radius.GetValueOnGameThread());
 	}
