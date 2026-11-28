@@ -1,4 +1,5 @@
 #include "OakForest.h"
+#include "RoadHouses.h"
 #include "StoneCircle.h"
 #include "Caves.h"
 #include "TreeLook.h"
@@ -1102,6 +1103,12 @@ struct FOakForestBuild
 	{
 		const double T0 = FPlatformTime::Seconds();
 		USceneComponent* Root = Self->GetRootComponent();
+		{
+			// (2026-11-28) nothing on the roadside houses or their eaves (RoadHouses.h): trees, logs and rocks 4 m clear of the walls
+			const int32 Was = Puts.Num();
+			Puts.RemoveAll([](const FPut& P) { return JeebRoad::OnBuilding(P.At.X, P.At.Y, 4.f); });
+			UE_LOG(LogTemp, Log, TEXT("JEEBFOREST roadside houses: %d trees and stones left out"), Was - Puts.Num());
+		}
 		UStaticMesh* Meshes[K_Num] = {};
 		for (int32 k = 0; k < K_Num; ++k)
 		{
