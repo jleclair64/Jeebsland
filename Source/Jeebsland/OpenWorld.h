@@ -67,6 +67,9 @@ namespace JeebOpen
 	bool SilverOnLedge(float X, float Y);           // on one of the cliff's ledges, 1.5 m or more from both edges (pines grow there)
 	bool SilverWallsAt(float X, float Y);           // the fine ground may draw stone walls here (off the mountain, or on its cliff side)
 	const TArray<FVector2D>& SilverRoadLine();      // the mountain road's centre line (60 cm), foot to the village; empty if none
+	struct FSilverHouse { FVector2D Pos; float FaceYaw = 0.f, Radius = 0.f; bool bWizard = false; };
+	void SilverRoadHouses(TArray<FSilverHouse>& Out);   // the houses along the mountain road (2026-11-28)
+	bool SilverOnPad(float X, float Y, float Margin);   // on one of their level pads, or within Margin of it
 	void SilverPrepare();                           // works it out now (from Prepare), with the summit's rolls
 	void SilverLogStats();
 	// The summit's own weather, one schedule from the shared clock so every machine agrees: fog and snowfall each come and go, never

@@ -774,10 +774,10 @@ namespace
 		{
 			// the summit: in a slope rising from the village's edge (the knolls on the rim), clear of the streets and the houses
 			FMouth M;
-			const bool bOk = FindSlopeMouth(Cx, FBox2D(Cx.Mid - FVector2D(11000.f, 11000.f), Cx.Mid + FVector2D(11000.f, 11000.f)), 150.f,
+			const bool bOk = FindSlopeMouth(Cx, FBox2D(Cx.Mid - FVector2D(16000.f, 16000.f), Cx.Mid + FVector2D(16000.f, 16000.f)), 150.f,
 				[&](const FVector2D& P, float F)
 				{
-					if (F < Top - 700.f || F > Top + 300.f || JeebSilver::StreetClearance(P.X, P.Y) < 700.f) return false;
+					if (F < Top - 4000.f || F > Top - 300.f || JeebSilver::StreetClearance(P.X, P.Y) < 700.f || JeebTerrain::PathClearance(P.X, P.Y) < 900.f || JeebOpen::SilverOnPad(P.X, P.Y, 800.f)) return false;   // (2026-11-28: the dome has no knolls; the mouth sits in its shoulder just below the village)
 					for (const JeebSilver::FPlot& Pl : JeebSilver::Plots()) if (FVector2D::Distance(P, Pl.Centre) < Pl.Reach * 0.5f + 900.f) return false;
 					return true;
 				},
