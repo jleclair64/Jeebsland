@@ -1,4 +1,5 @@
 #include "KnightGameState.h"
+#include "RoadHouses.h"
 #include "HouseInterior.h"
 #include "Palette.h"
 #include "GameFramework/HUD.h"
@@ -146,6 +147,7 @@ void AKnightGameState::BuildWorld()
 	JeebCaves::Prepare(World);   // (2026-11-27: then Silver Point's mountain road and summit rolls, OpenWorld.h, before any ground is built)
 	JeebOpen::SilverPrepare();
 	JeebDeep::Prepare(World);   // (the Deeps, the cave maze inside Silver Point's mountain, DeepCaves.h: from the finished height, before any ground is built)
+	JeebRoad::Prepare();   // (2026-11-28: the roadside houses and their pads, RoadHouses.h; after the mountain, before any ground is built)
 	// the caves in the mountains and the sea cliffs (Caves.h, 2026-11-26): placed from the finished height; before anything asks for the ground's 2 m patches
 #if !UE_BUILD_SHIPPING
 	JeebHills::LogStats();   // (about 30 ms of checks: slopes, heights, the finished ground's hash)

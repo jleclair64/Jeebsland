@@ -119,6 +119,7 @@ namespace JeebTerrain
 
 		// Places where grass and fallen leaves must not grow: under every roof, in the courtyard and moat, on the water
 	bool JeebSilverOnBuilding(float X, float Y);   // (SilverPoint.cpp: SilverPoint.h includes this file)
+	bool RoadHouseOnBuilding(float X, float Y, float MarginM = 0.f);   // the roadside houses (RoadHouses.cpp, 2026-11-28)
 	inline bool NoGroundCover(float X, float Y)
 	{
 		const FVector2D P(X, Y);
@@ -131,6 +132,7 @@ namespace JeebTerrain
 		if (JeebOakHill::OnBuilding(X, Y)) return true;   // Oak Hill's buildings
 		if (JeebSteele::OnBuilding(X, Y)) return true;    // Steele Creek's (SteeleCreek.h)
 		if (JeebSilverOnBuilding(X, Y)) return true;      // Silver Point's (SilverPoint.h, 2026-11-26)
+		if (RoadHouseOnBuilding(X, Y)) return true;       // the roadside houses (RoadHouses.h, 2026-11-28)
 
 		return false;
 	}
@@ -243,6 +245,9 @@ namespace JeebTerrain
 		float Reach = 0.f;   // cm from Mid past which it changes nothing
 		bool bSteele = false;
 	};
+	// the roadside houses' pads (RoadHouses.cpp, 2026-11-28): none until JeebRoad::Prepare; RoadPadsNear is a quick box test
+	const TArray<FBuildingPad>& RoadHousePads();
+	bool RoadPadsNear(float X, float Y);
 	inline float BoxSD(float LX, float LY, const FVector2D& H)
 	{
 		const FVector2D Q(FMath::Abs(LX) - H.X, FMath::Abs(LY) - H.Y);
@@ -336,14 +341,19 @@ namespace JeebTerrain
 	inline float ApplyPads(float X, float Y, float H)
 	{
 		const bool bOak = JeebOakHill::InBox(X, Y, PadBlendMax + 1000.f), bSteele = JeebSteele::InBox(X, Y, PadBlendMax + 1000.f);
-		if (!bOak && !bSteele) return H;
-		const TArray<FBuildingPad>& Ps = BuildingPads();
+		const bool bRoad = RoadPadsNear(X, Y);   // (the roadside houses, 2026-11-28)
+		if (!bOak && !bSteele && !bRoad) return H;
+		static const TArray<FBuildingPad> NoPads;
+		const TArray<FBuildingPad>& Ps = (bOak || bSteele) ? BuildingPads() : NoPads;
+		const TArray<FBuildingPad>& Rs = bRoad ? RoadHousePads() : NoPads;
 		float Sum = H, Weight = 1.f;
 		bool bAny = false;
 		float Dry = -1.f;
-		for (const FBuildingPad& P : Ps)
+		for (int32 n = 0; n < Ps.Num() + Rs.Num(); ++n)
 		{
-			if ((P.bSteele ? !bSteele : !bOak) || FVector2D::DistSquared(P.Mid, FVector2D(X, Y)) > FMath::Square(P.Reach)) continue;
+			const FBuildingPad& P = n < Ps.Num() ? Ps[n] : Rs[n - Ps.Num()];
+			if (n < Ps.Num() && (P.bSteele ? !bSteele : !bOak)) continue;
+			if (FVector2D::DistSquared(P.Mid, FVector2D(X, Y)) > FMath::Square(P.Reach)) continue;
 			const float Blend = FMath::Clamp(PadBlendBy * FMath::Abs(H - P.Level), PadBlendMin, PadBlendMax);
 			const float D = PadSD(P, X, Y);
 			if (D >= Blend) continue;

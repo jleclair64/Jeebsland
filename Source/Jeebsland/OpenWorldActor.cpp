@@ -3,6 +3,7 @@
 #include "Broom.h"
 #include "OpenWorld.h"
 #include "SilverPoint.h"
+#include "RoadHouses.h"
 #include "SilverClock.h"
 #include "Terrain.h"
 #include "WorldTerrain.h"
@@ -59,6 +60,7 @@ namespace
 		if (JeebOakHill::Enabled() && JeebOakHill::InBox(X, Y) && JeebOakHill::OnBuilding(X, Y)) return true;
 		if (JeebSteele::InBox(X, Y) && JeebSteele::OnBuilding(X, Y)) return true;
 		if (JeebSilver::OnBuilding(X, Y)) return true;   // (Silver Point, 2026-11-26)
+		if (JeebRoad::OnBuilding(X, Y)) return true;     // (the roadside houses, 2026-11-28)
 		if (FMath::Abs(X) < 9000.f && FMath::Abs(Y) < 9000.f)
 		{
 			for (const FVector2D& S : JeebTerrain::HutSites()) if (FVector2D::DistSquared(P, S) < 480.f * 480.f) return true;
@@ -154,14 +156,15 @@ void AOpenWorld::BuildHouses()
 	uint32 Hash = 2166136261u;
 	auto HashIn = [&](float V) { const int32 Q = FMath::RoundToInt(V * 10.f); for (int32 b = 0; b < 4; ++b) { Hash ^= uint32((Q >> (8 * b)) & 0xFF); Hash *= 16777619u; } };
 	int32 Placed = 0;
-	auto Put = [&](const FKit& K, const FVector2D& At, float Yaw, const TCHAR* What)
+	auto Put = [&](const FKit& K, const FVector2D& At, float Yaw, const TCHAR* What, float ScaleOver = 0.f, float ZOver = -1.0e9f)
 	{
 		const JeebOakHill::FModel* Model = K.Model;
 		UStaticMesh* Mesh = K.Mesh;
 		UInstancedStaticMeshComponent* Solid = K.Solid;
-		const float ScaleZ = Model->ScaleZ > 0.f ? Model->ScaleZ : Model->Scale;
-		const float Z = JeebTerrain::HeightAt(At.X, At.Y);
-		const FTransform Xf(FRotator(0.f, Yaw, 0.f), FVector(At.X, At.Y, Z), FVector(Model->Scale, Model->Scale, ScaleZ));
+		const float Sc = ScaleOver > 0.f ? ScaleOver : Model->Scale;   // (the roadside houses' own scale, 2026-11-28)
+		const float ScaleZ = ScaleOver > 0.f ? ScaleOver : Model->ScaleZ > 0.f ? Model->ScaleZ : Model->Scale;
+		const float Z = ZOver > -1.0e8f ? ZOver : JeebTerrain::HeightAt(At.X, At.Y);
+		const FTransform Xf(FRotator(0.f, Yaw, 0.f), FVector(At.X, At.Y, Z), FVector(Sc, Sc, ScaleZ));
 		if (Mesh)
 		{
 			UStaticMeshComponent* B = NewObject<UStaticMeshComponent>(this);
@@ -229,6 +232,35 @@ void AOpenWorld::BuildHouses()
 			}
 			UE_LOG(LogTemp, Log, TEXT("JEEBSILVER plot %s (%s) at %.0f %.0f yaw %.0f door %.0f: road %.0f cm off, walls reach %.0f m from the middle"), Ps[i].Id, Ps[i].Kind, Ps[i].Centre.X, Ps[i].Centre.Y, Ps[i].Yaw, Ps[i].DoorYaw, Road, Far / 100.f);
 		}
+	}
+	// the roadside houses (RoadHouses.h, 2026-11-28): wizard and thatched houses on the Silver road, thatched and troll houses on the Steele
+	// road, each on its level pad (a little sunk, so no corner shows a gap), with the drawn ground round its walls checked
+	{
+		TMap<FString, FKit> RoadKits;
+		float WorstGap = 0.f, WorstSunk = 0.f;
+		for (const JeebRoad::FHouse& H : JeebRoad::Houses())
+		{
+			FKit* K = RoadKits.Find(H.Mesh);
+			if (!K) K = &RoadKits.Add(H.Mesh, Load(JeebOakHill::FindModel(H.Model), FString(H.Mesh)));
+			if (!K->Model) continue;
+			const FVector2D Ax = JeebSilver::Dir(H.Yaw), Ay = JeebSilver::Dir(H.Yaw + 90.f);
+			// (on the lowest drawn ground round its walls, less 3 cm: no corner floats; the plinth takes the rest)
+			TArray<float> Gs;
+			for (int32 a = 0; a <= 10; ++a) for (int32 b = 0; b <= 10; ++b)
+			{
+				if (a != 0 && a != 10 && b != 0 && b != 10) continue;   // (round the walls)
+				const FVector2D W = H.Centre + Ax * FMath::Lerp(H.WallLo.X, H.WallHi.X, a / 10.f) + Ay * FMath::Lerp(H.WallLo.Y, H.WallHi.Y, b / 10.f);
+				Gs.Add(JeebTerrain::DrawnHeight(W.X, W.Y));
+			}
+			float GLo = H.Level; for (float G : Gs) GLo = FMath::Min(GLo, G);
+			const float Z = GLo - 3.f;
+			float Gap = 0.f, Sunk = 0.f;
+			for (float G : Gs) { Gap = FMath::Max(Gap, Z - G); Sunk = FMath::Max(Sunk, G - Z); }
+			WorstGap = FMath::Max(WorstGap, Gap); WorstSunk = FMath::Max(WorstSunk, Sunk);
+			Put(*K, H.Centre, H.Yaw, *FString::Printf(TEXT("roadside %s"), *H.Id), H.Scale, Z);
+			UE_LOG(LogTemp, Log, TEXT("JEEBROADHOUSE %s seated: walls up to %.0f cm over the drawn ground, up to %.0f cm into it"), *H.Id, Gap, Sunk);
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBROADHOUSE seated %d: worst gap under a wall %.0f cm, worst sunk %.0f cm"), JeebRoad::Houses().Num(), WorstGap, WorstSunk);
 	}
 	for (const JeebOpen::FSite& S : JeebOpen::Sites())
 	{

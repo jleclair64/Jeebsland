@@ -2,6 +2,7 @@
 #include "Npc.h"
 #include "Terrain.h"
 #include "OakHill.h"
+#include "RoadHouses.h"
 #include "SteeleCreek.h"
 #include "SilverPoint.h"
 #include "TownLab.h"
@@ -206,7 +207,7 @@ namespace
 		}
 		static bool OnBuildings(const FVector2D& P)
 		{
-			return JeebOakHill::OnBuilding(P.X, P.Y, 0.45f) || JeebSteele::OnBuilding(P.X, P.Y, 0.45f) || JeebSilver::OnBuilding(P.X, P.Y, 0.45f);
+			return JeebOakHill::OnBuilding(P.X, P.Y, 0.45f) || JeebSteele::OnBuilding(P.X, P.Y, 0.45f) || JeebSilver::OnBuilding(P.X, P.Y, 0.45f) || JeebRoad::OnBuilding(P.X, P.Y, 0.45f);
 		}
 		static bool Wet(const FVector2D& P)
 		{
@@ -422,13 +423,15 @@ namespace
 		return H.IsValidIndex(N - 1) ? H[N - 1] : nullptr;
 	}
 
-	enum class ETown : uint8 { None, OakHill, Steele, Silver };
+	enum class ETown : uint8 { None, OakHill, Steele, Silver, SilverRoad, SteeleRoad };   // (the roads: the roadside houses, RoadHouses.h, 2026-11-28)
 	ETown TownOf(const FString& S)
 	{
 		const FString T = Squash(S);
 		if (T == TEXT("oakhill")) return ETown::OakHill;
 		if (T == TEXT("steelecreek") || T == TEXT("steele")) return ETown::Steele;
 		if (T == TEXT("silverpoint")) return ETown::Silver;
+		if (T == TEXT("silverroad")) return ETown::SilverRoad;
+		if (T == TEXT("steeleroad")) return ETown::SteeleRoad;
 		return ETown::None;
 	}
 	bool TownOn(ETown T)
@@ -436,6 +439,7 @@ namespace
 		if (T == ETown::OakHill) return JeebTownLab::RealTown();
 		if (T == ETown::Steele) return JeebSteele::Enabled();
 		if (T == ETown::Silver) return JeebSilver::Plots().Num() > 0;   // (the wizard village, 2026-11-26)
+		if (T == ETown::SilverRoad || T == ETown::SteeleRoad) return JeebRoad::Houses().Num() > 0;
 		return false;   // (Blackrock was taken out of the game, 2026-11-22: its rows in Townsfolk.csv went with it)
 	}
 
@@ -619,6 +623,16 @@ namespace
 			const JeebSilver::FPlot* P = JeebSilver::FindPlot(Spec.TrimStartAndEnd());
 			if (!P) return false;
 			OutAt = JeebSilver::DoorSpot(*P, 150.f, &OutYaw);
+			return true;
+		}
+		if (Town == ETown::SilverRoad || Town == ETown::SteeleRoad)
+		{
+			// (a roadside house by its kind and number on that road: "wizard 2", "knight 1", "troll 3", "oakhill 4"; RoadHouses.h, 2026-11-28)
+			const FString Kd = Kind.ToLower();
+			const JeebRoad::EKind K = Kd == TEXT("wizard") ? JeebRoad::Wizard : Kd == TEXT("troll") ? JeebRoad::Troll : Kd == TEXT("oakhill") ? JeebRoad::OakHill : JeebRoad::Knight;
+			const JeebRoad::FHouse* H = JeebRoad::Find(Town == ETown::SilverRoad ? 0 : 1, K, Idx);
+			if (!H) return false;
+			OutAt = JeebRoad::DoorSpot(*H, 150.f, &OutYaw);
 			return true;
 		}
 		return false;
@@ -1050,13 +1064,13 @@ void ATownLife::Build()
 			for (const FSeg& S : R->Segs)
 			{
 				if (S.Kind != ESeg::Walk) continue;
-				auto In = [](const FVector2D& P) { return JeebOakHill::OnBuilding(P.X, P.Y, 0.f) || JeebSteele::OnBuilding(P.X, P.Y, 0.f) || JeebSilver::OnBuilding(P.X, P.Y, 0.f); };
+				auto In = [](const FVector2D& P) { return JeebOakHill::OnBuilding(P.X, P.Y, 0.f) || JeebSteele::OnBuilding(P.X, P.Y, 0.f) || JeebSilver::OnBuilding(P.X, P.Y, 0.f) || JeebRoad::OnBuilding(P.X, P.Y, 0.f); };
 				if (In(S.A) || In(S.B)) continue;   // (a keeper's step along the counter, inside their stall)
 				const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(S.A, S.B) / 50.f));
 				for (int32 k = 0; k <= Steps; ++k)
 				{
 					const FVector2D P = FMath::Lerp(S.A, S.B, float(k) / Steps);
-					if (JeebOakHill::OnBuilding(P.X, P.Y, 0.f) || JeebSteele::OnBuilding(P.X, P.Y, 0.f) || JeebSilver::OnBuilding(P.X, P.Y, 0.f))
+					if (JeebOakHill::OnBuilding(P.X, P.Y, 0.f) || JeebSteele::OnBuilding(P.X, P.Y, 0.f) || JeebSilver::OnBuilding(P.X, P.Y, 0.f) || JeebRoad::OnBuilding(P.X, P.Y, 0.f))
 					{
 						++Inside;
 						UE_LOG(LogTemp, Warning, TEXT("JEEBLIFE walk inside a building: %s at %.0f,%.0f"), *N->GetNpcName(), P.X, P.Y);
