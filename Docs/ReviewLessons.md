@@ -15,6 +15,7 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - (Climbing, 2026-11-12) A HUD bar never sits at the screen's middle where the camera keeps the knight: place it clear of him and make it plainly different (colour, thickness) from the other bars.
 
 ## Poses, held and worn items (visual-reviewer)
+- (2026-11-28, troll clubs and dagger) Judge a held item in the rest or idle pose from at least two sides: it must pass through the fingers, not stand on the floor or run into armour. A clean swing frame does not prove the rest pose. And `prop_clean.py` `clean` with `wood` paints every non-steel face as wood: a model with a third colour (skin, cloth) must run without `clean`.
 - (Climbing, 2026-11-12) A move that crosses an obstacle shows a hand or foot on it at the contact moment, and stowed gear stays fixed to the chest bone through every pose, flips and drops included.
 - (Climbing, round 2) Gear stowed on the back stays in contact with the back (a few cm at most) through every pose, horizontal ones included: follow the back's line, not one spine bone that the clip arches. A vault is judged on its contact moment: no hand or foot visibly on the obstacle while the body crosses is a flat dive and fails, whatever the clip is called.
 - (Climbing, round 3) When a clip carries a held item (axe, sword), check that the item and the hands never take the place of the contact point (the rail or the block top): pick a clip whose hands land on the obstacle, or stow the item for the move.

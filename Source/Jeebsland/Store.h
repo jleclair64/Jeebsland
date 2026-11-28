@@ -113,6 +113,8 @@ namespace JeebStore
 		ById(ArmourId(K_Chest, AS_Troll, R.RandRange(T_Tin, T_Iron)), 1, 2);
 		{ FWare W; W.Id = IdRocks; W.Count = RockBundle; W.Price = RockBundlePrice; W.Stock = 5; Push(W, 5, 5); }
 		ById(GearId(K_BoneClub, R.RandRange(T_Tin, T_Iron)), 1, 2);   // (2026-11-27: the bone club, Steele Creek only by its Class troll; after the rocks so older wares keep their places)
+		ById(GearId(K_GoblinClub, R.RandRange(T_Tin, T_Iron)), 1, 2);   // (2026-11-28: the goblin club, beside the spiked club, Steele Creek only)
+		ById(GearId(K_Dagger, R.RandRange(T_Tin, T_Iron)), 1, 2);   // (2026-11-28: the dagger, Class all, so every town sells it)
 		// (2026-11-26/27, owner) vaulted things are never sold, and every knight armour piece is now the one Knight's Armor piece: one ware per item
 		TArray<FWare> Kept;
 		for (const FWare& W : Out)

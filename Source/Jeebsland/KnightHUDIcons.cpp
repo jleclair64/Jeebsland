@@ -465,20 +465,45 @@ void AKnightHUD::DrawIconBody(int32 Id, float X, float Y, float S)
 			Quad(22, 3, 42, 7, Pl);
 			Quad(25, 0, 28, 3, Tr); Quad(30.5f, 0, 33.5f, 3, Tr); Quad(36, 0, 39, 3, Tr);
 			break;
-		case K_BoneClub:   // (the troll's bone club, 2026-11-27: an ivory thigh bone, a leather grip, a knobbly joint head with a toothed jaw and two dark horns)
+		case K_BoneClub:   // (the spiked club, 2026-11-28: a brown log head with dark leather straps and steel spikes, a leather grip and a round knob)
 		{
-			const FLinearColor Bone(0.86f, 0.80f, 0.66f), Leather(0.42f, 0.22f, 0.10f), Horn(0.22f, 0.21f, 0.20f);
-			DiscP(29, 60, 3.5f, 3.5f, Bone); DiscP(35, 60, 3.5f, 3.5f, Bone);   // the bone's foot knobs
-			Quad(29, 43, 35, 58, Leather);
-			for (int32 w = 0; w < 4; ++w) Quad(28.8f, 44.f + w * 3.6f, 35.2f, 45.f + w * 3.6f, Lift(Leather, 0.7f));
-			Poly({ P(29.5f, 43), P(28, 20), P(36, 20), P(34.5f, 43) }, Bone);   // the shaft
-			Quad(30, 22, 31.2f, 42, Lift(Bone, 1.12f));
-			Poly({ P(22, 10), P(15, 2), P(21, 12) }, Horn); Poly({ P(42, 10), P(49, 2), P(43, 12) }, Horn);
-			DiscP(26, 12, 8, 8, Bone); DiscP(38, 12, 8, 8, Bone);              // the knobbly joint
-			DiscP(25, 10, 4, 4, Lift(Bone, 1.12f));
-			Quad(21, 19, 43, 23, Lift(Bone, 0.85f));                             // the jaw across it
-			for (int32 t = 0; t < 5; ++t) Poly({ P(23.f + t * 4.f, 23), P(26.f + t * 4.f, 23), P(24.5f + t * 4.f, 27) }, FLinearColor(0.95f, 0.92f, 0.84f));
-			Quad(22, 15, 42, 17, Leather);                                       // the sinew lashing
+			const FLinearColor Wood(0.36f, 0.20f, 0.10f), Leather(0.20f, 0.11f, 0.06f), Spike(0.30f, 0.32f, 0.35f);
+			DiscP(32, 60, 3.5f, 3.5f, Wood);
+			Quad(29, 43, 35, 57, Leather);
+			for (int32 w = 0; w < 4; ++w) Quad(28.8f, 44.f + w * 3.5f, 35.2f, 45.f + w * 3.5f, Lift(Leather, 0.7f));
+			Poly({ P(29.5f, 43), P(28, 30), P(23, 22), P(22, 8), P(26, 3), P(38, 3), P(42, 8), P(41, 22), P(36, 30), P(34.5f, 43) }, Wood);
+			Quad(31, 8, 33, 38, Lift(Wood, 1.3f));
+			Poly({ P(22, 10), P(42, 18), P(42, 21), P(22, 13) }, Leather); Poly({ P(22, 20), P(42, 8), P(42, 11), P(22, 23) }, Leather);
+			Poly({ P(22, 6), P(16, 4), P(22, 9) }, Spike); Poly({ P(42, 6), P(48, 4), P(42, 9) }, Spike);
+			Poly({ P(22, 15), P(15, 15), P(22, 18) }, Spike); Poly({ P(42, 15), P(49, 15), P(42, 18) }, Spike);
+			Poly({ P(23, 24), P(18, 27), P(24, 26) }, Spike); Poly({ P(41, 24), P(46, 27), P(40, 26) }, Spike);
+			Poly({ P(30, 3), P(32, -2), P(34, 3) }, Spike);
+			break;
+		}
+		case K_Dagger:   // (the dagger, 2026-11-28: a short steel blade with a ridge, a straight guard, a brown leather grip and a disc pommel)
+		{
+			const FLinearColor Leather(0.36f, 0.19f, 0.09f);
+			Poly({ P(29, 36), P(29, 12), P(32, 3), P(35, 12), P(35, 36) }, Pl);
+			Quad(31.5f, 8, 32.5f, 35, Lift(Pl, 1.25f));
+			Quad(21, 36, 43, 40, Tr);
+			Quad(29.5f, 40, 34.5f, 54, Leather);
+			for (int32 w = 0; w < 4; ++w) Quad(29.3f, 41.f + w * 3.3f, 34.7f, 42.f + w * 3.3f, Lift(Leather, 0.7f));
+			DiscP(32, 57, 4.5f, 4.5f, Tr);
+			break;
+		}
+		case K_GoblinClub:   // (the goblin club, 2026-11-28: a brown pole, a dark grip, a green goblin curled at the top, strapped, with steel spikes)
+		{
+			const FLinearColor Wood(0.38f, 0.21f, 0.10f), Leather(0.16f, 0.10f, 0.06f), Skin(0.32f, 0.46f, 0.18f), Spike(0.30f, 0.32f, 0.35f);
+			Quad(30, 26, 34, 62, Wood);
+			Quad(29.5f, 44, 34.5f, 56, Leather);
+			Quad(30, 2, 34, 8, Wood);
+			DiscP(32, 16, 10, 11, Skin);                                           // the curled body
+			DiscP(36, 9, 5, 5, Lift(Skin, 1.12f));                                 // the head
+			Poly({ P(40, 7), P(46, 3), P(41, 10) }, Skin); Poly({ P(32, 7), P(27, 3), P(32, 10) }, Skin);   // the ears
+			Quad(34, 9, 38, 9.8f, FLinearColor(0.12f, 0.15f, 0.06f));            // the closed eyes
+			Poly({ P(22, 14), P(42, 20), P(42, 23), P(22, 17) }, Leather); Poly({ P(22, 22), P(42, 14), P(42, 17), P(22, 25) }, Leather);
+			Poly({ P(22, 12), P(15, 10), P(22, 15) }, Spike); Poly({ P(42, 20), P(49, 22), P(42, 24) }, Spike);
+			Poly({ P(23, 24), P(18, 29), P(25, 26) }, Spike); Poly({ P(41, 12), P(48, 10), P(42, 15) }, Spike);
 			break;
 		}
 		case K_Rod:
