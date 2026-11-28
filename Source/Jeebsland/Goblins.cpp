@@ -6,6 +6,7 @@
 #include "Projectile.h"
 #include "FoeData.h"
 #include "SteeleCreek.h"
+#include "TrollGuards.h"
 #include "JeebWater.h"
 #include "JeebTuning.h"
 #include "Messages.h"
@@ -453,6 +454,10 @@ void AGoblin::TickMind(float Dt)
 		SenseT = 0.1f;
 		for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It)
 			if (It->IsSwingingNow() && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < T().GoblinSwingRange) { Startle(It->GetActorLocation(), TEXT("swung at")); break; }
+		// (trollfill 2026-11-28) a troll guard close by: run, as from a swing
+		if (StateNow() != EGoblinState::Flee)
+			for (TActorIterator<ATrollGuard> It(GetWorld()); It; ++It)
+				if (!It->IsDown() && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 1400.f) { Startle(It->GetActorLocation(), TEXT("troll guard")); break; }
 	}
 	if (bTestHardHold || (bTestHold && StateNow() != EGoblinState::Flee)) { Speed = 0.f; return; }
 
