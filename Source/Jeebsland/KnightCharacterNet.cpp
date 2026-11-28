@@ -1,4 +1,5 @@
 #include "KnightCharacter.h"
+#include "TrollGuards.h"
 #include "KnightMovement.h"
 #include "Messages.h"
 #include "SkillComponent.h"
@@ -159,6 +160,15 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 	// (the client refuses these too; this is the server's own check)
 	if (InClimbMove() && (Op == EInvOp::Select || Op == EInvOp::Gather || Op == EInvOp::PickArrow || Op == EInvOp::PickLock
 		|| Op == EInvOp::HutLoot || Op == EInvOp::ToggleDoor || Op == EInvOp::HouseDoor || Op == EInvOp::TakeFromWall || Op == EInvOp::BoxSearch || Op == EInvOp::BoxPick)) return;
+
+	// (trollfill 2026-11-28, owner: "I want the NPCs in Steele Creek to not do business with knights") the server's own class flags and position
+	if ((Op == EInvOp::BankDeposit || Op == EInvOp::BankWithdraw || Op == EInvOp::BankDepositHot || Op == EInvOp::SellAll || Op == EInvOp::SellSlot
+		|| Op == EInvOp::Buy || Op == EInvOp::Gamble || Op == EInvOp::Smith || Op == EInvOp::Smelt) && JeebTrollGuards::ShopRefuses(this))
+	{
+		Sk->Say(4.f, Warn, TEXT("The trolls of Steele Creek don't deal with knights. \"Get out, tin-can.\""));
+		UE_LOG(LogTemp, Log, TEXT("JEEBGUARD shop refuses knight %s (op %d)"), *GetName(), int32(Op));
+		return;
+	}
 
 	switch (Op)
 	{
