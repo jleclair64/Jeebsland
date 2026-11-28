@@ -174,18 +174,19 @@ void AKnightHUD::DrawSettingsScreen(AKnightCharacter* Knight)
 		HDText(FString::Printf(TEXT("Render resolution:  %d%%   (lower = faster)"), FMath::RoundToInt(RS * 100.f)), FLinearColor::White, PX + 40.f, PY + 186.f, Font, Scale);
 		Slider(ScaleY, FMath::Clamp((RS - 0.35f) / 0.65f, 0.f, 1.f), FLinearColor(0.3f, 0.7f, 0.9f));
 
-		// Graphics: two levels, one click each
-		static const TCHAR* LevelNames[2] = { TEXT("LOW"), TEXT("HIGH") };
-		static const TCHAR* LevelText[2] = {
+		// Graphics: three levels, one click each (LOW added 2026-11-28; MEDIUM is the old LOW)
+		static const TCHAR* LevelNames[3] = { TEXT("LOW"), TEXT("MEDIUM"), TEXT("HIGH") };
+		static const TCHAR* LevelText[3] = {
+			TEXT("Fastest: black sky, no shadows, less grass"),
 			TEXT("For weaker computers: no clouds, simple shadows and edges"),
 			TEXT("Clouds and soft shadows") };
 		HDText(TEXT("Graphics:"), FLinearColor::White, BoxX, BoxY + 4.f, Font, 1.1f);
-		for (int32 L = 0; L < 2; ++L)
+		for (int32 L = 0; L < 3; ++L)
 		{
 			if (Btn(BoxX + 130.f + L * 140.f, BoxY, 130.f, 32.f, LevelNames[L], true, Knight->GetGraphicsLevel() == L, 1.05f))
 				Knight->SetGraphicsLevel(L);
 		}
-		HDText(LevelText[FMath::Clamp(Knight->GetGraphicsLevel(), 0, 1)], FLinearColor(0.75f, 0.75f, 0.75f), BoxX + 130.f, BoxY + 42.f, Font, 1.0f);
+		HDText(LevelText[FMath::Clamp(Knight->GetGraphicsLevel(), 0, 2)], FLinearColor(0.75f, 0.75f, 0.75f), BoxX + 130.f, BoxY + 42.f, Font, 1.0f);
 		// Side panel: always on screen, or only while the cursor is out (Tab)
 		CheckBox(BoxX, BoxY + 90.f, 26.f, Knight->GetPanelAlways());
 		HDText(TEXT("Show the inventory panel all the time (off: only while Tab is held open)"), FLinearColor::White, BoxX + 38.f, BoxY + 92.f, Font, 1.1f);

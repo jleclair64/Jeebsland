@@ -922,7 +922,7 @@ private:
 	bool bBackOrient = false, bBackSavedOrient = true;
 	bool bHorseTired = false;
 	bool bFishing = false;
-	int32 GraphicsLevel = 1;      // see GetGraphicsLevel
+	int32 GraphicsLevel = 2;      // 0 LOW, 1 MEDIUM, 2 HIGH; see GetGraphicsLevel
 	bool bGraphicsApplied = false;
 	float RenderScale = 0.6f;     // 0.35 - 1.0 of the screen resolution
 	void ApplyGraphics();

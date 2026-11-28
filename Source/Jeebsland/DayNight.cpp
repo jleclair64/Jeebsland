@@ -21,6 +21,21 @@
 #include "Camera/PlayerCameraManager.h"
 #include "OpenWorldActor.h"
 #include "JeebTuning.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+
+// The LOW graphics setting's black sky (2026-11-28, owner: "a RuneScape-style black sky"): an opaque black dome round the camera
+// hides the sky atmosphere, sun disc, moon and stars in the view, but the sky light's real-time capture only gathers the sky
+// atmosphere (never ordinary meshes), so the world keeps its day and night ambient; the height fog turns dark and thicker so
+// the land fades into the black before the dome. Set by ApplyGraphics; all live.
+namespace JeebBlackSky
+{
+	static TAutoConsoleVariable<int32> On(TEXT("jeeb.Sky.Black"), 0, TEXT("1: black sky with dark haze over the far land (the LOW graphics setting sets it)"));
+	static TAutoConsoleVariable<float> Radius(TEXT("jeeb.Sky.BlackRadius"), 1500.f, TEXT("m: how far out the black dome sits (nothing past it is seen)"));
+	static TAutoConsoleVariable<float> FogMul(TEXT("jeeb.Sky.BlackFog"), 4.f, TEXT("Height fog density times this under the black sky"));
+	static TAutoConsoleVariable<float> HazeMul(TEXT("jeeb.Sky.BlackHaze"), 0.3f, TEXT("The haze colour times this under the black sky, so the far land fades to near black"));
+	static TAutoConsoleVariable<float> HazeStart(TEXT("jeeb.Sky.BlackStart"), 300.f, TEXT("cm: where the haze starts under the black sky"));
+}
 
 // The picture's look (2026-11-12, owner: "more professional, Breath of the Wild meets Overwatch"). Console variables, so a
 // test run can try other numbers with -ExecCmds="jeeb.Look.Sat 1.1" without a build; the defaults are the chosen look.
@@ -54,7 +69,7 @@ namespace JeebLook
 	// (2026-11-20, owner: "why does the game look so much lighter on the low setting?") Measured on one forest-edge view, LOW's land was
 	// about 14% brighter than HIGH's at noon and 27% at the low sun: no far tree shadows (now given a shorter far cascade in ApplyGraphics),
 	// one coarse cascade, no ambient occlusion, a coarser shadow filter and no cloud cover in the sky light. This trims LOW's exposure to match.
-	static TAutoConsoleVariable<float> LowTrim(TEXT("jeeb.Look.LowTrim"), -0.25f, TEXT("Exposure change in stops on the LOW graphics setting only (it lacks HIGH's ambient occlusion, cloud cover and finer shadows, so it read lighter); 0 the old LOW"));
+	static TAutoConsoleVariable<float> LowTrim(TEXT("jeeb.Look.LowTrim"), -0.25f, TEXT("Exposure change in stops on the LOW and MEDIUM graphics settings (no volumetric clouds; MEDIUM was called LOW until 2026-11-28; it lacks HIGH's ambient occlusion, cloud cover and finer shadows, so it read lighter); 0 the old LOW"));
 	static TAutoConsoleVariable<float> LowLift(TEXT("jeeb.Look.LowLift"), 1.563f, TEXT("Extra exposure at the low sun, in stops, so the golden hour glows instead of going murky"));
 	static TAutoConsoleVariable<float> Vignette(TEXT("jeeb.Look.Vignette"), 0.3496f, TEXT("Darkening toward the picture's corners (engine default 0.4)"));
 	// (2026-11-14, the owner approved TownLab's new look: golden haze, stronger aerial perspective, lifted shadows, a warmer, softer
@@ -87,9 +102,9 @@ namespace JeebLook
 	static TAutoConsoleVariable<float> CloudDensity(TEXT("jeeb.Cloud.Density"), 1.6345f, TEXT("Multiplies the cloud material's density: higher reads as solid heaps with crisp edges and darker undersides, lower as mist"));
 	static TAutoConsoleVariable<FString> CloudSet(TEXT("jeeb.Cloud.Set"), TEXT(""), TEXT("Test pictures: any of the cloud material's scalars, Name=Value;Name=Value (the names are logged as JEEBCLOUDPARAM at the start)"));
 	static TAutoConsoleVariable<float> CloudCoverFix(TEXT("jeeb.Cloud.Cover"), -1.f, TEXT("Test pictures: hold the cloud cover (0 clear, 1 scattered, 1.5 heavy); -1 the weather decides"));
-	static TAutoConsoleVariable<float> LowCloudBright(TEXT("jeeb.Cloud.LowBright"), 1.75f, TEXT("LOW's painted cloud ring: brightness at noon (2.3 until 2026-11-14: the shaded bases burned out to white)"));
-	static TAutoConsoleVariable<float> LowCloudHaze(TEXT("jeeb.Cloud.LowHaze"), 0.25f, TEXT("LOW's painted cloud ring: share of the haze's colour mixed into it (it takes no fog itself)"));
-	static TAutoConsoleVariable<float> LowCloudDusk(TEXT("jeeb.Cloud.LowDusk"), 0.18f, TEXT("LOW's painted cloud ring at the low sun: share of its noon brightness"));
+	static TAutoConsoleVariable<float> LowCloudBright(TEXT("jeeb.Cloud.LowBright"), 1.75f, TEXT("MEDIUM's painted cloud ring: brightness at noon (2.3 until 2026-11-14: the shaded bases burned out to white)"));
+	static TAutoConsoleVariable<float> LowCloudHaze(TEXT("jeeb.Cloud.LowHaze"), 0.25f, TEXT("MEDIUM's painted cloud ring: share of the haze's colour mixed into it (it takes no fog itself)"));
+	static TAutoConsoleVariable<float> LowCloudDusk(TEXT("jeeb.Cloud.LowDusk"), 0.18f, TEXT("MEDIUM's painted cloud ring at the low sun: share of its noon brightness"));
 
 	// (-OldLook: the look before 2026-11-12 everywhere, also ApplyGraphics' settings, for before/after test pictures)
 	bool Old()
@@ -412,6 +427,7 @@ void ADayNight::Tick(float DeltaSeconds)
 	TickLook(High);
 	ApplyCloudLook();
 	TickLowClouds(High);
+	TickBlackSky();
 }
 
 // The picture's look, each frame (2026-11-12): one colour grade over everything, a haze that turns far hills soft blue (the
@@ -734,7 +750,7 @@ void ADayNight::TickLowClouds(float High)
 {
 	if (!LowClouds || !LowCloudMat) return;
 	static IConsoleVariable* VolCloud = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricCloud"));
-	const bool bShow = VolCloud && VolCloud->GetInt() == 0;
+	const bool bShow = VolCloud && VolCloud->GetInt() == 0 && JeebBlackSky::On.GetValueOnGameThread() == 0;   // (none under LOW's black sky)
 	if (LowClouds->IsVisible() != bShow) LowClouds->SetVisibility(bShow);
 	if (!bShow) return;
 	// (purely a look on this machine: the local camera, null-checked)
@@ -756,4 +772,66 @@ void ADayNight::TickLowClouds(float High)
 	LowCloudMat->SetVectorParameterValue(TEXT("Lit"), FMath::Lerp(FMath::Lerp(LitLow, LitHigh, High), Haze, HazeShare));
 	LowCloudMat->SetVectorParameterValue(TEXT("Shade"), FMath::Lerp(FMath::Lerp(FLinearColor(0.52f, 0.36f, 0.30f), FLinearColor(0.58f, 0.64f, 0.76f), High), Haze, HazeShare));
 	LowCloudMat->SetScalarParameterValue(TEXT("Bright"), JeebLook::LowCloudBright.GetValueOnGameThread() * FMath::Lerp(JeebLook::LowCloudDusk.GetValueOnGameThread(), 1.f, High) * FMath::Lerp(1.f, 0.25f, Night));   // (dimmer at night: 2026-11-17)
+}
+
+void ADayNight::TickBlackSky()
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	const bool bOn = JeebBlackSky::On.GetValueOnGameThread() != 0 && !JeebLook::Old();
+	if (bOn && !BlackSky)
+	{
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
+		if (!Base) { UE_LOG(LogTemp, Warning, TEXT("JEEBSKY black sky: M_Color missing")); return; }
+		// a 1 m sphere, every triangle both ways round (an engine sphere scaled by minus stays culled from inside)
+		BlackSky = NewObject<UProceduralMeshComponent>(this, TEXT("BlackSky"));
+		{
+			TArray<FVector> V; TArray<int32> T; TArray<FVector> N; TArray<FVector2D> UV; TArray<FLinearColor> C; TArray<FProcMeshTangent> Tg;
+			const int32 Rings = 16, Segs = 32;
+			for (int32 r = 0; r <= Rings; ++r)
+				for (int32 s = 0; s <= Segs; ++s)
+				{
+					const float Th = PI * r / Rings, Ph = 2.f * PI * s / Segs;
+					const FVector P(FMath::Sin(Th) * FMath::Cos(Ph), FMath::Sin(Th) * FMath::Sin(Ph), FMath::Cos(Th));
+					V.Add(P * 100.f); N.Add(-P); UV.Add(FVector2D(float(s) / Segs, float(r) / Rings));
+				}
+			for (int32 r = 0; r < Rings; ++r)
+				for (int32 s = 0; s < Segs; ++s)
+				{
+					const int32 A = r * (Segs + 1) + s, B = A + Segs + 1;
+					T.Append({ A, B, A + 1, A + 1, B, B + 1, A, A + 1, B, A + 1, B + 1, B });
+				}
+			BlackSky->CreateMeshSection_LinearColor(0, V, T, N, UV, C, Tg, false);
+		}
+		BlackSky->SetMobility(EComponentMobility::Movable);
+		BlackSky->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		BlackSky->SetCastShadow(false);
+		BlackSky->bAffectDistanceFieldLighting = false;
+		BlackSky->bNeverDistanceCull = true;
+		BlackSky->SetVisibleInRayTracing(false);
+		BlackSky->bVisibleInReflectionCaptures = false;
+		BlackSky->bVisibleInRealTimeSkyCaptures = false;   // (the sky light keeps gathering the real sky: the world stays lit)
+		if (UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, this))
+		{
+			D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black);
+			BlackSky->SetMaterial(0, D);
+		}
+		BlackSky->RegisterComponent();
+		UE_LOG(LogTemp, Log, TEXT("JEEBSKY black sky dome on, radius %.0f m"), JeebBlackSky::Radius.GetValueOnGameThread());
+	}
+	if (!BlackSky) return;
+	if (BlackSky->IsVisible() != bOn) BlackSky->SetVisibility(bOn);
+	if (!bOn) return;
+	// (purely a look on this machine: the local camera, null-checked) the engine sphere is 1 m across; the dome is 1 m across, scaled out to the radius
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+		if (PC->PlayerCameraManager) BlackSky->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation());
+	const float S = FMath::Max(200.f, JeebBlackSky::Radius.GetValueOnGameThread());
+	if (!BlackSky->GetComponentScale().Equals(FVector(S), 0.5f)) BlackSky->SetWorldScale3D(FVector(S));
+	// the haze: darker (it blends into the black) and starting close by; no sky-blue aerial perspective on the dome
+	if (UExponentialHeightFogComponent* FC = Fog.IsValid() ? Fog->GetComponent() : nullptr)
+	{
+		FC->SetFogInscatteringColor(FC->FogInscatteringLuminance * FMath::Clamp(JeebBlackSky::HazeMul.GetValueOnGameThread(), 0.f, 1.f));
+		FC->SetDirectionalInscatteringColor(FC->DirectionalInscatteringLuminance * FMath::Clamp(JeebBlackSky::HazeMul.GetValueOnGameThread(), 0.f, 1.f));
+		if (Storm < 0.01f && AOpenWorld::SilverMistNow < 0.01f) FC->SetStartDistance(JeebBlackSky::HazeStart.GetValueOnGameThread());
+	}
+	if (USkyAtmosphereComponent* SA = Atmosphere.Get()) SA->SetAerialPespectiveViewDistanceScale(0.f);
 }

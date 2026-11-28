@@ -144,7 +144,7 @@ void AKnightCharacter::BeginPlay()
 		// (resolution is not loaded either: the game always starts on low graphics, and you raise them in Settings)
 		GConfig->GetBool(TEXT("Jeebsland"), TEXT("PanelAlways"), bPanelAlways, GGameUserSettingsIni);
 	}
-	GraphicsLevel = 1;        // graphics start on Low every time
+	GraphicsLevel = 2;        // graphics start on HIGH every time (0 LOW, 1 MEDIUM, 2 HIGH since 2026-11-28; not saved)
 	RenderScale = 0.6f;       // and a low render resolution
 	ApplyGraphics();
 

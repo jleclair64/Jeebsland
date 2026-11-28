@@ -104,4 +104,7 @@ private:
 	UPROPERTY() UMaterialInstanceDynamic* LowCloudMat = nullptr;
 	void BuildLowClouds();
 	void TickLowClouds(float High);
+	// LOW's black sky (jeeb.Sky.Black, set by ApplyGraphics): a black dome round the camera and a dark, thicker haze
+	UPROPERTY() class UProceduralMeshComponent* BlackSky = nullptr;
+	void TickBlackSky();
 };

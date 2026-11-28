@@ -226,10 +226,13 @@ void AKnightCharacter::ApplyGraphics()
 	bGraphicsApplied = true;
 	UWorld* W = GetWorld();
 #if !UE_BUILD_SHIPPING
-	static bool bShotLowDone = false;   // (-ShotLow: test pictures and frame rates start on LOW once)
-	if (!bShotLowDone) { bShotLowDone = true; if (FParse::Param(FCommandLine::Get(), TEXT("ShotLow"))) GraphicsLevel = 0; }
+	static bool bShotLowDone = false;   // (-ShotLow: test pictures and frame rates start on MEDIUM once, the old LOW; -ShotLowest on the new LOW)
+	if (!bShotLowDone) { bShotLowDone = true; if (FParse::Param(FCommandLine::Get(), TEXT("ShotLowest"))) GraphicsLevel = 0; else if (FParse::Param(FCommandLine::Get(), TEXT("ShotLow"))) GraphicsLevel = 1; }
 #endif
-	const bool bLowest = GraphicsLevel <= 0;
+	// Three levels since 2026-11-28: 0 LOW (the black sky, no shadows, half the grass), 1 MEDIUM (the old LOW, unchanged), 2 HIGH.
+	// "bLowest" below is MEDIUM and LOW (the comments there say LOW: they were written for what is now MEDIUM); LOW's own changes come last.
+	const bool bLowest = GraphicsLevel <= 1;
+	const bool bBlack = GraphicsLevel <= 0;
 	auto Set = [&](const TCHAR* Var, int32 V) { GEngine->Exec(W, *FString::Printf(TEXT("%s %d"), Var, V)); };
 	// Plain sky light, no Lumen (the old "Fancy" level was removed 2026-10-12 for speed and size; see CLAUDE.md to bring it
 	// back). Screen-space reflections on Low, none on Lowest.
@@ -298,18 +301,34 @@ void AKnightCharacter::ApplyGraphics()
 	GEngine->Exec(W, bLowest ? TEXT("jeeb.Fill.CullScale 0.5") : TEXT("jeeb.Fill.CullScale 1"));
 	Set(TEXT("r.ScreenPercentage"), FMath::RoundToInt(RenderScale * 100.f));
 	// a light sharpening of the final picture, which takes the softness out of TAA's upscaling (almost free)
+	// LOW (2026-11-28, owner: "a RuneScape-style black sky, no shadows, 50% as much grass, no clouds, and more haze to cover the distant
+	// horizon"): the sky black with a dark haze over the far land (DayNight.cpp's jeeb.Sky.*; the sun, moon and sky light still light the
+	// world), no dynamic or contact shadows at all, half the grass to 20 m, and the town fill's small props nearer still
+	GEngine->Exec(W, bBlack ? TEXT("jeeb.Sky.Black 1") : TEXT("jeeb.Sky.Black 0"));
+	Set(TEXT("r.ContactShadows"), bBlack ? 0 : 1);
+	if (bBlack)
+	{
+		Set(TEXT("sg.ShadowQuality"), 0);
+		Set(TEXT("r.ShadowQuality"), 0);
+		GEngine->Exec(W, TEXT("jeeb.Grass.PackFade 2000"));
+		GEngine->Exec(W, TEXT("jeeb.Grass.Thin 0.5"));
+		GEngine->Exec(W, TEXT("jeeb.Forest.FarShadeReach 0"));
+		GEngine->Exec(W, TEXT("jeeb.Shadow.Far 0"));
+		GEngine->Exec(W, TEXT("jeeb.Fill.CullScale 0.4"));
+	}
+	else GEngine->Exec(W, TEXT("jeeb.Grass.Thin 1"));
 	if (bOldLook) { GEngine->Exec(W, TEXT("r.Tonemapper.Sharpen 0.9")); return; }
 	// (2026-11-12) The temporal upscalers at their best settings whatever the PC's saved scalability says: TSR keeps a history
 	// at twice the output size and smooths the edges it has to rebuild after movement (TAA quality 2 on LOW); a firmer
 	// sharpening on LOW, whose TAA upscale is softer
 	Set(TEXT("sg.AntiAliasingQuality"), 3);
 	GEngine->Exec(W, bLowest ? TEXT("r.Tonemapper.Sharpen 1.2") : TEXT("r.Tonemapper.Sharpen 1.0"));
-	UE_LOG(LogTemp, Log, TEXT("JEEBLOOK graphics %s at %d%%"), bLowest ? TEXT("LOW") : TEXT("HIGH"), FMath::RoundToInt(RenderScale * 100.f));
+	UE_LOG(LogTemp, Log, TEXT("JEEBLOOK graphics %s at %d%%"), bBlack ? TEXT("LOW") : (bLowest ? TEXT("MEDIUM") : TEXT("HIGH")), FMath::RoundToInt(RenderScale * 100.f));
 }
 
 void AKnightCharacter::SetGraphicsLevel(int32 Level)
 {
-	GraphicsLevel = FMath::Clamp(Level, 0, 1);
+	GraphicsLevel = FMath::Clamp(Level, 0, 2);
 	ApplyGraphics();
 }
 

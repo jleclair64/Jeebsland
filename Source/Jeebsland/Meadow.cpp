@@ -43,6 +43,7 @@ static TAutoConsoleVariable<float> CVarMoorHeather(TEXT("jeeb.Moor.Heather"), 6.
 static TAutoConsoleVariable<int32> CVarCliffLipClumps(TEXT("jeeb.Cliff.LipClumps"), 1, TEXT("Extra grass clumps beside each one within 6 m of a sea cliff's lip, 0 to 3 (the thick fringe that hides the edge); regrows round you"));
 static TAutoConsoleVariable<FString> CVarMoorHeatherCol(TEXT("jeeb.Moor.HeatherColour"), TEXT("0.095 0.052 0.068"), TEXT("The heather's flower colour, \"r g b\" (read as the grass grows)"));
 static TAutoConsoleVariable<float> CVarGrassFlowers(TEXT("jeeb.Grass.PackFlowers"), 0.4286f, TEXT("Flower clumps against our single flowers (a clump holds several)"));
+static TAutoConsoleVariable<float> CVarGrassThin(TEXT("jeeb.Grass.Thin"), 1.f, TEXT("Share of the grass kept everywhere, 0.1..1 (2026-11-28: set by the graphics setting, LOW 0.5, MEDIUM and HIGH 1). Regrows round you"));
 static TAutoConsoleVariable<float> CVarGrassFarThin(TEXT("jeeb.Grass.FarThin"), 0.5f, TEXT("The far ring's clumps (past about 32 m) against before 2026-11-16 (1): 0.5 half as many, each a little wider so the ground stays covered (2026-11-16, for speed). Regrows round you. Near grass unchanged."));
 
 namespace
@@ -697,8 +698,8 @@ void AMeadow::Tick(float Dt)
 		// the grass setting (jeeb.Grass.*): a change regrows everything round you; the first tick grows the start (the woods are
 		// planted by now, so grass can thin under them)
 		static FString Was;
-		const FString Now = FString::Printf(TEXT("%d %d %.2f %.2f %.0f %d %.2f %d %.2f"), CVarCliffLipClumps.GetValueOnGameThread() + 16 * int32(GetTypeHash(CVarMoorHeatherCol.GetValueOnGameThread()) & 0xffff), CVarGrassPack.GetValueOnGameThread(), CVarGrassDensity1.GetValueOnGameThread(),
-			CVarGrassDensity2.GetValueOnGameThread(), CVarGrassPackFade.GetValueOnGameThread(), CVarGrassFarCards.GetValueOnGameThread(), CVarGrassFarThin.GetValueOnGameThread(), CVarGrassOldSteps.GetValueOnGameThread(), CVarGrassStretch.GetValueOnGameThread());
+		const FString Now = FString::Printf(TEXT("%d %d %.2f %.2f %.0f %d %.2f %d %.2f %.2f"), CVarCliffLipClumps.GetValueOnGameThread() + 16 * int32(GetTypeHash(CVarMoorHeatherCol.GetValueOnGameThread()) & 0xffff), CVarGrassPack.GetValueOnGameThread(), CVarGrassDensity1.GetValueOnGameThread(),
+			CVarGrassDensity2.GetValueOnGameThread(), CVarGrassPackFade.GetValueOnGameThread(), CVarGrassFarCards.GetValueOnGameThread(), CVarGrassFarThin.GetValueOnGameThread(), CVarGrassOldSteps.GetValueOnGameThread(), CVarGrassStretch.GetValueOnGameThread(), CVarGrassThin.GetValueOnGameThread());
 		bool bRegrow = !bPrewarmed || Now != Was;
 #if !UE_BUILD_SHIPPING
 		static const bool bShot = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));
@@ -846,6 +847,10 @@ void AMeadow::StepJob(double BudgetSeconds)
 		PackWide = OldWide[JobTier]; CardSize = OldSize[JobTier]; Taller = 1.f + 0.1f * JobTier;
 		KindsTier = JobTier; bFlowerTier = JobTier <= 1;
 		Seed ^= uint32(JobTier) * 83492791u;
+	}
+	{   // (jeeb.Grass.Thin: LOW's half grass; the lowest ranks stay, so the same spots go at every step)
+		const float Thin = FMath::Clamp(CVarGrassThin.GetValueOnGameThread(), 0.1f, 1.f);
+		PackHere *= Thin; CardHere *= Thin;
 	}
 	const bool bCards = Pack == 0 || bFarCards;
 	const float Need = Pack == 0 ? CardHere : (bFarCards ? FMath::Max(CardHere, PackHere) : PackHere);

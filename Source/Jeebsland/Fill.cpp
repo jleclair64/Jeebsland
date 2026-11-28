@@ -49,7 +49,7 @@
 // ====================================================================================================== switches
 static TAutoConsoleVariable<int32> CVarFillShow(TEXT("jeeb.Fill.Show"), 1, TEXT("0 hides the world fill's props (their solids stay); 1 shows them"));
 static TAutoConsoleVariable<FString> CVarFillZone(TEXT("jeeb.Fill.Zone"), TEXT(""), TEXT("Build only this fill zone (a FillZones.csv name, or OakHill for its hand-placed sets); empty: all. Read when the world builds (or -FillZone=)"));
-static TAutoConsoleVariable<float> CVarFillCull(TEXT("jeeb.Fill.CullScale"), 1.f, TEXT("The fill's tiny and small props' draw distance, times this (0.5 on LOW, matching the grass)"));
+static TAutoConsoleVariable<float> CVarFillCull(TEXT("jeeb.Fill.CullScale"), 1.f, TEXT("The fill's tiny and small props' draw distance, times this (0.5 on MEDIUM, 0.4 on LOW, matching the grass)"));
 
 namespace
 {

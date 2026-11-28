@@ -1352,5 +1352,8 @@ void AKnightGameState::Tick(float DeltaSeconds)
 	const float Grave = 1.f - FMath::Clamp(FVector2D::Distance(FVector2D(L.X, L.Y), FVector2D(JeebTerrain::GraveyardPos())) / 1100.f, 0.f, 1.f);
 	const float Target = 0.010f + 0.007f * Woods + 0.016f * Grave;
 	FogNow = FMath::FInterpTo(FogNow, Target, DeltaSeconds, 0.6f);
-	FogActor->GetComponent()->SetFogDensity(FMath::Lerp(FogNow * FogScale, JeebTune::V().FogDensity, FMath::Max(ADayNight::Storm, 0.7f * AOpenWorld::SilverMistNow)) * (1.f - 0.92f * ACaves::CameraInside));   // (2026-11-28: almost none inside a cave: the Deeps showed the storm's haze down their passages)   // (and Silver Point's summit fog, 2026-11-28)   // (a mountain-top snowstorm: thick fog, ADayNight::Storm)
+	static IConsoleVariable* BlackSky = IConsoleManager::Get().FindConsoleVariable(TEXT("jeeb.Sky.Black"));
+	static IConsoleVariable* BlackFog = IConsoleManager::Get().FindConsoleVariable(TEXT("jeeb.Sky.BlackFog"));
+	const float LowFog = (BlackSky && BlackSky->GetInt() != 0 && BlackFog) ? FMath::Max(0.f, BlackFog->GetFloat()) : 1.f;   // (LOW graphics' black sky: thicker haze over the far land, DayNight.cpp)
+	FogActor->GetComponent()->SetFogDensity(FMath::Lerp(FogNow * FogScale * LowFog, JeebTune::V().FogDensity, FMath::Max(ADayNight::Storm, 0.7f * AOpenWorld::SilverMistNow)) * (1.f - 0.92f * ACaves::CameraInside));   // (2026-11-28: almost none inside a cave: the Deeps showed the storm's haze down their passages)   // (and Silver Point's summit fog, 2026-11-28)   // (a mountain-top snowstorm: thick fog, ADayNight::Storm)
 }
