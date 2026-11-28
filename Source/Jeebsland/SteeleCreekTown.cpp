@@ -245,8 +245,24 @@ const TArray<JeebSteeleWoods::FSpot>& JeebSteeleWoods::Plan()
 	for (const JeebSteele::FPlot& P : JeebSteele::Plots()) if (!P.bWell) { Doors.Add(JeebSteele::DoorSpot(P, 250.f)); Doors.Add(JeebSteele::DoorSpot(P, 700.f)); }
 	auto Noise = [](const FVector2D& P, float Scale, float Ox, float Oy) { return FMath::PerlinNoise2D(FVector2D(P.X / Scale + Ox, P.Y / Scale + Oy)); };
 	FRandomStream R(51523);
+	// (trollfill 2026-11-28, owner: "add some filler items between the houses like trees": a few hand-placed trees in the camp's gaps,
+	// checked offline against walls, doors, lanes and the fill with Saved/TrollFill/layout.py; planted first, so the grid keeps off them)
+	TArray<FVector4f> HandTrees;
+	{
+		struct FHand { float E, N; uint8 K; float S; };
+		static const FHand Hand[] = {
+			{ -45.f, -8.f, 1, 1.0f }, { -54.f, 6.f, 2, 1.1f }, { 50.f, 18.f, 1, 0.95f }, { -22.f, -48.f, 1, 1.0f },
+			{ 24.f, -46.f, 3, 1.15f }, { 46.f, -28.f, 1, 1.05f }, { -60.f, 18.f, 4, 1.1f }, { -18.f, 69.f, 2, 1.05f },
+		};
+		for (const FHand& H : Hand)
+		{
+			const FVector2D W = JeebSteele::ToWorld(H.E, H.N);
+			HandTrees.Add(FVector4f(W.X, W.Y, CrownOf[H.K] * H.S, 0.f));
+			Spots.Add({ H.K, float(W.X), float(W.Y), H.S, FMath::Fmod(H.E * 37.f + H.N * 11.f + 720.f, 360.f) });
+		}
+	}
 	const int32 N = FMath::CeilToInt(2.f * Reach / Cell);
-	TArray<FVector4f> Planted;   // (X, Y, crown radius)
+	TArray<FVector4f> Planted = HandTrees;   // (X, Y, crown radius; the hand-placed ones first)
 	int32 Tried = 0, InTown = 0;
 	for (int32 i = 0; i < N; ++i)
 		for (int32 j = 0; j < N; ++j)

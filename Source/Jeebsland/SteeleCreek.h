@@ -44,30 +44,30 @@ namespace JeebSteele
 	inline const FPlotDef PlotDefs[] = {
 		// PLOTS_BEGIN
 		{ TEXT("Smithy"),      TEXT("TrollWarForge"),      22.5f, 2.0f, 270.0f, 1.10f, 0.0f },   // the War-forge (2026-11-28; was Oak Hill's smithy model): Grakka's forge, its yard in front
-		{ TEXT("Bank"),        TEXT("TrollVault"),         -4.0f, 22.0f, 180.0f, 1.00f, 0.0f },   // the Vault (2026-11-28; was Oak Hill's bank model): Master Orrin's bank
+		{ TEXT("Bank"),        TEXT("TrollVault"),         -5.0f, -42.0f, 0.0f, 1.00f, 0.0f },   // the Vault (2026-11-28; was Oak Hill's bank model): Master Orrin's bank
 		{ TEXT("Store"),       TEXT("TrollTradingPost"),   -28.0f, 2.0f, 90.0f, 0.85f, 0.0f },   // the Trading post (general store)
 		{ TEXT("Stall"),       TEXT("GeneralStore"),       2.0f, -19.0f, 0.0f, 1.00f, 0.0f },
 		{ TEXT("Well"),        TEXT("OakHillWell"),        -15.0f, -4.0f, 0.0f, 1.00f, 0.0f },
-		{ TEXT("House1"),      TEXT("TrollHut"),           -30.0f, 31.0f, 212.0f, 0.85f, 0.0f },   // hide-and-stone huts (2026-11-28; the old houses' spots), homes for the folk
-		{ TEXT("House2"),      TEXT("TrollHut"),           -43.0f, 40.0f, 212.0f, 0.85f, 0.0f },
-		{ TEXT("House3"),      TEXT("TrollHut"),           -54.0f, 46.0f, 212.0f, 0.85f, 0.0f },
-		{ TEXT("House4"),      TEXT("TrollHut"),           -42.0f, 13.0f, 32.0f, 0.85f, 0.0f },
-		{ TEXT("House5"),      TEXT("TrollHut"),           -57.0f, 23.0f, 32.0f, 0.85f, 0.0f },
-		{ TEXT("House6"),      TEXT("TrollHut"),           31.0f, -19.0f, 225.0f, 0.85f, 0.0f },
-		{ TEXT("House7"),      TEXT("TrollHut"),           15.0f, -35.0f, 45.0f, 0.85f, 0.0f },
-		{ TEXT("House8"),      TEXT("TrollHut"),           39.0f, -34.0f, 315.0f, 0.85f, 0.0f },
+		{ TEXT("House1"),      TEXT("TrollHut"),           -29.5f, 32.0f, 212.0f, 0.85f, 0.0f },   // hide-and-stone huts (2026-11-28; the old houses' spots), homes for the folk
+		{ TEXT("House2"),      TEXT("TrollHut"),           -39.5f, 41.0f, 212.0f, 0.85f, 0.0f },
+		{ TEXT("House3"),      TEXT("TrollHut"),           -50.0f, 46.0f, 212.0f, 0.85f, 0.0f },
+		{ TEXT("House4"),      TEXT("TrollHut"),           -39.0f, 14.0f, 32.0f, 0.85f, 0.0f },
+		{ TEXT("House5"),      TEXT("TrollHut"),           -53.0f, 24.0f, 32.0f, 0.85f, 0.0f },
+		{ TEXT("House6"),      TEXT("TrollHut"),           29.0f, -17.0f, 225.0f, 0.85f, 0.0f },
+		{ TEXT("House7"),      TEXT("TrollHut"),           15.0f, -32.0f, 45.0f, 0.85f, 0.0f },
+		{ TEXT("House8"),      TEXT("TrollHut"),           37.0f, -31.0f, 315.0f, 0.85f, 0.0f },
 		{ TEXT("House9"),      TEXT("TrollHut"),           -28.0f, -15.0f, 132.0f, 0.85f, 0.0f },
 		{ TEXT("House10"),     TEXT("TrollHut"),           -22.0f, -38.0f, 312.0f, 0.85f, 0.0f },
-		{ TEXT("House11"),     TEXT("TrollHut"),           12.0f, 34.0f, 160.0f, 0.85f, 0.0f },
+		{ TEXT("House11"),     TEXT("TrollHut"),           13.0f, 35.0f, 160.0f, 0.85f, 0.0f },
 		{ TEXT("GreatHall"),   TEXT("TrollHall"),          -8.0f, 50.0f, 200.0f, 1.35f, 0.0f },   // the troll chieftain's Great Hall (2026-11-27, Docs/TrollTownPlan.md; 13.5 x 21 m, troll-sized door)
 		{ TEXT("BoneCarver"),  TEXT("TrollBoneCarver"),    36.0f, 18.0f, 290.0f, 0.85f, 0.0f },   // troll weapons and the troll rock shop
-		{ TEXT("GrogHall"),    TEXT("TrollGrogHall"),      -31.0f, 56.0f, 150.0f, 0.85f, 0.0f },   // the tavern
-		{ TEXT("Tanner"),      TEXT("TrollTanner"),        50.0f, 0.0f, 270.0f, 0.80f, 0.0f },   // troll armour and leather goods
-		{ TEXT("BrewHut"),     TEXT("TrollBrewHut"),       -40.0f, -28.0f, 60.0f, 1.20f, 0.0f },   // potions in skull jars
-		{ TEXT("FightPit"),    TEXT("TrollFightPit"),      -5.0f, -46.0f, 0.0f, 0.80f, 0.0f },   // the totem ring and fighting pit
+		{ TEXT("GrogHall"),    TEXT("TrollGrogHall"),      -28.0f, 54.0f, 150.0f, 0.85f, 0.0f },   // the tavern
+		{ TEXT("Tanner"),      TEXT("TrollTanner"),        46.0f, 1.0f, 270.0f, 0.80f, 0.0f },   // troll armour and leather goods
+		{ TEXT("BrewHut"),     TEXT("TrollBrewHut"),       -37.0f, -26.0f, 60.0f, 1.20f, 0.0f },   // potions in skull jars
+		{ TEXT("FightPit"),    TEXT("TrollFightPit"),      -5.0f, 23.0f, 180.0f, 0.70f, 0.0f },   // the totem ring and fighting pit
 		{ TEXT("Watchtower"),  TEXT("TrollWatchtower"),    -66.0f, 31.0f, 120.0f, 1.00f, 0.0f },   // beside the bone gate
-		{ TEXT("Cairn"),       TEXT("TrollCairn"),         10.0f, 63.0f, 190.0f, 1.00f, 0.0f },   // the ancestor cairn
-		{ TEXT("Caves"),       TEXT("TrollCaves"),         33.0f, 55.0f, 215.0f, 1.30f, 0.0f },   // cave dwellings cut into a rock face, below the quarry
+		{ TEXT("Cairn"),       TEXT("TrollCairn"),         8.0f, 61.5f, 190.0f, 1.00f, 0.0f },   // the ancestor cairn
+		{ TEXT("Caves"),       TEXT("TrollCaves"),         29.0f, 52.0f, 215.0f, 1.30f, 0.0f },   // cave dwellings cut into a rock face, below the quarry
 		// PLOTS_END
 	};
 
@@ -80,12 +80,12 @@ namespace JeebSteele
 		{ 3.0f, TEXT("4 -4; 12 -12; 22 -27; 36 -44") },   // the east lane
 		{ 3.0f, TEXT("-8 -4; -14 -13; -26 -29; -42 -50; -56 -70; -66 -88") },   // the river lane, down to the landing
 		{ 3.0f, TEXT("12 10; 22 22; 34 36; 48 50; 60 62") },   // the mine track, up to the quarry
-		{ 3.0f, TEXT("-8 4; -13 14; -14 26; -12 36") },   // (2026-11-28) to the Great Hall, past the bank
-		{ 3.0f, TEXT("13 -9; 24 -11; 34 -6; 39 -1") },   // (2026-11-28) to the Tanner, round the forge
-		{ 3.0f, TEXT("-14 18; -20 30; -22 40; -26 47") },   // (2026-11-28) to the Grog Hall
-		{ 2.6f, TEXT("-25 -28; -30 -28; -34 -26") },   // (2026-11-28) to the Brew hut
-		{ 3.0f, TEXT("-8 -5; -9 -18; -6 -33") },   // (2026-11-28) down to the fighting pit
-		{ 2.6f, TEXT("5 13; 4 28; 4 44; 8 55") },   // (2026-11-28) up to the ancestor cairn
+		{ 3.0f, TEXT("-8 4; -16 12; -19.5 22; -18 31; -13 36") },   // (2026-11-28) to the Great Hall, round the fighting pit's west side (trollfill)
+		{ 3.0f, TEXT("13 -9; 24 -11; 31 -7; 35 -1.5") },   // (2026-11-28) to the Tanner, round the forge
+		{ 3.0f, TEXT("-18.5 26; -21 33; -22.5 40; -23.5 45") },   // (2026-11-28) to the Grog Hall
+		{ 2.6f, TEXT("-25 -28; -29 -26.5; -31 -24") },   // (2026-11-28) to the Brew hut
+		{ 3.0f, TEXT("-8 -5; -9 -18; -6 -33") },   // (2026-11-28) down to the Vault (the pit moved to the middle, trollfill)
+		{ 2.6f, TEXT("5 13; 6 28; 5 44; 7 55") },   // (2026-11-28) up to the ancestor cairn
 		// STREETS_END
 	};
 

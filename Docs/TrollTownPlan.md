@@ -46,3 +46,10 @@ Every structure on the owner's list, in the Great Hall's style (its concept `Art
 - Ore stall and well are still Oak Hill models; the fight pit is a model on flat ground (not dug); the watchtower has no ground doorway.
 - Shells only: closed doors, no interiors. Bone carver, tanner and brew hut keepers sell the general store stock.
 - Palisade on slopes and one hut 1 m from the pit wall need a live look.
+
+## Closer, filled, the pit in the middle (2026-11-28, agent trollfill)
+Owner: "a little less spaced out or add some filler items between the houses" and "the boxing ring at the centre of the town".
+- **Closer:** the outer huts, Grog Hall, Tanner, Brew hut, Cairn and Caves pulled 2-5 m in toward the Great Hall (lane ends moved to their doors).
+- **Pit in the middle:** the Fight pit (scale 0.7) now stands at E -5 N 23, between the forge yard and the Great Hall, its arch facing the yard; the Vault (bank) took the pit's old spot (E -5 N -42, door north up the old pit lane). The hall lane swings round the pit's west side; the cairn lane moved east of it. Not dug in (a flat pad; sinking it needs its own ground cut).
+- **Filler:** 28 new Steele rows in `FillOakHill.csv` (seeds 7100-7127): campfires (Campsite), barrel rows, carts, woodpiles, log corners with cauldrons, sacks, garrison crates and torches, boulders, fallen trees, stumps, torch-and-rope corners at the pit. The old cottage doorstep pots, candles and planters (18 rows) were removed. 8 hand-placed trees (aspens, spruces) in the camp's gaps (`JeebSteeleWoods::Plan`). No bone piles or hides: no such fill assets exist yet.
+- **Checked offline:** `Saved/TrollFill/layout.py` (walls 2.5 m apart except the old hut-pit pair, no lane through a wall, door fronts clear, every prop off walls, lanes and door fronts). Pictures `Docs/TrollTown/fill_0.png` (overview), `fill_2.png`, `fill_3.png`.

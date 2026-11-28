@@ -119,7 +119,6 @@ StorageCorner,25.50,9.60,-90,7005,1,-1,steele: north of the smithy,Steele
 Workbench,30.50,2.00,0,7006,1,-1,steele: behind the smithy,Steele
 ShopFront,-19.23,4.44,0,7007,1,-1,steele: store front,Steele
 BarrelRow,-19.43,-0.96,0,7008,1,-1,steele: store front,Steele
-PlanterPair,-0.99,15.73,90,7009,1,-1,steele: bank door,Steele
 SackCorner,-1.18,-14.78,-90,7010,1,-1,steele: ore market,Steele
 StorageCorner,5.22,-14.78,-90,7011,1,-1,steele: ore market,Steele
 WashingCorner,-17.50,-8.50,90,7012,1,-1,steele: by the well,Steele
@@ -136,23 +135,6 @@ SteeleLamp,37.60,44.40,45,7022,1,-1,steele: street lamp,Steele
 SteeleLamp,15.63,-23.58,-34,7023,1,-1,steele: street lamp,Steele
 Junction,-13.22,2.90,0,7024,1,-1,steele: sign where the high street leaves the yard,Steele
 Junction,-95.08,70.65,0,7025,1,-1,steele: sign where the road turns north,Steele
-DoorstepBench,-33.89,29.21,122,7026,1,-1,steele: House1 doorstep,Steele
-FrontPots,-44.37,34.37,122,7027,1,-1,steele: House2 doorstep,Steele
-DoorstepPots,-60.97,47.10,122,7028,1,-1,steele: House3 doorstep,Steele
-DoorstepBox,-41.84,17.12,-58,7029,1,-1,steele: House4 doorstep,Steele
-DoorstepCandles,-52.04,26.11,-58,7030,1,-1,steele: House5 doorstep,Steele
-DoorstepBench,29.81,-23.07,135,7031,1,-1,steele: House6 doorstep,Steele
-FrontPots,18.71,-33.93,-45,7032,1,-1,steele: House7 doorstep,Steele
-DoorstepPots,38.03,-36.92,225,7033,1,-1,steele: House8 doorstep,Steele
-DoorstepBox,-26.92,-19.14,42,7034,1,-1,steele: House9 doorstep,Steele
-DoorstepCandles,-27.31,-35.68,222,7035,1,-1,steele: House10 doorstep,Steele
-DoorstepBench,11.01,29.83,70,7036,1,-1,steele: House11 doorstep,Steele
-WoodStack,-24.37,28.05,122,7037,1,-1,steele: House1 side yard,Steele
-GardenTools,-51.13,45.93,122,7038,1,-1,steele: House3 side yard,Steele
-WashingCorner,-60.65,25.43,-58,7039,1,-1,steele: House5 side yard,Steele
-LogCorner,9.87,-32.68,-45,7040,1,-1,steele: House7 side yard,Steele
-VegCorner,-24.12,-9.97,42,7041,1,-1,steele: House9 side yard,Steele
-StumpCorner,17.79,36.62,70,7042,1,-1,steele: House11 side yard,Steele
 CartCorner,50.00,57.00,225,7043,1,-1,steele: quarry - ore cart,Steele
 BarrelRow,47.00,63.00,135,7044,1,-1,steele: quarry,Steele
 RockGroup,90.00,62.00,0,7045,1,-1,steele: quarry face,Steele
@@ -179,3 +161,32 @@ LampPillar,67.77,-37.15,0,163,0,-1,street lamp on the southeast road,
 LampPillar,-13.90,16.53,0,164,0,-1,street lamp on the castle path,
 LampStone,-8.68,30.87,0,165,0,-1,street lamp on the castle path,
 Gallows,68.00,-15.00,0,171,0,-1,gallows southeast of the graveyard; stairs face the town,
+# Steele Creek troll camp filler (trollfill 2026-11-28): campfires, stores, carts, woodpiles, boulders between the huts; the pit moved to the middle (Saved/TrollFill/layout.py checks them against walls, doors and lanes)
+RingCorner,-13.80,15.00,45,7100,1,-1,steele: troll camp filler,Steele
+RingCorner,-13.80,31.50,135,7101,1,-1,steele: troll camp filler,Steele
+Campsite,-22.00,-8.00,20,7102,1,-1,steele: troll camp filler,Steele
+Campsite,-14.00,-30.00,-60,7103,1,-1,steele: troll camp filler,Steele
+Campsite,-48.00,0.00,100,7104,1,-1,steele: troll camp filler,Steele
+BarrelRow,-35.00,49.00,-30,7105,1,-1,steele: troll camp filler,Steele
+BarrelRow,22.00,64.00,200,7106,1,-1,steele: troll camp filler,Steele
+BarrelRow,40.00,-12.00,160,7107,1,-1,steele: troll camp filler,Steele
+CartCorner,-2.00,-30.00,10,7108,1,-1,steele: troll camp filler,Steele
+CartCorner,-48.00,14.00,-70,7109,1,-1,steele: troll camp filler,Steele
+WoodStack,25.00,-38.00,130,7110,1,-1,steele: troll camp filler,Steele
+WoodStack,-58.00,32.00,60,7111,1,-1,steele: troll camp filler,Steele
+LogCorner,0.00,64.00,190,7112,1,-1,steele: troll camp filler,Steele
+LogCorner,46.00,12.00,-100,7113,1,-1,steele: troll camp filler,Steele
+SackCorner,-16.00,-46.00,30,7114,1,-1,steele: troll camp filler,Steele
+SackCorner,10.00,-24.00,-150,7115,1,-1,steele: troll camp filler,Steele
+Garrison,-62.00,24.00,80,7116,1,-1,steele: troll camp filler,Steele
+Garrison,-14.00,-43.00,-20,7117,1,-1,steele: troll camp filler,Steele
+Garrison,-19.00,63.00,170,7118,1,-1,steele: troll camp filler,Steele
+Garrison,42.00,-22.00,-120,7119,1,-1,steele: troll camp filler,Steele
+Boulders,-40.00,-12.00,15,7120,1,-1,steele: troll camp filler,Steele
+Boulders,52.00,-16.00,75,7121,1,-1,steele: troll camp filler,Steele
+Boulders,-62.00,10.00,200,7122,1,-1,steele: troll camp filler,Steele
+Boulders,40.00,32.00,-40,7123,1,-1,steele: troll camp filler,Steele
+FallenTree,-50.00,-16.00,35,7124,1,-1,steele: troll camp filler,Steele
+FallenTree,46.00,26.00,-65,7125,1,-1,steele: troll camp filler,Steele
+StumpCorner,-44.00,55.00,110,7126,1,-1,steele: troll camp filler,Steele
+StumpCorner,-8.00,-56.00,-10,7127,1,-1,steele: troll camp filler,Steele
