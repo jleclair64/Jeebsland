@@ -66,6 +66,7 @@ void AKnightCharacter::FillAnimInput(JeebAnim::FInput& In) const
 	In.bShieldArm = !bIsWizard && ShieldActive() && !bShieldBack && !bStowed;
 	In.bWizHold = bIsWizard && WizardBookHeld && !bStowed && !bSwinging && !bFishing && !bDrinking;   // (2026-11-22: his book, ball or pipe held out on his left palm)
 	if (bOnBroom || bSmithOpen) In.bWizHold = false;   // (2026-11-24: his off hand is on the broom, the item is hidden)
+	In.bTorchHold = TorchInHand();   // (2026-11-28: thumb up, the fist closed round the handle)
 	if (TorchInHand()) In.bWizHold = true;   // (2026-11-27: a lit torch, any class: the same forearm-forward hold as the wizard's book, so walking never swings it; KnightCharacterLight.cpp)
 	static IConsoleVariable* LeanTest = IConsoleManager::Get().RegisterConsoleVariable(TEXT("jeeb.Test.BroomLean"), 0, TEXT("Test pictures: show the broom sprint lean while hovering (looks only)."), ECVF_Default);
 	In.bBroomSprint = BroomSprinting() || (bOnBroom && LeanTest->GetInt() != 0);
