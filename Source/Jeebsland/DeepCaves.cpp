@@ -553,7 +553,7 @@ namespace
 				for (int32 k = 0; k < 16; ++k)
 				{
 					FVector P = RoomPoint(R, S.FRandRange(-0.8f, 0.8f), S.FRandRange(-0.8f, 0.8f)); P.Z = FloorUnder(P + FVector(0.f, 0.f, 150.f)) + 4.f;
-					Mesh(TEXT("/Game/Props/SM_BoneClub.SM_BoneClub"), FTransform(FRotator(S.FRandRange(-8.f, 8.f), S.FRandRange(0.f, 360.f), 88.f), P, FVector(S.FRandRange(0.7f, 1.3f))), false);
+					Mesh(TEXT("/Game/Props/SM_TrollClub.SM_TrollClub"), FTransform(FRotator(S.FRandRange(-8.f, 8.f), S.FRandRange(0.f, 360.f), 88.f), P, FVector(S.FRandRange(0.7f, 1.3f))), false);
 				}
 				break;
 			case ERoom::Library:

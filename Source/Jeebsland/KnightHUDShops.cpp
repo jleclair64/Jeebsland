@@ -232,9 +232,9 @@ void AKnightHUD::DrawSmithScreen(AKnightCharacter* Knight)
 		Gauge(PX + PW - 330.f, PY + 86.f, 290.f, 9.f, Need > 0 ? float(Into) / float(Need) : 0.f, FLinearColor(0.9f, 0.4f, 0.2f));
 	}
 	// Kind list (two columns): the furnace's bars first (-2), then every kind of gear, then arrows (-1)
-	static const int32 Kinds[21] = { -2, K_Sword, K_Axe, K_Pickaxe, K_Spear, K_Broadsword, K_BattleAxe, K_Wand, K_Staff, K_Bow, K_Longbow, K_Crossbow, K_Rod, K_Shield, K_Helmet, K_Chest, K_Shoulders, K_Gauntlets, K_Boots, -1, -3 };   // (-3: torches, 2026-11-27)
-	SmithKindIdx = FMath::Clamp(SmithKindIdx, 0, 20);
-	for (int32 i = 0; i < 21; ++i)
+	static const int32 Kinds[22] = { -2, K_Sword, K_Dagger, K_Axe, K_Pickaxe, K_Spear, K_Broadsword, K_BattleAxe, K_Wand, K_Staff, K_Bow, K_Longbow, K_Crossbow, K_Rod, K_Shield, K_Helmet, K_Chest, K_Shoulders, K_Gauntlets, K_Boots, -1, -3 };   // (-3: torches, 2026-11-27)
+	SmithKindIdx = FMath::Clamp(SmithKindIdx, 0, 21);
+	for (int32 i = 0; i < 22; ++i)
 	{
 		const float X = PX + 30.f + (i / 11) * 160.f, Y = PY + 118.f + (i % 11) * 37.f;
 		const FString Nm = Kinds[i] == -3 ? FString(TEXT("Torches")) : Kinds[i] == -2 ? FString(TEXT("Bars (furnace)")) : Kinds[i] < 0 ? FString(TEXT("Arrows")) : FString(KindName(Kinds[i]));

@@ -65,7 +65,9 @@ namespace WeaponDesign
 		case JeebItems::K_Staff: return 126.f;   // (the model's orb, 132 cm from the grip)
 		case JeebItems::K_Wand: return 43.f;
 		case JeebItems::K_Club: return 100.f;   // (the troll's club: its head ends about 100 cm from the grip, 2026-11-19)
-		case JeebItems::K_BoneClub: return 100.f;   // (the bone club, sized to the same reach as the wooden club, 2026-11-27)
+		case JeebItems::K_BoneClub: return 100.f;   // (the spiked club, same reach as the wooden club)
+		case JeebItems::K_GoblinClub: return 100.f;   // (the goblin club, same reach, 2026-11-28)
+		case JeebItems::K_Dagger: return 34.f;   // (the dagger: its point about 34 cm from the grip, 2026-11-28)
 		default: return 70.f;
 		}
 	}
