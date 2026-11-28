@@ -2,6 +2,8 @@
 #include "Terrain.h"
 #include "OakForest.h"
 #include "Misc/Crc.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "JeebTuning.h"
 #include "Algo/Reverse.h"
 #include "SilverPoint.h"
@@ -578,7 +580,7 @@ namespace
 		constexpr float Rs = 7400.f;        // the level top's radius (the cobbles reach 64 m, the walls 60 m)
 		constexpr float Re = 7700.f;        // where the road meets the village (on the Oak Hill road's old line)
 		constexpr float Hb = 200.f;         // the slopes' foot (the land round it wins where it is higher)
-		constexpr float RoadRun = 20000.f, SideRun = 24000.f, RoadExp = 1.0f, SideExp = 1.6f;   // (round 2: the road side can reach no further than the old road's start, the far side no further than the caves)   // the slopes: run from the top's edge to the foot, and the profile's curve
+		constexpr float RoadRun = 22500.f, SideRun = 24000.f, RoadExp = 1.0f, SideExp = 1.6f;   // (round 2: the road side can reach no further than the old road's start, the far side no further than the caves)   // the slopes: run from the top's edge to the foot, and the profile's curve
 		constexpr float LegDeg = 65.f, Hairpin = 800.f, Bench = 300.f, Bank = 1.3f;   // the road: its legs' ends either side of the way in, hairpin radius, level half width, steepest bank (52 deg: round 2, the legs stacked closer on the steeper peak; the cuts between them are rock)
 		constexpr float CliffFull = 42.f, CliffNone = 78.f;   // degrees from the cliff's middle (opposite the way in)
 		constexpr float Lip = 8400.f;        // cm from the middle to the cliff's lip, on average
@@ -630,6 +632,39 @@ namespace
 			}();
 			return E;
 		}
+		// (2026-11-28, owner: a hand-shaped mountain) the painted height map, Content/Data/SilverMount.r16 (Tools/silver_heightmap.js): the
+		// massif's smooth shape, in the mountain's own frame (+X along the way in). Integers in the file, the same float maths on every machine.
+		struct FMap { int32 N = 0, Cell = 200; TArray<uint16> V; };
+		const FMap& Map()
+		{
+			static const FMap M = []()
+			{
+				FMap R; TArray<uint8> B;
+				const FString Path = FPaths::ProjectContentDir() / TEXT("Data/SilverMount.r16");
+				if (!FFileHelper::LoadFileToArray(B, *Path) || B.Num() < 16 || FMemory::Memcmp(B.GetData(), "SMH1", 4) != 0)
+				{ UE_LOG(LogTemp, Error, TEXT("JEEBMOUNT map: %s missing or bad: the mountain is flat"), *Path); return R; }
+				int32 Hd[3]; FMemory::Memcpy(Hd, B.GetData() + 4, 12);
+				if (B.Num() < 16 + Hd[0] * Hd[0] * 2) return R;
+				R.N = Hd[0]; R.Cell = Hd[1]; R.V.SetNumUninitialized(R.N * R.N);
+				FMemory::Memcpy(R.V.GetData(), B.GetData() + 16, R.N * R.N * 2);
+				UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT map: %dx%d at %d cm; hash=%08x"), R.N, R.N, R.Cell, FCrc::MemCrc32(R.V.GetData(), R.V.Num() * 2));
+				return R;
+			}();
+			return M;
+		}
+		// the map's height (world cm) at a point given in the mountain's frame (Lx along the way in, Ly to its left), from the centre
+		float MapLocal(float Lx, float Ly)
+		{
+			const FMap& M = Map();
+			if (M.N < 2) return Hb;
+			const float Hf = 0.5f * (M.N - 1);
+			const float Gx = FMath::Clamp(Lx / M.Cell + Hf, 0.f, M.N - 1.001f), Gy = FMath::Clamp(Ly / M.Cell + Hf, 0.f, M.N - 1.001f);
+			const int32 I = FMath::FloorToInt(Gx), J = FMath::FloorToInt(Gy);
+			const float Fx = Gx - I, Fy = Gy - J;
+			const uint16* D = M.V.GetData(); const int32 N = M.N;
+			return Hb + FMath::Lerp(FMath::Lerp(float(D[I * N + J]), float(D[(I + 1) * N + J]), Fx), FMath::Lerp(float(D[I * N + J + 1]), float(D[(I + 1) * N + J + 1]), Fx), Fy);
+		}
+		float MapPolar(float R, float Phi, float PhiE) { const float A = Phi - PhiE; return MapLocal(R * FMath::Cos(A), R * FMath::Sin(A)); }
 		// the mountain's own shape at P (world cm), before the land round it and the road; OutW how much of the ground it is, OutHollow
 		// -1 .. 1 (a gully, or the shady north side: more snow), OutLedge on a cliff ledge well in from both edges
 		float Shape(const FVector2D& P, float& OutW, float* OutHollow = nullptr, bool* OutLedge = nullptr)
@@ -641,13 +676,14 @@ namespace
 			float Exp, RoadW;
 			const float Run = RunAt(Phi, En.PhiE, &Exp, &RoadW);
 			OutW = 1.f - Smooth(Rs + Run - 2500.f, Rs + Run + 1500.f, R);
+			OutW = FMath::Max(OutW, Smooth(0.f, 600.f, MapPolar(R, Phi, En.PhiE) - Hb));   // (the painted map reaches a little further than the formula's run in places: it stays whole)
 			if (OutLedge) *OutLedge = false;
 			float H = SilverTop, Hollow = 0.f;
 			if (R > Rs)
 			{
 				const float T = (R - Rs) / Run;
-				const float Tp = FMath::Sqrt(T * T + 0.0025f) - 0.05f;   // (the top's edge rounded over, about 8 m)
-				H = Hb + (SilverTop - Hb) * FMath::Pow(FMath::Max(0.f, 1.f - Tp), Exp);
+				H = MapPolar(R, Phi, En.PhiE);   // (2026-11-28: the painted map, a rounded dome with smooth shoulders; Exp no longer shapes it)
+				(void)Exp;
 				// (round 2, 2026-11-28: "a craggy, natural BotW-mountain silhouette") ridges and buttresses running down from the top at three
 				// unrelated sizes (ridged noise round the peak, twisting a little with height), gullies between them, and small crags; strongest
 				// half way down and gentle on the road's side
@@ -658,18 +694,9 @@ namespace
 				const float Rg2 = 1.f - FMath::Abs(FMath::PerlinNoise2D(Dn * 6.1f + FVector2D(-4.6f, 2.2f + 1.1f * Tc)));
 				const float Rg3 = 1.f - FMath::Abs(Perlin(Q, 1400.f, 7.3f, 0.6f));
 				const float Crag = 1.f - 0.7f * RoadW;
-				const float Ridge = 2600.f * (Rg1 * Rg1 - 0.45f) + 1100.f * (Rg2 * Rg2 - 0.45f) + 350.f * (Rg3 * Rg3 - 0.45f);
+				const float Ridge = 0.55f * 2600.f * (Rg1 * Rg1 - 0.45f) + 1100.f * (Rg2 * Rg2 - 0.45f) + 350.f * (Rg3 * Rg3 - 0.45f);
 				H += Bell * (FMath::Lerp(1600.f, 450.f, RoadW) * N + Crag * Ridge) + 90.f * Perlin(P, 650.f, 5.5f, -3.1f) * FMath::Min(T * 8.f, 1.f);
 				Hollow = -N * Bell - Bell * Crag * (Rg1 * Rg1 - 0.45f);
-			}
-			// the peak's own crown: two broad snowy knolls on the rim either side, 22 m and 15 m over the village (a peak, not a table top),
-			// rounded (an S-curve, never steeper than about 35 degrees, so no stone walls)
-			for (int32 k = 0; k < 2; ++k)
-			{
-				const float Pk = En.PhiE + (k ? 1.f : -1.f) * FMath::DegreesToRadians(88.f + 4.f * k);
-				const FVector2D Kc = Mid() + FVector2D(FMath::Cos(Pk), FMath::Sin(Pk)) * (12500.f + 300.f * k);
-				const float Rk = 5000.f - 700.f * k, Dk = float(FVector2D::Distance(P, Kc)) * (1.f + 0.15f * Perlin(P, 1500.f, 2.4f + k, -1.1f));
-				if (Dk < Rk) { const float U = 1.f - Dk / Rk; H = FMath::Max(H, SilverTop - 1500.f + (3700.f - 700.f * k) * U * U * (3.f - 2.f * U) + 120.f * Perlin(P, 600.f, 4.f, 9.f + k) * U); }
 			}
 			// the cliff, opposite the way in: the top runs level to a ragged lip, then four drops with ledges between (3 to 14 m deep), a lower
 			// wall, and a scree apron at its foot; its sides end raggedly (the fade's bearing broken by noise) with rubble, not in a straight cut
@@ -680,8 +707,7 @@ namespace
 				// (round 2: toward its sides the lip steps out down the slope and every drop shrinks with it, so the cliff tapers into the slopes
 				// instead of standing as a square block)
 				const float Lp = Lip + 420.f * Perlin(P, 2600.f, 8.1f, -0.7f) + 230.f * Perlin(P, 900.f, -2.6f, 4.9f) + 7000.f * (1.f - A);
-				const float Tl = FMath::Max(Lp - Rs, 0.f) / Run, Tpl = FMath::Sqrt(Tl * Tl + 0.0025f) - 0.05f;
-				const float Ztop = FMath::Lerp(Hb + (SilverTop - Hb) * FMath::Pow(FMath::Max(0.f, 1.f - Tpl), Exp), SilverTop, Smooth(0.45f, 0.95f, A));
+				const float Ztop = MapPolar(FMath::Max(Lp, Rs), Phi, En.PhiE);   // (the lip follows the rounded shoulders, so the cliff never stands up as a slab over them)
 				const float Sc = FMath::Clamp((Ztop - Hb) / (SilverTop - Hb), 0.15f, 1.f);
 				const float E = R - Lp;
 				float Wl[4], Zl[4];
@@ -695,7 +721,7 @@ namespace
 				}
 				float Hc = 0.f, E0 = 0.f;
 				int32 k = 0;
-				if (E < 0.f) Hc = FMath::Lerp(H, SilverTop, Smooth(0.45f, 0.95f, A));   // (the level top runs to the lip only in the middle: toward its sides the slopes round off first, so it never stands as a square block)
+				if (E < 0.f) Hc = H;   // (in from the lip: the dome itself)
 				else
 				{
 					for (; k < 4; ++k) { if (E < E0 + Wl[k]) break; E0 += Wl[k]; }
@@ -720,12 +746,15 @@ namespace
 
 		// the road: its line, its height along it, and the pieces its banks are worked out by
 		struct FChunk { int32 A, B; FBox2D Box; float Lo, Hi; };
+		// (2026-11-28, owner: houses along the mountain road) a level round pad beside the road at the road's height, its house facing the road
+		struct FPad { FVector2D C; float Z = 0.f, R = 0.f, FaceYaw = 0.f; bool bWiz = false; };
 		struct FMountRoad
 		{
 			TArray<FVector2D> Line;   // 60 cm, from the foot (the old line's point iF) to the middle
 			TArray<FVector2D> Q;      // every ~2 m over the mountain part
 			TArray<float> Z;
 			TArray<FChunk> Chunks;
+			TArray<FPad> Pads;
 			float Grade = 0.f, Len = 0.f, Z0 = 0.f;
 			uint32 Hash = 0;
 		};
@@ -745,10 +774,15 @@ namespace
 				M.Z0 = FMath::Lerp(Hf, FMath::Max(Hf, Shape(F, W0)), W0);
 				auto Rinv = [&](float Z, float Phi)
 				{
-					float Exp; const float Run = RunAt(Phi, En.PhiE, &Exp);
-					const float Fr = FMath::Clamp((Z - Hb) / (SilverTop - Hb), 0.f, 1.f);
-					const float Tp = 1.f - FMath::Pow(Fr, 1.f / Exp);
-					return Rs + Run * FMath::Sqrt(FMath::Max(0.f, FMath::Square(Tp + 0.05f) - 0.0025f));
+					// (the painted map: walk out along the bearing to where the map falls to Z, 1 m steps, then in between)
+					float Rp = Rs, Hp = MapPolar(Rs, Phi, En.PhiE);
+					for (float Rr = Rs + 100.f; Rr < JeebOpen::SilverReach; Rr += 100.f)
+					{
+						const float Hr = MapPolar(Rr, Phi, En.PhiE);
+						if (Hr <= Z) return Hp > Hr ? Rp + (Rr - Rp) * (Hp - Z) / (Hp - Hr) : Rr;
+						Rp = Rr; Hp = Hr;
+					}
+					return JeebOpen::SilverReach;
 				};
 				const FVector2D H0 = (F - L[FMath::Max(En.iF - 30, 0)]).GetSafeNormal();   // (the old road's heading at the foot)
 				const FVector2D Df = F - C;
@@ -759,9 +793,10 @@ namespace
 				float Targets[NL];
 				for (int32 k = 0; k < NL; ++k) Targets[k] = k == NL - 1 ? En.PhiE - S1 * EndOff : En.PhiE + ((k & 1) ? -S1 : S1) * Leg;
 				// one trace of the road at grade G: returns its height at the end and fills the points (every 4 m)
+				TArray<FVector2D> PinC, PinOut, LegMid;   // (the last trace's hairpins: centre and outward way; each leg's middle)
 				auto Trace = [&](float G, TArray<FVector2D>& Pts) -> float
 				{
-					Pts.Reset();
+					Pts.Reset(); PinC.Reset(); PinOut.Reset(); LegMid.Reset();
 					constexpr float Ds = 100.f;
 					FVector2D P = F; float Z = M.Z0, S = 0.f;
 					float Phi = PhiF, Off = Df.Size() - Rinv(Z, Phi);
@@ -769,6 +804,7 @@ namespace
 					for (int32 Lg = 0; Lg < NL; ++Lg)
 					{
 						const float Sign = Ang(Targets[Lg] - Phi) >= 0.f ? 1.f : -1.f;
+						TArray<FVector2D> LegPts;
 						for (int32 k = 0; k < 40000; ++k)
 						{
 							const FVector2D D = P - C;
@@ -782,15 +818,18 @@ namespace
 							if (Lg == 0 && S < 4000.f) V = (FMath::Lerp(H0 * Ds, V, Smooth(0.f, 4000.f, S))).GetSafeNormal() * Ds;   // (on from the old road's heading)
 							P += V; Z += G * Ds; S += Ds;
 							Off *= 0.975f;
+							LegPts.Add(P);
 							if (++StepN % 4 == 0) Pts.Add(P);
 							const FVector2D D2 = P - C;
 							if (Sign * Ang(Targets[Lg] - FMath::Atan2(D2.Y, D2.X)) <= 0.f) break;
 						}
+						if (LegPts.Num()) LegMid.Add(LegPts[LegPts.Num() / 2]);
 						if (Lg == NL - 1) break;
 						// a hairpin: a half circle turning in toward the top
 						const FVector2D D = P - C;
 						const FVector2D Rad = D.GetSafeNormal(), Tan(-Rad.Y * Sign, Rad.X * Sign), In = -Rad;
 						const FVector2D Qc = P + In * Hairpin;
+						PinC.Add(Qc); PinOut.Add(Tan);
 						const int32 Ns = FMath::CeilToInt(PI * Hairpin / Ds);
 						for (int32 k = 1; k <= Ns; ++k)
 						{
@@ -843,7 +882,45 @@ namespace
 					for (int32 i = Ch.A; i <= Ch.B; ++i) { Ch.Box += M.Q[i]; Ch.Lo = FMath::Min(Ch.Lo, M.Z[i]); Ch.Hi = FMath::Max(Ch.Hi, M.Z[i]); }
 					M.Chunks.Add(Ch);
 				}
-				M.Hash = FCrc::MemCrc32(M.Line.GetData(), M.Line.Num() * sizeof(FVector2D));
+				// houses along the road (owner, 2026-11-28): on the outside of hairpins 1, 3 and 5 and beside the middles of the legs, on level
+				// pads at the road's height, each kept clear of every part of the road by its bench and 1.5 m, and of the other pads
+				{
+					auto Near = [&](const FVector2D& P, float& OutZ) { float B = 1.0e18f; for (int32 i = 0; i < M.Q.Num(); ++i) { const float D = FVector2D::DistSquared(P, M.Q[i]); if (D < B) { B = D; OutZ = M.Z[i]; } } return FMath::Sqrt(B); };
+					struct FCand { FVector2D Base, Out; bool bPin; };
+					TArray<FCand> Cands;
+					for (int32 k = 0; k < PinC.Num(); k += 2) Cands.Add({ PinC[k], PinOut[k], true });
+					for (int32 k = 1; k < LegMid.Num() - 1; ++k)
+					{
+						const FVector2D Rad = (LegMid[k] - C).GetSafeNormal();
+						Cands.Add({ LegMid[k], (k & 1) ? Rad : -Rad, false });
+					}
+					for (int32 k = 0; k < PinC.Num(); k += 2) if (k + 1 < PinC.Num()) Cands.Add({ PinC[k + 1], PinOut[k + 1], true });
+					for (int32 c = 0; c < Cands.Num() && M.Pads.Num() < 7 && !FParse::Param(FCommandLine::Get(), TEXT("NoMountHouses")); ++c)
+					{
+						FPad Pd; Pd.bWiz = (M.Pads.Num() & 1) == 1;
+						Pd.R = Pd.bWiz ? 550.f : 800.f;
+						const bool bPin = Cands[c].bPin;
+						const float Off = (bPin ? Hairpin : 0.f) + Bench + 150.f + Pd.R;
+						bool bOk = false;
+						for (float Extra = 0.f; Extra <= 600.f && !bOk; Extra += 200.f)
+						{
+							Pd.C = Cands[c].Base + Cands[c].Out * (Off + Extra);
+							float Zn = 0.f;
+							if (Near(Pd.C, Zn) < Bench + 150.f + Pd.R) continue;
+							bOk = FVector2D::Distance(Pd.C, C) > Rs + 1500.f;
+							for (const FPad& O : M.Pads) if (FVector2D::Distance(O.C, Pd.C) < O.R + Pd.R + 600.f) bOk = false;
+							float Zr = 0.f; Near(Pd.C - Cands[c].Out * (Off + Extra), Zr);
+							Pd.Z = Zr;
+						}
+						if (!bOk) { UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT house spot %d skipped (too close to the road or another house)"), c); continue; }
+						const FVector2D Face = -Cands[c].Out;
+						Pd.FaceYaw = FMath::RadiansToDegrees(FMath::Atan2(Face.Y, Face.X));
+						M.Pads.Add(Pd);
+						UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT house pad %d (%s, %s) at %.0f %.0f, %.1f m up, %.1f m across, facing %.0f"), M.Pads.Num(), Cands[c].bPin ? TEXT("hairpin") : TEXT("leg"), Pd.bWiz ? TEXT("wizard home") : TEXT("thatched house"), Pd.C.X, Pd.C.Y, Pd.Z / 100.f, Pd.R / 50.f, Pd.FaceYaw);
+					}
+					for (const FPad& Pd : M.Pads) { M.Hash = FCrc::MemCrc32(&Pd.C, sizeof(FVector2D), M.Hash); M.Hash = FCrc::MemCrc32(&Pd.Z, sizeof(float), M.Hash); }
+				}
+				M.Hash = FCrc::MemCrc32(M.Line.GetData(), M.Line.Num() * sizeof(FVector2D), M.Hash);
 				M.Hash = FCrc::MemCrc32(M.Z.GetData(), M.Z.Num() * sizeof(float), M.Hash);
 				UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT road: foot %.0f %.0f (ground %.1f m), way in on bearing %.0f deg, %.0f m of climb at %.1f%% (%.1f deg), %d bank pieces, %d points; hash=%08x"),
 					F.X, F.Y, M.Z0 / 100.f, FMath::RadiansToDegrees(En.PhiE), M.Len / 100.f, M.Grade * 100.f, FMath::RadiansToDegrees(FMath::Atan(M.Grade)), M.Chunks.Num(), M.Line.Num(), M.Hash);
@@ -912,6 +989,13 @@ float JeebOpen::SilverMount(float X, float Y, float H)
 	W *= SM::RiverKeep(X, Y);   // (round 2: the foot never fills a river: it eases down to the bank)
 	if (D2 < FMath::Square(SM::Rs + 200.f)) Hm += SM::RollAt(P);
 	float Out = FMath::Lerp(H, FMath::Max(H, Hm), W);
+	for (const SM::FPad& Pd : SM::Road().Pads)   // (the houses' pads: level, banks like the road's)
+	{
+		const float E = float(FVector2D::Distance(P, Pd.C)) - Pd.R;
+		if (E > 6000.f) continue;
+		const float Ms = E < -50.f ? 0.f : (E > 150.f ? E - 50.f : FMath::Square(E + 50.f) / 400.f);
+		Out = FMath::Clamp(Out, Pd.Z - SM::Bank * Ms, Pd.Z + SM::Bank * Ms);
+	}
 	if (SM::Road().Chunks.Num()) Out = FMath::Lerp(Out, SM::RoadBanks(P, Out), 1.f - Smooth(SilverReach - 3000.f, SilverReach, FMath::Sqrt(D2)));
 	return Out;
 }
@@ -1251,4 +1335,20 @@ const TArray<JeebOpen::FSite>& JeebOpen::Sites()
 		return A;
 	}();
 	return All;
+}
+
+// (2026-11-28) the houses along the mountain road: where they stand, which way their doors face, and whether P is on a pad
+void JeebOpen::SilverRoadHouses(TArray<FSilverHouse>& Out)
+{
+	Out.Reset();
+	if (SM::Entry().Road < 0) return;
+	for (const SM::FPad& Pd : SM::Road().Pads) { FSilverHouse H; H.Pos = Pd.C; H.FaceYaw = Pd.FaceYaw; H.bWizard = Pd.bWiz; H.Radius = Pd.R; Out.Add(H); }
+}
+bool JeebOpen::SilverOnPad(float X, float Y, float Margin)
+{
+	if (SM::Entry().Road < 0 || SM::tBuilding) return false;
+	const FVector2D P(X, Y);
+	if (FVector2D::DistSquared(P, SM::Mid()) > FMath::Square(SilverReach)) return false;
+	for (const SM::FPad& Pd : SM::Road().Pads) if (FVector2D::Distance(P, Pd.C) < Pd.R + Margin) return true;
+	return false;
 }

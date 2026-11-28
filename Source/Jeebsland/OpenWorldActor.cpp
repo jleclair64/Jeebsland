@@ -230,6 +230,21 @@ void AOpenWorld::BuildHouses()
 			UE_LOG(LogTemp, Log, TEXT("JEEBSILVER plot %s (%s) at %.0f %.0f yaw %.0f door %.0f: road %.0f cm off, walls reach %.0f m from the middle"), Ps[i].Id, Ps[i].Kind, Ps[i].Centre.X, Ps[i].Centre.Y, Ps[i].Yaw, Ps[i].DoorYaw, Road, Far / 100.f);
 		}
 	}
+	{
+		// (2026-11-28, owner) houses along Silver Point's mountain road: thatched Oak Hill houses and wizard homes on level pads, doors to the road
+		TArray<JeebOpen::FSilverHouse> RoadHouses;
+		JeebOpen::SilverRoadHouses(RoadHouses);
+		const JeebOakHill::FModel* WizModel = JeebOakHill::FindModel(TEXT("SilverHome"));
+		FKit* Wiz = WizModel ? SilverKits.Find(TEXT("Home")) : nullptr;
+		FKit WizOwn;
+		if (WizModel && !Wiz) { WizOwn = Load(WizModel, TEXT("/Game/TownLab/Silver/SM_TL_SPHome")); Wiz = &WizOwn; }
+		for (int32 i = 0; i < RoadHouses.Num(); ++i)
+		{
+			const JeebOpen::FSilverHouse& Hs = RoadHouses[i];
+			const FKit& K = (Hs.bWizard && Wiz) ? *Wiz : House;
+			Put(K, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), *FString::Printf(TEXT("Silver Point road house %d"), i + 1));
+		}
+	}
 	for (const JeebOpen::FSite& S : JeebOpen::Sites())
 	{
 		if (FCString::Strcmp(S.Name, TEXT("Silver Point")) == 0 && JeebSilver::Plots().Num() > 0) continue;

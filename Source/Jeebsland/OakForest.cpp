@@ -1072,7 +1072,7 @@ struct FOakForestBuild
 				if (Fr > 0.68f + 0.12f * Wood) continue;   // (the treeline: ragged, about two thirds up)
 				const float Thin = JeebWorld::Smooth(0.45f, 0.7f, Fr);   // (fewer toward it)
 				if (Wood + 0.9f * Keep - 0.2f < 0.35f + 0.6f * Thin) continue;
-				if (JeebTerrain::PathClearance(P.X, P.Y) < 500.f) continue;
+				if (JeebTerrain::PathClearance(P.X, P.Y) < 500.f || JeebOpen::SilverOnPad(P.X, P.Y, 400.f + Kinds[K_Full1].Crown)) continue;
 				const float Sn = JeebOpen::Snow(P.X, P.Y, Z, Up);
 				if (Sn > 0.6f) continue;
 				int32 Kind; float Scale;
