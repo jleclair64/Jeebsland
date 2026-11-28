@@ -492,3 +492,4 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON: Blender's voxel remesh cannot tell inside from outside on loose open triangles (it returned a lattice); give every triangle thickness (Solidify) first so each is a closed slab, then remesh.
 - LESSON: never bake a tangent normal map from a shattered model's own surface (the shards bake in as speckle); bake it from a clean fine surface (the voxel mesh), and unwrap on a heavily smoothed copy of the new mesh so fur tufts and lumps do not each become a UV island.
 - LESSON: an Unreal startup command run from a script needs `-Multiprocess -LiveCoding=false -abslog=` like every other run, or it sits at the startup SDK check while another build runs.
+- Generic held-item framing: when a change concerns an item's far end (flame, smoke, helmet clearance), frame the test pictures so that end is visible; a crop that hides it cannot pass. (torchgrip 2026-11-28)

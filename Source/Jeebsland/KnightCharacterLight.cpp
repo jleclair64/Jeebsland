@@ -34,13 +34,13 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
-static TAutoConsoleVariable<FString> CVarTorchHold(TEXT("jeeb.Torch.Hold"), TEXT("3,0,-1,-12,0,0,1"),
-	TEXT("The torch in the left hand: x,y,z (cm, x forward along the forearm, z up) of its grip from the hand bone, pitch,yaw,roll (degrees; pitch < 0 leans the head forward), scale."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarTorchHold(TEXT("jeeb.Torch.Hold"), TEXT("0,0,0,0,0,-12,1"),
+	TEXT("The torch in the closed left fist (2026-11-28): x,y,z (cm, from the fist's hole; z along the hole's line, up; x forward) of the torch's grip (the leather wrap, the model's origin), pitch,yaw,roll (degrees; pitch < 0 leans the head forward), scale."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTorchFlameUp(TEXT("jeeb.Torch.FlameUp"), 38.f, TEXT("How far above the grip, along the torch, the flame's foot sits (cm; the head's top is about 48)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTorchFlameSize(TEXT("jeeb.Torch.FlameSize"), 1.f, TEXT("The torch flame's size (x the built-in sizes)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTorchFlameBright(TEXT("jeeb.Torch.FlameBright"), 1.f, TEXT("The torch flame's brightness on screen (x)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTorchCardSpin(TEXT("jeeb.Torch.CardSpin"), 0.f, TEXT("Turns the flame cards about their faces (degrees; for fitting the card's picture upright)."), ECVF_Default);
-static TAutoConsoleVariable<int32> CVarTorchEmbers(TEXT("jeeb.Torch.Embers"), 1, TEXT("1: embers and a thin smoke wisp rise from the held torch (this machine only); 0: none."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarTorchEmbers(TEXT("jeeb.Torch.Embers"), 1, TEXT("1: embers rise from the held torch (no smoke, owner 2026-11-28) (this machine only); 0: none."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarGlimmerSize(TEXT("jeeb.Glimmer.Size"), 1.f, TEXT("Glimmer's orb size (x)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarGlimmerBright(TEXT("jeeb.Glimmer.Bright"), 1.f, TEXT("Glimmer's orb brightness on screen (x)."), ECVF_Default);
 #if !UE_BUILD_SHIPPING
@@ -64,7 +64,7 @@ namespace
 	{
 		TArray<FString> P;
 		CVarTorchHold.GetValueOnGameThread().Replace(TEXT("_"), TEXT(",")).ParseIntoArray(P, TEXT(","));
-		float V[7] = { 3, 0, -1, -12, 0, 0, 1 };
+		float V[7] = { 0, 0, 0, 0, 0, -12, 1 };   // (roll -12: the head leans out to his left, clear of the helmet)
 		for (int32 i = 0; i < FMath::Min(P.Num(), 7); ++i) V[i] = FCString::Atof(*P[i]);
 		At = FVector(V[0], V[1], V[2]); R = FRotator(V[3], V[4], V[5]); Scale = FMath::Max(V[6], 0.05f);
 		return true;
@@ -269,17 +269,7 @@ void AKnightCharacter::UpdateLightComps()
 			TorchEmbers->SetWorldTransform(FTransform::Identity);
 			for (int32 i = 0; i < NumEmbers; ++i) TorchEmbers->AddInstance(FTransform(FVector::ZeroVector), true);
 			TorchEmbers->SetHasPerInstancePrevTransforms(true);   // (motion vectors: no TSR smear, as the pipe's puffs and the fireflies)
-			TorchSmoke = NewObject<UInstancedStaticMeshComponent>(this);
-			TorchSmoke->SetupAttachment(GetRootComponent()); Absolute(TorchSmoke);
-			TorchSmoke->SetCollisionEnabled(ECollisionEnabled::NoCollision); TorchSmoke->SetCastShadow(false);
-			TorchSmoke->SetStaticMesh(Sphere);
-			if (UMaterialInterface* Puff = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Wizard/M_PipePuff.M_PipePuff")))
-				if (UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(Puff, this))
-				{ MI->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.16f, 0.15f, 0.15f)); MI->SetScalarParameterValue(TEXT("Opacity"), 0.1f); TorchSmoke->SetMaterial(0, MI); }
-			TorchSmoke->RegisterComponent();
-			TorchSmoke->SetWorldTransform(FTransform::Identity);
-			for (int32 i = 0; i < NumPuffs; ++i) TorchSmoke->AddInstance(FTransform(FVector::ZeroVector), true);
-			TorchSmoke->SetHasPerInstancePrevTransforms(true);
+			// (2026-11-28, owner: "I don't want there to be any smoke coming off the torch") no smoke wisp: TorchSmoke stays null, the embers and flame remain
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBTORCH drawn for %s: model %s, flame %s"), *GetName(), TorchModel ? (bTorchMeshFallback ? TEXT("the filler torch (SM_Torch missing: Tools/BuildProps.ps1 Torch)") : TEXT("SM_Torch")) : TEXT("MISSING"),
 			FireMat ? TEXT("M_TorchFire") : TEXT("MISSING (Tools/LightMaterials.ps1)"));
@@ -346,15 +336,20 @@ void AKnightCharacter::PlaceLights()
 	// ---- the torch ----
 	if (TorchModel)
 	{
+		// (2026-11-28, owner: "his hand goes around the torch, not the torch going through his hand", as the staff sits in his fist) the torch's handle stands
+		// in the closed left fist's hole along its line (FKnightAnimator::LeftFistHole; the arm holds it thumb up, TorchHoldArm, and the fist closes, SetFists)
 		const FVector Hand = Anim->BoneAt(JeebAnim::LHand), Fore = Anim->BoneAt(JeebAnim::LFore);
-		FVector Fwd = (Hand - Fore).GetSafeNormal2D();
-		if (Fwd.IsNearlyZero()) Fwd = GetActorForwardVector();
-		const FQuat Frame = FRotationMatrix::MakeFromXZ(Fwd, FVector::UpVector).ToQuat();
+		FVector Line;
+		const FVector Hole = Anim->LeftFistHole(&Line);
+		if (Line.Z < 0.f) Line = -Line;   // (the end that points up)
+		FVector Fwd = (Hand - Fore).GetSafeNormal();
+		if (Fwd.IsNearlyZero() || FMath::Abs(FVector::DotProduct(Fwd, Line)) > 0.95f) Fwd = GetActorForwardVector();
+		const FQuat Frame = FRotationMatrix::MakeFromZX(Line, Fwd).ToQuat();
 		FVector At; FRotator R; float Sc;
 		ParseHold(At, R, Sc);
 		if (bIsTroll) Sc *= 1.2f;   // (his big fist)
 		const FQuat Q = Frame * R.Quaternion();
-		const FVector Grip = Hand + Frame.RotateVector(At);
+		const FVector Grip = Hole + Frame.RotateVector(At * Sc);
 		TorchModel->SetVisibility(bHand);
 		TorchModel->SetWorldTransform(FTransform(Q, Grip, FVector(bTorchMeshFallback ? Sc * 0.6f : Sc)));
 		const FVector Up = Q.GetUpVector();

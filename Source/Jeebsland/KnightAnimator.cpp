@@ -763,7 +763,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 	if (WizHoldW > 0.005f)
 	{
 		const int32 Arm[4] = { LShoulder, LArm, LFore, LHand };
-		for (int32 i = 0; i < 4; ++i) Base.Rot[Bone[Arm[i]]] = Nlerp(Base.Rot[Bone[Arm[i]]], L.WizHoldArm[i], WizHoldW);
+		for (int32 i = 0; i < 4; ++i) Base.Rot[Bone[Arm[i]]] = Nlerp(Base.Rot[Bone[Arm[i]]], In.bTorchHold ? L.TorchHoldArm[i] : L.WizHoldArm[i], WizHoldW);
 	}
 	if (In.bShotLog && In.bWizHold) { static int32 N = 0; if (++N % 120 == 1) UE_LOG(LogTemp, Log, TEXT("JEEBWIZHOLD w %.2f act %d"), WizHoldW, Act); }
 
@@ -1198,6 +1198,12 @@ static float ToolEdgeSign(int32 Kind) { return Kind == JeebItems::K_Axe ? -1.f :
 
 static FVector GripInRightHand(const FTransform& RightGrip) { return RightGrip.TransformPosition(KnightDesign::GripPos(false) - KnightDesign::PivotPos(KnightDesign::P_WristR)); }
 static FVector GripInLeftHand(const FTransform& LeftGrip) { return LeftGrip.TransformPosition(KnightDesign::GripPos(true) - KnightDesign::PivotPos(KnightDesign::P_ElbowL)); }
+FVector FKnightAnimator::LeftFistHole(FVector* Axis) const
+{
+	const FTransform H = BoneWorld(JeebAnim::LHand);
+	if (Axis) *Axis = H.TransformVectorNoScale(L.LeftGrip.TransformVectorNoScale(KnightDesign::BladeDir(-1))).GetSafeNormal();
+	return H.TransformPosition(GripInLeftHand(L.LeftGrip));
+}
 
 // (2026-11-11) Where a held thing's grip runs through a closed fist, in the bind pose: the hands are bent shut round this line in the mesh (Tools/knight_fist.py; keep these
 // two numbers equal to its GRIP_ALONG and GRIP_PALM, in cm). Hand: the hand bone, Along: forearm to hand, Blade: the way a blade leaves the fist; Side +1 right, -1 left.
@@ -1218,7 +1224,7 @@ void FKnightAnimator::SetFists(const FInput& In, float Dt)
 	// the right hand: round any weapon or tool, but a bow only while drawing its string (at rest it hangs open; the crossbow's grip is always held)
 	const float WantR = bWeapon && (!JeebItems::IsDrawnBow(In.Kind) || In.BowMode == 1) ? 1.f : 0.f;
 	// the left: round the shield's grip, the bow, the katana's second blade, or the grip, haft or stock it has moved onto (eased already)
-	const bool bLeftHolds = !bStowed && (In.bShieldArm || JeebItems::IsDrawnBow(In.Kind) || In.Kind == JeebItems::K_Katana);
+	const bool bLeftHolds = In.bTorchHold || !bStowed && (In.bShieldArm || JeebItems::IsDrawnBow(In.Kind) || In.Kind == JeebItems::K_Katana);
 	TrollHaftW = FMath::FInterpConstantTo(TrollHaftW, bTrollHaft ? 1.f : 0.f, Dt, 1.f / 0.1f); bTrollHaft = false;
 	const float WantL = FMath::Max(bLeftHolds ? 1.f : 0.f, FMath::Max(FMath::Max3(CrossW, GreatW, TwoHandW), TrollHaftW));
 	FistW[0] = FMath::FInterpConstantTo(FistW[0], WantR, Dt, 1.f / 0.15f);   // (about 0.15 s to close or open)
@@ -2072,6 +2078,19 @@ void FClipLib::SolveGear()
 			TurnInMesh(P, LFore, FQuat(ForeDir, FMath::Atan2(float(FVector::DotProduct(FVector::CrossProduct(Thumb, Want), ForeDir)), float(FVector::DotProduct(Thumb, Want)))));
 			const int32 Arm[4] = { LShoulder, LArm, LFore, LHand };
 			for (int32 i = 0; i < 4; ++i) WizHoldArm[i] = P.Rot[Bone[Arm[i]]];
+			// (2026-11-28, owner: "his hand goes around the torch, not the torch going through his hand") the torch: the same arm, the forearm rolled so the
+			// thumb's end of the fist's hole points straight up, a handshake grip; the torch stands in that hole (PlaceLights) and the fist closes round it (SetFists)
+			{
+				FQuat LR2;
+				BonePos(P, LHand, &LR2);
+				FVector T2 = LR2.RotateVector(LeftGrip.TransformVectorNoScale(KnightDesign::BladeDir(-1)));
+				T2 = (T2 - ForeDir * FVector::DotProduct(T2, ForeDir)).GetSafeNormal();
+				const FVector UpM(0.f, 0.f, 1.f);
+				const FVector W2 = (UpM - ForeDir * FVector::DotProduct(UpM, ForeDir)).GetSafeNormal();
+				FPose P2 = P;
+				TurnInMesh(P2, LFore, FQuat(ForeDir, FMath::Atan2(float(FVector::DotProduct(FVector::CrossProduct(T2, W2), ForeDir)), float(FVector::DotProduct(T2, W2)))));
+				for (int32 i = 0; i < 4; ++i) TorchHoldArm[i] = P2.Rot[Bone[Arm[i]]];
+			}
 		}
 			// Held up to guard (the Block row of KnightMoves.csv): facing straight ahead, tilted back a touch, in the middle of his chest
 			if (const FMove* M = Moves.Find(TEXT("Block")))

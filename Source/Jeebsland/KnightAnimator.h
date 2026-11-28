@@ -100,6 +100,7 @@ namespace JeebAnim
 		FTransform DrinkInHand = FTransform::Identity;
 		FQuat ChestRest = FQuat::Identity;              // the chest bone's turn at rest (game frame)
 		FQuat ShieldArm[4];                             // the left arm's pose holding a shield (LShoulder, LArm, LFore, LHand)
+		FQuat TorchHoldArm[4];                          // (2026-11-28) the same arm holding a torch upright: the fist turned thumb up, so the fist's hole stands vertical
 		FQuat WizHoldArm[4];                            // the left arm's pose holding out a wizard's off-hand item, palm up (LShoulder, LArm, LFore, LHand)
 		FVector MouthInHead = FVector::ZeroVector;      // his visor's mouth, in the head bone's frame
 		// Where a tool's head is at its clip's blow, from between his feet in his own frame (forward, right, up)
@@ -184,6 +185,7 @@ namespace JeebAnim
 		bool bSwinging = false; bool bSideways = false; float SwingU = 0.f;   // a tool at work: chopping or mining
 		bool bShotLog = false;      // test pictures: log JEEBANIM
 		bool bShieldArm = false;    // a shield on his left arm, not on his back: the forearm holds it out in front
+		bool bTorchHold = false;    // (2026-11-28) the off hand holds a lit torch: TorchHoldArm, the left fist closed round its handle
 		bool bWizHold = false;      // (2026-11-22) a wizard's off-hand item (open book, crystal ball, pipe): the left forearm held out, palm up (WizHoldArm)
 		// free climbing and the mantle (2026-11-12, KnightMovement.h): 1 on the rock, 2 its jump, 3 the ledge climb-up, 4 a mantle over, 5 onto
 		uint8 WallMode = 0;
@@ -233,6 +235,7 @@ public:
 	float FistAmount(int32 Side) const { return FMath::SmoothStep(0.f, 1.f, FistW[Side]); }   // how closed a hand is (0 right, 1 left)
 	bool HandFrame(int32 Side, FVector& OutAlong, FVector& OutPalm) const;   // (rings, 2026-11-21) in a hand bone's frame (cm): the way the fingers lead, and toward the palm; Side 0 right, 1 left
 	FTransform LeftGripWorld() const { return L.LeftGrip * BoneWorld(JeebAnim::LHand); }
+	FVector LeftFistHole(FVector* Axis = nullptr) const;   // (2026-11-28) the closed left fist's hole (world) and the line through it (the thumb's end)
 	FTransform ChestWorld() const;     // at the chest bone; its axes are the actor's when he stands at rest
 	float StowPull() const;           // cm what is stowed on his back moves in toward him: bent flat over a ledge or onto a block the back is nearer than the chest frame says
 	FTransform ShieldWorld(float BlockAlpha, int32 Style = 0) const;   // Style: the shield's (0 kite, 1 round, 2 tower): each model's back sits at its own depth (ShieldSnug)
