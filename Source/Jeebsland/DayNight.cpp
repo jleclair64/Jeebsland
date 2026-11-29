@@ -31,9 +31,10 @@
 namespace JeebBlackSky
 {
 	static TAutoConsoleVariable<int32> On(TEXT("jeeb.Sky.Black"), 0, TEXT("1: black sky with dark haze over the far land (the LOW graphics setting sets it)"));
-	static TAutoConsoleVariable<float> Radius(TEXT("jeeb.Sky.BlackRadius"), 1500.f, TEXT("m: how far out the black dome sits (nothing past it is seen)"));
-	static TAutoConsoleVariable<float> FogMul(TEXT("jeeb.Sky.BlackFog"), 4.f, TEXT("Height fog density times this under the black sky"));
+	static TAutoConsoleVariable<float> Radius(TEXT("jeeb.Sky.BlackRadius"), 700.f, TEXT("m: how far out the black dome sits (nothing past it is seen)"));
+	static TAutoConsoleVariable<float> FogMul(TEXT("jeeb.Sky.BlackFog"), 10.f, TEXT("Height fog density times this under the black sky"));
 	static TAutoConsoleVariable<float> HazeMul(TEXT("jeeb.Sky.BlackHaze"), 0.f, TEXT("The haze colour times this under the black sky: 0 the far land fades into black and the dome stays black (it takes the haze too); 0.3 a dark grey horizon"));
+	static TAutoConsoleVariable<float> Falloff(TEXT("jeeb.Sky.BlackFalloff"), 0.02f, TEXT("Height fog fall-off under the black sky: small, so high far peaks fade into the black like the land"));
 	static TAutoConsoleVariable<float> HazeStart(TEXT("jeeb.Sky.BlackStart"), 2000.f, TEXT("cm: where the haze starts under the black sky"));
 }
 
@@ -780,8 +781,11 @@ void ADayNight::TickBlackSky()
 	const bool bOn = JeebBlackSky::On.GetValueOnGameThread() != 0 && !JeebLook::Old();
 	if (bOn && !BlackSky)
 	{
-		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));   // (opaque black: the black haze over it keeps it black. A see-through unlit no-fog material crashed the GPU skinning, 2026-11-28)
-		if (!Base) { UE_LOG(LogTemp, Warning, TEXT("JEEBSKY black sky: M_Color missing")); return; }
+		// (opaque unlit black, Tools/black_sky_material.py: no sky light or shine turns it navy, and the black haze over it keeps it black.
+		// A see-through unlit no-fog material crashed the GPU skinning, 2026-11-28; M_Color, lit, came out dark navy)
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Effects/M_BlackSky.M_BlackSky"));
+		if (!Base) Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
+		if (!Base) { UE_LOG(LogTemp, Warning, TEXT("JEEBSKY black sky: material missing")); return; }
 		// a 1 m sphere, every triangle both ways round (an engine sphere scaled by minus stays culled from inside)
 		BlackSky = NewObject<UProceduralMeshComponent>(this, TEXT("BlackSky"));
 		{
@@ -816,7 +820,29 @@ void ADayNight::TickBlackSky()
 	}
 	if (!BlackSky) return;
 	if (BlackSky->IsVisible() != bOn) BlackSky->SetVisibility(bOn);
+	// (2026-11-28, second pass: the haze still took the sky atmosphere's and sky light's blue, so the dome came out dark navy, and the
+	// fog thinned with height, so the snowy far range stood out bright above it. Under the black sky the haze gets none of the sky's
+	// colour and hardly thins with height; both are put back when LOW is left)
+	static FLinearColor SavedAmbient(1.f, 1.f, 1.f); static float SavedSkyCapture = 1.f, SavedMaxOpacity = 1.f; static bool bSaved = false;
+	UExponentialHeightFogComponent* FogC = Fog.IsValid() ? Fog->GetComponent() : nullptr;
+	if (FogC && bOn && !bSaved)
+	{
+		bSaved = true; SavedAmbient = FogC->SkyAtmosphereAmbientContributionColorScale; SavedSkyCapture = FogC->SkyLightCaptureAffectsHeightFogStrength; SavedMaxOpacity = FogC->FogMaxOpacity;
+		FogC->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor::Black);
+		FogC->SkyLightCaptureAffectsHeightFogStrength = 0.f;
+		FogC->SetFogMaxOpacity(1.f);
+		FogC->MarkRenderStateDirty();
+	}
+	else if (FogC && !bOn && bSaved)
+	{
+		bSaved = false;
+		FogC->SetSkyAtmosphereAmbientContributionColorScale(SavedAmbient);
+		FogC->SkyLightCaptureAffectsHeightFogStrength = SavedSkyCapture;
+		FogC->SetFogMaxOpacity(SavedMaxOpacity);
+		FogC->MarkRenderStateDirty();
+	}
 	if (!bOn) return;
+	if (FogC && Storm < 0.01f && AOpenWorld::SilverMistNow < 0.01f) FogC->SetFogHeightFalloff(FMath::Max(0.0001f, JeebBlackSky::Falloff.GetValueOnGameThread()));
 	// (purely a look on this machine: the local camera, null-checked) the engine sphere is 1 m across; the dome is 1 m across, scaled out to the radius
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 		if (PC->PlayerCameraManager) BlackSky->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation());

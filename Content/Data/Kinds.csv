@@ -31,5 +31,5 @@ Crest,Helm Brush,1,2,200,1,0,0,0,0,0,no,all,,no
 Club,Troll Club,14,20,240,0.95,0,0,95,8,2,yes,troll,"A troll's heavy wooden club, banded with steel. Slow, crushing swings. Two-handed, no shield.",no
 Book,Spell Book,1,2,200,1,0,1,80,3,1,no,wizard,"A wizard's spell book, worn on the belt where a knight wears gauntlets. The orb a wizard guards with is as strong as his book: a better book, a stronger orb.",no
 BoneClub,Spiked Club,15,22,240,1.0,0,0,140,9,4,yes,troll,"A troll's heavy log club, its knobbly head bound in dark leather straps and studded with steel spikes. Heavier and harder-hitting than the banded club. Two-handed, no shield.",no
-GoblinClub,Goblin Club,16,23,240,1.05,0,0,175,9,5,yes,troll,"A stout pole with a goblin lashed to its end in leather straps, steel spikes driven out through the bindings. A troll's joke, and a brutal one. Two-handed, no shield.",no
+GoblinClub,Goblin Club,16,23,240,1.05,0,0,175,9,5,yes,troll,"A stout pole with a very much alive goblin lashed to its end in spiked leather straps. He is not happy about it. A troll's joke, and a brutal one. Two-handed, no shield.",no
 Dagger,Dagger,5,8,190,0.40,0,0,25,1,0,no,all,"A short double-edged knight's dagger with a plain crossguard, a leather grip and a disc pommel. Quick, light and short. Any class can wield it. One-handed.",no

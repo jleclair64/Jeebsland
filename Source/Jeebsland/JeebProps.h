@@ -8,6 +8,7 @@
 #include "KnightMesh.h"
 #include "KnightDesign.h"
 #include "JeebRecords.h"
+#include "GoblinBlink.h"
 
 // Models brought in by Tools\BuildProps.ps1 (/Game/Props), in place of the code-built ones (2026-11-05; since 2026-11-12 the sword, axe, bow, pickaxe, longbow,
 // crossbow, arrows, quiver, potions and amulets come from Meshy's community library: Docs/MeshyCommunityLibrary.md). Each is built around its grip, in the same
@@ -187,6 +188,7 @@ namespace JeebProps
 		C->SetStaticMesh(Mesh);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->RegisterComponent();
+		if (Mesh->GetFName() == FName(TEXT("SM_GoblinClub")) && Owner->GetNetMode() != NM_DedicatedServer) UGoblinBlink::AddTo(C);   // (his eyes blink, 2026-11-28)
 		return C;
 	}
 	// A gear item's model, in its tier's colour (null when this kind has no such model)

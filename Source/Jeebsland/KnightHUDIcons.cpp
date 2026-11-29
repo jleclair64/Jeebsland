@@ -491,7 +491,7 @@ void AKnightHUD::DrawIconBody(int32 Id, float X, float Y, float S)
 			DiscP(32, 57, 4.5f, 4.5f, Tr);
 			break;
 		}
-		case K_GoblinClub:   // (the goblin club, 2026-11-28: a brown pole, a dark grip, a green goblin curled at the top, strapped, with steel spikes)
+		case K_GoblinClub:   // (the goblin club, 2026-11-28: a brown pole, a dark grip, a green goblin at the top, strapped, with steel spikes; redo: eyes open, scowling)
 		{
 			const FLinearColor Wood(0.38f, 0.21f, 0.10f), Leather(0.16f, 0.10f, 0.06f), Skin(0.32f, 0.46f, 0.18f), Spike(0.30f, 0.32f, 0.35f);
 			Quad(30, 26, 34, 62, Wood);
@@ -500,7 +500,9 @@ void AKnightHUD::DrawIconBody(int32 Id, float X, float Y, float S)
 			DiscP(32, 16, 10, 11, Skin);                                           // the curled body
 			DiscP(36, 9, 5, 5, Lift(Skin, 1.12f));                                 // the head
 			Poly({ P(40, 7), P(46, 3), P(41, 10) }, Skin); Poly({ P(32, 7), P(27, 3), P(32, 10) }, Skin);   // the ears
-			Quad(34, 9, 38, 9.8f, FLinearColor(0.12f, 0.15f, 0.06f));            // the closed eyes
+			DiscP(34.4f, 9.4f, 1.5f, 1.5f, FLinearColor(0.95f, 0.93f, 0.85f)); DiscP(37.8f, 9.4f, 1.5f, 1.5f, FLinearColor(0.95f, 0.93f, 0.85f));   // the wide, cross eyes (2026-11-28 redo: he is awake)
+			DiscP(34.6f, 9.6f, 0.6f, 0.6f, FLinearColor(0.05f, 0.05f, 0.04f)); DiscP(37.6f, 9.6f, 0.6f, 0.6f, FLinearColor(0.05f, 0.05f, 0.04f));
+			Poly({ P(33, 7.2f), P(36, 8.2f), P(36, 7.6f) }, FLinearColor(0.12f, 0.15f, 0.06f)); Poly({ P(39.2f, 7.2f), P(36.2f, 8.2f), P(36.2f, 7.6f) }, FLinearColor(0.12f, 0.15f, 0.06f));   // a scowl
 			Poly({ P(22, 14), P(42, 20), P(42, 23), P(22, 17) }, Leather); Poly({ P(22, 22), P(42, 14), P(42, 17), P(22, 25) }, Leather);
 			Poly({ P(22, 12), P(15, 10), P(22, 15) }, Spike); Poly({ P(42, 20), P(49, 22), P(42, 24) }, Spike);
 			Poly({ P(23, 24), P(18, 29), P(25, 26) }, Spike); Poly({ P(41, 12), P(48, 10), P(42, 15) }, Spike);
