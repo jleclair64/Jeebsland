@@ -37,5 +37,18 @@ if [ -f "$L" ]; then
 		elif [ $age -ge $MIN ]; then echo "QUIET ${age} min: $name (copy $copy)"; fi
 	done < "$L"
 fi
+# Safety net (2026-11-29: an agent stalled for hours while the list was empty and no cron job was running):
+# any copy NOT in the list that has uncommitted work and was touched in the last 24 h, but nothing in 25 min,
+# is reported too, so a forgotten list line can't hide a stalled agent.
+for d in "$A"/*/; do
+	copy=$(basename "$d")
+	[ -f "$L" ] && grep -qE "^[^#[:space:]]+[[:space:]]+$copy([[:space:]]|$)" "$L" && continue
+	[ -n "$(git -C "$d" status --porcelain -uno 2>/dev/null | head -1)" ] || continue
+	day=$(find "$d/Saved/Logs" "$d/Source" "$d/Content/Data" "$d/Docs" -type f -newermt "-24 hours" 2>/dev/null | head -1)
+	[ -n "$day" ] || continue
+	recent=$(find "$d/Saved/Logs" "$d/Saved/Shots" "$d/Tools" "$d/Source" "$d/Content" "$d/Docs" -type f -newermt "-$MIN minutes" 2>/dev/null | head -1)
+	[ -z "$recent" ] && echo "QUIET (not in list, uncommitted work, idle ${MIN}+ min): copy $copy"
+done
+[ -s "$L" ] || echo "NOTE: Saved/AgentWatch.txt is empty; add a line for every running agent"
 bash "$here/Tools/uqueue.sh" status 2>/dev/null | grep -i overdue
 exit 0
