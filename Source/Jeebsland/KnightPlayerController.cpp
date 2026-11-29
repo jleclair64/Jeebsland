@@ -107,8 +107,10 @@ void AKnightPlayerController::ClientChat_Implementation(const FString& From, con
 void AKnightPlayerController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	// Server: a connection that never logs in is shown the door after 30 seconds
-	if (HasAuthority() && !IsLocalController() && GetNetMode() != NM_Standalone && !bLoggedIn && FPlatformTime::Seconds() - ConnectTime > 30.0)
+	// Server: a connection that never logs in is shown the door after two minutes. (It was 30 seconds until 2026-11-29. A player's
+	// machine builds the whole world after it connects and only then sends its login; since Silver Point's mountain grew to 230 m that
+	// takes 40 s or more on a busy PC, so every player in the online tests was kicked for "not logging in in time" before he arrived.)
+	if (HasAuthority() && !IsLocalController() && GetNetMode() != NM_Standalone && !bLoggedIn && FPlatformTime::Seconds() - ConnectTime > 120.0)
 	{
 		ConnectTime = FPlatformTime::Seconds() + 1.0e6;   // (only once)
 		if (AGameModeBase* GM = GetWorld()->GetAuthGameMode()) if (GM->GameSession) GM->GameSession->KickPlayer(this, FText::FromString(TEXT("You didn't log in in time.")));

@@ -467,6 +467,24 @@ void AKnightCharacter::Tick(float DeltaSeconds)
 	// server can't climb by itself because it doesn't get the W and S keys)
 	if (IsLocallyControlled() || GetNetMode() == NM_Standalone) { if (bClimbing) UpdateClimb(Dt); else TryStartClimb(); }
 	else if (bClimbing && !HasAuthority()) ClimbPhase += Vel.Z / 400.f * 7.f * Dt;   // another player's knight: hands and feet follow how fast it rises
+	else if (bClimbing)
+	{
+		// (2026-11-29, the server, a player's knight on a ladder: his machine moves him, and the server checks he stays on a ladder's
+		// line. Off it for half a second, the climb is over and the server's own movement and its corrections take him back)
+		JeebTerrain::FLadder At;
+		ClimbOffFor = LadderNear(GetActorLocation(), 150.f, At) ? 0.f : ClimbOffFor + Dt;
+		if (ClimbOffFor > 0.5f)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("JEEBLADDER the server ended a climb: off every ladder at %s"), *GetActorLocation().ToCompactString());
+			bClimbing = false; ClimbOffFor = 0.f;
+			GetWorldTimerManager().ClearTimer(ClimbTrustTimer);
+			UCharacterMovementComponent* Cm = GetCharacterMovement();
+			Cm->bIgnoreClientMovementErrorChecksAndCorrection = false;
+			Cm->bServerAcceptClientAuthoritativePosition = false;
+			if (Cm->MovementMode == MOVE_None) Cm->SetMovementMode(MOVE_Falling);
+		}
+	}
+	TickLadderTest(Dt);
 	TickWallClimb(Dt);   // (the free climb and the mantle: KnightMovement.h)
 
 	float SpecialSpeed = 0.f;

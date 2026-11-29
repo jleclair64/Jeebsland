@@ -39,6 +39,9 @@ private:
 	// shadowless real lights on the candles nearest the camera, the lot lit by the night (dim flames by day).
 	void BuildCandles();
 	void BuildSilverGround();   // Silver Point's cobbled plaza and lanes (2026-11-27)
+	void BuildSilverLadders();  // the ladders up the cliff of its mountain (2026-11-29)
+	void CheckSilverLadders();  // (test builds: each against the ground as built)
+	bool bLaddersChecked = false;
 	UPROPERTY() class UProceduralMeshComponent* SilverGround = nullptr;
 	UPROPERTY() class UMaterialInstanceDynamic* SilverGroundMid = nullptr;
 	// (2026-11-27) the summit's own fog, coming and going on JeebOpen::SilverWeather's schedule (its snowfall uses the flakes below)

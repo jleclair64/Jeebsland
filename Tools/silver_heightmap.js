@@ -34,16 +34,21 @@ for (let i = 0; i < N; ++i) for (let j = 0; j < N; ++j) {
   const x = (i - Half) * Cell, y = (j - Half) * Cell;
   const r = Math.hypot(x, y), phi = Math.atan2(y, x);           // phi 0 = toward the way in
   const roadW = 1 - smooth(80, 100, Math.abs(phi) * 180 / Math.PI);
-  const run = (roadW * RoadRun + (1 - roadW) * SideRun) * (1 + 0.06 * vnoise(Math.cos(phi) * 1.7 + 3, Math.sin(phi) * 1.7 - 2, 11));
+  // (round 4, 2026-11-29: a second, finer wander of the foot off the road's side, so the plan is less of a circle)
+  const run = (roadW * RoadRun + (1 - roadW) * SideRun) * (1 + 0.06 * vnoise(Math.cos(phi) * 1.7 + 3, Math.sin(phi) * 1.7 - 2, 11) + 0.035 * (1 - roadW) * vnoise(Math.cos(phi) * 4.3 - 1, Math.sin(phi) * 4.3 + 5, 17));
   let h = Top;
   if (r > Rs) {
     const t = (r - Rs) / run;
     h = Top * (1 - drop(t, roadW));
     // broad shoulders: three long soft spurs down the sides (never on the road side), a few metres each, fading at top and foot
+    // (round 4: the spurs were 6 m on a 230 m peak and could not be seen. Off the road's side they are now 15 m, rise by a third of
+    // the way down and run on past the foot as low ridges into the land, so the mountain's skirt is lobed; the road's side keeps 1.2 m)
     const bell = 4 * Math.min(t, 1) * (1 - Math.min(t, 1));
-    const spur = Math.pow(Math.max(0, Math.cos(3 * phi + 0.9 + 0.4 * t)), 3) * 600 + 300 * vnoise(x / 6000, y / 6000, 5);
-    h += bell * (1 - 0.8 * roadW) * spur;
+    const lobe = Math.pow(Math.max(0, Math.cos(3 * phi + 0.9 + 0.4 * t)), 3);
+    const skirt = smooth(0.08, 0.45, t) * (1 - smooth(0.8, 1.1, t));
+    h += bell * (0.2 * lobe * 600 + (1 - 0.8 * roadW) * 300 * vnoise(x / 6000, y / 6000, 5));
     if (t >= 1) h = Math.max(0, h * (1 - smooth(1, 1.15, t)));
+    h += skirt * (1 - roadW) * (lobe * 1500 + 250 * vnoise(x / 3700, y / 3700, 23));
   }
   H[i * N + j] = Math.max(0, h);
 }

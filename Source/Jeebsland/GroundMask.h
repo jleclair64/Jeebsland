@@ -131,7 +131,10 @@ namespace JeebGround
 			// 28-40 degree rule give way to bare rock only past about 46 degrees (broken by the same noises), so its slopes and the road's
 			// cut banks are grass up to the snow
 			if (const float Wm = JeebOpen::SilverMountW(X, Y); Wm > 0.f)
-				M.Rock = FMath::Lerp(M.Rock, JeebWorld::Smooth(0.7f, 0.56f, Up + 0.05f * (N1 - 0.5f) + 0.03f * (N2 - 0.5f)) * JeebWorld::Smooth(500.f, 1400.f + 600.f * N1, JeebTerrain::PathClearance(X, Y)), Wm);   // (the road's cut banks grassed over, not pale bands)
+				// (round 4, 2026-11-29, owner: "the weird rock face on the path side": between 46 degrees, where the pale rock began, and 60,
+				// where the cliff's own brown stone faces begin, whole slopes drew as smooth pale sheets with hard edges. Rock now starts at
+				// about 52 degrees with a wider ragged edge, and none within 9 m of the road, easing in to 30 m: the banks' whole reach)
+				M.Rock = FMath::Lerp(M.Rock, JeebWorld::Smooth(0.63f, 0.5f, Up + 0.09f * (N1 - 0.5f) + 0.06f * (N2 - 0.5f)) * JeebWorld::Smooth(900.f, 3000.f + 800.f * N1, JeebTerrain::PathClearance(X, Y)), Wm);
 		}
 		// Mud: the river beds (under the water) and a wet, ragged strip along their banks; the pond's edge
 		{

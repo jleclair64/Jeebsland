@@ -215,8 +215,15 @@ def build_ground(cobble, cobble_n, grass_tex, dirt_tex, patches):
     # (2026-11-27) snow from the vertex colour's alpha (0 everywhere in Oak Hill: none): it fills the joints first, then covers the
     # stones, and lies whole off the cobbles; broken by the ground's own ragged noise
     snow_v = g.mul(vc, 1.0, "A")
-    s_raw = g.addn(g.addn(g.mul(snow_v, 2.0), g.mul(g.muln(joint, cob), 0.9)), g.addn(g.mul(g.add(rag, -0.5), 0.6), g.mul(g.one(unreal.MaterialExpressionOneMinus, cob), 0.5)))
-    snow = g.muln(g.sat(g.add(s_raw, -1.0)), g.ramp(snow_v, 0.02, 0.1))
+    # (2026-11-29, round 3 of "no repeating patterns": from above, snow in every joint read as one even fine speckle over the whole
+    # summit, whatever the vertex field did. A different approach: the alpha is a snow depth, and the snow lies in whole ragged patches
+    # (the 1.5 m ragged noise and the two 10-17 m ones) with a crisp edge; snow in the joints alone shows only in the narrow band where
+    # a patch gives out, and only within about 35 m of the camera, where a joint is wider than a pixel)
+    near_cam = g.one(unreal.MaterialExpressionOneMinus, g.ramp(depth, 1200.0, 3500.0))
+    joint_snow = g.mul(g.muln(g.muln(joint, cob), near_cam), 0.55)
+    patch_n = g.addn(g.mul(g.add(rag, -0.5), 0.2), g.mul(g.add(medm, -0.5), 0.9))
+    s_raw = g.addn(g.addn(g.mul(snow_v, 2.4), joint_snow), g.addn(patch_n, g.mul(g.one(unreal.MaterialExpressionOneMinus, cob), 0.5)))
+    snow = g.muln(g.sat(g.mul(g.add(s_raw, -1.0), 1.8)), g.ramp(snow_v, 0.02, 0.1))
     col = g.lerp(col, g.c3((0.82, 0.85, 0.90)), snow)   # (2026-11-29: the palette's Snow, as M_Ground's, so the two snows meet unseen at the rim)
     col = palette.grade_world(mat, col)   # the palette's Warmth, Saturation and Brightness (identity at the defaults)
 
