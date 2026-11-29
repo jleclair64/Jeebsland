@@ -739,7 +739,7 @@ void AOpenWorld::BuildSilverGround()
 {
 	const JeebOpen::FSite* S = JeebSilver::Site();
 	if (!S || JeebSilver::Plots().Num() == 0 || IsNetMode(NM_DedicatedServer)) return;
-	const float Step = 100.f, Half = 6400.f, Lift = 8.f;
+	const float Step = 100.f, Half = 6400.f, Lift = 14.f;   // (14 cm: over the knolls the world's 2 m triangles poked through 8 cm as thin white zigzags)
 	const int32 N = FMath::RoundToInt(2.f * Half / Step);
 	const FVector2D O = S->Pos - FVector2D(Half, Half);
 	TArray<FVector> V, Nrm; TArray<FVector2D> UV; TArray<FLinearColor> Col; TArray<int32> Tri;
@@ -752,7 +752,12 @@ void AOpenWorld::BuildSilverGround()
 		{
 			const float X = O.X + i * Step, Y = O.Y + j * Step;
 			const float Z = JeebTerrain::DrawnHeight(X, Y);
-			V.Add(FVector(X, Y, Z + Lift));
+			{
+				// (2026-11-29: the rim stepped in 1 m squares; the points past it are pulled in onto the circle, so its edge is smooth)
+				FVector2D Pv(X, Y); const float Dv = float(FVector2D::Distance(Pv, S->Pos));
+				if (Dv > Half) Pv = S->Pos + (Pv - S->Pos) * (Half / Dv);
+				V.Add(FVector(Pv.X, Pv.Y, JeebTerrain::DrawnHeight(Pv.X, Pv.Y) + Lift));
+			}
 			const float DX = (JeebTerrain::DrawnHeight(X + 50.f, Y) - JeebTerrain::DrawnHeight(X - 50.f, Y)) / 100.f;
 			const float DY = (JeebTerrain::DrawnHeight(X, Y + 50.f) - JeebTerrain::DrawnHeight(X, Y - 50.f)) / 100.f;
 			Nrm.Add(FVector(-DX, -DY, 1.f).GetSafeNormal());
@@ -771,10 +776,25 @@ void AOpenWorld::BuildSilverGround()
 			// alpha is the snow: whole off the stones, in the joints and patches over the stones on the lanes, thinner where feet wear it
 			const FVector2D Pq(X, Y);
 			const float Dm = float(FVector2D::Distance(Pq, S->Pos));
-			const float Fill = JeebWorld::Smooth(-0.55f, -0.2f, FMath::PerlinNoise2D(Pq / 1700.f + FVector2D(3.3f, 1.2f)) + 0.4f * FMath::PerlinNoise2D(Pq / 600.f + FVector2D(-2.1f, 5.7f))) * JeebWorld::Smooth(6300.f, 5400.f, Dm);
+			// (2026-11-29, owner: "a lot of repeating patterns": the gaps were same-size round blobs dotted evenly, the snow one even mottle,
+			// the rim a hard band) the paving's gaps from noises at three unrelated sizes (two turned), their threshold drifting with a fourth
+			// so some gaps are a stride across and some twenty metres; the rim wanders 10 m in and out
+			const FVector2D Qa(X * 0.809f - Y * 0.588f, X * 0.588f + Y * 0.809f), Qb(X * 0.259f + Y * 0.966f, -X * 0.966f + Y * 0.259f);
+			const float Big = FMath::PerlinNoise2D(Pq / 5200.f + FVector2D(-6.1f, 2.4f));
+			const float Gap = FMath::PerlinNoise2D(Qa / 2300.f + FVector2D(3.3f, 1.2f)) + 0.5f * FMath::PerlinNoise2D(Pq / 830.f + FVector2D(-2.1f, 5.7f)) + 0.3f * FMath::PerlinNoise2D(Qb / 310.f + FVector2D(7.7f, -0.6f));
+			const float Th = -0.5f + 0.3f * Big;
+			const float Rim = Dm + 700.f * FMath::PerlinNoise2D(Qb / 1500.f + FVector2D(1.9f, 4.1f)) + 250.f * FMath::PerlinNoise2D(Pq / 470.f + FVector2D(-3.6f, -8.2f));
+			const float Fill = JeebWorld::Smooth(Th - 0.12f, Th + 0.2f, Gap) * JeebWorld::Smooth(6300.f, 5000.f, Rim);
 			const float Lane = FMath::Clamp(Street * 2.f, 0.f, 1.f);
-			const float Paved = FMath::Max(Street, 0.9f * Fill);
-			float Snow = FMath::Min(FMath::Lerp(1.f, 0.6f, Fill), FMath::Lerp(1.f, 0.42f, Lane)) - 0.15f * Worn + 0.12f * FMath::PerlinNoise2D(Pq / 350.f + FVector2D(8.8f, -4.4f));
+			const float Paved = FMath::Max(Street, 0.95f * JeebWorld::Smooth(0.25f, 0.55f, Fill));   // (2026-11-29: stones or snow, no wide half-paved band of bare earth)
+			// drifts tens of metres across: deeper in the dips (the ground's curve over 6 m), thin on the crowns and steep ground, broken at
+			// three more unrelated sizes; on the stones it runs from the joints only to nearly whole
+			const float Hc = JeebTerrain::DrawnHeight(X, Y);
+			const float Curve = (0.25f * (JeebTerrain::DrawnHeight(X + 600.f, Y) + JeebTerrain::DrawnHeight(X - 600.f, Y) + JeebTerrain::DrawnHeight(X, Y + 600.f) + JeebTerrain::DrawnHeight(X, Y - 600.f)) - Hc) / 60.f;   // (+ in a hollow)
+			const float Steep = FMath::Sqrt(DX * DX + DY * DY);
+			const float Drift = 0.32f * FMath::PerlinNoise2D(Qa / 3100.f + FVector2D(5.5f, 0.7f)) + 0.18f * FMath::PerlinNoise2D(Pq / 1150.f + FVector2D(-4.2f, 9.1f)) + 0.08f * FMath::PerlinNoise2D(Qb / 260.f + FVector2D(2.2f, 3.3f))
+				+ 0.35f * FMath::Clamp(Curve, -1.f, 1.f) - 0.8f * FMath::Max(Steep - 0.12f, 0.f);
+			float Snow = FMath::Min(FMath::Lerp(1.f, 0.55f + Drift, Fill), FMath::Lerp(1.f, 0.42f + 0.6f * Drift, Lane)) - 0.15f * Worn;
 			Snow = FMath::Clamp(Snow, 0.05f, 1.f);
 			Col.Add(FLinearColor(Paved, FMath::Clamp(Worn, 0.f, 1.f), Wall, Snow));
 		}
@@ -783,14 +803,9 @@ void AOpenWorld::BuildSilverGround()
 		for (int32 j = 0; j < N; ++j)
 		{
 			const float CX = O.X + (i + 0.5f) * Step, CY = O.Y + (j + 0.5f) * Step;
-			if (FVector2D::DistSquared(S->Pos, FVector2D(CX, CY)) > FMath::Square(Half)) continue;   // (a disc: its rim is grass on grass)
-			{
-				// (round 2, 2026-11-28: the disc's square-stepped rim showed its own snow against the world's) only cells that hold stones, wear
-				// or a wall's fringe are drawn; elsewhere the world's own snow shows, so the edge follows the stones' ragged outline
-				float Mx = 0.f;
-				for (const int32 K : { i * W + j, (i + 1) * W + j, i * W + j + 1, (i + 1) * W + j + 1 }) Mx = FMath::Max(Mx, FMath::Max3(Col[K].R * 1.f, Col[K].G * 0.5f, Col[K].B * 0.8f));
-				if (Mx < 0.04f) continue;
-			}
+			if (FVector2D::DistSquared(S->Pos, FVector2D(CX, CY)) > FMath::Square(Half + 75.f)) continue;   // (a disc: its rim is grass on grass)
+			// (2026-11-29: every cell of the disc is drawn. Round 2 drew only cells with stones, but the town site's own ground carries no snow,
+			// so the left-out cells showed bare brown earth; off the stones the disc's snow is whole)
 			bool bInside = true;   // (a cell wholly inside a building's walls is never seen)
 			for (const FVector2D& Q : { FVector2D(CX - 50.f, CY - 50.f), FVector2D(CX + 50.f, CY + 50.f), FVector2D(CX - 50.f, CY + 50.f), FVector2D(CX + 50.f, CY - 50.f) })
 				if (!JeebSilver::OnBuilding(Q.X, Q.Y, -0.6f)) { bInside = false; break; }

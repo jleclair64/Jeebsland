@@ -202,6 +202,9 @@ def build_ground(cobble, cobble_n, grass_tex, dirt_tex, patches):
     joint = g.one(unreal.MaterialExpressionOneMinus, g.ramp(height, 0.34, 0.46))
     stones = g.lerp(stones, g.muln(grass, g.c3((0.85, 1.0, 0.8))), g.muln(g.mul(joint, 0.3), g.one(unreal.MaterialExpressionOneMinus, grey_k)))   # a little more of the meadow's green in the joints (the picture has grass in them already), the meadow's own green
     stones = g.lerp(stones, g.muln(g.c3(COBBLE_PICTURE_AVERAGE), palette.colour(mat, "Cobble")), g.ramp(depth, 3000.0, 9000.0))
+    # (2026-11-29: the far average is the picture's brown; Silver Point's stones are greyed again past 30 m, or from above the summit read
+    # as a brown speckle. Oak Hill, CobbleGrey 0, is unchanged)
+    stones = g.lerp(stones, g.muln(g.mul(g.desat(stones, 1.0), 1.08), g.c3((0.93, 0.97, 1.04))), g.muln(grey_k, g.ramp(depth, 3000.0, 9000.0)))
     street = g.mask(vc, True, False)
     # the outer stones drop out into earth at a worn kerb: each stone's height and brightness pick when it goes
     pick = g.addn(g.mul(height, 0.7), g.mul(g.lum(ctex), 0.9))
@@ -214,7 +217,7 @@ def build_ground(cobble, cobble_n, grass_tex, dirt_tex, patches):
     snow_v = g.mul(vc, 1.0, "A")
     s_raw = g.addn(g.addn(g.mul(snow_v, 2.0), g.mul(g.muln(joint, cob), 0.9)), g.addn(g.mul(g.add(rag, -0.5), 0.6), g.mul(g.one(unreal.MaterialExpressionOneMinus, cob), 0.5)))
     snow = g.muln(g.sat(g.add(s_raw, -1.0)), g.ramp(snow_v, 0.02, 0.1))
-    col = g.lerp(col, g.c3((0.78, 0.81, 0.86)), snow)
+    col = g.lerp(col, g.c3((0.82, 0.85, 0.90)), snow)   # (2026-11-29: the palette's Snow, as M_Ground's, so the two snows meet unseen at the rim)
     col = palette.grade_world(mat, col)   # the palette's Warmth, Saturation and Brightness (identity at the defaults)
 
     flat = g.c3((0.0, 0.0, 1.0))

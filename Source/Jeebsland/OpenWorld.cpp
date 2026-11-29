@@ -1111,6 +1111,21 @@ void JeebOpen::SilverPrepare()
 				}
 			if (!bAny) break;
 		}
+		// (then softened: the limit leaves creases along the 2 m grid that the snow, which reads the slope, drew as zigzags; four 3x3 passes
+		// round them off, the level cells kept)
+		for (int32 Pass = 0; Pass < 4; ++Pass)
+		{
+			const TArray<float> Was = R.V;
+			for (int32 i = 1; i < R.N - 1; ++i)
+				for (int32 j = 1; j < R.N - 1; ++j)
+				{
+					const int32 k = i * R.N + j;
+					if (Hold[k]) continue;
+					float Sum = 0.f;
+					for (int32 a = -1; a <= 1; ++a) for (int32 b = -1; b <= 1; ++b) Sum += Was[(i + a) * R.N + j + b];
+					R.V[k] = Sum / 9.f;
+				}
+		}
 		Hi = 0.f; Lo = 0.f;
 		for (const float V : R.V) { Hi = FMath::Max(Hi, V); Lo = FMath::Min(Lo, V); }
 	}
