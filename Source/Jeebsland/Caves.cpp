@@ -109,7 +109,7 @@ namespace
 		if (M.X < JeebWorld::MinX + 9000.f || M.X > JeebWorld::MaxX - 9000.f || M.Y < JeebWorld::MinY + 9000.f || M.Y > JeebWorld::MaxY - 9000.f) return false;   // (well inside the map's edge walls)
 		if (JeebWorld::WaterEdge(M.X, M.Y) < 2500.f) return false;
 		for (const JeebOpen::FSite& S : JeebOpen::Sites()) if (FVector2D::Distance(M, S.Pos) < S.Radius + 6000.f) return false;
-		if (FVector2D::Distance(M, JeebOpen::SilverMid()) < 36000.f) return false;   // (never on Silver Point's mountain, 2026-11-27)
+		if (FVector2D::Distance(M, JeebOpen::SilverMid()) < 46000.f) return false;   // (never on Silver Point's mountain, 2026-11-27; 460 m since the 230 m peak)
 		return RoadDist(M) > 4000.f;
 	}
 
@@ -181,6 +181,7 @@ namespace
 			for (float S = 0.f; S < 9000.f; S += 50.f) if (H(Sea + D * S) > JeebWorld::SeaLevel + 300.f) { Wall = S; break; }
 			if (Wall < 0.f) continue; ++Rs[3];
 			const FVector2D M = Sea + D * (Wall - 100.f);
+			if (FVector2D::Distance(M, JeebOpen::SilverMid()) < 36000.f) continue;   // (clear of Silver Point's mountain: the cliff side ends about 250 m out, so the sea wall 400 m north stays its own)
 			if (H(M - D * 400.f) > JeebWorld::SeaLevel - 150.f) continue;   // &
 			++Rs[4];
 			if (H(M + D * 900.f) < JeebWorld::SeaLevel + 1800.f) continue;

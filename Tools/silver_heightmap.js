@@ -5,10 +5,10 @@
 // Shape it here, then rerun:  node Tools/silver_heightmap.js
 // Header (16 bytes): 'SMH1', int32 N, int32 Cell (cm), int32 Top (cm over Hb). Then N*N uint16, row = X index, column = Y index.
 const fs = require('fs'), path = require('path');
-const N = 371, Cell = 200, Half = (N - 1) / 2;
-const Top = 17500 - 200;          // SilverTop - Hb
+const N = 471, Cell = 200, Half = (N - 1) / 2;
+const Top = 23000 - 200;          // SilverTop - Hb
 const Rs = 7400;                  // the village's level top
-const RoadRun = 22500, SideRun = 24000;   // (the road side reaches 297 m: inside the Oak Hill road's start at 313 m)
+const RoadRun = 29600, SideRun = 31500;   // (230 m peak at the 175 m peak's slopes: the road side reaches about 370 m, inside the Oak Hill road's start at about 413 m)
 
 // a small deterministic value noise (no engine noise needed: the map is the truth)
 function hash(i, j, s) { let h = (i * 374761393 + j * 668265263 + s * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }

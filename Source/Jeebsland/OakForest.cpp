@@ -436,7 +436,9 @@ const TArray<TArray<FVector2D>>& JeebOakForest::RoadLines()
 			const FVector2D Goal = Plaza + (TownAt(Pl.Toward) - Plaza).GetSafeNormal() * (Reach + 20000.f);
 			TArray<FVector2D> Ctrl = { Start };
 			FVector2D P = Start, Head = (Goal - Start).GetSafeNormal();
-			for (int32 s = 0; s < 120 && FVector2D::Distance(P, Plaza) < Reach + 1500.f; ++s)
+			const bool bSilver = FCString::Strcmp(Pl.Toward, TEXT("Silver Point")) == 0;
+			const FVector2D Far = TownAt(Pl.Toward);
+			for (int32 s = 0; s < 120 && FVector2D::Distance(P, Plaza) < Reach + 1500.f && (!bSilver || FVector2D::Distance(P, Far) > 41500.f); ++s)   // (2026-11-28: the north road ends 415 m short of Silver Point, clear of its 230 m mountain's foot; was 313 m)
 			{
 				const bool bTown = InBox(P.X, P.Y, 1500.f);
 				const float Step = bTown ? 600.f : 1500.f;

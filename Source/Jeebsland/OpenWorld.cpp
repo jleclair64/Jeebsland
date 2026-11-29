@@ -7,6 +7,7 @@
 #include "JeebTuning.h"
 #include "Algo/Reverse.h"
 #include "SilverPoint.h"
+#include "OakHill.h"
 
 // The open world's land and roads (OpenWorld.h). Every number that shapes them is here; log JEEBOPEN.
 namespace
@@ -580,8 +581,8 @@ namespace
 		constexpr float Rs = 7400.f;        // the level top's radius (the cobbles reach 64 m, the walls 60 m)
 		constexpr float Re = 7700.f;        // where the road meets the village (on the Oak Hill road's old line)
 		constexpr float Hb = 200.f;         // the slopes' foot (the land round it wins where it is higher)
-		constexpr float RoadRun = 22500.f, SideRun = 24000.f, RoadExp = 1.0f, SideExp = 1.6f;   // (round 2: the road side can reach no further than the old road's start, the far side no further than the caves)   // the slopes: run from the top's edge to the foot, and the profile's curve
-		constexpr float LegDeg = 65.f, Hairpin = 800.f, Bench = 300.f, Bank = 1.3f;   // the road: its legs' ends either side of the way in, hairpin radius, level half width, steepest bank (52 deg: round 2, the legs stacked closer on the steeper peak; the cuts between them are rock)
+		constexpr float RoadRun = 29600.f, SideRun = 31500.f, RoadExp = 1.0f, SideExp = 1.6f;   // (round 2: the road side can reach no further than the old road's start, the far side no further than the caves)   // the slopes: run from the top's edge to the foot, and the profile's curve
+		constexpr float LegDeg = 72.f, Hairpin = 800.f, Bench = 300.f, Bank = 1.3f;   // the road: its legs' ends either side of the way in, hairpin radius, level half width, steepest bank (52 deg: round 2, the legs stacked closer on the steeper peak; the cuts between them are rock)
 		constexpr float CliffFull = 42.f, CliffNone = 78.f;   // degrees from the cliff's middle (opposite the way in)
 		constexpr float Lip = 8400.f;        // cm from the middle to the cliff's lip, on average
 		thread_local bool tBuilding = false;
@@ -1036,21 +1037,83 @@ void JeebOpen::SilverPrepare()
 	R.V.SetNumZeroed(R.N * R.N);
 	TArray<FVector2D> Doors;
 	for (const JeebSilver::FPlot& Pl : Plots) Doors.Add(JeebSilver::DoorSpot(Pl, 60.f));
+	// (2026-11-28, owner: "the summit more hilly ... as if the mountain came to a rounded point", "twice as hilly as Oak Hill in the downtown":
+	// Oak Hill's middle 60 m spans about 4.4 m, so a field of knolls and dips spanning about 9 m; each building sits on its own level pad at
+	// the field's height under it (pads near the plaza ease to its level, and close neighbours stay within a walkable step of each other);
+	// between them the ground follows the field, and the slope pass below keeps every lane under about 11 degrees)
+	auto Field = [&](const FVector2D& P)
+	{
+		const FVector2D Q(P.X * 0.682f - P.Y * 0.731f, P.X * 0.731f + P.Y * 0.682f);
+		const float D = FVector2D::Distance(P, C);
+		return 650.f * Smooth(JeebSilver::PlazaR + 300.f, SM::Rs - 2000.f, D) * (1.f - Smooth(SM::Rs - 2000.f, SM::Rs, D)) + 620.f * Perlin(P, 2600.f, 3.3f, -6.1f) + 230.f * Perlin(Q, 1100.f, -1.7f, 2.4f) + 200.f * Perlin(P, 5300.f, -5.2f, 1.9f);
+	};
+	TArray<float> Lv; Lv.SetNumZeroed(Plots.Num());
+	for (int32 p = 0; p < Plots.Num(); ++p)
+	{
+		const float D = FVector2D::Distance(Plots[p].Centre, C);
+		Lv[p] = Field(Plots[p].Centre) * Smooth(JeebSilver::PlazaR + 300.f, JeebSilver::PlazaR + 2500.f, D - Plots[p].Reach * 0.5f) * (1.f - Smooth(SM::Rs - 1500.f, SM::Rs, D + Plots[p].Reach * 0.5f));
+	}
+	for (int32 Pass = 0; Pass < 40; ++Pass)
+		for (int32 p = 0; p < Plots.Num(); ++p)
+			for (int32 q = 0; q < Plots.Num(); ++q)
+			{
+				if (p == q) continue;
+				const float Gap = FMath::Max(float(FVector2D::Distance(Plots[p].Centre, Plots[q].Centre)) - Plots[p].Reach - Plots[q].Reach, 0.f) + 400.f;
+				Lv[p] = FMath::Clamp(Lv[p], Lv[q] - 0.2f * Gap, Lv[q] + 0.2f * Gap);
+			}
 	float Hi = 0.f, Lo = 0.f;
+	TArray<bool> Hold; Hold.Reserve(R.N * R.N);
+	TArray<bool> Lane; Lane.Reserve(R.N * R.N);   // (cobbles and a metre round them: about 7 degrees along the grid, under 11 across)
 	for (int32 i = 0; i < R.N; ++i)
 		for (int32 j = 0; j < R.N; ++j)
 		{
 			const FVector2D P = R.O + FVector2D(i * 200.f, j * 200.f);
+			Lane.Add(JeebSilver::StreetClearance(P.X, P.Y) < 200.f);
 			const float D = FVector2D::Distance(P, C);
-			float K = Smooth(SM::Rs, SM::Rs - 1500.f, D) * Smooth(JeebSilver::PlazaR + 200.f, JeebSilver::PlazaR + 1200.f, D);
-			if (K <= 0.f) continue;
-			for (const JeebSilver::FPlot& Pl : Plots)
-				if (FVector2D::DistSquared(Pl.Centre, P) < FMath::Square(Pl.Reach + 1000.f)) K *= Smooth(300.f, 900.f, JeebSilver::WallSD(Pl, P.X, P.Y));
-			for (const FVector2D& Dd : Doors) K *= Smooth(200.f, 800.f, float(FVector2D::Distance(Dd, P)));
-			const FVector2D Q(P.X * 0.682f - P.Y * 0.731f, P.X * 0.731f + P.Y * 0.682f);
-			const float V = K * (120.f * Perlin(P, 2300.f, 3.3f, -6.1f) + 55.f * Perlin(Q, 950.f, -1.7f, 2.4f));
+			const float K0 = Smooth(SM::Rs, SM::Rs - 2500.f, D) * Smooth(JeebSilver::PlazaR + 200.f, JeebSilver::PlazaR + 1200.f, D);
+			float K = K0;
+			// the nearest pad's level (by its walls), and how far the field gives way to it (a pad by the top's edge or the plaza keeps its own level)
+			int32 Near = -1; float Nd = 1.0e9f;
+			for (int32 p = 0; p < Plots.Num(); ++p)
+			{
+				if (FVector2D::DistSquared(Plots[p].Centre, P) > FMath::Square(Plots[p].Reach + 2500.f)) continue;
+				const float Sd = JeebSilver::WallSD(Plots[p], P.X, P.Y);
+				K *= Smooth(300.f, 1600.f, Sd);
+				K *= Smooth(200.f, 1000.f, float(FVector2D::Distance(Doors[p], P)));
+				if (Sd < Nd) { Nd = Sd; Near = p; }
+			}
+			const float Base = Near >= 0 && Nd < 300.f ? Lv[Near] : Near >= 0 && K0 > 0.f ? Lv[Near] : Near >= 0 ? Lv[Near] * Smooth(1200.f, 300.f, Nd) : 0.f;
+			const float V = FMath::Lerp(Base, Field(P), K);
+			Hold.Add(K <= 0.f);
 			R.V[i * R.N + j] = V; Hi = FMath::Max(Hi, V); Lo = FMath::Min(Lo, V);
 		}
+	// (no step between two 2 m cells over 28 cm: about 8 degrees along the grid, 11 across it; the level cells stay put)
+	{
+		constexpr float Lim = 38.f;   // (about 11 degrees along the grid; the lanes measured in JEEBMOUNT relief)
+		for (int32 Pass = 0; Pass < 60; ++Pass)
+		{
+			bool bAny = false;
+			for (int32 i = 0; i < R.N; ++i)
+				for (int32 j = 0; j < R.N; ++j)
+				{
+					const int32 k = i * R.N + j;
+					if (Hold[k]) continue;
+					const float L = Lane[k] ? 26.f : Lim;
+					float V = R.V[k];
+					for (const FIntPoint O : { FIntPoint(-1, 0), FIntPoint(1, 0), FIntPoint(0, -1), FIntPoint(0, 1) })
+					{
+						const int32 a = i + O.X, b = j + O.Y;
+						if (a < 0 || b < 0 || a >= R.N || b >= R.N) continue;
+						const float Nv = R.V[a * R.N + b];
+						V = FMath::Clamp(V, Nv - L, Nv + L);
+					}
+					if (V != R.V[k]) { R.V[k] = V; bAny = true; }
+				}
+			if (!bAny) break;
+		}
+		Hi = 0.f; Lo = 0.f;
+		for (const float V : R.V) { Hi = FMath::Max(Hi, V); Lo = FMath::Min(Lo, V); }
+	}
 	R.bReady = true;
 	SM::GRolls = MoveTemp(R);
 	UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT summit rolls %.0f to %.0f cm (level under %d buildings, the plaza and every door); hash=%08x; %.0f ms"),
@@ -1059,6 +1122,60 @@ void JeebOpen::SilverPrepare()
 
 void JeebOpen::SilverLogStats()
 {
+	{
+		// (2026-11-28, owner: "twice as hilly as Oak Hill in the downtown") the ground's relief in each town's middle 60 m: the 5-95% height
+		// range and the median and 90% slope over 4 m
+		auto Relief = [](const FVector2D& C, const TCHAR* Name)
+		{
+			TArray<float> Z, G;
+			for (float X = -6000.f; X <= 6000.f; X += 400.f)
+				for (float Y = -6000.f; Y <= 6000.f; Y += 400.f)
+				{
+					if (X * X + Y * Y > 6000.f * 6000.f) continue;
+					const float Za = JeebTerrain::HeightAt(C.X + X, C.Y + Y);
+					Z.Add(Za);
+					const float Gx = JeebTerrain::HeightAt(C.X + X + 400.f, C.Y + Y) - Za, Gy = JeebTerrain::HeightAt(C.X + X, C.Y + Y + 400.f) - Za;
+					G.Add(FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(Gx * Gx + Gy * Gy) / 400.f)));
+				}
+			Z.Sort(); G.Sort();
+			const float Range = (Z[Z.Num() * 95 / 100] - Z[Z.Num() * 5 / 100]) / 100.f;
+			UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT relief %s: middle 60 m spans %.1f m (5-95%%), slope median %.1f deg, 90%% %.1f deg, steepest %.1f deg"), Name, Range, G[G.Num() / 2], G[G.Num() * 9 / 10], G.Last());
+		};
+		Relief(FVector2D(JeebOakHill::PosX, JeebOakHill::PosY), TEXT("Oak Hill"));
+		Relief(SM::Mid(), TEXT("Silver Point"));
+		// (no floating corners: under each village building's walls, how far the ground strays from the height at its middle)
+		float Worst = 0.f; const TCHAR* WorstId = TEXT("-"); TArray<float> Pads; FVector2D WorstAt = FVector2D::ZeroVector; float WorstSd = 0.f;
+		for (const JeebSilver::FPlot& Pl : JeebSilver::Plots())
+		{
+			const float Z0 = JeebTerrain::HeightAt(Pl.Centre.X, Pl.Centre.Y);
+			Pads.Add(Z0);
+			for (float X = -Pl.Reach; X <= Pl.Reach; X += 100.f)
+				for (float Y = -Pl.Reach; Y <= Pl.Reach; Y += 100.f)
+				{
+					const FVector2D Q = Pl.Centre + FVector2D(X, Y);
+					if (JeebSilver::WallSD(Pl, Q.X, Q.Y) > 0.f) continue;
+					const float Dz = FMath::Abs(JeebTerrain::HeightAt(Q.X, Q.Y) - Z0);
+					if (Dz > Worst) { Worst = Dz; WorstId = Pl.Id; WorstAt = Q; WorstSd = JeebSilver::WallSD(Pl, Q.X, Q.Y); }
+				}
+		}
+		Pads.Sort();
+		{
+			// the cobbled lanes' slope over 4 m (owner: under about 12 degrees)
+			const FVector2D C = SM::Mid(); TArray<float> G;
+			for (float X = -SM::Rs; X <= SM::Rs; X += 200.f)
+				for (float Y = -SM::Rs; Y <= SM::Rs; Y += 200.f)
+				{
+					const FVector2D Q = C + FVector2D(X, Y);
+					if (JeebSilver::StreetClearance(Q.X, Q.Y) > 0.f) continue;
+					const float Za = JeebTerrain::HeightAt(Q.X, Q.Y);
+					const float Gx = JeebTerrain::HeightAt(Q.X + 200.f, Q.Y) - JeebTerrain::HeightAt(Q.X - 200.f, Q.Y), Gy = JeebTerrain::HeightAt(Q.X, Q.Y + 200.f) - JeebTerrain::HeightAt(Q.X, Q.Y - 200.f);
+					(void)Za; G.Add(FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(Gx * Gx + Gy * Gy) / 400.f)));
+				}
+			G.Sort();
+			if (G.Num()) UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT village lanes: %d samples, slope median %.1f deg, 95%% %.1f deg, steepest %.1f deg"), G.Num(), G[G.Num() / 2], G[G.Num() * 95 / 100], G.Last());
+		}
+		if (Pads.Num()) UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT village pads: %d buildings from %.1f to %.1f m; ground under the walls strays at most %.0f cm from the middle (%s, at %.0f %.0f, %.0f cm inside its walls, roll there %.0f, at its middle %.0f)"), Pads.Num(), Pads[0] / 100.f, Pads.Last() / 100.f, Worst, WorstId, WorstAt.X, WorstAt.Y, -WorstSd, SM::RollAt(WorstAt), [&]() { for (const JeebSilver::FPlot& Pl : JeebSilver::Plots()) if (Pl.Id == WorstId) return SM::RollAt(Pl.Centre); return -1.f; }());
+	}
 	const SM::FMountRoad& M = SM::Road();
 	if (M.Line.Num() < 2) return;
 	const FVector2D C = SM::Mid();
@@ -1084,8 +1201,8 @@ void JeebOpen::SilverLogStats()
 	for (int32 a = 0; a < 16; ++a) { const FVector2D Q = C + FVector2D(FMath::Cos(a * PI / 8.f), FMath::Sin(a * PI / 8.f)) * 45000.f; Around = FMath::Max(Around, JeebTerrain::HeightAt(Q.X, Q.Y)); }
 	// the slopes away from the cliff: steepest over 4 m
 	float Steep = 0.f; FVector2D SteepAt = C;
-	for (float X = C.X - 36000.f; X < C.X + 36000.f; X += 400.f)
-		for (float Y = C.Y - 36000.f; Y < C.Y + 36000.f; Y += 400.f)
+	for (float X = C.X - SilverReach; X < C.X + SilverReach; X += 400.f)
+		for (float Y = C.Y - SilverReach; Y < C.Y + SilverReach; Y += 400.f)
 		{
 			const FVector2D D = FVector2D(X, Y) - C;
 			if (FMath::RadiansToDegrees(FMath::Abs(SM::Ang(FMath::Atan2(D.Y, D.X) - PhiC))) < 90.f) continue;
@@ -1254,7 +1371,7 @@ float JeebOpen::SnowRaw(float X, float Y, float Z, float Up)
 		{
 			const FVector2D Q(X * 0.766f - Y * 0.643f, X * 0.643f + Y * 0.766f);
 			const float Nm = 0.35f * Perlin(P, 5200.f, -3.7f, 8.2f) + 0.25f * Perlin(Q, 1700.f, 6.1f, -1.4f) + 0.15f * Perlin(P, 450.f, 2.9f, 5.3f);
-			const float Mine = (Z - 11700.f) / 3000.f + Nm + 0.35f * Hollow - 0.8f * Smooth(0.9f, 0.72f, Up);
+			const float Mine = (Z - SilverTop * 0.667f) / (SilverTop * 0.171f) + Nm + 0.35f * Hollow - 0.8f * Smooth(0.9f, 0.72f, Up);
 			return FMath::Lerp(Base, Mine, W);
 		}
 	}

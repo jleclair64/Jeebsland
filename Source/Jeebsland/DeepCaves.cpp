@@ -795,7 +795,7 @@ namespace
 
 		// ---- the levels' grid points
 		constexpr int32 NL = 5;
-		const float RMax[NL] = { 17500.f, 15500.f, 13500.f, 11000.f, 8500.f };
+		const float RMax[NL] = { 21500.f, 19000.f, 16500.f, 13500.f, 10500.f };   // (the 230 m peak, 2026-11-28; were 175 to 85 m)
 		TArray<TMap<FIntPoint, int32>> GridOf; GridOf.SetNum(NL);
 		for (int32 k = 0; k < NL; ++k)
 		{
@@ -920,7 +920,9 @@ namespace
 						const int32 Pi = GNodes.Add(Port); Gone.Add(false);
 						GHelix.Add(Hx);
 						Must.Add({ M.Node, Pi }); MustPath.Add(Pts); MustKind.Add(2);
-						const int32 To2 = Nearest(Port.P, Lv, 1500.f, 0.25f);
+						int32 To2 = Nearest(Port.P, Lv, 1500.f, 0.25f);
+						if (To2 < 0) To2 = Nearest(Port.P, Lv, 600.f, 0.5f);   // (the 230 m peak, 2026-11-28: the port can stand where no point of its level is near and gentle; a steeper join beats a dead end)
+						if (To2 < 0) UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP the summit spiral's foot joins nothing"));
 						if (To2 >= 0) { TArray<FVector> Out; Bowed(Port.P, GNodes[To2].P, 0.f, Out); Must.Add({ Pi, To2 }); MustPath.Add(Out); MustKind.Add(0); }
 						UE_LOG(LogTemp, Log, TEXT("JEEBDEEP summit way down: a %.0f m ramp, then a spiral at %.0f %.0f from %.1f to %.1f m (level %d), %.2f turns"), Run / 100.f, C.X, C.Y, Hx.Z0 / 100.f, Hx.Z1 / 100.f, Lv, Hx.Sweep / (2.f * PI));
 						bDone = true;
@@ -1011,6 +1013,44 @@ namespace
 		};
 		for (const TPair<int32, int32>& E : TreeEdges) Edge(E.Key, E.Value, false);
 		for (const TPair<int32, int32>& E : Loops) Edge(E.Key, E.Value, true);
+		// (the 230 m peak, 2026-11-28: a level's grid can fall apart into pieces where the rock is thin, leaving a mouth cut off; join every
+		// piece that holds a mouth to the foot mouth's piece by the nearest pair of points on one level, until all five mouths meet)
+		{
+			const FMouth* FootM = GMouths.FindByPredicate([](const FMouth& M) { return M.Kind == 3; });
+			for (int32 Pass = 0; Pass < 12 && FootM; ++Pass)
+			{
+				TArray<int32> Comp; Comp.Init(-1, GNodes.Num());
+				{
+					TArray<int32> Q; Q.Add(FootM->Node); Comp[FootM->Node] = 0;
+					while (Q.Num()) { const int32 C = Q.Pop(); for (const int32 O : GNodes[C].Links) if (Comp[O] < 0) { Comp[O] = 0; Q.Add(O); } }
+				}
+				int32 Lost = -1;
+				for (const FMouth& M : GMouths) if (M.Node >= 0 && Comp[M.Node] < 0) { Lost = M.Node; break; }
+				if (Lost < 0) break;
+				{
+					TArray<int32> Q; Q.Add(Lost); Comp[Lost] = 1;
+					while (Q.Num()) { const int32 C = Q.Pop(); for (const int32 O : GNodes[C].Links) if (Comp[O] < 0) { Comp[O] = 1; Q.Add(O); } }
+				}
+				int32 Ba = -1, Bb = -1; float Bd = 1.0e18f;
+				for (int32 a = 0; a < GNodes.Num(); ++a)
+				{
+					if (Comp[a] != 0 || GNodes[a].Mouth >= 0 || GNodes[a].Level < 0) continue;
+					for (int32 b = 0; b < GNodes.Num(); ++b)
+					{
+						if (Comp[b] != 1 || GNodes[b].Mouth >= 0 || GNodes[b].Level != GNodes[a].Level) continue;
+						const float D = FVector::DistSquared(GNodes[a].P, GNodes[b].P);
+						if (D >= Bd || D > FMath::Square(9000.f)) continue;
+						TArray<FVector> P; Bowed(GNodes[a].P, GNodes[b].P, 0.f, P);
+						if (PathCover(P, 520.f, 250.f, 0) < NeedCover) continue;
+						Bd = D; Ba = a; Bb = b;
+					}
+				}
+				if (Ba < 0) { UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP a mouth's passages join nothing else (no near pair with rock enough)")); break; }
+				TArray<FVector> P; Bowed(GNodes[Ba].P, GNodes[Bb].P, 0.f, P);
+				AddTunnel(MoveTemp(P), Ba, Bb, 0, 250.f, 520.f);
+				UE_LOG(LogTemp, Log, TEXT("JEEBDEEP joined a cut-off piece: level %d, %.0f m"), GNodes[Ba].Level, FMath::Sqrt(Bd) / 100.f);
+			}
+		}
 		// (what no mouth reaches is left out)
 		TArray<bool> Reach; Reach.Init(false, GNodes.Num());
 		{
