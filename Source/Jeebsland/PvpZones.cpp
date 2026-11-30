@@ -1,4 +1,5 @@
 #include "PvpZones.h"
+#include "PitFight.h"
 #include "KnightCharacter.h"
 #include "HitBoxes.h"
 #include "Engine/World.h"
@@ -49,6 +50,7 @@ namespace JeebPvp
 	{
 		if (!From || !To) return true;
 		if (From == To) return true;
+		if (const ASteelePit* Pit = ASteelePit::Get(From->GetWorld())) { const int32 Rule = Pit->HurtRule(From, To); if (Rule >= 0) return Rule == 1; }   // (Steele Creek's ring: only its two fighters, only during the fight; PitFight.h)
 		if (JeebHit::InMoveLab(From->GetWorld())) return true;   // (the test area: players try their moves on each other)
 		return IsInPvpZone(From->GetActorLocation()) && IsInPvpZone(To->GetActorLocation());
 	}

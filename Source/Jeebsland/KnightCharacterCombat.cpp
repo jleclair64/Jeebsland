@@ -1,4 +1,5 @@
 #include "KnightCharacter.h"
+#include "PitFight.h"
 #include "JeebProps.h"
 #include "JeebSpells.h"
 #if WITH_EDITOR
@@ -425,6 +426,7 @@ void AKnightCharacter::Hurt(int32 Raw, AActor* From, bool bEnvironmental, uint8 
 	// Armour soaking a hit trains nothing, nor do hazards like poison smoke, nor damage that got through.
 	if (!bEnvironmental && ShieldStop > 0) Skills->AddXP(ESkillType::Defense, 2 + ShieldStop / 2);
 	if (bDrinking && !bEnvironmental) MulticastDrink(DrinkType, false);   // (any blow stops a drink, stun or not: he keeps the potion)
+	if (Health <= 0.f) if (ASteelePit* Pit = ASteelePit::Get(GetWorld())) if (Pit->Knockout(this)) return;   // (a knockout in Steele Creek's ring: no death, PitFight.h)
 	if (Health <= 0.f) { Die(); return; }   // any death: the sack, and a fresh start in the old village site
 	// Attack beats kick (owner, 2026-10-31): a blow that lands while you are kicking throws you to the ground
 	if (!bEnvironmental && ShieldStop == 0 && IsKicking()) KnockDownBy(From);
