@@ -53,12 +53,13 @@ def region(groups, xsign=0):
 #   box: the part of the body (bone groups) whose skin's box it is laid on, with that box grown by Grow (x, y, z) and moved by Shift (m)
 #   limb: (top joint, bottom joint, groups): laid along that bone, length share Len, its cross-section fitted to the skin round it x Grow
 PIECES = [
-    # (boxes measured off his body in slices: head y -0.57..-0.2 at z 1.65-2.06, torso x +-0.42, y -0.23 (chest) .. 0.5 (his hunched back))
+    # (2026-11-30: boxes re-measured for the upright Meshy body: head x +-0.17, y -0.24..0.22, z 1.88-2.2; torso y -0.32..0.33; right arm joint (-0.41, 0.08, 1.78). The chest is tilted 25 degrees back about X: it was shaped for the hunch.
+    # Old hunched body, measured off his body in slices: head y -0.57..-0.2 at z 1.65-2.06, torso x +-0.42, y -0.23 (chest) .. 0.5 (his hunched back))
     # (2026-11-24: weld / smooth: see repair(); poseclear: the clearance kept in the test poses, see pose_clear(); taper: (from, margin), see taper_top().
     # The helmet's model is a heap of loose plates and fur strands: it is welded but left flat-shaded, smooth shading across its shards looked worse.)
-    dict(name="Helmet", file="helmet", fixed=((-0.26, -0.63, 1.73), (0.26, -0.08, 2.14)), clear=0.012, rigid="Head", noconform=True),   # (2026-11-25: the clean Meshy remesh, one connected mesh, so smooth shading is fine)
-    dict(name="Chest", file="chest", fixed=((-0.50, -0.33, 1.08), (0.50, 0.62, 1.86)), clear=0.015, poseclear=(0.012, 0.05, ["Hips", "Spine", "Spine01", "Spine02", "neck", "RightShoulder"]), poseonly=(lambda co: co.y > 0.2), allow=["Hips", "Spine", "Spine01", "Spine02", "neck", "RightShoulder"]),
-    dict(name="Shoulders", file="shoulder", rot=(0, 0, -90), fixed=((-0.90, -0.18, 1.74), (-0.38, 0.52, 2.24)), mirror=True, clear=0.015, allow=["RightShoulder", "RightArm", "Spine02"]),
+    dict(name="Helmet", file="helmet", fixed=((-0.25, -0.29, 1.93), (0.25, 0.24, 2.30)), clear=0.012, rigid="Head", noconform=True),   # (2026-11-25: the clean Meshy remesh, one connected mesh, so smooth shading is fine)
+    dict(name="Chest", file="chest", rot=(25, 0, 0), fixed=((-0.46, -0.36, 1.16), (0.46, 0.38, 1.85)), clear=0.015, poseclear=(0.012, 0.05, ["Hips", "Spine", "Spine01", "Spine02", "neck", "RightShoulder"]), poseonly=(lambda co: co.y > 0.0), allow=["Hips", "Spine", "Spine01", "Spine02", "neck", "RightShoulder"]),
+    dict(name="Shoulders", file="shoulder", rot=(0, 0, -90), fixed=((-0.78, -0.29, 1.72), (-0.26, 0.41, 2.22)), mirror=True, clear=0.015, allow=["RightShoulder", "RightArm", "Spine02"]),
     dict(name="Arms", file="gauntlet", limb=("RightForeArm", "RightHand", ["RightForeArm"]), grow=1.18, len=1.05, cut_skin=True, clear=0.012, mirror=True, allow=["RightForeArm", "RightHand"]),
     dict(name="Legs", file="boot", limb=("RightLeg", "RightToeBase", ["RightLeg", "RightFoot"]), grow=1.15, len=1.08, cut_skin=True, clear=0.012, taper=(0.42, 0.03), poseclear=(0.006, 0.025, ["RightLeg", "RightFoot", "RightToeBase"]), mirror=True, allow=["RightLeg", "RightFoot"]),   # (not the toe bone: the boot is stiff, and the bits of it that followed his toe joint swung out under and behind his foot as he ran)
 ]
