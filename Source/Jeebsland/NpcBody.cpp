@@ -147,8 +147,15 @@ namespace JeebPeople
 
 void UNpcAnimInstance::SetClips(UAnimSequence* Idle, UAnimSequence* Walk, UAnimSequence* Talk, float StartAt)
 {
-	Clip[0] = Idle; Clip[1] = Walk ? Walk : Idle; Clip[2] = Talk ? Talk : Idle;
+	Clip[0] = Idle; Clip[1] = Walk ? Walk : Idle; Clip[2] = Talk ? Talk : Idle; Clip[3] = Clip[4] = Clip[1];
 	Start = StartAt;
+	bNewClips = true;
+}
+
+void UNpcAnimInstance::SetGaits(UAnimSequence* Crouch, UAnimSequence* Sprint)
+{
+	if (Crouch) Clip[3] = Crouch;
+	if (Sprint) Clip[4] = Sprint;
 	bNewClips = true;
 }
 
@@ -162,7 +169,7 @@ void FNpcAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 	if (A->bNewClips)
 	{
 		A->bNewClips = false;
-		for (int32 i = 0; i < 3; ++i)
+		for (int32 i = 0; i < 5; ++i)
 		{
 			Clip[i] = A->Clip[i];
 			Time[i] = Clip[i] ? FMath::Fmod(A->Start, FMath::Max(Clip[i]->GetPlayLength(), 0.01f)) : 0.f;
@@ -171,14 +178,14 @@ void FNpcAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 	}
 	// Cross-fade toward the wanted clip over 0.3 s, and run every clip that shows
 	const float Step = DeltaSeconds / 0.3f;
-	for (int32 i = 0; i < 3; ++i)
+	for (int32 i = 0; i < 5; ++i)
 	{
 		Weight[i] = (i == A->Want) ? FMath::Min(1.f, Weight[i] + Step) : FMath::Max(0.f, Weight[i] - Step);
 		if (!Clip[i]) continue;
 		if (Weight[i] > 0.f || i == A->Want)
 		{
 			const float Len = FMath::Max(Clip[i]->GetPlayLength(), 0.01f);
-			Time[i] = FMath::Fmod(Time[i] + DeltaSeconds * (i == 1 ? A->Rate : 1.f), Len);
+			Time[i] = FMath::Fmod(Time[i] + DeltaSeconds * ((i == 1 || i >= 3) ? A->Rate : 1.f), Len);
 		}
 		else if (i == 2) Time[i] = 0.f;   // (a talk starts from its beginning)
 	}
@@ -188,14 +195,14 @@ void FNpcAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 bool FNpcAnimProxy::Evaluate(FPoseContext& Output)
 {
 	float Sum = 0.f;
-	for (int32 i = 0; i < 3; ++i) if (Clip[i]) Sum += Weight[i];
+	for (int32 i = 0; i < 5; ++i) if (Clip[i]) Sum += Weight[i];
 	if (Sum <= KINDA_SMALL_NUMBER) { Output.ResetToRefPose(); return true; }
 
-	TArray<FCompactPose, TInlineAllocator<3>> Poses;
-	TArray<FBlendedCurve, TInlineAllocator<3>> Curves;
-	TArray<UE::Anim::FStackAttributeContainer, TInlineAllocator<3>> Attrs;
-	TArray<float, TInlineAllocator<3>> W;
-	for (int32 i = 0; i < 3; ++i)
+	TArray<FCompactPose, TInlineAllocator<5>> Poses;
+	TArray<FBlendedCurve, TInlineAllocator<5>> Curves;
+	TArray<UE::Anim::FStackAttributeContainer, TInlineAllocator<5>> Attrs;
+	TArray<float, TInlineAllocator<5>> W;
+	for (int32 i = 0; i < 5; ++i)
 	{
 		if (!Clip[i] || Weight[i] <= 0.f) continue;
 		FCompactPose& P = Poses.AddDefaulted_GetRef();

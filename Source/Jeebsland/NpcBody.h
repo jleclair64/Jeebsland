@@ -44,10 +44,12 @@ class UNpcAnimInstance : public UAnimInstance
 	GENERATED_BODY()
 public:
 	void SetClips(UAnimSequence* Idle, UAnimSequence* Walk, UAnimSequence* Talk, float StartAt);
-	// 0 idle, 1 walk, 2 talk; WalkRate scales the walk clip; HeadYaw degrees (positive: toward the right)
+	// (2026-11-29) two more moving gaits for those who have them (the goblins): 3 crouched creep, 4 sprint; null falls back to the walk
+	void SetGaits(UAnimSequence* Crouch, UAnimSequence* Sprint);
+	// 0 idle, 1 walk, 2 talk, 3 crouch, 4 sprint; WalkRate scales the moving clips; HeadYaw degrees (positive: toward the right)
 	void Drive(int32 State, float WalkRate, float HeadYaw) { Want = State; Rate = WalkRate; Head = HeadYaw; }
 
-	UPROPERTY(Transient) TObjectPtr<UAnimSequence> Clip[3];
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> Clip[5];
 	int32 Want = 0;
 	float Rate = 1.f, Head = 0.f, Start = 0.f;
 	bool bNewClips = false;
@@ -67,8 +69,8 @@ struct FNpcAnimProxy : public FAnimInstanceProxy
 	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
 	virtual bool Evaluate(FPoseContext& Output) override;
 
-	UAnimSequence* Clip[3] = { nullptr, nullptr, nullptr };
-	float Time[3] = { 0.f, 0.f, 0.f };
-	float Weight[3] = { 1.f, 0.f, 0.f };
+	UAnimSequence* Clip[5] = { nullptr, nullptr, nullptr, nullptr, nullptr };
+	float Time[5] = { 0.f, 0.f, 0.f, 0.f, 0.f };
+	float Weight[5] = { 1.f, 0.f, 0.f, 0.f, 0.f };
 	float Head = 0.f;
 };

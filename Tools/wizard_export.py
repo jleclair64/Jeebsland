@@ -232,6 +232,119 @@ def clean_weights(ob, gname):
     bm.to_mesh(ob.data); bm.free(); ob.data.update()
     print("WIZ hand leftovers cut:", back, "points,", len(gone), "faces")
 
+LINER_IN, SHARD_MAX = 0.015, 12   # (m the lining sits inside the robe, faces in a floating bit)
+LINER_Z = (0.48, 1.04)            # (m) the band of the skirt and hips the lining covers
+def hip_liner(ob, gname):
+    """(2026-11-29, owner: the hole at the robe's right hip.) Cutting the hand-to-thigh bridges left open rings round each hand's rest spot
+    that no fill closes cleanly. Instead a lining is built behind each side of the skirt: a grid round the hips, each point cast in onto the
+    robe (points that fall through a hole take their neighbours' depth), set LINER_IN inside it and given the nearest robe point's picture spot
+    and weights, so it moves with the robe and any gap shows robe cloth. Tiny floating bits (no point shared with the rest) are removed."""
+    import bmesh
+    from mathutils import kdtree
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
+    dl = bm.verts.layers.deform.verify(); uvl = bm.loops.layers.uv.active
+    # floating bits: small pieces whose every point lies clear of every other piece (seam copies share exact spots, so they stay)
+    isl_of = {}; isles = []
+    for f in bm.faces:
+        if f.index in isl_of: continue
+        isl = []; st = [f]; isl_of[f.index] = len(isles)
+        while st:
+            g = st.pop(); isl.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h.index not in isl_of: isl_of[h.index] = len(isles); st.append(h)
+        isles.append(isl)
+    vis = {}
+    for k, isl in enumerate(isles):
+        for f in isl:
+            for v in f.verts: vis.setdefault(v.index, set()).add(k)
+    kd = kdtree.KDTree(len(bm.verts))
+    for v in bm.verts: kd.insert(v.co, v.index)
+    kd.balance()
+    shards = []
+    for k, isl in enumerate(isles):
+        if len(isl) > SHARD_MAX: continue
+        pts = {v for f in isl for v in f.verts}
+        if all(all(k in vis.get(i, ()) for (_, i, _) in kd.find_range(v.co, 0.004)) for v in pts): shards += isl
+    bmesh.ops.delete(bm, geom=shards, context="FACES")
+    bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
+    # cuff slivers: robe-weighted faces round the hand's rest spot that still carry the sleeve cuff's picture (gold strips stuck on the skirt)
+    armw = lambda v: sum(w for g, w in v[dl].items() if any(s in gname.get(g, "") for s in ("ForeArm", "Hand"))) > 0.5
+    spots = [K[sd + "Hand"] - Vector((0, 0, HAND_DOWN)) for sd in ("Left", "Right")]
+    cuff_uv = [l[uvl].uv.copy() for f in bm.faces if all(armw(v) for v in f.verts) for l in f.loops]
+    ku = kdtree.KDTree(max(len(cuff_uv), 1))
+    for i, u in enumerate(cuff_uv): ku.insert((u.x, u.y, 0), i)
+    ku.balance()
+    sliv = []
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if min((c - p).length for p in spots) > 0.32 or any(armw(v) for v in f.verts): continue
+        u = sum((l[uvl].uv for l in f.loops), Vector((0, 0))) / len(f.loops)
+        if cuff_uv and ku.find((u.x, u.y, 0))[2] < 0.004: sliv.append(f)
+    bmesh.ops.delete(bm, geom=sliv, context="FACES")
+    print("WIZ cuff slivers on the skirt removed:", len(sliv), "faces")
+    bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
+    bq = bm.copy(); dq = bq.verts.layers.deform.verify()
+    armish = lambda v: sum(w for g, w in v[dq].items() if any(s in gname.get(g, "") for s in ("Arm", "Hand"))) > 0.3
+    bmesh.ops.delete(bq, geom=[f for f in bq.faces if any(armish(v) for v in f.verts)], context="FACES")
+    bvh = BVHTree.FromBMesh(bq); bq.free()
+    vpos = [v.co.copy() for v in bm.verts]
+    kd = kdtree.KDTree(len(vpos))
+    for i, c in enumerate(vpos): kd.insert(c, i)
+    kd.balance()
+    uv_at = {}
+    for f in bm.faces:
+        for l in f.loops: uv_at.setdefault(l.vert.index, l[uvl].uv.copy())
+    cy = K["Hips"].y
+    # the lining takes one plain spot of robe cloth (the skirt's side above the hands' rest, plain blue), not a patchwork of nearby picture spots
+    a = math.radians(200.0); d = Vector((math.cos(a), math.sin(a), 0)); hit = bvh.ray_cast(Vector((0, cy, 0.90)) + d, -d, 1.0)
+    plain = uv_at.get(kd.find(hit[0])[1]) if hit[0] is not None else None
+    wts =[list(v[dl].items()) for v in bm.verts]
+    made = 0; newf = []
+    for sd, a0 in (("Right", 180.0), ("Left", 0.0)):
+        A = [math.radians(a0 + d) for d in range(-72, 73, 4)]
+        Z = [LINER_Z[0] + i * 0.02 for i in range(int((LINER_Z[1] - LINER_Z[0]) / 0.02) + 1)]
+        R = [[None] * len(A) for _ in Z]
+        for zi, z in enumerate(Z):
+            for ai, a in enumerate(A):
+                d = Vector((math.cos(a), math.sin(a), 0)); c = Vector((0, cy, z))
+                hit = bvh.ray_cast(c + d * 1.0, -d, 1.0)
+                if hit[0] is not None: R[zi][ai] = (hit[0] - c).length
+        # through a hole the ray reaches something deeper (or nothing): such points take the depth of their neighbours
+        for _ in range(3):
+            for zi in range(len(Z)):
+                for ai in range(len(A)):
+                    nb = [R[zz][aa] for zz in (zi - 2, zi, zi + 2) for aa in (ai - 2, ai, ai + 2) if 0 <= zz < len(Z) and 0 <= aa < len(A) and R[zz][aa]]
+                    if not nb: continue
+                    nb.sort(); med = nb[len(nb) // 2]
+                    if R[zi][ai] is None or abs(R[zi][ai] - med) > 0.03: R[zi][ai] = med
+        grid = [[None] * len(A) for _ in Z]
+        for zi, z in enumerate(Z):
+            for ai, a in enumerate(A):
+                if R[zi][ai] is None: continue
+                d = Vector((math.cos(a), math.sin(a), 0))
+                co = Vector((0, cy, z)) + d * (R[zi][ai] - LINER_IN)
+                nv = bm.verts.new(co)
+                _, i, _ = kd.find(co)
+                for g, w in wts[i]: nv[dl][g] = w
+                grid[zi][ai] = (nv, plain if plain is not None else uv_at.get(i))
+        for zi in range(len(Z) - 1):
+            for ai in range(len(A) - 1):
+                q = [grid[zi][ai], grid[zi][ai + 1], grid[zi + 1][ai + 1], grid[zi + 1][ai]]
+                if any(x is None for x in q): continue
+                f = bm.faces.new([x[0] for x in q] if sd == "Left" else [x[0] for x in reversed(q)])
+                f.material_index = 0
+                for l, x in zip(f.loops, q if sd == "Left" else list(reversed(q))):
+                    if x[1] is not None: l[uvl].uv = x[1]
+                made += 1; newf.append(f)
+    bm.normal_update()
+    for f in newf:
+        c = f.calc_center_median(); out = Vector((c.x, c.y - cy, 0))
+        if f.normal.dot(out) < 0: f.normal_flip()
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+    print("WIZ hip lining:", made, "faces;", len(shards), "floating shard faces removed")
+
 def body(tag):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(ART, "wizard_%s_rigged.glb" % ("base" if tag == "Base" else "robed")))
@@ -259,6 +372,7 @@ def body(tag):
             off += o * g.weight; tot += g.weight
         if tot > 0: v.co += off / tot
     clean_weights(ob, gname)
+    if tag == "Robe" and os.environ.get("WIZ_NOLINER") != "1": hip_liner(ob, gname)
     # (owner, 2026-11-22: "huge hands ... 20% smaller") each hand drawn in toward its wrist, by how much of the point follows the hand bone
     for v in ob.data.vertices:
         tot = sum(g.weight for g in v.groups)
@@ -388,6 +502,18 @@ def pictures():
             cam.rotation_euler = D.to_track_quat("Z", "Y").to_euler()
             s.render.filepath = os.path.join(OUT, "wizard_%s_%s.png" % (name, n))
             bpy.ops.render.render(write_still=True)
+        if name == "robe_only":   # (2026-11-29) close-ups of the hips with the arms lifted off them, where the hand-rest holes were
+            arm.data.pose_position = "POSE"
+            for sd in ("Left", "Right"):
+                pb = arm.pose.bones["mixamorig:%sArm" % sd]; pb.rotation_mode = "XYZ"; pb.rotation_euler = (math.radians(-50), 0, 0)
+            bpy.context.view_layer.update(); cam.data.ortho_scale = 0.9
+            for n, dv in (("front", (0, -1, 0)), ("rside", (-1, 0, 0)), ("rcorner", (-0.7, -0.7, 0.1)), ("lside", (1, 0, 0)), ("rback", (-0.6, 0.8, 0))):
+                D = Vector(dv).normalized(); hip = Vector((0, 0, 0.95)); cam.location = hip + D * 6
+                cam.rotation_euler = D.to_track_quat("Z", "Y").to_euler()
+                s.render.filepath = os.path.join(OUT, "wizard_hip_%s.png" % n)
+                bpy.ops.render.render(write_still=True)
+            for sd in ("Left", "Right"): arm.pose.bones["mixamorig:%sArm" % sd].rotation_euler = (0, 0, 0)
+            arm.data.pose_position = "REST"; bpy.context.view_layer.update(); cam.data.ortho_scale = 2.3
         for c in tmp: bpy.data.objects.remove(c)
         for p in parts: p.hide_render = False
     bpy.data.objects.remove(cam); bpy.data.objects.remove(l)

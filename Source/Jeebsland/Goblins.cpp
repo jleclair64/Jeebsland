@@ -11,6 +11,7 @@
 #include "JeebTuning.h"
 #include "Messages.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimSequence.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
@@ -56,6 +57,17 @@ namespace
 	void GoblinTestTick(UWorld* W, float Dt, AGoblinBand* Band);
 #endif
 	bool Lab() { return FCString::Strifind(FCommandLine::Get(), TEXT("GoblinLab=")) != nullptr; }
+	// (2026-11-29) the crouched creep and the sprint (Tools/ImportGoblinClips.ps1), and how fast each clip's planted foot travels (cm/s)
+	constexpr float CrouchClipSpeed = 79.2f, SprintClipSpeed = 195.8f;
+	UAnimSequence* GaitClip(const TCHAR* Key)
+	{
+		static TMap<FString, UAnimSequence*> Got;
+		if (UAnimSequence** F = Got.Find(Key)) return *F;
+		UAnimSequence* A = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Goblin/A_Goblin_%s.A_Goblin_%s"), Key, Key));
+		if (A) A->AddToRoot(); else UE_LOG(LogJeebGoblin, Warning, TEXT("JEEBGOBLIN no clip A_Goblin_%s"), Key);
+		Got.Add(Key, A);
+		return A;
+	}
 }
 
 // ------------------------------------------------------------------ the band (server)
@@ -283,7 +295,7 @@ void AGoblin::BuildBody()
 		D->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.16f, 0.11f, 0.06f));   // (a dark brown rag: wild, not Silver Point's)
 		D->SetScalarParameterValue(TEXT("GarmentLum"), M->GarmentLum);
 	}
-	if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(S->GetAnimInstance())) A->SetClips(M->Clips[0], M->Clips[1], M->Clips[2], Idx * 0.37f);
+	if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(S->GetAnimInstance())) { A->SetClips(M->Clips[0], M->Clips[1], M->Clips[2], Idx * 0.37f); A->SetGaits(GaitClip(TEXT("Crouch")), GaitClip(TEXT("Sprint"))); }
 	Body = S;
 }
 
@@ -568,17 +580,22 @@ void AGoblin::TickLook(float Dt)
 		Body->SetVisibility(!bDead);
 		const bool bLow = S == EGoblinState::Lurk || S == EGoblinState::Creep;
 		Crouch = FMath::FInterpTo(Crouch, bLow ? 1.f : 0.f, Dt, 8.f);
-		Lean = FMath::FInterpTo(Lean, FMath::Clamp(Speed / 1100.f, 0.f, 1.f) * 22.f + Crouch * 14.f, Dt, 8.f);
+		// (2026-11-29) real gaits instead of one run clip squashed and sped up to 5.5x: a crouched creep (also held still while lurking),
+		// the run between hiding spots, a leaning sprint for dashes and flight; each clip's rate matches its stride, capped at 3x (a 1 m
+		// goblin dashing at sprint speed would need more; past it the feet slide a little rather than blur). The body keeps its shape.
+		const bool bSprint = Speed > 650.f;
+		Lean = FMath::FInterpTo(Lean, bLow ? 0.f : FMath::Clamp(Speed / 1100.f, 0.f, 1.f) * (bSprint ? 4.f : 8.f), Dt, 8.f);
 		const JeebPeople::FModel* M = JeebPeople::Model(TEXT("Goblin"));
 		const float WalkSpeed = M ? M->WalkSpeed : 225.f;
-		Body->SetRelativeScale3D(FVector(BodyScale, BodyScale, BodyScale * FMath::Lerp(1.f, 0.78f, Crouch)));
+		Body->SetRelativeScale3D(FVector(BodyScale));
 		Body->SetWorldRotation(FRotator(-Lean, Yaw, 0.f).Quaternion() * FRotator(0.f, M ? M->Yaw : -90.f, 0.f).Quaternion());
 		if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(Body->GetAnimInstance()))
 		{
 			const bool bMove = Speed > 20.f;
-			// (crouched, the stride is shorter: the clip plays faster for the same speed)
-			const float Rate = Speed / (WalkSpeed * FMath::Lerp(1.f, 0.7f, Crouch));
-			A->Drive(bMove ? 1 : 0, FMath::Clamp(Rate, 0.3f, 5.5f), 0.f);
+			if (bLow) A->Drive(3, bMove ? FMath::Clamp(Speed / CrouchClipSpeed, 0.5f, 3.f) : 0.f, 0.f);
+			else if (!bMove) A->Drive(0, 1.f, 0.f);
+			else if (bSprint) A->Drive(4, FMath::Clamp(Speed / SprintClipSpeed, 0.8f, 3.f), 0.f);
+			else A->Drive(1, FMath::Clamp(Speed / WalkSpeed, 0.5f, 3.f), 0.f);
 		}
 	}
 }
