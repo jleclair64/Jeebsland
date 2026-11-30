@@ -183,6 +183,90 @@ void FNpcAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 		else if (i == 2) Time[i] = 0.f;   // (a talk starts from its beginning)
 	}
 	Head = FMath::FInterpTo(Head, A->Head, DeltaSeconds, 5.f);
+	ClubEase = A->ClubEase; HandRefCS = A->HandRefCS; Blow = A->Blow;
+	BlowW = FMath::FInterpTo(BlowW, A->Blow > 0.f ? 1.f : 0.f, DeltaSeconds, 30.f);
+}
+
+// ------------------------------------------------------------------ the troll guard's club blow (2026-11-29)
+// Owner: the guards' "lean-and-lunge" (the whole stiff body tipped back, then thrown forward from the feet) looked wrong. Now a real blow
+// laid over the idle clip: a slow gather with the club raised high over his right shoulder, the chest coiled back and right and the left
+// arm out ahead (the tell, 0.6 s), a fast drop to the hit with the chest crunched forward and turned in behind it, a held moment at the
+// bottom (the weight of it), then a slow recovery. Keys in component space: +Y ahead, -X his right, +Z up.
+namespace JeebPeople
+{
+	FBlow GuardBlow(float Phase)
+	{
+		struct FKey { float Pitch, Twist; FVector UpR, ForeR, Club, UpL, ForeL; };
+		static const FKey Wind = { 16.f,  28.f, FVector(-0.30f, -0.15f, 0.94f), FVector(0.05f, -0.55f, 0.83f), FVector(0.05f, -0.75f, -0.66f), FVector(0.35f, 0.70f, -0.35f), FVector(-0.05f, 0.95f, 0.20f) };
+		static const FKey Hit  = { -30.f, -22.f, FVector(-0.10f, 0.92f, -0.38f), FVector(0.00f, 0.75f, -0.66f), FVector(0.05f, 0.45f, -0.89f), FVector(0.40f, -0.25f, -0.88f), FVector(0.20f, 0.30f, -0.93f) };
+		auto Dir = [](const FVector& A, const FVector& B, float T) { return FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(A.GetSafeNormal(), B.GetSafeNormal()), T).RotateVector(A.GetSafeNormal()); };
+		FBlow O;
+		if (Phase <= 0.f) return O;
+		FKey K = Wind;
+		if (Phase < 1.f) O.W = FMath::SmoothStep(0.f, 0.85f, Phase);   // (gathered, then a breath at the top)
+		else
+		{
+			const float F = FMath::Clamp((Phase - 1.f) / 0.22f, 0.f, 1.f), E = F * F;   // (slow off the top, fastest at the hit)
+			K = { FMath::Lerp(Wind.Pitch, Hit.Pitch, E), FMath::Lerp(Wind.Twist, Hit.Twist, E), Dir(Wind.UpR, Hit.UpR, E), Dir(Wind.ForeR, Hit.ForeR, E), Dir(Wind.Club, Hit.Club, E), Dir(Wind.UpL, Hit.UpL, E), Dir(Wind.ForeL, Hit.ForeL, E) };
+			O.W = Phase < 1.55f ? 1.f : 1.f - FMath::SmoothStep(1.55f, 2.f, Phase);   // (held at the bottom, then eased back up)
+		}
+		O.Pitch = K.Pitch; O.Twist = K.Twist; O.UpR = K.UpR; O.ForeR = K.ForeR; O.Club = K.Club; O.UpL = K.UpL; O.ForeL = K.ForeL;
+		return O;
+	}
+}
+
+static void NpcBlowLayer(FPoseContext& Output, const FVector& ClubEase, const FQuat& HandRefCS, float Blow, float BlowW)
+{
+	const FBoneContainer& BC = Output.Pose.GetBoneContainer();
+	auto Find = [&](const TCHAR* N) -> FCompactPoseBoneIndex
+	{
+		const int32 M = BC.GetPoseBoneIndexForBoneName(FName(N));
+		return M == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : BC.MakeCompactPoseIndex(FMeshPoseBoneIndex(M));
+	};
+	auto CS = [&](FCompactPoseBoneIndex B) -> FTransform
+	{
+		FTransform T = FTransform::Identity;
+		for (FCompactPoseBoneIndex b = B; b != INDEX_NONE; b = Output.Pose.GetParentBoneIndex(b)) T = T * Output.Pose[b];
+		return T;
+	};
+	auto Turn = [&](FCompactPoseBoneIndex B, const FQuat& Q)   // (a turn in component space about the bone's own joint)
+	{
+		if (B == INDEX_NONE) return;
+		const FCompactPoseBoneIndex P = Output.Pose.GetParentBoneIndex(B);
+		const FQuat Pa = P != INDEX_NONE ? CS(P).GetRotation() : FQuat::Identity;
+		FTransform& L = Output.Pose[B];
+		L.SetRotation((Pa.Inverse() * Q * Pa * L.GetRotation()).GetNormalized());
+	};
+	auto Aim = [&](FCompactPoseBoneIndex B, FCompactPoseBoneIndex C, const FVector& Want, float W)   // (the bone turned to point at Want)
+	{
+		if (B == INDEX_NONE || C == INDEX_NONE || W < 0.001f) return;
+		const FVector Now = (CS(C).GetLocation() - CS(B).GetLocation()).GetSafeNormal();
+		if (Now.IsNearlyZero()) return;
+		Turn(B, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Now, Want.GetSafeNormal()), W));
+	};
+	const FCompactPoseBoneIndex Sp1 = Find(TEXT("Spine01")), Sp2 = Find(TEXT("Spine02")), Neck = Find(TEXT("neck"));
+	const FCompactPoseBoneIndex RA = Find(TEXT("RightArm")), RF = Find(TEXT("RightForeArm")), RH = Find(TEXT("RightHand"));
+	const FCompactPoseBoneIndex LA = Find(TEXT("LeftArm")), LF = Find(TEXT("LeftForeArm")), LH = Find(TEXT("LeftHand"));
+	const JeebPeople::FBlow K = JeebPeople::GuardBlow(Blow);
+	const float W = K.W * BlowW;
+	if (W > 0.001f)
+	{
+		const FQuat Half = FQuat(FVector::UpVector, FMath::DegreesToRadians(0.5f * K.Twist * W)) * FQuat(FVector::XAxisVector, FMath::DegreesToRadians(0.5f * K.Pitch * W));
+		Turn(Sp1, Half);
+		Turn(Sp2, Half);
+		if (Neck != INDEX_NONE) Turn(Neck, FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-0.6f * K.Pitch * W)) * FQuat(FVector::UpVector, FMath::DegreesToRadians(-0.5f * K.Twist * W)));   // (eyes kept on his man)
+		Aim(RA, RF, K.UpR, W); Aim(RF, RH, K.ForeR, W);
+		Aim(LA, LF, K.UpL, W); Aim(LF, LH, K.ForeL, W);
+	}
+	// the club's line: the hand is set so the club (attached to it with a fixed turn, ATrollGuard::BuildBody) lies along it
+	if (RH != INDEX_NONE && !ClubEase.IsNearlyZero())
+	{
+		const FVector Want = W > 0.001f ? FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(ClubEase.GetSafeNormal(), K.Club.GetSafeNormal()), W).RotateVector(ClubEase.GetSafeNormal()) : ClubEase.GetSafeNormal();
+		const FQuat HandWant = FQuat::FindBetweenNormals(FVector::UpVector, Want) * HandRefCS;
+		const FCompactPoseBoneIndex P = Output.Pose.GetParentBoneIndex(RH);
+		const FQuat Pa = P != INDEX_NONE ? CS(P).GetRotation() : FQuat::Identity;
+		Output.Pose[RH].SetRotation((Pa.Inverse() * HandWant).GetNormalized());
+	}
 }
 
 bool FNpcAnimProxy::Evaluate(FPoseContext& Output)
@@ -217,6 +301,8 @@ bool FNpcAnimProxy::Evaluate(FPoseContext& Output)
 		FAnimationPoseData Out(Output);
 		FAnimationRuntime::BlendPosesTogether(Poses, Curves, Attrs, W, Out);
 	}
+
+	NpcBlowLayer(Output, ClubEase, HandRefCS, Blow, BlowW);   // (the troll guards' club and blow; nothing for other people)
 
 	// The head (60%) and neck (40%) turn toward the player about the body's up axis
 	if (FMath::Abs(Head) > 0.5f)

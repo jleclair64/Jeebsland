@@ -6,6 +6,11 @@
 #include "FoeData.h"
 #include "Goblins.h"
 #include "SteeleCreek.h"
+#include "JeebProps.h"
+#include "Inventory.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"
@@ -127,6 +132,26 @@ void ATrollGuard::BuildBody()
 	S->SetAnimInstanceClass(UNpcAnimInstance::StaticClass());
 	S->RegisterComponent();
 	if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(S->GetAnimInstance())) A->SetClips(M->Clips[0], M->Clips[1], M->Clips[2], Idx * 0.41f);
+	// (2026-11-29) his club: the banded troll club, built around its grip (head along -Z), on the right hand with a fixed turn so that the
+	// hand's pose (NpcBlowLayer) lays it on the line the animator wants; at ease carried head up at his side, a little out and ahead
+	if (UStaticMesh* CM = JeebProps::MeshFor(JeebItems::K_Club))
+	{
+		const FReferenceSkeleton& RS = M->Mesh->GetRefSkeleton();
+		const int32 HB = RS.FindBoneIndex(TEXT("RightHand"));
+		if (HB != INDEX_NONE)
+		{
+			FQuat HandRef = FQuat::Identity;
+			for (int32 b = HB; b != INDEX_NONE; b = RS.GetParentIndex(b)) HandRef = RS.GetRefBonePose()[b].GetRotation() * HandRef;
+			if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(S->GetAnimInstance())) A->SetClub(FVector(-0.25f, 0.18f, 0.95f), HandRef);
+			Club = JeebProps::MakeStatic(this, S, CM);
+			if (Club)
+			{
+				Club->AttachToComponent(S, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("RightHand"));
+				Club->SetRelativeRotation(FQuat::FindBetweenNormals(FVector(0.f, 0.f, -1.f), HandRef.Inverse().RotateVector(FVector::UpVector)));
+				Club->SetCastShadow(true);
+			}
+		}
+	}
 	Body = S;
 }
 
@@ -380,18 +405,44 @@ void ATrollGuard::TickLook(float Dt)
 {
 	const EGuardState S = StateNow();
 	if (!Body) return;
-	Body->SetVisibility(S != EGuardState::Down);
-	// (no club clip on this body yet: the windup leans him back, the blow throws him forward)
-	const float WantLean = S == EGuardState::Windup ? -14.f : S == EGuardState::Strike ? 24.f : FMath::Clamp(Speed / 600.f, 0.f, 1.f) * 10.f;
-	Lean = FMath::FInterpTo(Lean, WantLean, Dt, S == EGuardState::Strike ? 20.f : 8.f);
+	Body->SetVisibility(S != EGuardState::Down, true);
+	if (RepState != LookState) { LookState = RepState; LookT = 0.f; } else LookT += Dt;
+	// (2026-11-29, owner: the lean-and-lunge looked wrong: the whole stiff body tipped back and thrown forward from the feet.) The blow is now
+	// in his bones (NpcBlowLayer, NpcBody.cpp): the club raised over his shoulder through the wind-up, brought down with the chest behind it.
+	// Only the run's small lean is left on the whole body. Every machine times it from when it saw the state change.
+	const float WantLean = (S == EGuardState::Windup || S == EGuardState::Strike) ? 0.f : FMath::Clamp(Speed / 600.f, 0.f, 1.f) * 10.f;
+	Lean = FMath::FInterpTo(Lean, WantLean, Dt, 8.f);
+	float Blow = S == EGuardState::Windup ? FMath::Clamp(LookT / WindupT, 0.f, 1.f) : S == EGuardState::Strike ? 1.f + FMath::Clamp(LookT / 0.5f, 0.f, 1.f) : 0.f;
+#if !UE_BUILD_SHIPPING
+	// (test pictures, 2026-11-29: jeeb.Test.GuardBlow 1 stands guard 0 three metres ahead of this machine's own player, turned as he is, and
+	// loops the blow every 2.6 s, so -ShotEyes can film it beside the player; looks only, nothing the server decides)
+	{
+		static TAutoConsoleVariable<int32> CVarGuardBlowTest(TEXT("jeeb.Test.GuardBlow"), 0, TEXT("Test pictures: guard 0 stands 3 m ahead of your player and loops its club blow (1), off (0)."), ECVF_Default);
+		static float LoopT = 0.f;
+		if (Idx == 0 && CVarGuardBlowTest.GetValueOnGameThread() > 0)
+			if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())   // (test pictures only: the local player)
+				if (const APawn* Me = PC->GetPawn())
+				{
+					const FVector At = Me->GetActorLocation() + Me->GetActorForwardVector() * 300.f;
+					Yaw = Me->GetActorRotation().Yaw; Speed = 0.f;
+					SetActorLocationAndRotation(FVector(At.X, At.Y, JeebFoes::Ground(At.X, At.Y)), FRotator(0.f, Yaw, 0.f));
+					LoopT += Dt;
+					const float C = FMath::Fmod(LoopT, 2.6f);
+					Blow = C < WindupT ? C / WindupT : C < WindupT + 0.5f ? 1.f + (C - WindupT) / 0.5f : 0.f;
+					static int32 Said = 0;
+					if (Said++ == 0) UE_LOG(LogJeebGuard, Display, TEXT("JEEBGUARD blow test at %.0f %.0f"), At.X, At.Y);
+				}
+	}
+#endif
 	const JeebPeople::FModel* M = JeebPeople::Model(TEXT("TrollWarrior"));
 	Body->SetRelativeScale3D(FVector(BodyScale));
 	Body->SetWorldRotation(FRotator(-Lean, Yaw, 0.f).Quaternion() * FRotator(0.f, M ? M->Yaw : -90.f, 0.f).Quaternion());
 	if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(Body->GetAnimInstance()))
 	{
 		const float Rate = Speed / FMath::Max(M ? M->WalkSpeed * 3.f : 120.f, 1.f);
-		const int32 St = Speed > 20.f ? 1 : (S == EGuardState::Windup || S == EGuardState::Strike) ? 2 : 0;
+		const int32 St = Speed > 20.f ? 1 : 0;   // (the blow stands on his idle, not the talk clip)
 		A->Drive(St, FMath::Clamp(Rate, 0.4f, 3.f), 0.f);
+		A->DriveBlow(Blow);
 	}
 }
 

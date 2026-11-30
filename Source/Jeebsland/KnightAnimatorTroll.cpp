@@ -559,15 +559,17 @@ void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBl
 		BonePos(B, LFoot, &Q); TurnInMesh(B, LFoot, LQ * Q.Inverse());
 		BonePos(B, RFoot, &Q); TurnInMesh(B, RFoot, RQ * Q.Inverse());
 	}
-	// the trunk: the coil shared up the spine, the head turned back by most of it so he keeps his eyes on what he hits
-	// (2026-11-27, "remove the hunch": his body pose bends him well forward, so the whole blow is carried 14 degrees more upright up the spine,
-	// the head tipped back down by half of it so his eyes stay on what he hits)
-	const float Yaw = FMath::DegreesToRadians(Now.Twist), Lean = FMath::DegreesToRadians(Now.Lean + 14.f);
+	// the trunk (2026-11-29, the hunch's new approach): the 2026-11-27 fixed +14 degrees could not undo a bend that is in his body and the
+	// retargeted idle, not in the keys. His trunk is now measured each frame (hips to the base of his neck) and turned onto a set upright
+	// line first, the neck taking the turn back so his face stays where it looked; the keys' own lean and coil then go on top of that.
+	TrollStandTall(B, 4.f, 1.f);
+	// then the coil shared up the spine, the head turned back by most of it so he keeps his eyes on what he hits
+	const float Yaw = FMath::DegreesToRadians(Now.Twist), Lean = FMath::DegreesToRadians(Now.Lean);
 	static const float Share[3] = { 0.22f, 0.36f, 0.42f };
 	const int32 SpineB[3] = { Spine, Spine1, Spine2 };
 	for (int32 i = 0; i < 3; ++i) TurnInMesh(B, SpineB[i], FQuat(FVector::UpVector, Yaw * Share[i]) * FQuat(FVector::XAxisVector, Lean * Share[i]));
 	TurnInMesh(B, Neck, FQuat(FVector::UpVector, -Yaw * 0.35f));
-	TurnInMesh(B, Head, FQuat(FVector::UpVector, -Yaw * 0.35f) * FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-7.f)));
+	TurnInMesh(B, Head, FQuat(FVector::UpVector, -Yaw * 0.35f));
 	// the right hand, then the club turned onto its line
 	const float Arm = float(RefPos[Bone[RFore]].Size() + RefPos[Bone[RHand]].Size());
 	const FVector Sh = BonePos(B, RArm);
@@ -637,4 +639,63 @@ void FKnightAnimator::TrollBareGuard(const FInput& In, FPose& B)
 	const FVector ClubNow = HandRot.RotateVector(L.BladeInHand).GetSafeNormal();
 	TurnInMesh(B, RHand, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(ClubNow, FVector(-0.18f, 0.40f, 0.90f).GetSafeNormal()), W));
 	TrollClubClear(B);
+}
+
+// The swing's upright base (2026-11-29, the hunch's new approach). Two rounds of key tuning (2026-11-24/27) left him hunched because the
+// bend is in his own Meshy body and the knight's idle retargeted onto it, not in the blow's keys. So it is measured: the line from his hips
+// to the base of his neck is turned onto an upright line LeanDeg ahead of straight up (mesh: +Y ahead, +Z up), shared up the three spine
+// bones in two passes (each bone turns about its own joint, so one pass falls short), and the neck and head take the turn back so his face
+// keeps the way it looked. W blends it in. A pure function of the pose: every machine draws the same.
+void FKnightAnimator::TrollStandTall(FPose& B, float LeanDeg, float W)
+{
+	if (W < 0.01f) return;
+	FQuat Head0;
+	BonePos(B, Head, &Head0);
+	const FVector Want(0.f, FMath::Sin(FMath::DegreesToRadians(LeanDeg)), FMath::Cos(FMath::DegreesToRadians(LeanDeg)));
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		const FVector Dir = (BonePos(B, Neck) - BonePos(B, Hips)).GetSafeNormal();
+		if (Dir.IsNearlyZero()) return;
+		const FQuat R = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Dir, Want), W);
+		const FQuat Third = FQuat::Slerp(FQuat::Identity, R, 1.f / 3.f);
+		TurnInMesh(B, Spine, Third);
+		TurnInMesh(B, Spine1, Third);
+		TurnInMesh(B, Spine2, Third);
+	}
+	FQuat Head1;
+	BonePos(B, Head, &Head1);
+	TurnInMesh(B, Neck, FQuat::Slerp(FQuat::Identity, (Head0 * Head1.Inverse()).GetNormalized(), 0.6f));
+	BonePos(B, Head, &Head1);
+	TurnInMesh(B, Head, (Head0 * Head1.Inverse()).GetNormalized());
+}
+
+// The club at ease (2026-11-29, owner: it hung head-down by his knee). Standing and walking, the right fist comes up in front of his right
+// shoulder and the club lies back over it, head up behind the shoulder: how a troll carries a log. Both clubs (Spiked and Goblin). Off in the
+// block (its own guard), crouched, and whenever the weapon is stowed or he sits; a blow starts from it and takes the arm over at once.
+static TAutoConsoleVariable<FString> CVarTrollCarry(TEXT("jeeb.Troll.Carry"), TEXT("-0.05_0.30_-0.40_-0.10_-0.42_0.90"),
+	TEXT("The troll's club at ease: HandX_Y_Z (from the right shoulder, arm lengths; + his left, ahead, up) _DirX_Y_Z (the club's line). Empty: off (as before)."), ECVF_Default);
+
+void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
+{
+	if (In.Stowed() || In.bSitting || In.bMounted) return;
+	const float W = FMath::Clamp((1.f - In.BlockAlpha) * (1.f - In.CrouchAlpha), 0.f, 1.f);
+	if (W < 0.01f) return;
+	FVector Hand(-0.05f, 0.30f, -0.40f), Dir(-0.10f, -0.42f, 0.90f);
+	{
+		const FString S = CVarTrollCarry.GetValueOnAnyThread();
+		if (S.IsEmpty()) return;
+		TArray<FString> P;
+		if (S.ParseIntoArray(P, TEXT("_")) == 6)
+		{
+			Hand = FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), FCString::Atof(*P[2]));
+			Dir = FVector(FCString::Atof(*P[3]), FCString::Atof(*P[4]), FCString::Atof(*P[5]));
+		}
+	}
+	const float Arm = float(RefPos[Bone[RFore]].Size() + RefPos[Bone[RHand]].Size());
+	const FVector Sh = BonePos(B, RArm), NowR = BonePos(B, RHand);
+	L.ReachTo(B, RArm, RFore, RHand, FMath::Lerp(NowR, Sh + Hand * Arm, W), FVector(-0.8f, -0.2f, -0.6f));   // (the elbow out and down)
+	FQuat HandRot;
+	BonePos(B, RHand, &HandRot);
+	const FVector ClubNow = HandRot.RotateVector(L.BladeInHand).GetSafeNormal();
+	TurnInMesh(B, RHand, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(ClubNow, Dir.GetSafeNormal()), W));
 }
