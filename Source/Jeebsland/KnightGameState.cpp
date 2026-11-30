@@ -1046,7 +1046,9 @@ void AKnightGameState::Tick(float DeltaSeconds)
 		// can be taken with one setting changed; shadow check 2026-11-15)
 		static bool bShotCmdsDone = false;
 		FString ShotCmds;
-		if (!bShotCmdsDone && ShotClock > 3.f && FParse::Value(FCommandLine::Get(), TEXT("ShotCmds="), ShotCmds, false))
+		// (-ShotCmdsAt=S runs them at S seconds instead, e.g. memory reports once the world has streamed in; 2026-11-29)
+		static const float ShotCmdsAt = [] { float S = 3.f; FParse::Value(FCommandLine::Get(), TEXT("ShotCmdsAt="), S); return S; }();
+		if (!bShotCmdsDone && ShotClock > ShotCmdsAt && FParse::Value(FCommandLine::Get(), TEXT("ShotCmds="), ShotCmds, false))
 		{
 			bShotCmdsDone = true;
 			TArray<FString> Cmds; ShotCmds.Replace(TEXT("~"), TEXT(" ")).ParseIntoArray(Cmds, TEXT(";"));
