@@ -10,7 +10,8 @@ class AActor;
 // reads every world's file to make the boards, so worlds never write over each other and every world shows the same boards
 // (they share Saved/ on the host, like Saved/Accounts and Saved/Characters).
 //   All-time board: the largest ever per species, any size.
-//   Weekly board:   board fish only (at or over BoardAt), caught since the last Sunday midnight (the host's local time).
+//   Weekly board:   the largest per species caught since the last Monday 00:00 US Central (2026-11-29; was trophies since Sunday).
+//   PvP wins:       per account, weekly (same week) and all time, summed over every world (2026-11-29, PvpWins.h).
 //   Personal bests: each account's largest per species (the RECORDS tab of the Escape screen).
 namespace JeebRecords
 {
@@ -25,7 +26,9 @@ namespace JeebRecords
 
 	// (server) A catch or a kill. Writes this world's file when it changes a board or a best. OutNote: "A new personal best!" etc. (may be empty)
 	void Record(UWorld* World, const FString& AccountKey, const FString& Name, int32 Species, float Size, FString& OutNote);
-	// (server) What the RECORDS tab shows this account, as lines: "T|title", "R|a|b|c|d" (columns), "N|note"
+	// (server, 2026-11-29) One PvP win for this account on this world (PvpWins.h is the game-side entry)
+	void RecordPvpWin(UWorld* World, const FString& AccountKey, const FString& Name);
+	// (server) What the RECORDS tab shows this account, as sections of lines (JeebRecords.cpp Report)
 	FString Report(UWorld* World, const FString& AccountKey);
 
 	// Who an actor is for the records: the logged-in account (online), else "local"

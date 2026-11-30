@@ -712,11 +712,27 @@ void AKnightHUD::DrawRecords(AKnightCharacter* Knight, float PX, float PY, float
 	if (GetWorld()->GetTimeSeconds() - Knight->RecordsAskedAt > 10.0) Knight->AskRecords();   // (fresh every 10 s while the tab is open)
 	UFont* Font = GEngine->GetMediumFont();
 	float Y = PY + 58.f;
+	// (2026-11-29) which board: FISH & ANTLERS or PVP WINS, and THIS WEEK or ALL TIME (the server sends every section; only one is drawn)
+	{
+		const float BW = 170.f, BH = 34.f, Gap = 8.f;
+		float X = PX + 30.f;
+		if (Btn(X, Y, BW, BH, TEXT("FISH & ANTLERS"), true, RecordsBoard == 0, 0.95f)) RecordsBoard = 0;
+		X += BW + Gap;
+		if (Btn(X, Y, BW, BH, TEXT("PVP WINS"), true, RecordsBoard == 1, 0.95f)) RecordsBoard = 1;
+		X = PX + PW - 30.f - 2.f * BW - Gap;
+		if (Btn(X, Y, BW, BH, TEXT("THIS WEEK"), true, bRecordsWeekly, 0.95f)) bRecordsWeekly = true;
+		X += BW + Gap;
+		if (Btn(X, Y, BW, BH, TEXT("ALL TIME"), true, !bRecordsWeekly, 0.95f)) bRecordsWeekly = false;
+		Y += BH + 10.f;
+	}
 	if (Knight->RecordsText.IsEmpty())
 	{
 		HDText(TEXT("Asking the world for the records..."), FLinearColor(0.8f, 0.78f, 0.7f), PX + 30.f, Y, Font, 1.1f);
 		return;
 	}
+	const FString Want = RecordsBoard == 1 ? (bRecordsWeekly ? TEXT("pvp_wk") : TEXT("pvp_all")) : (bRecordsWeekly ? TEXT("fish_wk") : TEXT("fish_all"));
+	bool bShow = false;
+	FString Foot;
 	TArray<FString> Lines;
 	Knight->RecordsText.ParseIntoArrayLines(Lines);
 	for (const FString& L : Lines)
@@ -724,6 +740,9 @@ void AKnightHUD::DrawRecords(AKnightCharacter* Knight, float PX, float PY, float
 		TArray<FString> C;
 		L.ParseIntoArray(C, TEXT("|"), false);
 		if (C.Num() < 2) continue;
+		if (C[0] == TEXT("S")) { bShow = C[1] == Want || (RecordsBoard == 0 && C[1] == TEXT("fish_mine")); continue; }
+		if (C[0] == TEXT("W")) { Foot = C[1]; continue; }
+		if (!bShow) continue;
 		if (C[0] == TEXT("T"))
 		{
 			Y += 8.f;
@@ -740,6 +759,7 @@ void AKnightHUD::DrawRecords(AKnightCharacter* Knight, float PX, float PY, float
 		}
 		if (Y > PY + PH - 60.f) break;
 	}
-	HDText(TEXT("Trophy sizes: trout and salmon 36 in, bass 21 in, antlers 14 points. The weekly board starts again every Sunday at midnight."),
-		FLinearColor(0.7f, 0.7f, 0.7f), PX + 30.f, PY + PH - 34.f, Font, 0.9f);
+	if (RecordsBoard == 0)
+		HDText(TEXT("Trophy sizes: trout and salmon 36 in, bass 21 in, antlers 14 points."), FLinearColor(0.7f, 0.7f, 0.7f), PX + 30.f, PY + PH - 56.f, Font, 0.9f);
+	if (!Foot.IsEmpty()) HDText(Foot, FLinearColor(0.7f, 0.7f, 0.7f), PX + 30.f, PY + PH - 34.f, Font, 0.9f);
 }
