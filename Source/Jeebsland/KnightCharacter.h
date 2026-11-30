@@ -8,6 +8,7 @@
 #include "HitBoxes.h"
 #include "JeebTuning.h"
 #include "JeebEconomy.h"
+namespace JeebTerrain { struct FLadder; }
 namespace JeebAnim { struct FInput; }
 class FKnightAnimator;
 #include "KnightCharacter.generated.h"
@@ -997,7 +998,12 @@ private:
 	bool bClimbIgnoreUp = false;
 	float ClimbPhase = 0.f;
 	FVector2D ClimbPos = FVector2D::ZeroVector, ClimbOut = FVector2D(1.f, 0.f);
-		float ClimbGround = 0.f, ClimbDeckTop = 0.f;
+		float ClimbGround = 0.f, ClimbDeckTop = 0.f, ClimbLean = 0.f;
+	FVector2D ClimbHold(float FeetZ) const;   // (KnightCharacterMovement.cpp)
+	static bool LadderNear(const FVector& Loc, float Slack, JeebTerrain::FLadder& Out);
+	float ClimbOffFor = 0.f;   // (the server: how long a climbing player has been off every ladder)
+	void TickLadderTest(float Dt);   // (test builds, online: -NetLadder, KnightCharacterMovement.cpp)
+	float LadderTestT = 0.f, LadderTestSee = 0.f; bool bLadderTestWas = false; uint8 LadderTestStage = 0; int32 LadderTestFixes = 0;
 	float ClimbT = 0.f;
 	bool bSavedOrient = true;
 	float CrouchAlpha = 0.f, BlockAlpha = 0.f;

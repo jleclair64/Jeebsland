@@ -621,9 +621,19 @@ void AKnightCharacter::ServerClimb_Implementation(bool bOn)
 	// On the ladder the knight is moved by the player's machine; the server follows it instead of pulling it back
 	if (bOn && bIsTroll) return;   // (trolls don't climb: the server never trusts a troll on a ladder)
 	UCharacterMovementComponent* Move = GetCharacterMovement();
+	// (2026-11-29: only at a ladder. The server took any player's word that he was climbing, anywhere, and then his word for where he was;
+	// now it looks the ladder up itself, with 4 m of slack for lag, and Tick ends the climb if he leaves its line)
+	JeebTerrain::FLadder At;
+	if (bOn && !LadderNear(GetActorLocation(), 400.f, At))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("JEEBLADDER the server refused a climb with no ladder near %s"), *GetActorLocation().ToCompactString());
+		return;
+	}
 	bClimbing = bOn;
+	ClimbOffFor = 0.f;
 	if (bOn)
 	{
+		ClimbPos = At.Pos; ClimbOut = At.Out; ClimbGround = At.Bottom; ClimbDeckTop = At.Top; ClimbLean = At.Lean;
 		GetWorldTimerManager().ClearTimer(ClimbTrustTimer);
 		Move->bIgnoreClientMovementErrorChecksAndCorrection = true;
 		Move->bServerAcceptClientAuthoritativePosition = true;

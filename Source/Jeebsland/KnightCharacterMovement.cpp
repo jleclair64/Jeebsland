@@ -24,6 +24,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Terrain.h"
 #include "WarFortLadders.h"
+#include "OpenWorld.h"
+#include "Components/CapsuleComponent.h"
 #include "GrassField.h"
 #include "Canopy.h"
 #include "Pig.h"
@@ -64,6 +66,53 @@ void AKnightCharacter::StopCrouch()
 	bCrouched = false;
 }
 
+// The ladders that never change while the game runs (the forts', the castle's, Oak Hill's)
+static const TArray<JeebTerrain::FLadder>& KnownLadders()
+{
+	static TArray<JeebTerrain::FLadder> All;
+	if (All.Num() == 0)
+	{
+		All.Append(JeebTerrain::Ladders());
+		All.Append(JeebTerrain::FortLadders());   // rope ladders up to the redwood forts
+		All.Append(JeebTerrain::CastleLadders());   // and up the castle wall
+		All.Append(JeebWarFort::Ladders());   // and up to the walks inside Oak Hill's forts (2026-11-20)
+	}
+	return All;
+}
+
+// (2026-11-29) where he hangs on the ladder with his feet at FeetZ: 55 cm out from it, following its lean
+FVector2D AKnightCharacter::ClimbHold(float FeetZ) const
+{
+	const float Up = ClimbDeckTop > ClimbGround + 1.f ? FMath::Clamp((FeetZ - ClimbGround) / (ClimbDeckTop - ClimbGround), 0.f, 1.f) : 0.f;
+	return ClimbPos + ClimbOut * (55.f - ClimbLean * Up);
+}
+
+// (2026-11-29, the server's check: the player's machine moves him on a ladder and the server takes its word, but only while he really is
+// on one) the ladder whose line passes within Slack cm of Loc, if any, with its top and bottom filled in
+bool AKnightCharacter::LadderNear(const FVector& Loc, float Slack, JeebTerrain::FLadder& Out)
+{
+	const float FeetZ = Loc.Z - 90.f;
+	const FVector2D P2(Loc.X, Loc.Y);
+	const FVector2D VC = JeebTerrain::VillageCenter();
+	for (int32 Pass = 0; Pass < 3; ++Pass)
+	for (const JeebTerrain::FLadder& L : Pass == 0 ? KnownLadders() : Pass == 1 ? JeebTerrain::ExtraLadders() : JeebOpen::SilverLadders())
+	{
+		if (FVector2D::DistSquared(P2, L.Pos) > FMath::Square(L.Lean + 400.f + Slack)) continue;
+		const float Top = (L.Top > 0.f || L.bAbsolute) ? L.Top : JeebTerrain::HeightAt(VC.X, VC.Y) + JeebTerrain::DeckHeight();
+		const float Bottom = (L.Bottom > 0.f || L.bAbsolute) ? L.Bottom : JeebTerrain::HeightAt(L.Pos.X, L.Pos.Y);
+		if (FeetZ < Bottom - 150.f - Slack || FeetZ > Top + 250.f + Slack) continue;
+		const float Up = Top > Bottom + 1.f ? FMath::Clamp((FeetZ - Bottom) / (Top - Bottom), 0.f, 1.f) : 0.f;
+		// (from 1.7 m out at its foot to 1.7 m in past its top: where he gets on and off)
+		const FVector2D Rel = P2 - (L.Pos - L.Out * (L.Lean * Up));
+		if (FMath::Abs(float(FVector2D::DotProduct(Rel, FVector2D(-L.Out.Y, L.Out.X)))) > 90.f + Slack) continue;
+		const float Along = float(FVector2D::DotProduct(Rel, L.Out));
+		if (Along > 170.f + Slack || Along < -(L.Lean > 0.f ? 340.f : 170.f) - Slack) continue;
+		Out = L; Out.Top = Top; Out.Bottom = Bottom;
+		return true;
+	}
+	return false;
+}
+
 void AKnightCharacter::TryStartClimb()
 {
 	if (bIsTroll) return;   // (owner 2026-11-21: trolls don't climb; ServerClimb and TryGrab refuse too)
@@ -79,16 +128,8 @@ void AKnightCharacter::TryStartClimb()
 	const FVector2D VC = JeebTerrain::VillageCenter();
 	const float VillageDeckTop = JeebTerrain::HeightAt(VC.X, VC.Y) + JeebTerrain::DeckHeight();
 
-	static TArray<JeebTerrain::FLadder> AllLadders;
-	if (AllLadders.Num() == 0)
-	{
-		AllLadders.Append(JeebTerrain::Ladders());
-		AllLadders.Append(JeebTerrain::FortLadders());   // rope ladders up to the redwood forts
-		AllLadders.Append(JeebTerrain::CastleLadders());   // and up the castle wall
-		AllLadders.Append(JeebWarFort::Ladders());   // and up to the walks inside Oak Hill's forts (2026-11-20)
-	}
-	for (int32 Pass = 0; Pass < 2; ++Pass)   // (the world's ladders, kept for good; then this map's own, MoveLab's, read fresh so they never outlive it)
-	for (const JeebTerrain::FLadder& L : Pass == 0 ? AllLadders : JeebTerrain::ExtraLadders())
+	for (int32 Pass = 0; Pass < 3; ++Pass)   // (the world's ladders, kept for good; then this map's own, MoveLab's, and the mountain cliff's, read fresh so they never outlive their world)
+	for (const JeebTerrain::FLadder& L : Pass == 0 ? KnownLadders() : Pass == 1 ? JeebTerrain::ExtraLadders() : JeebOpen::SilverLadders())
 	{
 		const float DeckTop = (L.Top > 0.f || L.bAbsolute) ? L.Top : VillageDeckTop;
 		const FVector2D Rel = P2 - L.Pos;
@@ -96,8 +137,11 @@ void AKnightCharacter::TryStartClimb()
 		if (FMath::Abs(FVector2D::DotProduct(Rel, Side)) > 70.f) continue;
 		const float Along = FVector2D::DotProduct(Rel, L.Out);
 				const float Ground = (L.Bottom > 0.f || L.bAbsolute) ? L.Bottom : JeebTerrain::HeightAt(L.Pos.X, L.Pos.Y);
-		const bool bAtBottom = !Move->IsFalling() && FeetZ < Ground + 60.f && Along > 0.f && Along < 150.f;
-		const bool bOnDeck = !Move->IsFalling() && FeetZ > DeckTop - 40.f && Along < 0.f && Along > -150.f;
+		const bool bLeans = L.Lean != 0.f;   // (the cliff's ladders stand one over another: each is taken only from its own ledge)
+		const bool bAtBottom = !Move->IsFalling() && FeetZ < Ground + 60.f && (!bLeans || FeetZ > Ground - 250.f) && Along > 0.f && Along < 150.f;
+		// (a leaning ladder's top stands Lean back from its foot; on the cliff the ground's real lip can lie up to 2 m in from the ladder's
+		// top, so there he takes it from up to 3.3 m in, before he would step off the edge)
+		const bool bOnDeck = !Move->IsFalling() && FeetZ > DeckTop - 40.f && (!bLeans || FeetZ < DeckTop + 250.f) && Along + L.Lean < (bLeans ? 40.f : 0.f) && Along + L.Lean > (bLeans ? -330.f : -150.f);
 		int32 Dir = 0;
 		if (bAtBottom && FVector2D::DotProduct(WishDir, -L.Out) > 0.6f) Dir = 1;
 		else if (bOnDeck && FVector2D::DotProduct(WishDir, L.Out) > 0.6f) Dir = -1;
@@ -113,20 +157,100 @@ void AKnightCharacter::TryStartClimb()
 				ClimbGround = Ground;
 		ClimbT = 0.f;
 		ClimbDeckTop = DeckTop;
+		ClimbLean = L.Lean;
 		Move->StopMovementImmediately();
 		Move->DisableMovement();
 		if (!HasAuthority()) ServerClimb(true);
-		const FVector2D Hold = L.Pos + L.Out * 55.f;
+		const FVector2D Hold = ClimbHold(FeetZ);
 		SetActorLocationAndRotation(FVector(Hold.X, Hold.Y, Loc.Z), FRotator(0.f, FVector(-L.Out.X, -L.Out.Y, 0.f).Rotation().Yaw, 0.f));
 		return;
 	}
+}
+
+// (2026-11-29) The online ladder test, test builds only: -NetLadder=N on the server and every client (N: one of the mountain cliff's
+// ladders, 0 the top one). The server stands each player at that ladder's foot 4 s after he arrives and logs when he gets on and off
+// it (JEEBLADDER server). A client started with -NetLadderClimb=S walks into the ladder S seconds after it first sees another player,
+// climbs it and logs where it ends up and how many corrections it took (JEEBLADDER client: PASS standing on the ledge above). Every
+// client logs what it sees of the other players' climbs (JEEBLADDERSEE). Tools/ladder_net.sh runs it with a knight and a wizard.
+void AKnightCharacter::TickLadderTest(float Dt)
+{
+#if !UE_BUILD_SHIPPING
+	static int32 N = -1;
+	static const bool bOn = FParse::Value(FCommandLine::Get(), TEXT("NetLadder="), N);
+	if (!bOn || GetNetMode() == NM_Standalone) return;
+	const TArray<JeebTerrain::FLadder>& Ls = JeebOpen::SilverLadders();
+	if (!Ls.IsValidIndex(N)) return;
+	const JeebTerrain::FLadder& L = Ls[N];
+	const FVector Loc = GetActorLocation();
+	const float Feet = Loc.Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const TCHAR* Who = bIsWizard ? TEXT("wizard") : TEXT("knight");
+	if (HasAuthority())
+	{
+		if (!Controller || !Controller->IsA<APlayerController>() || IsLocallyControlled()) return;
+		LadderTestT += Dt;
+		if (LadderTestT >= 4.f && LadderTestT - Dt < 4.f)
+		{
+			static int32 Placed = 0;
+			const FVector2D F = L.Pos + L.Out * 120.f + FVector2D(-L.Out.Y, L.Out.X) * (Placed++ * 170.f);
+			SetActorLocation(FVector(F.X, F.Y, JeebTerrain::DrawnHeight(F.X, F.Y) + 100.f), false, nullptr, ETeleportType::TeleportPhysics);
+			UE_LOG(LogTemp, Log, TEXT("JEEBLADDER server: a %s stood at the foot of cliff ladder %d (%.0f %.0f, bottom %.1f m, top %.1f m)"), Who, N, F.X, F.Y, L.Bottom / 100.f, L.Top / 100.f);
+		}
+		if (bClimbing != bLadderTestWas)
+		{
+			bLadderTestWas = bClimbing; LadderTestSee = 0.f;
+			UE_LOG(LogTemp, Log, TEXT("JEEBLADDER server: the %s %s the ladder, feet %.1f m over its foot (the top is %.1f m over it)"), Who, bClimbing ? TEXT("got on") : TEXT("is off"), (Feet - L.Bottom) / 100.f, (L.Top - L.Bottom) / 100.f);
+			if (!bClimbing) LadderTestStage = 1;
+		}
+		if (LadderTestStage == 1 && (LadderTestSee += Dt) > 2.f)
+		{
+			LadderTestStage = 2;
+			const bool bOk = GetCharacterMovement()->IsMovingOnGround() && FMath::Abs(Feet - L.Top) < 60.f;
+			UE_LOG(LogTemp, Log, TEXT("JEEBLADDER server: %s, the %s's feet %.0f cm from the ledge above, %s"), bOk ? TEXT("PASS standing on the ledge above") : TEXT("FAIL"), Who, Feet - L.Top, GetCharacterMovement()->IsMovingOnGround() ? TEXT("on the ground") : TEXT("not on the ground"));
+		}
+	}
+	else if (IsLocallyControlled())
+	{
+		static float After = -1.f;
+		static const bool bClimber = FParse::Value(FCommandLine::Get(), TEXT("NetLadderClimb="), After);
+		if (!bClimber) return;
+		int32 Others = 0;
+		for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It) if (*It != this) ++Others;
+		if (Others > 0 || LadderTestT > 0.f) LadderTestT += Dt;
+		const UKnightMovement* KM = KnightMove();
+		if (LadderTestStage == 0 && LadderTestT > After)
+		{
+			if (bClimbing) { LadderTestStage = 1; LadderTestFixes = KM ? KM->NetFixes : 0; UE_LOG(LogTemp, Log, TEXT("JEEBLADDER client: the %s got on the ladder, feet %.1f m over its foot"), Who, (Feet - L.Bottom) / 100.f); }
+			else
+			{
+				const FVector2D To = L.Pos + L.Out * 90.f - FVector2D(Loc.X, Loc.Y);
+				const FVector2D Dir = To.Size() > 45.f ? To.GetSafeNormal() : -L.Out;
+				AddMovementInput(FVector(Dir.X, Dir.Y, 0.f), 1.f);
+				if (LadderTestT > After + 12.f) { LadderTestStage = 9; UE_LOG(LogTemp, Log, TEXT("JEEBLADDER client: FAIL the %s never got on (at %s)"), Who, *Loc.ToCompactString()); }
+			}
+		}
+		else if (LadderTestStage == 1 && !bClimbing) { LadderTestStage = 2; LadderTestSee = 0.f; }
+		else if (LadderTestStage == 2 && (LadderTestSee += Dt) > 2.f)
+		{
+			LadderTestStage = 3;
+			const bool bOk = GetCharacterMovement()->IsMovingOnGround() && FMath::Abs(Feet - L.Top) < 60.f;
+			UE_LOG(LogTemp, Log, TEXT("JEEBLADDER client: %s, the %s's feet %.0f cm from the ledge above, %d corrections during the climb"), bOk ? TEXT("PASS standing on the ledge above") : TEXT("FAIL"), Who, Feet - L.Top, KM ? KM->NetFixes - LadderTestFixes : -1);
+		}
+	}
+	else if (bClimbing != bLadderTestWas || (bClimbing && (LadderTestSee += Dt) > 2.f))
+	{
+		bLadderTestWas = bClimbing; LadderTestSee = 0.f;
+		UE_LOG(LogTemp, Log, TEXT("JEEBLADDERSEE another player's %s %s, feet %.1f m over the ladder's foot, %.0f cm from its line"), Who, bClimbing ? TEXT("is climbing") : TEXT("is off the ladder"), (Feet - L.Bottom) / 100.f,
+			float(FVector2D::Distance(FVector2D(Loc.X, Loc.Y), L.Pos + L.Out * (55.f - L.Lean * FMath::Clamp((Feet - L.Bottom) / FMath::Max(L.Top - L.Bottom, 1.f), 0.f, 1.f)))));
+	}
+#endif
 }
 
 void AKnightCharacter::UpdateClimb(float Dt)
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	static const bool bTestUp = FParse::Param(FCommandLine::Get(), TEXT("SuitClimbUp"));   // (test pictures: keeps climbing)
-	const bool bUp = (bShotFace && bTestUp) || (PC && (PC->IsInputKeyDown(EKeys::W) || PC->IsInputKeyDown(EKeys::Up)));
+	static const bool bNetTestUp = FCString::Strifind(FCommandLine::Get(), TEXT("NetLadderClimb=")) != nullptr || FCString::Strifind(FCommandLine::Get(), TEXT("CliffLadderTest=")) != nullptr;   // (the ladder tests: online TickLadderTest, single player -CliffLadderTest)
+	const bool bUp = (bShotFace && bTestUp) || bNetTestUp || (PC && (PC->IsInputKeyDown(EKeys::W) || PC->IsInputKeyDown(EKeys::Up)));
 	const bool bDown = PC && (PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::Down));
 	if (!bUp) bClimbIgnoreUp = false;
 	const float Dir = (bUp && !bClimbIgnoreUp) ? 1.f : (bDown ? -1.f : 0.f);
@@ -139,7 +263,7 @@ void AKnightCharacter::UpdateClimb(float Dt)
 		Cm->Velocity = FVector::ZeroVector;
 	}
 	FVector Loc = GetActorLocation();
-	const FVector2D Hold = ClimbPos + ClimbOut * 55.f;
+	const FVector2D Hold = ClimbHold(Loc.Z - 90.f);
 	Loc.X = FMath::FInterpTo(Loc.X, Hold.X, Dt, 15.f);
 	Loc.Y = FMath::FInterpTo(Loc.Y, Hold.Y, Dt, 15.f);
 	Loc.Z += Dir * 420.f * Dt;   // (was 280: half as fast again)
@@ -159,7 +283,7 @@ void AKnightCharacter::ExitClimb(bool bAtTop, bool bAtBottom)
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (bAtTop)
 	{
-		const FVector2D P = ClimbPos - ClimbOut * 85.f;
+		const FVector2D P = ClimbPos - ClimbOut * ((ClimbLean > 0.f ? 215.f : 85.f) + ClimbLean);   // (the cliff's ladders: 2 m in from the lip's line, where the drawn ground is sure to be; at 70 cm he fell back down the top one)
 		SetActorLocation(FVector(P.X, P.Y, ClimbDeckTop + 95.f), false);
 	}
 	else if (bAtBottom)

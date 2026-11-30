@@ -392,6 +392,7 @@ void AWorldTerrain::BuildFine()
 								Push = FMath::Min(Push, Raw(Zq) + JeebRework::WallLean * 50.f * k);
 							}
 							Push = FMath::Max(Push, -JeebRework::WallLean * (B.Z - Z));
+							Push *= JeebWorld::Smooth(300.f, 600.f, JeebOpen::SilverLadderClear(float(Q.X), float(Q.Y)));   // (2026-11-29: the stone is left smooth behind a cliff ladder, so no bulge pokes through its rungs)
 							Pd += FVector(O.X, O.Y, 0.f) * Push;
 						}
 						const int32 New = V.Add(Pd);

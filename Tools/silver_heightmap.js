@@ -30,20 +30,68 @@ const buf = Buffer.alloc(16 + N * N * 2);
 buf.write('SMH1', 0, 'ascii'); buf.writeInt32LE(N, 4); buf.writeInt32LE(Cell, 8); buf.writeInt32LE(Top, 12);
 let maxSlope = 0;
 const H = new Float64Array(N * N);
+// (round 5, 2026-11-29, owner's pictures of alpine peaks: "less perfectly round and more ridges") an irregular massif. Ridges radiate
+// from the top at uneven bearings, each with its own width and reach, wandering a little on the way down, with gullies between; a
+// ridge is where the slope runs further out and a gully where it stops short, so the foot's outline is lobed and no two sides match.
+// Crests are sharp high up (a tent) and round off lower down (forest ridges); smaller ridgelines fork in below the shoulders. One
+// flank is a long shoulder, the other short and steep. On the road's side (within 60 degrees of the way in: the legs turn at 58) the ridges are kept to
+// what the road's legs and banks can cross: the legs wind round their noses. Angles in degrees from the way in, + anticlockwise.
+const RIDGES = [
+  { a: -40, w: 16, amp: 0.11, tw: 5 }, { a: -2, w: 15, amp: 0.09, tw: -4 }, { a: 36, w: 17, amp: 0.12, tw: 5 },   // (the road's side: no more than this. At 0.18 the road came out 22 degrees steep and 6 m off its ground, at 0.26 48 degrees and 20 m)
+  { a: 72, w: 12, amp: 0.40, tw: 9 }, { a: 98, w: 14, amp: 0.50, tw: -8 }, { a: 119, w: 11, amp: 0.34, tw: 10 }, { a: 141, w: 16, amp: 0.28, tw: -7 },
+  { a: -70, w: 11, amp: 0.36, tw: -9 }, { a: -93, w: 13, amp: 0.46, tw: 9 }, { a: -114, w: 11, amp: 0.36, tw: -10 }, { a: -136, w: 18, amp: 0.28, tw: 8 }];
+const MINOR = [-58, -21, 17, 55, 85, 108, 129, -81, -103, -124, 160].map((a, i) => ({ a, w: 6 + (i % 3) * 2, amp: 0.05 + 0.03 * (i % 2) }));
+const angd = x => ((x + 180) % 360 + 360) % 360 - 180;
+function ridgeSum(deg, t) {
+  let s = 0;
+  const sharp = 1 - smooth(0.2, 0.65, t), fork = smooth(0.28, 0.6, t);
+  RIDGES.forEach((R, i) => {
+    // (each spur bends on its way down and stands higher and lower along its crest: knobs and saddles, never a straight chute beside it)
+    const off = Math.abs(R.a) > 60 ? 1 : 0;
+    const d = angd(deg - R.a - R.tw * t - (6 + 7 * off) * vnoise(t * (2.3 + 1.6 * off) + i * 3.1, i * 1.7, 31)) / R.w;
+    if (Math.abs(d) >= 1) return;
+    const tent = 1 - Math.abs(d), soft = (1 - d * d) * (1 - d * d);
+    s += R.amp * (1 + 0.4 * off * vnoise(t * 5.1 + i * 1.9, i * 4.3, 43)) * (sharp * Math.pow(tent, 1.15) + (1 - sharp) * soft);
+  });
+  MINOR.forEach((R, i) => {
+    const d = angd(deg - R.a - 5 * vnoise(t * 3.1 + i * 2.3, i * 0.9, 37)) / R.w;
+    if (Math.abs(d) < 1) s += fork * R.amp * (1 - d * d) * (1 - d * d);
+  });
+  return s;
+}
+// off the road's side: steep from the village's edge, steepest half way, flaring out at the foot
+function alp(t) { t = Math.min(1, Math.max(0, t)); return 0.25 * (t * t * (3 - 2 * t)) + 0.75 * (1 - Math.pow(1 - t, 1.9)); }
 for (let i = 0; i < N; ++i) for (let j = 0; j < N; ++j) {
   const x = (i - Half) * Cell, y = (j - Half) * Cell;
-  const r = Math.hypot(x, y), phi = Math.atan2(y, x);           // phi 0 = toward the way in
-  const roadW = 1 - smooth(80, 100, Math.abs(phi) * 180 / Math.PI);
-  const run = (roadW * RoadRun + (1 - roadW) * SideRun) * (1 + 0.06 * vnoise(Math.cos(phi) * 1.7 + 3, Math.sin(phi) * 1.7 - 2, 11));
+  const r = Math.hypot(x, y), phi = Math.atan2(y, x), deg = phi * 180 / Math.PI;           // phi 0 = toward the way in
+  const roadW = 1 - smooth(60, 76, Math.abs(deg));
   let h = Top;
   if (r > Rs) {
+    const base = roadW * RoadRun + (1 - roadW) * SideRun;
+    const t0 = Math.min(1.2, (r - Rs) / base);
+    // the long shoulder (+) and the short steep flank (-), the gullies' baseline, the ridges, a little wander
+    const lf = (1 - roadW) * (0.10 * Math.cos((deg - 100) * Math.PI / 180) - 0.06 * Math.pow(Math.max(0, Math.cos((deg + 100) * Math.PI / 180)), 2));
+    // (the cliff's middle, where its ladders stand, keeps the round shoulder at its lip: a walkable top to step off onto)
+    const cliffW = smooth(140, 156, Math.abs(deg));
+    const gully = roadW * 0.07 + (1 - roadW) * (0.22 - 0.12 * cliffW);
+    let run = base * (1 + lf - gully + (1 - 0.8 * cliffW) * ridgeSum(deg, t0) + 0.03 * vnoise(Math.cos(phi) * 1.7 + 3, Math.sin(phi) * 1.7 - 2, 11));
+    run = Math.min(run, roadW * 33700 + (1 - roadW) * 35200);   // (the road side inside the Oak Hill road's start, the rest inside the 2 m ground's patch)
     const t = (r - Rs) / run;
-    h = Top * (1 - drop(t, roadW));
-    // broad shoulders: three long soft spurs down the sides (never on the road side), a few metres each, fading at top and foot
+    const d = dome(t), rd = 0.2 * d + 0.8 * ramp(t);
+    h = Top * (1 - (roadW * rd + (1 - roadW) * (cliffW * d + (1 - cliffW) * alp(t))));
     const bell = 4 * Math.min(t, 1) * (1 - Math.min(t, 1));
-    const spur = Math.pow(Math.max(0, Math.cos(3 * phi + 0.9 + 0.4 * t)), 3) * 600 + 300 * vnoise(x / 6000, y / 6000, 5);
-    h += bell * (1 - 0.8 * roadW) * spur;
-    if (t >= 1) h = Math.max(0, h * (1 - smooth(1, 1.15, t)));
+    h += bell * (1 - 0.8 * roadW) * 300 * vnoise(x / 6000, y / 6000, 5);
+    // (round 5, second pass: scaling each bearing's slope in and out left flat chutes between the spurs and a smooth crown. Over it,
+    // arêtes: a ridged noise laid out round the peak (a crest about every 18 degrees, each wandering as it runs down) with a finer one
+    // on its flanks, sharp-crested, up to 35 m of relief off the road's side from just under the village to the foot; a fifth of that
+    // on the road's side, where the legs must cross it)
+    const wAr = smooth(0.04, 0.32, t) * (1 - smooth(0.78, 1.02, t)) * (1 - roadW) * (1 - cliffW);
+    if (wAr > 0) {
+      const u = deg / 9 + 1.1 * vnoise(t * 3.1 + 5, deg / 37, 51);
+      const c1 = 1 - Math.abs(vnoise(u, t * 1.4 + 2, 61)), c2 = 1 - Math.abs(vnoise(u * 2.3 + 7, t * 3.3 - 4, 67));
+      h += Top * wAr * (0.17 * (Math.pow(c1, 1.6) - 0.42) + 0.07 * smooth(0.15, 0.45, t) * (Math.pow(c2, 1.4) - 0.45) * (0.3 + 0.7 * c1));
+    }
+    if (t >= 1) h = 0;
   }
   H[i * N + j] = Math.max(0, h);
 }

@@ -97,6 +97,7 @@ void AOpenWorld::BeginPlay()
 	// (the broom stall on the plaza went 2026-11-27: the wizard's shop is at the broom shop now, JeebBroom::StallSpot)
 	BuildSilverGround();
 	if (IsNetMode(NM_DedicatedServer)) return;   // (no snow to draw on a server)
+	BuildSilverLadders();
 	BuildCandles();
 	UMaterialInterface* FlakeMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Snowflake.M_Snowflake"), nullptr, LOAD_Quiet | LOAD_NoWarn);
 	if (!FlakeMat) UE_LOG(LogTemp, Warning, TEXT("JEEBSNOW M_Snowflake missing (run Tools/BuildSnowflake.ps1): flakes fall back to plain squares"));
@@ -469,6 +470,9 @@ void AOpenWorld::Tick(float DeltaSeconds)
 	}
 	CoverNow = FMath::FInterpConstantTo(CoverNow, CoverWant, DeltaSeconds, ACaves::CameraInside > 0.05f ? 3.f : 0.25f);   // (2026-11-26: gone at once on stepping into a cave; flakes hung in the Storm Peak passage)
 	TickSilverWeather(DeltaSeconds, Clock, Cam);
+#if !UE_BUILD_SHIPPING
+	if (!bLaddersChecked && GetWorld()->GetTimeSeconds() > 8.f) { bLaddersChecked = true; CheckSilverLadders(); }
+#endif
 	const float Amount = FMath::Max(CoverNow * SnowNow * JeebOpen::StormAlt(Cam.Z), SilverSnowNow) * FMath::Clamp(CVarSnowAmount.GetValueOnGameThread(), 0.f, 2.f);
 	const int32 Want = FMath::Clamp(FMath::RoundToInt(NumFlakes * Amount), 0, NumFlakes);
 	if (Want == 0 && Shown == 0) return;
@@ -735,6 +739,75 @@ namespace
 // The grid sits 8 cm over the world's own ground (above the dirt road's ribbon, which it covers in the village) and has no collision:
 // players and people walk on the world's ground as before. Grass, flowers and snow keep off the cobbles (JeebSilverOnBuilding).
 // Clients only; the same on every machine (fixed numbers).
+// (2026-11-29, owner: "ladders ... so players can climb between platforms on the steep face") the ladders up the mountain's cliff
+// (JeebOpen::SilverLadders, climbed by the knight's ladder code): two timber rails leaning against the lip of the ledge above, from 3 m out
+// on the ledge below to a metre past the top, rungs every 32 cm. Instanced, no collision.
+// CheckSilverLadders (first seconds of play, clients) traces the real ground along each one and logs whether any of it is inside the stone.
+void AOpenWorld::BuildSilverLadders()
+{
+	const TArray<JeebTerrain::FLadder>& Ls = JeebOpen::SilverLadders();
+	UStaticMesh* Cube = Ls.Num() ? LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")) : nullptr;
+	UMaterialInterface* Base = Cube ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color")) : nullptr;
+	if (!Cube || !Base) return;
+	auto Set = [&](const FLinearColor& C) -> UInstancedStaticMeshComponent*
+	{
+		UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(this);
+		I->SetStaticMesh(Cube);
+		I->SetupAttachment(GetRootComponent());
+		I->SetMobility(EComponentMobility::Static);
+		I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		I->SetCanEverAffectNavigation(false);
+		I->SetCullDistances(0, 40000);
+		if (UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this)) { M->SetVectorParameterValue(TEXT("Color"), C); I->SetMaterial(0, M); }
+		I->RegisterComponent();
+		return I;
+	};
+	UInstancedStaticMeshComponent* Wood = Set(FLinearColor(0.34f, 0.2f, 0.1f));   // (pale new timber: the cliff faces away from the sun, and the forts' dark brown could not be seen on it)
+	int32 Rungs = 0;
+	for (const JeebTerrain::FLadder& L : Ls)
+	{
+		const FVector Out(L.Out.X, L.Out.Y, 0.f), Side(-L.Out.Y, L.Out.X, 0.f);
+		const FVector Foot(L.Pos.X, L.Pos.Y, L.Bottom - 20.f);
+		const FVector Run = FVector(-L.Out.X * L.Lean, -L.Out.Y * L.Lean, L.Top - L.Bottom);   // (foot to the upper ledge's level)
+		const FVector Along = Run.GetSafeNormal();
+		const float Len = Run.Size() + 20.f + 100.f;   // (20 cm into the ledge below, a metre past the ledge above: a handhold)
+		const FQuat Q = FRotationMatrix::MakeFromZX(Along, Out).ToQuat();   // (Z up the ladder, X out from the wall)
+		for (int32 Sd = -1; Sd <= 1; Sd += 2)
+			Wood->AddInstance(FTransform(Q, Foot + Along * (Len * 0.5f) + Side * (Sd * 27.f), FVector(0.11f, 0.09f, Len / 100.f)), true);
+		for (float D = 50.f; D < Len - 25.f; D += 32.f, ++Rungs)
+			Wood->AddInstance(FTransform(Q, Foot + Along * D, FVector(0.06f, 0.6f, 0.06f)), true);
+	}
+	UE_LOG(LogTemp, Log, TEXT("JEEBSILVER ladders: %d on the cliff, %d rungs"), Ls.Num(), Rungs);
+}
+
+// Each ladder against the ground as built (its collision): rays from 6 m out to points every 2 m up the ladder's line. A ray that stops
+// short found stone in front of the ladder there. Logs JEEBSILVER ladder check, once.
+void AOpenWorld::CheckSilverLadders()
+{
+	const TArray<JeebTerrain::FLadder>& Ls = JeebOpen::SilverLadders();
+	int32 Bad = 0;
+	for (int32 n = 0; n < Ls.Num(); ++n)
+	{
+		const JeebTerrain::FLadder& L = Ls[n];
+		const FVector Out(L.Out.X, L.Out.Y, 0.f);
+		int32 Hidden = 0, Rays = 0; float Least = 1.0e9f, Most = 0.f;
+		for (float Z = L.Bottom + 100.f; Z < L.Top - 60.f; Z += 200.f, ++Rays)
+		{
+			const float Up = (Z - L.Bottom) / FMath::Max(L.Top - L.Bottom, 1.f);
+			const FVector On = FVector(L.Pos.X, L.Pos.Y, Z) - Out * (L.Lean * Up);
+			FHitResult Hit;
+			FCollisionQueryParams Par(FName(TEXT("JeebLadderCheck")), true);
+			// (only the ground counts, the components tagged JeebClimb: a pine on the ledge or a climber stands in the ray's way too)
+			if (GetWorld()->LineTraceSingleByChannel(Hit, On + Out * 600.f, On, ECC_WorldStatic, Par) && Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(FName(TEXT("JeebClimb")))) { ++Hidden; continue; }
+			// (and how far behind it the stone is)
+			if (GetWorld()->LineTraceSingleByChannel(Hit, On, On - Out * 600.f, ECC_WorldStatic, Par)) { Least = FMath::Min(Least, Hit.Distance); Most = FMath::Max(Most, Hit.Distance); }
+		}
+		if (Hidden) ++Bad;
+		UE_LOG(LogTemp, Log, TEXT("JEEBSILVER ladder check %d: %s, %d of %d points behind stone; the stone is %.0f to %.0f cm behind it"), n + 1, Hidden ? TEXT("FAIL") : TEXT("PASS clear of the stone"), Hidden, Rays, Least > 1.0e8f ? -1.f : Least, Most);
+	}
+	UE_LOG(LogTemp, Log, TEXT("JEEBSILVER ladder check: %d ladders, %d with stone in front"), Ls.Num(), Bad);
+}
+
 void AOpenWorld::BuildSilverGround()
 {
 	const JeebOpen::FSite* S = JeebSilver::Site();
@@ -794,7 +867,10 @@ void AOpenWorld::BuildSilverGround()
 			const float Steep = FMath::Sqrt(DX * DX + DY * DY);
 			const float Drift = 0.32f * FMath::PerlinNoise2D(Qa / 3100.f + FVector2D(5.5f, 0.7f)) + 0.18f * FMath::PerlinNoise2D(Pq / 1150.f + FVector2D(-4.2f, 9.1f)) + 0.08f * FMath::PerlinNoise2D(Qb / 260.f + FVector2D(2.2f, 3.3f))
 				+ 0.35f * FMath::Clamp(Curve, -1.f, 1.f) - 0.8f * FMath::Max(Steep - 0.12f, 0.f);
-			float Snow = FMath::Min(FMath::Lerp(1.f, 0.55f + Drift, Fill), FMath::Lerp(1.f, 0.42f + 0.6f * Drift, Lane)) - 0.15f * Worn;
+			// (2026-11-29, round 3: a snow depth, not a share. The lanes are swept nearly clean (0.1-0.25: bare stones, snow only where a
+			// drift crosses); the paved yards between lie under snow (about 0.6) with bare patches where the drift field dips; the material
+			// turns the depth into whole patches, M_TL_Ground)
+			float Snow = FMath::Min(FMath::Lerp(1.f, 0.6f + 1.2f * Drift, Fill), FMath::Lerp(1.f, 0.17f + 0.25f * Drift, Lane)) - 0.15f * Worn;
 			Snow = FMath::Clamp(Snow, 0.05f, 1.f);
 			Col.Add(FLinearColor(Paved, FMath::Clamp(Worn, 0.f, 1.f), Wall, Snow));
 		}

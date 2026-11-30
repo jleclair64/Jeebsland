@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+namespace JeebTerrain { struct FLadder; }
 
 // The open world outside Oak Hill and its hills (owner, 2026-11-21: "I want the mountains into the north to be twice as tall, and I want
 // them to have snow ... add roads and trees to the rest of the map ... For the towns, just place a house where we will eventually build
@@ -72,6 +73,16 @@ namespace JeebOpen
 	bool SilverOnPad(float X, float Y, float Margin);   // on one of their level pads, or within Margin of it
 	void SilverPrepare();                           // works it out now (from Prepare), with the summit's rolls
 	void SilverLogStats();
+	// (2026-11-29) the ladders up the cliff, ledge to ledge: found by SilverLadderPrepare (KnightGameState, after the Deeps are placed and
+	// before any ground is built), climbed like every other ladder, drawn by AOpenWorld; SilverLadderClear is how far a spot is from the
+	// nearest one's line (the cliff's stone is left smooth behind it, and no pine grows at its foot or top)
+	const TArray<JeebTerrain::FLadder>& SilverLadders();
+	void SilverLadderPrepare();
+	float SilverLadderClear(float X, float Y);
+	// (2026-11-29) the northern range's ridgelines and gullies, laid over the finished ground (OpenWorld.cpp, log JEEBNORTH): NorthPrepare
+	// after the caves are placed; -NoNorthRidges leaves the range as it was
+	void NorthPrepare();
+	float NorthAlps(float X, float Y, float H);
 	// The summit's own weather, one schedule from the shared clock so every machine agrees: fog and snowfall each come and go, never
 	// together, with clear spells between (0 .. 1 each)
 	void SilverWeather(double ServerSeconds, float& OutFog, float& OutSnow);

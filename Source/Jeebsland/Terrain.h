@@ -90,7 +90,8 @@ namespace JeebTerrain
 	}
 
 	// Ladders up to the walkway. Pos is the ladder itself; Out points away from the wall (the side you climb from).
-	struct FLadder { FVector2D Pos; FVector2D Out; float Top = -1.f; float Bottom = -1.f; bool bAbsolute = false; };   // Bottom > 0: the ladder starts from a deck at this height, not the ground   // Top < 0: the village walkway; otherwise the height of the deck   // bAbsolute: Top and Bottom are exact heights whatever their sign (MoveLab's ladder)
+	// (2026-11-29, the mountain's cliff ladders: Lean is how many cm the ladder's top stands back toward the wall from its foot, Pos; 0 = upright)
+	struct FLadder { FVector2D Pos; FVector2D Out; float Top = -1.f; float Bottom = -1.f; bool bAbsolute = false; float Lean = 0.f; };   // Bottom > 0: the ladder starts from a deck at this height, not the ground   // Top < 0: the village walkway; otherwise the height of the deck   // bAbsolute: Top and Bottom are exact heights whatever their sign (MoveLab's ladder)
 	// Ladders added at run time (MoveLab builds one on its flat floor): climbed like the others, never part of the real world. Emptied when a world builds.
 	inline TArray<FLadder>& ExtraLadders() { static TArray<FLadder> All; return All; }
 	inline const TArray<FLadder>& Ladders()
@@ -542,6 +543,7 @@ namespace JeebTerrain
 		if (bPads && Hills == 2) H = ApplyPads(X, Y, H);   // every building's level pad and doorstep (2026-11-18)
 		if (JeebBridge::InBox(X, Y)) H = JeebBridge::ApplyGround(X, Y, H);   // the bridge's embankments and pier footings (Bridge.cpp)
 		if (bCap && bPads && Hills == 2 && JeebOakHill::Covers(X, Y)) H += RoadEaseDelta(X, Y);   // no road in Oak Hill steeper than a walk (RoadSlope.cpp, 2026-11-20)
+		if (Hills == 2 && bOpen) H = JeebOpen::NorthAlps(X, Y, H);   // the northern range's ridges and gullies (OpenWorld.h, 2026-11-29)
 		if (Hills == 2 && bOpen) H = JeebOpen::SilverMount(X, Y, H);   // Silver Point's mountain, laid over everything (OpenWorld.h, 2026-11-27)
 		return JeebTownLab::Active() ? JeebTownLab::Apply(X, Y, H) : H;   // (the TownLab map only: the rebuilt Oak Hill 300 m east, TownLab.h)
 	}

@@ -146,8 +146,10 @@ void AKnightGameState::BuildWorld()
 	JeebHills::Prepare();    // the forested hills round Oak Hill (Hills.h): worked out once, here on the game thread before anything asks for a height; logs JEEBHILLS
 	JeebOpen::Prepare();     // the open world outside those hills (OpenWorld.h): the tall northern range, rolling country, the roads between the towns; logs JEEBOPEN
 	JeebCaves::Prepare(World);   // (2026-11-27: then Silver Point's mountain road and summit rolls, OpenWorld.h, before any ground is built)
+	JeebOpen::NorthPrepare();   // (2026-11-29: the northern range's ridges, clear of the caves just placed; before any ground is built)
 	JeebOpen::SilverPrepare();
 	JeebDeep::Prepare(World);   // (the Deeps, the cave maze inside Silver Point's mountain, DeepCaves.h: from the finished height, before any ground is built)
+	JeebOpen::SilverLadderPrepare();   // (2026-11-29: the ladders up the mountain's cliff, clear of the Deeps' mouths; before the ground, whose stone is left smooth behind them)
 	JeebRoad::Prepare();   // (2026-11-28: the roadside houses and their pads, RoadHouses.h; after the mountain, before any ground is built)
 	// the caves in the mountains and the sea cliffs (Caves.h, 2026-11-26): placed from the finished height; before anything asks for the ground's 2 m patches
 #if !UE_BUILD_SHIPPING
@@ -964,6 +966,41 @@ void AKnightGameState::Tick(float DeltaSeconds)
 					const float Feet = Ch->GetActorLocation().Z - Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 					const bool bOk = Cm->IsMovingOnGround() && FMath::Abs(Feet - L.Top) < 30.f;
 					UE_LOG(LogTemp, Display, TEXT("JEEBFORTLADDER %d: %s, feet at %.0f against the walk's %.0f, %s"), LadderN, bOk ? TEXT("PASS standing on the walk") : TEXT("FAIL"), Feet, L.Top, Cm->IsMovingOnGround() ? TEXT("on ground") : TEXT("falling"));
+				}
+			}
+		}
+		// (-CliffLadderTest=N with -SuitClimbUp, single player, 2026-11-29: from 6 s he climbs the mountain cliff's ladders one after
+		// another, from ladder N (5 is the lowest, at the scree) up to ladder 0 and the top: stood at each one's foot, he walks into it,
+		// climbs and steps off; JEEBCLIFFLADDER lines say whether he stands on the ledge above each time)
+		{
+			static int32 LadderN = -1;
+			static const bool bLadder = FParse::Value(FCommandLine::Get(), TEXT("CliffLadderTest="), LadderN);
+			static int32 Stage = 0; static float StageT = 0.f;
+			ACharacter* Ch = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+			if (bLadder && Ch && GetNetMode() == NM_Standalone && JeebOpen::SilverLadders().IsValidIndex(LadderN))
+			{
+				const JeebTerrain::FLadder& L = JeebOpen::SilverLadders()[LadderN];
+				UCharacterMovementComponent* Cm = Ch->GetCharacterMovement();
+				if (Stage == 0 && ShotClock > 6.f)
+				{
+					const FVector2D F = L.Pos + L.Out * 110.f;
+					Ch->SetActorLocation(FVector(F.X, F.Y, JeebTerrain::DrawnHeight(F.X, F.Y) + 100.f), false, nullptr, ETeleportType::TeleportPhysics);
+					Stage = 1; StageT = ShotClock;
+					UE_LOG(LogTemp, Display, TEXT("JEEBCLIFFLADDER %d: at its foot %.0f %.0f at %.2f s, bottom %.0f, top %.0f"), LadderN, F.X, F.Y, ShotClock, L.Bottom, L.Top);
+				}
+				else if (Stage == 1)
+				{
+					if (ShotClock - StageT > 0.8f) Ch->AddMovementInput(FVector(-L.Out.X, -L.Out.Y, 0.f), 1.f);
+					if (Cm->MovementMode == MOVE_None) { Stage = 2; UE_LOG(LogTemp, Display, TEXT("JEEBCLIFFLADDER %d: on the ladder after %.1f s at z %.0f"), LadderN, ShotClock - StageT, Ch->GetActorLocation().Z); }
+					else if (ShotClock - StageT > 5.f) { Stage = 9; UE_LOG(LogTemp, Display, TEXT("JEEBCLIFFLADDER %d: FAIL never got on (at %s)"), LadderN, *Ch->GetActorLocation().ToCompactString()); }
+				}
+				else if (Stage == 2 && Cm->MovementMode != MOVE_None) { Stage = 3; StageT = ShotClock; UE_LOG(LogTemp, Display, TEXT("JEEBCLIFFLADDER %d: off the ladder at %s"), LadderN, *Ch->GetActorLocation().ToCompactString()); }
+				else if (Stage == 3 && ShotClock - StageT > 1.5f)
+				{
+					const float Feet = Ch->GetActorLocation().Z - Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+					const bool bOk = Cm->IsMovingOnGround() && FMath::Abs(Feet - L.Top) < 60.f;
+					UE_LOG(LogTemp, Display, TEXT("JEEBCLIFFLADDER %d: %s, feet at %.0f against the ledge's %.0f, %s"), LadderN, bOk ? TEXT("PASS standing on the ledge above") : TEXT("FAIL"), Feet, L.Top, Cm->IsMovingOnGround() ? TEXT("on ground") : TEXT("falling"));
+					if (bOk && LadderN > 0) { --LadderN; Stage = 0; } else Stage = 4;
 				}
 			}
 		}
