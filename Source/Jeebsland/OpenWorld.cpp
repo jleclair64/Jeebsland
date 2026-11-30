@@ -1644,6 +1644,8 @@ void JeebOpen::SilverLadderPrepare()
 		}
 		Cands.Sort([](const FCand& A, const FCand& B) { return A.Score < B.Score; });
 		bool bPut = false;
+		// (round 5: a second pass with a looser fit, for a wall with no really square stretch: a ladder a little askew beats a ledge with no way on)
+		for (int32 Fit = 0; Fit < 2 && !bPut; ++Fit)
 		for (const FCand& Cd : Cands)
 		{
 			const float Phi = PhiC + FMath::DegreesToRadians(Cd.Off);
@@ -1653,7 +1655,7 @@ void JeebOpen::SilverLadderPrepare()
 			float Rl[3], Rf[3], Zt[3], Zb[3]; bool bOk = true;
 			for (int32 s = 0; s < 3 && bOk; ++s) bOk = Drawn(D, Side, (s - 1) * 50.f, Ws[w], Rl[s], Rf[s], Zt[s], Zb[s]);
 			if (!bOk) continue;
-			if (FMath::Abs(Rl[0] - Rl[2]) > 30.f || FMath::Abs(Rf[0] - Rf[2]) > 30.f || Rf[1] - Rl[1] > 120.f) continue;   // (square on within 17 degrees, and a sheer drop: the step's own line)
+			if (FMath::Abs(Rl[0] - Rl[2]) > (Fit ? 150.f : 50.f) || FMath::Abs(Rf[0] - Rf[2]) > (Fit ? 150.f : 50.f) || Rf[1] - Rl[1] > (Fit ? 260.f : 120.f)) continue;   // (square on within 17 degrees, and a sheer drop: the step's own line)
 			// (the wall as drawn: its lip on the step's line, which Rf marks within 10 cm, and its foot leaning out from it by 0.4 to 2.3 m
 			// along a grid axis, as AWorldTerrain::BuildFine moves the points at a drop's foot, so up to about 2.9 m square to the wall.
 			// The ladder leans too: 15 cm clear of the lip and 3 m out at its foot, about 5 degrees, in front of the stone all the way down.
@@ -1685,7 +1687,7 @@ void JeebOpen::SilverLadderPrepare()
 // ---- (2026-11-29, owner, with pictures of alpine peaks: "redesign the mountains in the north to look more like these too, but obviously
 // not as large or high as the silver point mountain") The northern range keeps its size, summits and saddles (the grid, its roads and every
 // older hash are untouched); what it gains is laid over the finished ground, like Silver Point's mountain: sharp ridgelines running down
-// its slopes about 120 m apart with gullies between (up to 17 m up on a crest and 16 m down in a gully), a finer set forking off them,
+// its slopes about 120 m apart with gullies between (up to 23 m up on a crest and 23 m down in a gully), a finer set forking off them,
 // all wandering, none in a row. The grid's slope cut and rounding had left the range as smooth swells. The relief is only on the range
 // itself (ground over about 22 m, whole from 52 m) and fades to nothing near every road, river, town site, mountain cave, the coast
 // and Silver Point's mountain (GNorth, a 8 m grid worked out once by NorthPrepare, after the caves are placed on the old ground).
@@ -1737,7 +1739,7 @@ void JeebOpen::NorthPrepare()
 
 float JeebOpen::NorthAlps(float X, float Y, float H)
 {
-	if (!GNorth.bReady || X <= GNorth.X0 || H < 2200.f) return H;
+	if (!GNorth.bReady || X <= GNorth.X0 || H < 1900.f) return H;
 	const float Gx = (X - GNorth.X0) / NorthCell, Gy = (Y - GNorth.Y0) / NorthCell;
 	const int32 I = FMath::FloorToInt(Gx), J = FMath::FloorToInt(Gy);
 	if (I < 0 || J < 0 || I >= GNorth.NX - 1 || J >= GNorth.NY - 1) return H;
@@ -1745,7 +1747,7 @@ float JeebOpen::NorthAlps(float X, float Y, float H)
 	const float* D = GNorth.V.GetData(); const int32 N = GNorth.NY;
 	float W = FMath::Lerp(FMath::Lerp(D[I * N + J], D[(I + 1) * N + J], Fx), FMath::Lerp(D[I * N + J + 1], D[(I + 1) * N + J + 1], Fx), Fy);
 	if (W <= 0.f) return H;
-	W *= Smooth(2200.f, 5200.f, H);
+	W *= Smooth(1900.f, 4300.f, H);
 	// ridgelines that run down the range (north-south: the noise is stretched 3.5 times along X), their line bent by a slow wander so
 	// no two run parallel; the crest is a point (1 - |n|, sharpened), the gully a round trough; a finer set at an unrelated size rides
 	// on the big ridges' flanks
@@ -1755,5 +1757,5 @@ float JeebOpen::NorthAlps(float X, float Y, float H)
 	const float N1 = FMath::PerlinNoise2D(FVector2D(Wx / 42000.f + 3.3f, Wy / 12000.f - 6.1f));
 	const float N2 = FMath::PerlinNoise2D(FVector2D(Wx / 15500.f - 8.4f, Wy / 4700.f + 2.2f));
 	const float C1 = FMath::Pow(1.f - FMath::Min(FMath::Abs(N1) * 1.6f, 1.f), 1.4f), C2 = FMath::Pow(1.f - FMath::Min(FMath::Abs(N2) * 1.6f, 1.f), 1.3f);
-	return H + W * (3300.f * (C1 - 0.5f) + 1250.f * (C2 - 0.45f) * (0.35f + 0.65f * C1));
+	return H + W * (4600.f * (C1 - 0.5f) + 1700.f * (C2 - 0.45f) * (0.35f + 0.65f * C1));
 }

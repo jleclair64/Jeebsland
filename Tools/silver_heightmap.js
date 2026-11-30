@@ -37,7 +37,7 @@ const H = new Float64Array(N * N);
 // flank is a long shoulder, the other short and steep. On the road's side (within 60 degrees of the way in: the legs turn at 58) the ridges are kept to
 // what the road's legs and banks can cross: the legs wind round their noses. Angles in degrees from the way in, + anticlockwise.
 const RIDGES = [
-  { a: -40, w: 16, amp: 0.11, tw: 5 }, { a: -2, w: 15, amp: 0.09, tw: -4 }, { a: 36, w: 17, amp: 0.12, tw: 5 },
+  { a: -40, w: 16, amp: 0.11, tw: 5 }, { a: -2, w: 15, amp: 0.09, tw: -4 }, { a: 36, w: 17, amp: 0.12, tw: 5 },   // (the road's side: no more than this. At 0.18 the road came out 22 degrees steep and 6 m off its ground, at 0.26 48 degrees and 20 m)
   { a: 72, w: 12, amp: 0.40, tw: 9 }, { a: 98, w: 14, amp: 0.50, tw: -8 }, { a: 119, w: 11, amp: 0.34, tw: 10 }, { a: 141, w: 16, amp: 0.28, tw: -7 },
   { a: -70, w: 11, amp: 0.36, tw: -9 }, { a: -93, w: 13, amp: 0.46, tw: 9 }, { a: -114, w: 11, amp: 0.36, tw: -10 }, { a: -136, w: 18, amp: 0.28, tw: 8 }];
 const MINOR = [-58, -21, 17, 55, 85, 108, 129, -81, -103, -124, 160].map((a, i) => ({ a, w: 6 + (i % 3) * 2, amp: 0.05 + 0.03 * (i % 2) }));
