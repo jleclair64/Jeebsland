@@ -5,6 +5,7 @@
 #include "NpcBody.h"
 #include "FoeData.h"
 #include "Goblins.h"
+#include "JeebTuning.h"
 #include "SteeleCreek.h"
 #include "JeebProps.h"
 #include "Inventory.h"
@@ -185,6 +186,7 @@ bool ATrollGuard::Wanted(const AActor* A, float Sight) const
 	const FVector2D Me(GetActorLocation());
 	if (const AKnightCharacter* K = Cast<AKnightCharacter>(A))
 	{
+		if (JeebTune::V().GuardsFightPlayers < 0.5f) return false;   // (vaulted 2026-11-30, owner: guards never fight players; [Guards] GuardsFightPlayers)
 		if (!Alive(K)) return false;
 		const FVector2D KP(K->GetActorLocation());
 		const float D = FVector2D::Distance(Me, KP);
@@ -512,6 +514,7 @@ struct FGuardTest
 	TWeakObjectPtr<AKnightCharacter> K, Wz;
 	float Clock = 0.f, StageAt = 0.f, BothAt = -1.f;
 	int32 Stage = 0;
+	bool bNoFight = true;
 	float KHp0 = 0.f;
 	static void Put(AKnightCharacter* P, const FVector2D& At, float Yaw)
 	{
@@ -555,7 +558,9 @@ struct FGuardTest
 			return;
 		case 2:
 			if (Since < 14.f) return;
-			UE_LOG(LogJeebGuard, Log, TEXT("JEEBGUARDTEST %s knight inside hunted: %d guards after him, health %.0f -> %.0f"), Chasing(W, PK) > 0 || PK->GetHealth() < KHp0 ? TEXT("PASS") : TEXT("FAIL"), Chasing(W, PK), KHp0, PK->GetHealth());
+			bNoFight = JeebTune::V().GuardsFightPlayers < 0.5f;   // (vaulted 2026-11-30: guards don't fight players, so the knight inside must be left alone and unhurt)
+			if (bNoFight) UE_LOG(LogJeebGuard, Log, TEXT("JEEBGUARDTEST %s knight inside left alone (guards don't fight players): %d guards after him, health %.0f -> %.0f"), Chasing(W, PK) == 0 && PK->GetHealth() >= KHp0 ? TEXT("PASS") : TEXT("FAIL"), Chasing(W, PK), KHp0, PK->GetHealth());
+			if (!bNoFight) UE_LOG(LogJeebGuard, Log, TEXT("JEEBGUARDTEST %s knight inside hunted: %d guards after him, health %.0f -> %.0f"), Chasing(W, PK) > 0 || PK->GetHealth() < KHp0 ? TEXT("PASS") : TEXT("FAIL"), Chasing(W, PK), KHp0, PK->GetHealth());
 			UE_LOG(LogJeebGuard, Log, TEXT("JEEBGUARDTEST %s wizard inside left alone: %d guards after him"), Chasing(W, PW) == 0 ? TEXT("PASS") : TEXT("FAIL"), Chasing(W, PW));
 			// the shop: both at the trading post's door, each tries to buy the first thing Steele Creek sells
 			if (const JeebSteele::FPlot* S = JeebSteele::FindPlot(TEXT("Store")))

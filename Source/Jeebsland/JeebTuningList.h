@@ -382,6 +382,7 @@ JEEB_TUNE(Guards, GuardChaseMax, 90.f)
 JEEB_TUNE(Guards, GuardShoutSeconds, 4.f)
 JEEB_TUNE(Guards, GuardNoticeSeconds, 8.f)
 JEEB_TUNE(Guards, GuardNoticeRange, 1500.f)
+JEEB_TUNE(Guards, GuardsFightPlayers, 0.f)
 
 // [StoneCircle] (2026-11-26: the standing-stone loot event, StoneCircle.h)
 JEEB_TUNE(StoneCircle, IntervalDays, 10.f)
