@@ -28,7 +28,7 @@ if [ -f "$L" ]; then
 		if [ -n "$file" ] && [ -f "$file" ]; then newest=$(stat -c %Y "$file"); fi
 		if [ -n "$copy" ] && [ "$copy" != "-" ]; then
 			if [ ! -d "$A/$copy" ]; then echo "GONE: $name (copy $copy is missing)"; continue; fi
-			c=$(find "$A/$copy/Saved/Logs" "$A/$copy/Saved/Shots" "$A/$copy/Tools" "$A/$copy/Source" "$A/$copy/Content" \
+			c=$(find "$A/$copy/Saved/Logs" "$A/$copy/Saved/Shots" "$A/$copy/Tools" "$A/$copy/Source" "$A/$copy/Content" "$A/$copy/Intermediate/Build" "$A/$copy/Binaries" \
 				-type f -newermt "-$MIN minutes" 2>/dev/null | head -1)
 			[ -n "$c" ] && newest=$now
 		fi
