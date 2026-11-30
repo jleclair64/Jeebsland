@@ -15,7 +15,7 @@ server() {   # name port extra
 	LAST=$!
 }
 player() {   # name port login mode
-	MSYS_NO_PATHCONV=1 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound -JeebShot -JeebRecordsDo=$4 -JeebAutoLogin=$3 -JeebWorldPort=$2 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/leaders$1.log" >/dev/null 2>&1 &
+	MSYS_NO_PATHCONV=1 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound -JeebRecordsDo=$4 -JeebAutoLogin=$3 -JeebWorldPort=$2 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/leaders$1.log" >/dev/null 2>&1 &
 	LAST=$!
 }
 waitfor() {   # log pattern tries
@@ -27,17 +27,17 @@ if [ "$MODE" = two ]; then
 	server S1 7811 ""; server S2 7812 ""
 	waitfor S1 "JEEBFISH .* river fishing spots" 60; waitfor S2 "JEEBFISH .* river fishing spots" 60; sleep 10
 	player A 7811 leadersa:testpw123:1:new record
-	waitfor A "JEEBRECORDSDO DONE" 100
+	waitfor A "JEEBRECORDSDO DONE" 120
 	kill $LAST 2>/dev/null; sleep 5   # (B takes A's queue slot)
 	player B 7812 leadersb:testpw123:1:new look
-	waitfor B "JEEBRECORDSDO DONE" 100
+	waitfor B "JEEBRECORDSDO DONE" 120
 	NAMES="S1 S2 A"
 else
 	for n in S1 A; do bash Tools/uqueue.sh run leaders-$n >/dev/null; done
 	server S1 7811 "-JeebWeekShift=$SHIFT"
 	waitfor S1 "JEEBFISH .* river fishing spots" 60; sleep 10
 	player A 7811 leadersa:testpw123:1 look$SHIFT
-	waitfor A "JEEBRECORDSDO DONE" 100
+	waitfor A "JEEBRECORDSDO DONE" 120
 	NAMES="S1 A"
 fi
 sleep 2

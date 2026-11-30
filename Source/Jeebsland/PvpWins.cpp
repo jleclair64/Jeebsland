@@ -1,5 +1,6 @@
 #include "PvpWins.h"
-#include "KnightPlayerState.h"
+#include "KnightPlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "KnightCharacter.h"
 #include "KnightHUD.h"
 #include "JeebRecords.h"
@@ -13,12 +14,14 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
-void JeebLeaders_RecordPvpWin(AKnightPlayerState* Winner)
+void JeebLeaders_RecordPvpWin(AKnightPlayerController* Winner)
 {
 	if (!Winner || !Winner->HasAuthority()) return;
 	UWorld* World = Winner->GetWorld();
 	if (!World || World->GetNetMode() == NM_Client) return;
-	JeebRecords::RecordPvpWin(World, Winner->AccountKeyOf(), Winner->GetPlayerName());
+	const FString Key = (Winner->bLoggedIn && !Winner->AccountKey.IsEmpty()) ? Winner->AccountKey : FString(TEXT("local"));
+	const APlayerState* PS = Winner->GetPlayerState<APlayerState>();
+	JeebRecords::RecordPvpWin(World, Key, PS && !PS->GetPlayerName().IsEmpty() ? PS->GetPlayerName() : FString(TEXT("You")));
 }
 
 void AKnightCharacter::ServerTestRecord_Implementation(uint8 Kind, float Size)
@@ -28,8 +31,7 @@ void AKnightCharacter::ServerTestRecord_Implementation(uint8 Kind, float Size)
 	if (!IsLocallyControlled() && !FParse::Param(FCommandLine::Get(), TEXT("JeebRecordsTest"))) return;
 	if (Kind == 255)
 	{
-		JeebLeaders_RecordPvpWin(GetPlayerState<AKnightPlayerState>());
-		if (!GetPlayerState<AKnightPlayerState>()) UE_LOG(LogTemp, Warning, TEXT("JEEBRECORDS PVP test win: no AKnightPlayerState"));
+		JeebLeaders_RecordPvpWin(Cast<AKnightPlayerController>(GetController()));
 	}
 	else if (Kind < JeebRecords::S_Num && Size > 0.f && Size < 100.f)
 	{
@@ -68,7 +70,7 @@ namespace
 			K->ServerTestRecord(uint8(FMath::Clamp(FCString::Atoi(*Args[0]), 0, int32(JeebRecords::S_Num) - 1)), FCString::Atof(*Args[1]));
 		}));
 
-	// The online test's player side (-JeebShot -JeebRecordsDo=record|look; Tools/leaders_net.sh): about 25 s after his knight appears,
+	// The online test's player side (-JeebRecordsDo=record|look, test builds only; -JeebShot would run it single player; Tools/leaders_net.sh): about 25 s after his knight appears,
 	// "record" sends 3 PvP wins and three catches; then both open the RECORDS tab and take a picture of each board, logging the server's lines.
 	struct FRecordsDriver
 	{
@@ -77,7 +79,7 @@ namespace
 		int32 Step = 0;
 		FRecordsDriver()
 		{
-			if (!FParse::Param(FCommandLine::Get(), TEXT("JeebShot")) || !FParse::Value(FCommandLine::Get(), TEXT("JeebRecordsDo="), Mode)) return;
+			if (!FParse::Value(FCommandLine::Get(), TEXT("JeebRecordsDo="), Mode)) return;
 			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FRecordsDriver::Tick), 0.5f);
 		}
 		bool Tick(float)
