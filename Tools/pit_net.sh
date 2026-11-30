@@ -12,10 +12,10 @@ MSYS_NO_PATHCONV=1 "$UE" "$P" -server -log -port=7797 -nullrhi -unattended -Mult
 S=$!
 for i in $(seq 1 60); do grep -q "JEEBPIT ring at" Saved/Logs/pitS.log 2>/dev/null && break; sleep 3; done
 sleep 10
-MSYS_NO_PATHCONV=1 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound -PitTest -ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:ConnectionTimeout=180 -JeebAutoLogin=pitk:testpw123:1:new -JeebWorldPort=7797 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/pitA.log" >/dev/null 2>&1 &
+MSYS_NO_PATHCONV=1 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound -PitTest -JeebAutoLogin=pitk:testpw123:1:new -JeebWorldPort=7797 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/pitA.log" >/dev/null 2>&1 &
 A=$!
-sleep 25
-MSYS_NO_PATHCONV=1 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound -PitTest -ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:ConnectionTimeout=180 -PlayAs=Wizard -JeebAutoLogin=pitw:testpw123:1:new -JeebWorldPort=7797 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/pitB.log" >/dev/null 2>&1 &
+for i in $(seq 1 80); do grep -q "pitk logged in" Saved/Logs/pitS.log 2>/dev/null && break; sleep 3; done   # (the second player starts once the first is in: two loading at once dropped one)
+MSYS_NO_PATHCONV=1 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound -PitTest -PlayAs=Wizard -JeebAutoLogin=pitw:testpw123:1:new -JeebWorldPort=7797 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/pitB.log" >/dev/null 2>&1 &
 B=$!
 for i in $(seq 1 ${1:-100}); do grep -q "JEEBPITTEST stage 10" Saved/Logs/pitS.log 2>/dev/null && break; sleep 3; done
 sleep 3

@@ -122,7 +122,7 @@ private:
 #if !UE_BUILD_SHIPPING
 	float TestT = 0.f; int32 TestStage = 0; float StageAt = 0.f;
 	TWeakObjectPtr<AKnightCharacter> TestDummy;
-	int32 TestIngA = 0, TestIngB = 0; float TestWagerT0 = 0.f;
+	int32 TestIngA = 0, TestIngB = 0; float TestWagerT0 = 0.f; float TestFirstAt = -1.f; bool bDummyB = false; TWeakObjectPtr<AKnightCharacter> TestA, TestB;
 	bool bClientAsked = false; int32 ClientSent = -1;
 	void Check(bool bOk, const FString& What);
 #endif

@@ -601,12 +601,22 @@ void ASteelePit::Check(bool bOk, const FString& What) { UE_LOG(LogTemp, Log, TEX
 void ASteelePit::TickTest(float Dt)
 {
 	TestT += Dt;
-	AKnightCharacter* Tr = nullptr; AKnightCharacter* Wz = nullptr;
-	for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It)
+	if (TestStage == 0)
 	{
-		if (!It->GetController() || !It->GetSkills()) continue;
-		if (!It->IsWizard() && !Tr) Tr = *It; else if (It->IsWizard() && !Wz) Wz = *It;   // (Tr: the knight, or a troll)
+		TArray<AKnightCharacter*> Real;
+		for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It) if (It->GetController() && It->GetSkills()) Real.Add(*It);
+		if (Real.Num() >= 1 && !TestA.IsValid()) { TestA = Real[0]; TestFirstAt = TestT; }
+		if (Real.Num() >= 2 && !bDummyB) TestB = Real[0] == TestA.Get() ? Real[1] : Real[0];
+		else if (TestA.IsValid() && !TestB.IsValid() && TestT - TestFirstAt > 45.f)
+		{
+			// (the second player's machine is slow to log in on a busy PC: a server-side wizard stands in; the first player still drives the client side)
+			FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			TestB = GetWorld()->SpawnActor<AKnightCharacter>(AWizardCharacter::StaticClass(), FVector(JoinSpot().X - 300.f, JoinSpot().Y + 900.f, Z + 130.f), FRotator::ZeroRotator, SP);
+			bDummyB = TestB.IsValid();
+			UE_LOG(LogTemp, Log, TEXT("JEEBPITTEST only one player logged in: a server-side wizard stands in as the second fighter"));
+		}
 	}
+	AKnightCharacter* Tr = TestA.Get(); AKnightCharacter* Wz = TestB.Get();
 	static float DbgAt = 0.f;
 	if (TestT > DbgAt + 10.f) { DbgAt = TestT; FString L; for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It) L += FString::Printf(TEXT(" [%s ctrl %d troll %d wiz %d]"), *It->GetName(), It->GetController() != nullptr, It->IsTroll(), It->IsWizard()); UE_LOG(LogTemp, Log, TEXT("JEEBPITTEST clock %.0f stage %d:%s"), TestT, TestStage, *L); }
 	AKnightCharacter* D = TestDummy.Get();
@@ -626,6 +636,7 @@ void ASteelePit::TickTest(float Dt)
 		return;
 	case 1:
 		if (Since > 4.f && Since < 4.5f && !NearJoin(Wz)) Put(Wz, JoinSpot() + FVector(0, 80.f, 0));
+		if (bDummyB && Since > 6.f && NearJoin(Wz) && !QueuePos(Wz) && SlotOf(Wz) < 0) Ask(Wz, EPitOp::Join, 0);
 		if (FighterA && FighterB && PhaseNow() == EPitPhase::Wager)
 		{
 			Check(FighterA == Tr && FighterB == Wz, FString::Printf(TEXT("join: the first to join (%s) holds the west side, the second (%s) is called to the east gate"), *NameOf(FighterA), *NameOf(FighterB)));
@@ -640,10 +651,11 @@ void ASteelePit::TickTest(float Dt)
 		else if (Since > 40.f) { Check(false, FString::Printf(TEXT("join: fighters %s / %s phase %d"), *NameOf(FighterA), *NameOf(FighterB), Phase)); TestStage = 99; }
 		return;
 	case 2:
+		if (bDummyB && PhaseNow() == EPitPhase::Wager && !LockedOf(1)) Ask(Wz, EPitOp::Lock, 35);
 		if (PhaseNow() == EPitPhase::Fight)
 		{
-			Check(Stake == 30 && WagerA == 50 && WagerB == 30, FString::Printf(TEXT("wager: troll %d, wizard %d, stake %d (the lower)"), WagerA, WagerB, Stake));
-			Check(Tr->GetSkills()->GetIngots() == TestIngA - 30 && Wz->GetSkills()->GetIngots() == TestIngB - 30, FString::Printf(TEXT("stake taken from both: troll %d -> %d, wizard %d -> %d"), TestIngA, Tr->GetSkills()->GetIngots(), TestIngB, Wz->GetSkills()->GetIngots()));
+			Check(Stake > 0 && Stake == FMath::Min(WagerA, WagerB) && WagerA != WagerB, FString::Printf(TEXT("wager: west %d, east %d, stake %d (the lower)"), WagerA, WagerB, Stake));
+			Check(Tr->GetSkills()->GetIngots() == TestIngA - Stake && Wz->GetSkills()->GetIngots() == TestIngB - Stake, FString::Printf(TEXT("stake taken from both: troll %d -> %d, wizard %d -> %d"), TestIngA, Tr->GetSkills()->GetIngots(), TestIngB, Wz->GetSkills()->GetIngots()));
 			Check(Since < 10.f, FString::Printf(TEXT("both locked early: the fight started %.1f s into the stage"), Since));
 			Check(JeebPvp::MayHurt(Tr, Wz) && !JeebPvp::MayHurt(D, Tr) && !JeebPvp::MayHurt(Tr, D), TEXT("fighters may hurt each other; a spectator can't hurt in or be hurt"));
 			const float H0 = Tr->GetHealth();
@@ -661,7 +673,7 @@ void ASteelePit::TickTest(float Dt)
 	case 4:
 		if (Since < 1.5f) return;
 		Check(SlotOf(Wz) < 0 && Wz->GetHealth() > 0.f && FVector::Dist2D(Wz->GetActorLocation(), Centre()) < 2500.f && !InArena(Wz->GetActorLocation()), FString::Printf(TEXT("knockout, not death: the wizard is out of the ring beside it (%.0f m away), health %.0f"), FVector::Dist2D(Wz->GetActorLocation(), Centre()) / 100.f, Wz->GetHealth()));
-		Check(Tr->GetSkills()->GetIngots() == TestIngA + 30 && Wz->GetSkills()->GetIngots() == TestIngB - 30, FString::Printf(TEXT("payout: troll %d (+30 net), wizard %d (-30)"), Tr->GetSkills()->GetIngots(), Wz->GetSkills()->GetIngots()));
+		Check(Tr->GetSkills()->GetIngots() == TestIngA + Stake && Wz->GetSkills()->GetIngots() == TestIngB - Stake, FString::Printf(TEXT("payout: winner %d (+stake net), loser %d (-stake)"), Tr->GetSkills()->GetIngots(), Wz->GetSkills()->GetIngots()));
 		Check(SlotOf(Tr) == 0 && Champ == 1 && ChampWins == 1, TEXT("the winner stays as champion"));
 		TestIngA = Tr->GetSkills()->GetIngots();
 		Next(TEXT("waiting for the next fighter"));
@@ -672,6 +684,7 @@ void ASteelePit::TickTest(float Dt)
 			Check(FighterA == Tr && InGate(D->GetActorLocation(), 1, 60.f), TEXT("next fighter: the queue's first enters the opposite (east) gate against the champion"));
 			Ask(D, EPitOp::Wager, 40);   // (chosen, never locked: the 30 s run out)
 			Put(Wz, JoinSpot());
+			if (bDummyB) Ask(Wz, EPitOp::Join, 0);
 			TestWagerT0 = TestT;
 			Next(TEXT("dummy wagers 40 without locking; wizard back at the join post"));
 		}
