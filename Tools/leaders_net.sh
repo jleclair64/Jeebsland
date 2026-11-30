@@ -11,7 +11,7 @@ P="$WW\\Jeebsland.uproject"
 cd "$W"
 MODE=${1:-two}; SHIFT=${2:-0}
 server() {   # name port extra
-	MSYS_NO_PATHCONV=1 "$UE" "$P" -server -log -port=$2 -nullrhi -unattended -Multiprocess -LiveCoding=false -nosound -JeebRecordsTest $3 "-abslog=$W/Saved/Logs/leaders$1.log" >/dev/null 2>&1 &
+	MSYS_NO_PATHCONV=1 "$UE" "$P" -server -log -port=$2 -nullrhi -unattended -Multiprocess -LiveCoding=false -nosound -JeebRecordsTest "-ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:ConnectionTimeout=180,[/Script/OnlineSubsystemUtils.IpNetDriver]:InitialConnectTimeout=180" $3 "-abslog=$W/Saved/Logs/leaders$1.log" >/dev/null 2>&1 &
 	LAST=$!
 }
 player() {   # name port login mode
@@ -22,6 +22,7 @@ waitfor() {   # log pattern tries
 	for i in $(seq 1 $3); do grep -q "$2" "Saved/Logs/leaders$1.log" 2>/dev/null && return 0; sleep 3; done; return 1
 }
 rm -f Saved/Logs/leaders*.log
+[ "$MODE" = two ] && rm -f Saved/Accounts/leaders[ab].* Saved/Characters/leaders[ab]*   # (fresh test accounts)
 if [ "$MODE" = two ]; then
 	for n in S1 S2 A; do bash Tools/uqueue.sh run leaders-$n >/dev/null; done
 	server S1 7811 ""; server S2 7812 ""
