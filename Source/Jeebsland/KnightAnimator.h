@@ -352,6 +352,8 @@ private:
 	void TrollPunch(const JeebAnim::FInput& In, FPose& B, float& OutBlend);
 	void TrollBareGuard(const JeebAnim::FInput& In, FPose& B);   // block with the bare left forearm raised (no shield)
 	float TrollClubSwing(const JeebAnim::FInput& In, FPose& B, float& OutBlend, bool b2);   // the troll's club blows; returns 1 (the left hand holds the haft)
+	void TrollClubCarry(const JeebAnim::FInput& In, FPose& B);   // at ease, the club carried on his right shoulder, head up (2026-11-29)
+	void TrollStandTall(FPose& B, float LeanDeg, float W);       // his trunk measured and turned upright: the swing's base (2026-11-29)
 	void TrollClubClear(FPose& B);   // the troll's right hand pushed out until the held club clears his belly (the knight's cuts on his body)
 	bool bTrollOldSwing = false;     // (test builds, -TrollOldSwing: the 2026-11-21 two-handed club blows)
 	bool bTrollKnightSwing = false;  // (test builds, -TrollKnightSwing: the knight's own sword cuts on him, as 2026-11-22/23)

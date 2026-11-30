@@ -35,6 +35,12 @@ namespace JeebPeople
 	int32 Setting();                         // the console variable's value (watched by every person to swap bodies live)
 	FWho Find(const TArray<FString>& Keys);  // the first PeopleWho.csv row matching one of the keys (names, quest keys, roles)
 	const FModel* Model(const FString& Name);   // loaded on first use; null if missing
+
+	// The troll guard's overhead club blow (2026-11-29), in component space (+Y ahead, -X his right, +Z up): how much of it shows,
+	// the trunk's pitch (degrees, + the chest back) and coil (+ the right shoulder back), and the directions the right upper arm, forearm
+	// and club and the left upper arm and forearm point along. Phase as UNpcAnimInstance::DriveBlow.
+	struct FBlow { float W = 0.f, Pitch = 0.f, Twist = 0.f; FVector UpR, ForeR, Club, UpL, ForeL; };
+	FBlow GuardBlow(float Phase);
 }
 
 // Plays Idle / Walk / Talk on a person with 0.3 s cross-fades, and turns the head toward the player
@@ -48,6 +54,11 @@ public:
 	void SetGaits(UAnimSequence* Crouch, UAnimSequence* Sprint);
 	// 0 idle, 1 walk, 2 talk, 3 crouch, 4 sprint; WalkRate scales the moving clips; HeadYaw degrees (positive: toward the right)
 	void Drive(int32 State, float WalkRate, float HeadYaw) { Want = State; Rate = WalkRate; Head = HeadYaw; }
+	// (2026-11-29, the troll guards) a club held in the right hand and an overhead blow laid over the clips. Club: the club's line at ease in
+	// component space (zero: no club, the hand left alone); Blow: 0 none, 0..1 the wind-up, 1..2 the blow and its recovery (JeebPeople::GuardBlow)
+	void SetClub(const FVector& AtEase, const FQuat& HandRef) { ClubEase = AtEase; HandRefCS = HandRef; }
+	void DriveBlow(float Phase) { Blow = Phase; }
+	FVector ClubEase = FVector::ZeroVector; FQuat HandRefCS = FQuat::Identity; float Blow = 0.f;
 
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> Clip[5];
 	int32 Want = 0;
@@ -73,4 +84,5 @@ struct FNpcAnimProxy : public FAnimInstanceProxy
 	float Time[5] = { 0.f, 0.f, 0.f, 0.f, 0.f };
 	float Weight[5] = { 1.f, 0.f, 0.f, 0.f, 0.f };
 	float Head = 0.f;
+	FVector ClubEase = FVector::ZeroVector; FQuat HandRefCS = FQuat::Identity; float Blow = 0.f, BlowW = 0.f;
 };

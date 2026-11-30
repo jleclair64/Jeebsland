@@ -16,6 +16,12 @@ if ($designs.Count -gt 0 -and $designs[0] -isnot [array]) { $designs = @(,$desig
 $src = @($designs | ForEach-Object { "Troll$($_[0])_300k" })
 if (-not $ImportOnly) {
     & $blender -b -P (Join-Path $PSScriptRoot 'building_clean.py') -- $art $work @src 2>&1 | Select-String -Pattern 'BUILD |Traceback|Error' | ForEach-Object { Write-Host $_.Line }
+    if ($src -contains 'TrollWatchtower_300k') {
+        # (2026-11-29) the watchtower's door at its base: Tools/troll_tower_door.py adds it to Meshy's model, then that copy is sized in place of the original
+        $door = Join-Path $proj 'Saved\KnightBuild\TowerDoor'; New-Item -ItemType Directory -Force $door | Out-Null
+        & $blender -b -P (Join-Path $PSScriptRoot 'troll_tower_door.py') -- (Join-Path $art 'TrollWatchtower_300k.glb') (Join-Path $door 'TrollWatchtower_300k.glb') 2>&1 | Select-String -Pattern 'TOWERDOOR|Traceback|Error' | ForEach-Object { Write-Host $_.Line }
+        & $blender -b -P (Join-Path $PSScriptRoot 'building_clean.py') -- $door $work TrollWatchtower_300k 2>&1 | Select-String -Pattern 'BUILD |Traceback|Error' | ForEach-Object { Write-Host $_.Line }
+    }
     & $blender -b -P (Join-Path $PSScriptRoot 'building_flatten.py') -- $work @src 2>&1 | Select-String -Pattern 'FLAT .*done|Traceback|Error' | ForEach-Object { Write-Host $_.Line }
     foreach ($d in $designs) {
         & $blender -b -P (Join-Path $PSScriptRoot 'townlab_bake.py') -- $work $out "Troll$($d[0])_300k" "TL_TR$($d[0])" $d[1] --size 2048 --preview 2>&1 | Select-String -Pattern 'TLBAKE (wrote|groups)|Traceback|Error' | ForEach-Object { Write-Host $_.Line }

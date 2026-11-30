@@ -1001,6 +1001,7 @@ void FKnightAnimator::Overlays(float Dt, const FInput& In, FPose& B)
 				TurnInMesh(B, Spine, FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-5.f * In.BlockAlpha)));
 				if (L.bTroll) TrollBareGuard(In, B);   // (no shield for the troll: his bare left forearm is raised, KnightAnimatorTroll.cpp)
 			}
+	if (L.bTroll && JeebItems::IsClubKind(In.Kind)) TrollClubCarry(In, B);   // (2026-11-29: at ease the club rests on his shoulder, head up, not head-down by his knee)
 	// (the crossbow is two-handed even at ease: held low across him, whatever his legs do)
 	const bool bCross = In.Kind == JeebItems::K_Crossbow && !In.Stowed() && !In.bSitting;
 	if (bCross)

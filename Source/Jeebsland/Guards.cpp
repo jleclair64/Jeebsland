@@ -273,7 +273,7 @@ void ATownGuard::Catch(AKnightCharacter* K)
 	if (Fine > 0) Sk->SpendIngots(Fine);
 	Th.Items.Empty();
 	Th.GraceUntil = Now + T().GuardGraceSeconds;
-	if (T().GuardKnockDown > 0.5f) K->KnockDownBy(this);
+	if (T().GuardKnockDown > 0.5f && T().GuardsFightPlayers > 0.5f) K->KnockDownBy(this);   // (vaulted 2026-11-30: no knock-down while guards don't fight players)
 	const FString Back = Took.Num() ? FString::Printf(TEXT(" He takes back what you stole (%s)"), *FString::Join(Took, TEXT(", "))) : FString(TEXT(" You had nothing stolen on you"));
 	Sk->Say(6.f, FColor::Red, FString::Printf(TEXT("The town guard catches you!%s and fines you %d ingots."), *Back, Fine));
 	MulticastSay(TEXT("Got you, thief!"));
