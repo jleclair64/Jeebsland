@@ -544,8 +544,11 @@ void AGoblin::Tick(float DeltaSeconds)
 		if (LabRole == 0) { Speed = 0.f; RepState = uint8(EGoblinState::Lurk); Yaw = 0.f; }
 		else if (LabRole == 1)
 		{
-			if (Step(LabB, TopSpeed(), Dt)) Swap(LabA, LabB);
-			RepState = uint8(EGoblinState::Dash);
+			// (-GoblinLabGait=creep|scurry: the runner laps at that gait instead of the dash, for frame sheets; 2026-11-29)
+			static const FString Gait = [] { FString G; FParse::Value(FCommandLine::Get(), TEXT("GoblinLabGait="), G); return G; }();
+			const bool bCreep = Gait == TEXT("creep"), bScurry = Gait == TEXT("scurry");
+			if (Step(LabB, bCreep ? T().GoblinCreepSpeed : bScurry ? T().GoblinScurrySpeed : TopSpeed(), Dt)) Swap(LabA, LabB);
+			RepState = uint8(bCreep ? EGoblinState::Creep : bScurry ? EGoblinState::Hide : EGoblinState::Dash);
 		}
 		else
 #endif
