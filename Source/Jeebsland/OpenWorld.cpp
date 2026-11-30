@@ -752,6 +752,19 @@ namespace
 				const float Flank = 4.f * A * (1.f - A) * Smooth(Rs - 400.f, Rs + 600.f, R);   // (rubble and crags where the cliff gives way to the slopes; round 4: none on the village's top, where it tipped the ground under the Smith's walls 93 cm)
 				H = FMath::Lerp(H, Hc, A) + Flank * (260.f * Perlin(P, 700.f, -5.1f, 3.9f) + 140.f * Perlin(P, 260.f, 2.8f, -7.7f));
 			}
+			// (round 5, 2026-11-29, owner: yes to "a rocky summit crag beside the village to break the flat crown") a horn of rock 45 m over the
+			// village, just outside its level top on the side away from the road and clear of the cliff's ladders, with a lower tooth beyond it
+			// where the long shoulder ridge leaves the summit; steep enough all round to draw as the cliff's stone. Over the cliff's blend, so
+			// the blend never cuts it.
+			for (const FVector4f& Cg : { FVector4f(112.f, 11800.f, 1000.f, 4500.f), FVector4f(103.f, 17200.f, 1000.f, -3000.f) })
+			{
+				const float Bear = En.PhiE + FMath::DegreesToRadians(Cg.X);
+				const FVector2D Dv = P - (Mid() + FVector2D(FMath::Cos(Bear), FMath::Sin(Bear)) * Cg.Y);
+				// (a horn with three uneven arêtes and hollow faces between, not a cone: the first try drew as a witch's hat)
+				const float Av = FMath::Atan2(Dv.Y, Dv.X) + 0.5f * Perlin(P, 2100.f, 6.3f, 2.4f);
+				const float Dq = float(Dv.Size()) / Cg.Z * (1.f - 0.3f * FMath::Cos(3.f * Av + Cg.X) - 0.14f * FMath::Cos(5.f * Av + 1.7f));
+				if (Dq < 14.f) H = FMath::Max(H, SilverTop + Cg.W - (2.6f + 0.5f * Perlin(P, 1300.f, 3.9f, -5.2f)) * Dq * Cg.Z + 330.f * Perlin(P, 760.f, -7.1f, 1.6f) + 120.f * Perlin(P, 290.f, 2.2f, 8.8f));
+			}
 			if (OutHollow) *OutHollow = FMath::Clamp(Hollow + 0.35f * FMath::Cos(Phi), -1.f, 1.f);   // (+X is north: the shady side keeps more)
 			return H;
 		}
@@ -1081,7 +1094,7 @@ bool JeebOpen::SilverWallsAt(float X, float Y)
 	// where a few steep triangles of their grass banks drew as loose stone slabs standing beside the house)
 	for (const SM::FPad& Pd : SM::Road().Pads)
 		if (FVector2D::DistSquared(P, Pd.C) < FMath::Square(Pd.R + 1100.f) && Pd.SD(P) < 900.f) { float W; return Pd.bCrag && Pd.SD(P) < 700.f && SM::Shape(P, W) < Pd.Z + 60.f; }
-	if (Dc < SM::CliffNone + 25.f) return true;   // (well past the cliff's fade: its ends need their walls, or their faces stretch)
+	if (Dc < SM::CliffNone + 6.f) return true;   // (well past the cliff's fade: its ends need their walls, or their faces stretch)
 	// (round 4: a road house's pad stands on a stone face, but only where the pad is built out over the slope: where it is cut into the
 	// hill, the mountain's own ground standing higher than the pad, the bank is grass, and a stray steep triangle there drew as a
 	// loose stone shard behind the house)
@@ -1672,7 +1685,7 @@ void JeebOpen::SilverLadderPrepare()
 // ---- (2026-11-29, owner, with pictures of alpine peaks: "redesign the mountains in the north to look more like these too, but obviously
 // not as large or high as the silver point mountain") The northern range keeps its size, summits and saddles (the grid, its roads and every
 // older hash are untouched); what it gains is laid over the finished ground, like Silver Point's mountain: sharp ridgelines running down
-// its slopes about 120 m apart with gullies between (up to 12 m up on a crest and 12 m down in a gully), a finer set forking off them,
+// its slopes about 120 m apart with gullies between (up to 17 m up on a crest and 16 m down in a gully), a finer set forking off them,
 // all wandering, none in a row. The grid's slope cut and rounding had left the range as smooth swells. The relief is only on the range
 // itself (ground over about 22 m, whole from 52 m) and fades to nothing near every road, river, town site, mountain cave, the coast
 // and Silver Point's mountain (GNorth, a 8 m grid worked out once by NorthPrepare, after the caves are placed on the old ground).
@@ -1694,7 +1707,7 @@ void JeebOpen::NorthPrepare()
 	K.NY = FMath::CeilToInt((JeebWorld::MaxY - JeebWorld::MinY) / NorthCell) + 1;
 	K.V.SetNumZeroed(K.NX * K.NY);
 	const FGrid& G = Grid();
-	const FVector2D Sm = SM::Mid();
+	const FVector2D Sm = SM::Mid(); (void)Sm;
 	int32 On = 0, Cut[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 	for (int32 i = 0; i < K.NX; ++i)
 		for (int32 j = 0; j < K.NY; ++j)
@@ -1702,10 +1715,10 @@ void JeebOpen::NorthPrepare()
 			const FVector2D P(K.X0 + i * NorthCell, K.Y0 + j * NorthCell);
 			float F[8];
 			F[0] = Smooth(50000.f, 60000.f, float(P.X));
-			F[1] = Smooth(3000.f, 8000.f, float(FMath::Min3(P.Y - JeebWorld::MinY, JeebWorld::MaxY - P.Y, JeebWorld::MaxX - P.X)));   // (the map's edge walls stay)
+			F[1] = Smooth(1500.f, 5000.f, float(FMath::Min3(P.Y - JeebWorld::MinY, JeebWorld::MaxY - P.Y, JeebWorld::MaxX - P.X)));   // (the map's edge walls stay)
 			F[2] = Smooth(2500.f, 7000.f, JeebWorld::WaterEdge(P.X, P.Y));
 			F[3] = Smooth(8000.f, 15000.f, JeebWorld::CoastY(P.X) - float(P.Y));
-			F[4] = Smooth(SilverReach + 300.f, SilverReach + 4000.f, float(FVector2D::Distance(P, Sm)));
+			{ float Ws = 0.f; for (const FVector2D& O : { FVector2D(0.f, 0.f), FVector2D(3500.f, 0.f), FVector2D(-3500.f, 0.f), FVector2D(0.f, 3500.f), FVector2D(0.f, -3500.f) }) Ws = FMath::Max(Ws, SilverMountW(float(P.X + O.X), float(P.Y + O.Y))); F[4] = 1.f - Smooth(0.f, 0.03f, Ws); }   // (off Silver Point's mountain itself, 35 m clear)
 			F[5] = 1.f; for (const FSite& S : Sites()) F[5] *= Smooth(S.Radius + 3000.f, S.Radius + 8000.f, float(FVector2D::Distance(P, S.Pos)));
 			F[6] = 1.f; for (const JeebCaves::FCave& C : JeebCaves::All()) F[6] *= Smooth(3500.f, 7500.f, SegDist(P, C.Mouth - C.D * 1500.f, C.Mouth + C.D * 5500.f));
 			float Rd = 1.0e9f;
@@ -1742,5 +1755,5 @@ float JeebOpen::NorthAlps(float X, float Y, float H)
 	const float N1 = FMath::PerlinNoise2D(FVector2D(Wx / 42000.f + 3.3f, Wy / 12000.f - 6.1f));
 	const float N2 = FMath::PerlinNoise2D(FVector2D(Wx / 15500.f - 8.4f, Wy / 4700.f + 2.2f));
 	const float C1 = FMath::Pow(1.f - FMath::Min(FMath::Abs(N1) * 1.6f, 1.f), 1.4f), C2 = FMath::Pow(1.f - FMath::Min(FMath::Abs(N2) * 1.6f, 1.f), 1.3f);
-	return H + W * (2500.f * (C1 - 0.5f) + 950.f * (C2 - 0.45f) * (0.35f + 0.65f * C1));
+	return H + W * (3300.f * (C1 - 0.5f) + 1250.f * (C2 - 0.45f) * (0.35f + 0.65f * C1));
 }
