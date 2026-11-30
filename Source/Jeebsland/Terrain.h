@@ -543,6 +543,7 @@ namespace JeebTerrain
 		if (bPads && Hills == 2) H = ApplyPads(X, Y, H);   // every building's level pad and doorstep (2026-11-18)
 		if (JeebBridge::InBox(X, Y)) H = JeebBridge::ApplyGround(X, Y, H);   // the bridge's embankments and pier footings (Bridge.cpp)
 		if (bCap && bPads && Hills == 2 && JeebOakHill::Covers(X, Y)) H += RoadEaseDelta(X, Y);   // no road in Oak Hill steeper than a walk (RoadSlope.cpp, 2026-11-20)
+		if (Hills == 2 && bOpen) H = JeebOpen::NorthAlps(X, Y, H);   // the northern range's ridges and gullies (OpenWorld.h, 2026-11-29)
 		if (Hills == 2 && bOpen) H = JeebOpen::SilverMount(X, Y, H);   // Silver Point's mountain, laid over everything (OpenWorld.h, 2026-11-27)
 		return JeebTownLab::Active() ? JeebTownLab::Apply(X, Y, H) : H;   // (the TownLab map only: the rebuilt Oak Hill 300 m east, TownLab.h)
 	}

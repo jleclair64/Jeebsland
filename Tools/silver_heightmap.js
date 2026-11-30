@@ -30,25 +30,54 @@ const buf = Buffer.alloc(16 + N * N * 2);
 buf.write('SMH1', 0, 'ascii'); buf.writeInt32LE(N, 4); buf.writeInt32LE(Cell, 8); buf.writeInt32LE(Top, 12);
 let maxSlope = 0;
 const H = new Float64Array(N * N);
+// (round 5, 2026-11-29, owner's pictures of alpine peaks: "less perfectly round and more ridges") an irregular massif. Ridges radiate
+// from the top at uneven bearings, each with its own width and reach, wandering a little on the way down, with gullies between; a
+// ridge is where the slope runs further out and a gully where it stops short, so the foot's outline is lobed and no two sides match.
+// Crests are sharp high up (a tent) and round off lower down (forest ridges); smaller ridgelines fork in below the shoulders. One
+// flank is a long shoulder, the other short and steep. On the road's side (within 60 degrees of the way in: the legs turn at 58) the ridges are kept to
+// what the road's legs and banks can cross: the legs wind round their noses. Angles in degrees from the way in, + anticlockwise.
+const RIDGES = [
+  { a: -40, w: 16, amp: 0.11, tw: 5 }, { a: -2, w: 15, amp: 0.09, tw: -4 }, { a: 36, w: 17, amp: 0.12, tw: 5 },
+  { a: 84, w: 20, amp: 0.34, tw: 6 }, { a: 113, w: 14, amp: 0.20, tw: -6 }, { a: 141, w: 18, amp: 0.16, tw: -7 },
+  { a: -80, w: 15, amp: 0.26, tw: -6 }, { a: -105, w: 18, amp: 0.32, tw: 7 }, { a: -136, w: 20, amp: 0.22, tw: 8 }];
+const MINOR = [-58, -21, 17, 55, 70, 98, 127, -68, -92, -121, 160].map((a, i) => ({ a, w: 7 + (i % 3) * 2, amp: 0.045 + 0.02 * (i % 2) }));
+const angd = x => ((x + 180) % 360 + 360) % 360 - 180;
+function ridgeSum(deg, t) {
+  let s = 0;
+  const sharp = 1 - smooth(0.2, 0.65, t), fork = smooth(0.28, 0.6, t);
+  RIDGES.forEach((R, i) => {
+    const d = angd(deg - R.a - R.tw * t - 6 * vnoise(t * 2.3 + i * 3.1, i * 1.7, 31)) / R.w;
+    if (Math.abs(d) >= 1) return;
+    const tent = 1 - Math.abs(d), soft = (1 - d * d) * (1 - d * d);
+    s += R.amp * (sharp * Math.pow(tent, 1.15) + (1 - sharp) * soft);
+  });
+  MINOR.forEach((R, i) => {
+    const d = angd(deg - R.a - 5 * vnoise(t * 3.1 + i * 2.3, i * 0.9, 37)) / R.w;
+    if (Math.abs(d) < 1) s += fork * R.amp * (1 - d * d) * (1 - d * d);
+  });
+  return s;
+}
+// off the road's side: steep from the village's edge, steepest half way, flaring out at the foot
+function alp(t) { t = Math.min(1, Math.max(0, t)); return 0.45 * (t * t * (3 - 2 * t)) + 0.55 * (1 - Math.pow(1 - t, 1.6)); }
 for (let i = 0; i < N; ++i) for (let j = 0; j < N; ++j) {
   const x = (i - Half) * Cell, y = (j - Half) * Cell;
-  const r = Math.hypot(x, y), phi = Math.atan2(y, x);           // phi 0 = toward the way in
-  const roadW = 1 - smooth(80, 100, Math.abs(phi) * 180 / Math.PI);
-  // (round 4, 2026-11-29: a second, finer wander of the foot off the road's side, so the plan is less of a circle)
-  const run = (roadW * RoadRun + (1 - roadW) * SideRun) * (1 + 0.06 * vnoise(Math.cos(phi) * 1.7 + 3, Math.sin(phi) * 1.7 - 2, 11) + 0.035 * (1 - roadW) * vnoise(Math.cos(phi) * 4.3 - 1, Math.sin(phi) * 4.3 + 5, 17));
+  const r = Math.hypot(x, y), phi = Math.atan2(y, x), deg = phi * 180 / Math.PI;           // phi 0 = toward the way in
+  const roadW = 1 - smooth(60, 76, Math.abs(deg));
   let h = Top;
   if (r > Rs) {
+    const base = roadW * RoadRun + (1 - roadW) * SideRun;
+    const t0 = Math.min(1.2, (r - Rs) / base);
+    // the long shoulder (+) and the short steep flank (-), the gullies' baseline, the ridges, a little wander
+    const lf = (1 - roadW) * (0.10 * Math.cos((deg - 100) * Math.PI / 180) - 0.06 * Math.pow(Math.max(0, Math.cos((deg + 100) * Math.PI / 180)), 2));
+    const gully = roadW * 0.07 + (1 - roadW) * 0.16;
+    let run = base * (1 + lf - gully + ridgeSum(deg, t0) + 0.03 * vnoise(Math.cos(phi) * 1.7 + 3, Math.sin(phi) * 1.7 - 2, 11));
+    run = Math.min(run, roadW * 33700 + (1 - roadW) * 35200);   // (the road side inside the Oak Hill road's start, the rest inside the 2 m ground's patch)
     const t = (r - Rs) / run;
-    h = Top * (1 - drop(t, roadW));
-    // broad shoulders: three long soft spurs down the sides (never on the road side), a few metres each, fading at top and foot
-    // (round 4: the spurs were 6 m on a 230 m peak and could not be seen. Off the road's side they are now 15 m, rise by a third of
-    // the way down and run on past the foot as low ridges into the land, so the mountain's skirt is lobed; the road's side keeps 1.2 m)
+    const d = dome(t), rd = 0.2 * d + 0.8 * ramp(t);
+    h = Top * (1 - (roadW * rd + (1 - roadW) * alp(t)));
     const bell = 4 * Math.min(t, 1) * (1 - Math.min(t, 1));
-    const lobe = Math.pow(Math.max(0, Math.cos(3 * phi + 0.9 + 0.4 * t)), 3);
-    const skirt = smooth(0.08, 0.45, t) * (1 - smooth(0.8, 1.1, t));
-    h += bell * (0.2 * lobe * 600 + (1 - 0.8 * roadW) * 300 * vnoise(x / 6000, y / 6000, 5));
-    if (t >= 1) h = Math.max(0, h * (1 - smooth(1, 1.15, t)));
-    h += skirt * (1 - roadW) * (lobe * 1500 + 250 * vnoise(x / 3700, y / 3700, 23));
+    h += bell * (1 - 0.8 * roadW) * 300 * vnoise(x / 6000, y / 6000, 5);
+    if (t >= 1) h = 0;
   }
   H[i * N + j] = Math.max(0, h);
 }

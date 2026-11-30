@@ -79,6 +79,10 @@ namespace JeebOpen
 	const TArray<JeebTerrain::FLadder>& SilverLadders();
 	void SilverLadderPrepare();
 	float SilverLadderClear(float X, float Y);
+	// (2026-11-29) the northern range's ridgelines and gullies, laid over the finished ground (OpenWorld.cpp, log JEEBNORTH): NorthPrepare
+	// after the caves are placed; -NoNorthRidges leaves the range as it was
+	void NorthPrepare();
+	float NorthAlps(float X, float Y, float H);
 	// The summit's own weather, one schedule from the shared clock so every machine agrees: fog and snowfall each come and go, never
 	// together, with clear spells between (0 .. 1 each)
 	void SilverWeather(double ServerSeconds, float& OutFog, float& OutSnow);

@@ -9,6 +9,7 @@
 #include "SilverPoint.h"
 #include "OakHill.h"
 #include "DeepCaves.h"
+#include "Caves.h"
 
 // The open world's land and roads (OpenWorld.h). Every number that shapes them is here; log JEEBOPEN.
 namespace
@@ -583,8 +584,8 @@ namespace
 		constexpr float Re = 7700.f;        // where the road meets the village (on the Oak Hill road's old line)
 		constexpr float Hb = 200.f;         // the slopes' foot (the land round it wins where it is higher)
 		constexpr float RoadRun = 29600.f, SideRun = 31500.f, RoadExp = 1.0f, SideExp = 1.6f;   // (round 2: the road side can reach no further than the old road's start, the far side no further than the caves)   // the slopes: run from the top's edge to the foot, and the profile's curve
-		constexpr float LegDeg = 72.f, Hairpin = 800.f, Bench = 300.f, Bank = 1.3f;   // the road: its legs' ends either side of the way in, hairpin radius, level half width, steepest bank (52 deg: round 2, the legs stacked closer on the steeper peak; the cuts between them are rock)
-		constexpr float CliffFull = 42.f, CliffNone = 78.f;   // degrees from the cliff's middle (opposite the way in)
+		constexpr float LegDeg = 58.f, Hairpin = 800.f, Bench = 300.f, Bank = 1.3f;   // the road: its legs' ends either side of the way in, hairpin radius, level half width, steepest bank (52 deg: round 2, the legs stacked closer on the steeper peak; the cuts between them are rock)
+		constexpr float CliffFull = 42.f, CliffNone = 64.f;   // degrees from the cliff's middle (opposite the way in)
 		constexpr float Lip = 8400.f;        // cm from the middle to the cliff's lip, on average
 		thread_local bool tBuilding = false;
 		constexpr float BankNear = 900.f, BankFar = 2600.f;   // a road bank's reach past the bench: whole to the first, gone by the second
@@ -825,7 +826,7 @@ namespace
 				const float PhiF = FMath::Atan2(Df.Y, Df.X);
 				const float S1 = Ang(PhiF - En.PhiE) <= 0.f ? 1.f : -1.f;
 				const float Leg = FMath::DegreesToRadians(LegDeg), EndOff = 1200.f / Re;
-				constexpr int32 NL = 6;   // (round 2: six legs and five hairpins, the peak being 175 m)
+				constexpr int32 NL = 8;   // (round 5, 2026-11-29: eight shorter legs within 58 degrees of the way in, so both flanks are free for ridges and couloirs)     // (round 2: six legs and five hairpins, the peak being 175 m)
 				float Targets[NL];
 				for (int32 k = 0; k < NL; ++k) Targets[k] = k == NL - 1 ? En.PhiE - S1 * EndOff : En.PhiE + ((k & 1) ? -S1 : S1) * Leg;
 				// one trace of the road at grade G: returns its height at the end and fills the points (every 4 m)
@@ -1262,7 +1263,7 @@ void JeebOpen::SilverLogStats()
 	if (M.Line.Num() < 2) return;
 	const FVector2D C = SM::Mid();
 	// the road as built: steepest over 15 m, worst sideways tilt, how far the ground is from the road's own height
-	float Worst = 0.f, Tilt = 0.f, Off = 0.f; FVector2D WorstAt = C;
+	float Worst = 0.f, Tilt = 0.f, Off = 0.f; FVector2D WorstAt = C, TiltAt = C;
 	for (int32 i = 25; i < M.Line.Num(); i += 25)
 	{
 		const FVector2D A = M.Line[i - 25], B = M.Line[i];
@@ -1270,7 +1271,7 @@ void JeebOpen::SilverLogStats()
 		const float G = FMath::RadiansToDegrees(FMath::Atan(FMath::Abs(Zb - Za) / FMath::Max(float(FVector2D::Distance(A, B)), 1.f)));
 		if (G > Worst) { Worst = G; WorstAt = B; }
 		const FVector2D Side = FVector2D(-(B - A).Y, (B - A).X).GetSafeNormal() * 120.f;
-		Tilt = FMath::Max(Tilt, FMath::RadiansToDegrees(FMath::Atan(FMath::Abs(JeebTerrain::HeightAt(B.X + Side.X, B.Y + Side.Y) - JeebTerrain::HeightAt(B.X - Side.X, B.Y - Side.Y)) / 240.f)));
+		{ const float Tl = FMath::RadiansToDegrees(FMath::Atan(FMath::Abs(JeebTerrain::HeightAt(B.X + Side.X, B.Y + Side.Y) - JeebTerrain::HeightAt(B.X - Side.X, B.Y - Side.Y)) / 240.f)); if (Tl > Tilt) { Tilt = Tl; TiltAt = B; } }
 	}
 	for (int32 i = 0; i < M.Q.Num(); ++i) Off = FMath::Max(Off, FMath::Abs(JeebTerrain::HeightAt(M.Q[i].X, M.Q[i].Y) - M.Z[i]));
 	// the cliff: the biggest drop along its middle bearing, and the peak against the land round it
@@ -1291,8 +1292,8 @@ void JeebOpen::SilverLogStats()
 			const float G = FMath::Abs(JeebTerrain::HeightAt(X + 200.f, Y) - JeebTerrain::HeightAt(X - 200.f, Y)) / 400.f;
 			if (G > Steep) { Steep = G; SteepAt = FVector2D(X, Y); }
 		}
-	UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT stats: summit %.1f m (middle %.1f m), highest ground 450 m round it %.1f m; road %.0f m from %.1f m to %.1f m, steepest %.1f deg (15 m) at %.0f %.0f, tilt across at most %.1f deg, ground off the road's height at most %.0f cm; cliff: biggest drop in 1 m %.1f m, foot %.1f m; steepest slope away from the cliff %.0f deg at %.0f %.0f"),
-		SilverTop / 100.f, JeebTerrain::HeightAt(C.X, C.Y) / 100.f, Around / 100.f, M.Len / 100.f, M.Z0 / 100.f, SilverTop / 100.f, Worst, WorstAt.X, WorstAt.Y, Tilt, Off, Drop / 100.f, Foot / 100.f,
+	UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT stats: summit %.1f m (middle %.1f m), highest ground 450 m round it %.1f m; road %.0f m from %.1f m to %.1f m, steepest %.1f deg (15 m) at %.0f %.0f, tilt across at most %.1f deg at %.0f %.0f, ground off the road's height at most %.0f cm; cliff: biggest drop in 1 m %.1f m, foot %.1f m; steepest slope away from the cliff %.0f deg at %.0f %.0f"),
+		SilverTop / 100.f, JeebTerrain::HeightAt(C.X, C.Y) / 100.f, Around / 100.f, M.Len / 100.f, M.Z0 / 100.f, SilverTop / 100.f, Worst, WorstAt.X, WorstAt.Y, Tilt, TiltAt.X, TiltAt.Y, Off, Drop / 100.f, Foot / 100.f,
 		FMath::RadiansToDegrees(FMath::Atan(Steep)), SteepAt.X, SteepAt.Y);
 	// eyes for test pictures (-ShotEyes X_Y_A<z>_yaw_pitch): far (the peak over the land), the cliff, the road, the top
 	const float PhiE = SM::Entry().PhiE;
@@ -1666,4 +1667,80 @@ void JeebOpen::SilverLadderPrepare()
 	uint32 Hash = 0;
 	for (const JeebTerrain::FLadder& L : GSilverLadders) { Hash = FCrc::MemCrc32(&L.Pos, sizeof(FVector2D), Hash); Hash = FCrc::MemCrc32(&L.Top, sizeof(float), Hash); Hash = FCrc::MemCrc32(&L.Bottom, sizeof(float), Hash); Hash = FCrc::MemCrc32(&L.Lean, sizeof(float), Hash); }
 	UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT ladders: %d on the cliff; hash=%08x; %.0f ms"), GSilverLadders.Num(), Hash, (FPlatformTime::Seconds() - T0) * 1000.0);
+}
+
+// ---- (2026-11-29, owner, with pictures of alpine peaks: "redesign the mountains in the north to look more like these too, but obviously
+// not as large or high as the silver point mountain") The northern range keeps its size, summits and saddles (the grid, its roads and every
+// older hash are untouched); what it gains is laid over the finished ground, like Silver Point's mountain: sharp ridgelines running down
+// its slopes about 120 m apart with gullies between (up to 12 m up on a crest and 12 m down in a gully), a finer set forking off them,
+// all wandering, none in a row. The grid's slope cut and rounding had left the range as smooth swells. The relief is only on the range
+// itself (ground over about 22 m, whole from 52 m) and fades to nothing near every road, river, town site, mountain cave, the coast
+// and Silver Point's mountain (GNorth, a 8 m grid worked out once by NorthPrepare, after the caves are placed on the old ground).
+namespace
+{
+	struct FNorthKeep { bool bReady = false; float X0 = 50000.f, Y0 = 0.f; int32 NX = 0, NY = 0; TArray<float> V; };
+	FNorthKeep GNorth;
+	constexpr float NorthCell = 800.f;
+}
+
+void JeebOpen::NorthPrepare()
+{
+	GNorth = FNorthKeep();
+	if (FParse::Param(FCommandLine::Get(), TEXT("NoNorthRidges"))) { UE_LOG(LogTemp, Log, TEXT("JEEBNORTH ridges off (-NoNorthRidges)")); return; }
+	const double T0 = FPlatformTime::Seconds();
+	FNorthKeep K;
+	K.Y0 = JeebWorld::MinY;
+	K.NX = FMath::CeilToInt((JeebWorld::MaxX - K.X0) / NorthCell) + 1;
+	K.NY = FMath::CeilToInt((JeebWorld::MaxY - JeebWorld::MinY) / NorthCell) + 1;
+	K.V.SetNumZeroed(K.NX * K.NY);
+	const FGrid& G = Grid();
+	const FVector2D Sm = SM::Mid();
+	int32 On = 0, Cut[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+	for (int32 i = 0; i < K.NX; ++i)
+		for (int32 j = 0; j < K.NY; ++j)
+		{
+			const FVector2D P(K.X0 + i * NorthCell, K.Y0 + j * NorthCell);
+			float F[8];
+			F[0] = Smooth(50000.f, 60000.f, float(P.X));
+			F[1] = Smooth(3000.f, 8000.f, float(FMath::Min3(P.Y - JeebWorld::MinY, JeebWorld::MaxY - P.Y, JeebWorld::MaxX - P.X)));   // (the map's edge walls stay)
+			F[2] = Smooth(2500.f, 7000.f, JeebWorld::WaterEdge(P.X, P.Y));
+			F[3] = Smooth(8000.f, 15000.f, JeebWorld::CoastY(P.X) - float(P.Y));
+			F[4] = Smooth(SilverReach + 300.f, SilverReach + 4000.f, float(FVector2D::Distance(P, Sm)));
+			F[5] = 1.f; for (const FSite& S : Sites()) F[5] *= Smooth(S.Radius + 3000.f, S.Radius + 8000.f, float(FVector2D::Distance(P, S.Pos)));
+			F[6] = 1.f; for (const JeebCaves::FCave& C : JeebCaves::All()) F[6] *= Smooth(3500.f, 7500.f, SegDist(P, C.Mouth - C.D * 1500.f, C.Mouth + C.D * 5500.f));
+			float Rd = 1.0e9f;
+			for (const auto& R : G.Roads) for (int32 k = 0; k < R.Line.Num(); k += 4) Rd = FMath::Min(Rd, float(FVector2D::DistSquared(P, R.Line[k])));
+			F[7] = Smooth(3000.f, 7000.f, FMath::Sqrt(Rd));
+			float W = 1.f;
+			for (int32 f = 0; f < 8; ++f) { W *= F[f]; if (F[0] > 0.5f && F[f] < 0.5f) ++Cut[f]; }
+			K.V[i * K.NY + j] = W;
+			if (W > 0.5f) ++On;
+		}
+	K.bReady = true;
+	GNorth = MoveTemp(K);
+	UE_LOG(LogTemp, Log, TEXT("JEEBNORTH ridges: keep grid %dx%d at 8 m, %d cells whole, cut by edge %d water %d coast %d Silver %d sites %d caves %d roads %d (clear of roads, water, sites, %d caves, the coast and Silver Point); hash=%08x; %.0f ms"),
+		GNorth.NX, GNorth.NY, On, Cut[1], Cut[2], Cut[3], Cut[4], Cut[5], Cut[6], Cut[7], JeebCaves::All().Num(), FCrc::MemCrc32(GNorth.V.GetData(), GNorth.V.Num() * sizeof(float)), (FPlatformTime::Seconds() - T0) * 1000.0);
+}
+
+float JeebOpen::NorthAlps(float X, float Y, float H)
+{
+	if (!GNorth.bReady || X <= GNorth.X0 || H < 2200.f) return H;
+	const float Gx = (X - GNorth.X0) / NorthCell, Gy = (Y - GNorth.Y0) / NorthCell;
+	const int32 I = FMath::FloorToInt(Gx), J = FMath::FloorToInt(Gy);
+	if (I < 0 || J < 0 || I >= GNorth.NX - 1 || J >= GNorth.NY - 1) return H;
+	const float Fx = Gx - I, Fy = Gy - J;
+	const float* D = GNorth.V.GetData(); const int32 N = GNorth.NY;
+	float W = FMath::Lerp(FMath::Lerp(D[I * N + J], D[(I + 1) * N + J], Fx), FMath::Lerp(D[I * N + J + 1], D[(I + 1) * N + J + 1], Fx), Fy);
+	if (W <= 0.f) return H;
+	W *= Smooth(2200.f, 5200.f, H);
+	// ridgelines that run down the range (north-south: the noise is stretched 3.5 times along X), their line bent by a slow wander so
+	// no two run parallel; the crest is a point (1 - |n|, sharpened), the gully a round trough; a finer set at an unrelated size rides
+	// on the big ridges' flanks
+	const FVector2D P(X, Y);
+	const float Wy = Y + 3200.f * Perlin(P, 21000.f, 4.7f, -2.9f) + 900.f * Perlin(P, 6100.f, -1.3f, 8.2f);
+	const float Wx = X + 2600.f * Perlin(P, 17000.f, -7.7f, 5.1f);
+	const float N1 = FMath::PerlinNoise2D(FVector2D(Wx / 42000.f + 3.3f, Wy / 12000.f - 6.1f));
+	const float N2 = FMath::PerlinNoise2D(FVector2D(Wx / 15500.f - 8.4f, Wy / 4700.f + 2.2f));
+	const float C1 = FMath::Pow(1.f - FMath::Min(FMath::Abs(N1) * 1.6f, 1.f), 1.4f), C2 = FMath::Pow(1.f - FMath::Min(FMath::Abs(N2) * 1.6f, 1.f), 1.3f);
+	return H + W * (2500.f * (C1 - 0.5f) + 950.f * (C2 - 0.45f) * (0.35f + 0.65f * C1));
 }
