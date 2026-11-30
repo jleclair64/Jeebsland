@@ -605,7 +605,7 @@ void ASteelePit::TickTest(float Dt)
 	for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It)
 	{
 		if (!It->GetController() || !It->GetSkills()) continue;
-		if (It->IsTroll() && !Tr) Tr = *It; else if (It->IsWizard() && !Wz) Wz = *It;
+		if (!It->IsWizard() && !Tr) Tr = *It; else if (It->IsWizard() && !Wz) Wz = *It;   // (Tr: the knight, or a troll)
 	}
 	static float DbgAt = 0.f;
 	if (TestT > DbgAt + 10.f) { DbgAt = TestT; FString L; for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It) L += FString::Printf(TEXT(" [%s ctrl %d troll %d wiz %d]"), *It->GetName(), It->GetController() != nullptr, It->IsTroll(), It->IsWizard()); UE_LOG(LogTemp, Log, TEXT("JEEBPITTEST clock %.0f stage %d:%s"), TestT, TestStage, *L); }
@@ -719,7 +719,7 @@ void ASteelePit::TickClientTest(float Dt)
 	const int32 S = SlotOf(K);
 	if (S >= 0 && PhaseNow() == EPitPhase::Wager && !LockedOf(S))
 	{
-		if (ClientSent < 0) { K->PitPick = K->IsTroll() ? 50 : 30; K->ServerPit(uint8(EPitOp::Wager), K->PitPick); ClientSent = 0; StageAt = TestT; }
+		if (ClientSent < 0) { K->PitPick = K->IsWizard() ? 30 : 50; K->ServerPit(uint8(EPitOp::Wager), K->PitPick); ClientSent = 0; StageAt = TestT; }
 		else if (TestT - StageAt > 2.f && ClientSent == 0) { ClientSent = 1; UE_LOG(LogTemp, Log, TEXT("JEEBPITSEE wagering %d, locking (wheel blocked: %d)"), K->PitPick, JeebPit::LocalWagering(K)); JeebPit::LocalUseE(K); }
 	}
 	if (PhaseNow() != EPitPhase::Wager) ClientSent = -1;
