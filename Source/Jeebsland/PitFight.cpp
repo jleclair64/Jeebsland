@@ -56,7 +56,11 @@ void ASteelePit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 ASteelePit* ASteelePit::Get(const UWorld* World)
 {
 	ASteelePit* P = GPit.Get();
-	return (P && World && P->GetWorld() == World) ? P : nullptr;
+	if (P && World && P->GetWorld() == World) return P;
+	if (!World) return nullptr;
+	// (a client builds a menu world first; the pointer then names the wrong world: look again in this one)
+	for (TActorIterator<ASteelePit> It(const_cast<UWorld*>(World)); It; ++It) { GPit = *It; return *It; }
+	return nullptr;
 }
 
 static bool FindPad(FVector2D& OutC, float& OutZ)
@@ -603,6 +607,8 @@ void ASteelePit::TickTest(float Dt)
 		if (!It->GetController() || !It->GetSkills()) continue;
 		if (It->IsTroll() && !Tr) Tr = *It; else if (It->IsWizard() && !Wz) Wz = *It;
 	}
+	static float DbgAt = 0.f;
+	if (TestT > DbgAt + 10.f) { DbgAt = TestT; FString L; for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It) L += FString::Printf(TEXT(" [%s ctrl %d troll %d wiz %d]"), *It->GetName(), It->GetController() != nullptr, It->IsTroll(), It->IsWizard()); UE_LOG(LogTemp, Log, TEXT("JEEBPITTEST clock %.0f stage %d:%s"), TestT, TestStage, *L); }
 	AKnightCharacter* D = TestDummy.Get();
 	const float Since = TestT - StageAt;
 	auto Next = [&](const TCHAR* What) { ++TestStage; StageAt = TestT; UE_LOG(LogTemp, Log, TEXT("JEEBPITTEST stage %d: %s"), TestStage, What); };
