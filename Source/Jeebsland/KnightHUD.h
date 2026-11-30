@@ -30,6 +30,9 @@ public:
 	bool IsChatOpen() const { return bChatOpen; }
 	void ShotOpenLook() { SettingsTab = 5; bSettingsWasOpen = true; }   // (test pictures: -ShotLookPanel)
 	void OpenQuestLog() { SettingsTab = 6; bSettingsWasOpen = true; }   // the Escape screen's QUESTS tab (call with the screen open)
+	void TestRecordsView(int32 Board, bool bWeekly) { SettingsTab = 7; RecordsBoard = Board; bRecordsWeekly = bWeekly; bSettingsWasOpen = true; }   // (test pictures: PvpWins.cpp)
+	int32 RecordsBoard = 0;        // the RECORDS tab: 0 fish and antlers, 1 PvP wins
+	bool bRecordsWeekly = true;    // the RECORDS tab: this week (true) or all time
 	void TestAskTravel(int32 Town) { SettingsTab = 0; TravelAsk = Town; }   // (test pictures and online tests only: FastTravelTest.cpp)
 
 	// The line at the bottom of the store / smithy screen ("Bought ...", "Your pack is full.")

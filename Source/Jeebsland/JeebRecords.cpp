@@ -1,5 +1,9 @@
 #include "JeebRecords.h"
 #include "KnightPlayerController.h"
+#include "SilverClock.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
@@ -32,7 +36,11 @@ namespace
 
 	struct FEntry { int32 S = 0; float Size = 0.f; FString Who, Key; int64 T = 0; };
 	struct FBest { FString Name; float B[JeebRecords::S_Num] = { 0.f, 0.f, 0.f, 0.f }; };
-	struct FFile { TArray<FEntry> Top, Board; TMap<FString, FBest> Best; };
+	// PvP wins (2026-11-29): per account on this world; Wk counts only for the week that began at WeekOf (Unix, UTC)
+	struct FWins { FString Name; int32 All = 0, Wk = 0; int64 WeekOf = 0; };
+	// Top: all-time top 10 per species. WTop (2026-11-29): this week's top 10 per species (entries older than the week's start are
+	// ignored and pruned). Board: the old trophy list (kept in the file, no longer shown).
+	struct FFile { TArray<FEntry> Top, WTop, Board; TMap<FString, FBest> Best; TMap<FString, FWins> Pvp; };
 
 	FString Dir() { return FPaths::ProjectSavedDir() / TEXT("Boards"); }
 	int32 PortOf(UWorld* W) { return (W && W->GetNetMode() != NM_Standalone) ? W->URL.Port : 0; }
@@ -65,6 +73,19 @@ namespace
 		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 		if (Root->TryGetArrayField(TEXT("top"), A)) for (const TSharedPtr<FJsonValue>& V : *A) Out.Top.Add(EntryFrom(V->AsObject()));
 		if (Root->TryGetArrayField(TEXT("board"), A)) for (const TSharedPtr<FJsonValue>& V : *A) Out.Board.Add(EntryFrom(V->AsObject()));
+		if (Root->TryGetArrayField(TEXT("wtop"), A)) for (const TSharedPtr<FJsonValue>& V : *A) Out.WTop.Add(EntryFrom(V->AsObject()));
+		const TSharedPtr<FJsonObject>* Pv = nullptr;
+		if (Root->TryGetObjectField(TEXT("pvp"), Pv))
+			for (const auto& KV : (*Pv)->Values)
+			{
+				const TSharedPtr<FJsonObject> O = KV.Value->AsObject();
+				if (!O) continue;
+				FWins& W = Out.Pvp.FindOrAdd(FString(KV.Key));
+				W.Name = O->GetStringField(TEXT("name"));
+				W.All = FMath::Max(0, int32(O->GetNumberField(TEXT("all"))));
+				W.Wk = FMath::Max(0, int32(O->GetNumberField(TEXT("wk"))));
+				W.WeekOf = int64(O->GetNumberField(TEXT("weekof")));
+			}
 		const TSharedPtr<FJsonObject>* B = nullptr;
 		if (Root->TryGetObjectField(TEXT("best"), B))
 			for (const auto& KV : (*B)->Values)
@@ -82,11 +103,22 @@ namespace
 	void Save(const FString& Path, const FFile& F)
 	{
 		TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
-		TArray<TSharedPtr<FJsonValue>> Top, Board;
+		TArray<TSharedPtr<FJsonValue>> Top, WTop, Board;
 		for (const FEntry& E : F.Top) Top.Add(MakeShared<FJsonValueObject>(EntryJson(E)));
+		for (const FEntry& E : F.WTop) WTop.Add(MakeShared<FJsonValueObject>(EntryJson(E)));
 		for (const FEntry& E : F.Board) Board.Add(MakeShared<FJsonValueObject>(EntryJson(E)));
 		Root->SetArrayField(TEXT("top"), Top);
+		Root->SetArrayField(TEXT("wtop"), WTop);
 		Root->SetArrayField(TEXT("board"), Board);
+		TSharedRef<FJsonObject> Pvp = MakeShared<FJsonObject>();
+		for (const auto& KV : F.Pvp)
+		{
+			TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+			O->SetStringField(TEXT("name"), KV.Value.Name);
+			O->SetNumberField(TEXT("all"), KV.Value.All); O->SetNumberField(TEXT("wk"), KV.Value.Wk); O->SetNumberField(TEXT("weekof"), double(KV.Value.WeekOf));
+			Pvp->SetObjectField(KV.Key, O);
+		}
+		Root->SetObjectField(TEXT("pvp"), Pvp);
 		TSharedRef<FJsonObject> Best = MakeShared<FJsonObject>();
 		for (const auto& KV : F.Best)
 		{
@@ -142,14 +174,48 @@ namespace
 		for (const TPair<int32, FFile>& E : Others) Out.Add(E.Value);
 	}
 
-	// Unix time (UTC) of the last Sunday midnight, the host's local time
+	// Now, UTC, shifted by the test switch (jeeb.Test.WeekShiftDays, or -JeebWeekShift=N on the server's command line; not in Shipping)
+#if !UE_BUILD_SHIPPING
+	TAutoConsoleVariable<float> CVarWeekShift(TEXT("jeeb.Test.WeekShiftDays"), 0.f, TEXT("Test builds, on the server: pretend it is N days later for the weekly boards (7 = next week)."));
+#endif
+	FDateTime NowUtc()
+	{
+		FDateTime N = FDateTime::UtcNow();
+#if !UE_BUILD_SHIPPING
+		float Days = CVarWeekShift.GetValueOnGameThread();
+		if (Days == 0.f) FParse::Value(FCommandLine::Get(), TEXT("JeebWeekShift="), Days);
+		N += FTimespan::FromDays(Days);
+#endif
+		return N;
+	}
+
+	// Unix time (UTC) of the last Monday 00:00 US Central time (2026-11-29; matches the Silver Point clock, JeebClock): the weekly boards
+	// count only what happened since, so a week turns over even when no server was running at that moment
 	int64 WeekStart()
 	{
-		const FDateTime Local = FDateTime::Now();
-		const FTimespan Offset = Local - FDateTime::UtcNow();
-		const int32 SinceSunday = (int32(Local.GetDayOfWeek()) + 1) % 7;   // (EDayOfWeek: Monday = 0 ... Sunday = 6)
-		const FDateTime Start = Local.GetDate() - FTimespan::FromDays(SinceSunday);
-		return (Start - Offset).ToUnixTimestamp();
+		const FDateTime C = JeebClock::CentralFromUtc(NowUtc());
+		const FDateTime MondayC = C.GetDate() - FTimespan::FromDays(int32(C.GetDayOfWeek()));   // (EDayOfWeek: Monday = 0)
+		FDateTime U = MondayC + FTimespan::FromHours(6.0);   // CST; Monday midnight is never inside a clock change (those are Sundays at 2:00)
+		bool bDst = false;
+		JeebClock::CentralFromUtc(U, &bDst);
+		if (bDst) U = MondayC + FTimespan::FromHours(5.0);
+		return U.ToUnixTimestamp();
+	}
+
+	FString UntilReset()
+	{
+		const int64 Left = FMath::Max<int64>(0, WeekStart() + 7 * 86400 - NowUtc().ToUnixTimestamp());
+		return FString::Printf(TEXT("%dd %dh"), int32(Left / 86400), int32((Left % 86400) / 3600));
+	}
+
+	// keep at most KeepTop entries of E's species in L, dropping the smallest; true if E went in
+	bool AddTop(TArray<FEntry>& L, const FEntry& E)
+	{
+		int32 Mine = 0; float Smallest = 1.0e9f; int32 SmallestAt = -1;
+		for (int32 i = 0; i < L.Num(); ++i) if (L[i].S == E.S) { ++Mine; if (L[i].Size < Smallest) { Smallest = L[i].Size; SmallestAt = i; } }
+		if (Mine < KeepTop) { L.Add(E); return true; }
+		if (E.Size > Smallest) { L[SmallestAt] = E; return true; }
+		return false;
 	}
 }
 
@@ -191,19 +257,22 @@ namespace JeebRecords
 		const int32 Port = PortOf(World);
 		FFile& F = Own(Port);
 		bool bChanged = false;
-		FEntry E; E.S = S; E.Size = Size; E.Who = Name; E.Key = AccountKey; E.T = FDateTime::UtcNow().ToUnixTimestamp();
+		FEntry E; E.S = S; E.Size = Size; E.Who = Name; E.Key = AccountKey; E.T = NowUtc().ToUnixTimestamp();
+		const int64 Week = WeekStart();
 
 		// the all-time board (every world): is it the largest anyone has?
 		TArray<FFile> Every;
 		All(Port, Every);
-		float Largest = 0.f;
+		float Largest = 0.f, LargestWk = 0.f;
 		for (const FFile& X : Every) for (const FEntry& T : X.Top) if (T.S == S) Largest = FMath::Max(Largest, T.Size);
+		for (const FFile& X : Every) for (const FEntry& T : X.WTop) if (T.S == S && T.T >= Week) LargestWk = FMath::Max(LargestWk, T.Size);
 
-		// this world's top 10 per species
-		int32 Mine = 0; float Smallest = 1.0e9f; int32 SmallestAt = -1;
-		for (int32 i = 0; i < F.Top.Num(); ++i) if (F.Top[i].S == S) { ++Mine; if (F.Top[i].Size < Smallest) { Smallest = F.Top[i].Size; SmallestAt = i; } }
-		if (Mine < KeepTop) { F.Top.Add(E); bChanged = true; }
-		else if (Size > Smallest) { F.Top[SmallestAt] = E; bChanged = true; }
+		// this world's top 10 per species, all time and this week (last week's are dropped first)
+		bChanged |= AddTop(F.Top, E);
+		const int32 Before0 = F.WTop.Num();
+		F.WTop.RemoveAll([Week](const FEntry& X) { return X.T < Week; });
+		bChanged |= F.WTop.Num() != Before0;
+		bChanged |= AddTop(F.WTop, E);
 
 		if (Size >= BoardAt(S))
 		{
@@ -218,12 +287,29 @@ namespace JeebRecords
 		if (Size > B.B[S] || B.Name != Name) { B.B[S] = FMath::Max(B.B[S], Size); B.Name = Name; bChanged = true; }
 
 		if (Size > Largest) OutNote = FString::Printf(TEXT("The largest %s anyone has ever landed!"), S == S_Antlers ? TEXT("set of antlers") : *FString(SpeciesName(S)).ToLower());
-		else if (Size >= BoardAt(S)) OutNote = TEXT("A trophy! It goes on the weekly board.");
+		else if (Size > LargestWk) OutNote = FString::Printf(TEXT("The largest %s anyone has landed this week!"), S == S_Antlers ? TEXT("set of antlers") : *FString(SpeciesName(S)).ToLower());
+		else if (Size >= BoardAt(S)) OutNote = TEXT("A trophy!");
 		else if (Size > Before) OutNote = TEXT("A new personal best!");
 		if (bChanged) Save(FileFor(Port), F);
 		UE_LOG(LogTemp, Log, TEXT("JEEBRECORDS %s (%s) %s %s on world %d (best before %.1f, all-time %.1f, board at %.0f) %s"), *Name, *AccountKey, SpeciesName(S), *SizeText(S, Size), Port, Before, Largest, BoardAt(S), *OutNote);
 	}
 
+	void RecordPvpWin(UWorld* World, const FString& AccountKey, const FString& Name)
+	{
+		if (!World || World->GetNetMode() == NM_Client || AccountKey.IsEmpty()) return;
+		const int32 Port = PortOf(World);
+		FFile& F = Own(Port);
+		const int64 Week = WeekStart();
+		FWins& W = F.Pvp.FindOrAdd(AccountKey);
+		if (W.WeekOf != Week) { W.WeekOf = Week; W.Wk = 0; }
+		++W.All; ++W.Wk;
+		if (!Name.IsEmpty()) W.Name = Name;
+		Save(FileFor(Port), F);
+		UE_LOG(LogTemp, Log, TEXT("JEEBRECORDS PVP win for %s (%s) on world %d: this world %d this week, %d all time (week from %s UTC)"), *W.Name, *AccountKey, Port, W.Wk, W.All,
+			*FDateTime::FromUnixTimestamp(Week).ToString());
+	}
+
+	// Sections: "S|fish_mine", "S|fish_wk", "S|fish_all", "S|pvp_wk", "S|pvp_all" start one; then "T|title", "R|cells"; "W|note" at the end
 	FString Report(UWorld* World, const FString& AccountKey)
 	{
 		const int32 Port = PortOf(World);
@@ -231,29 +317,61 @@ namespace JeebRecords
 		All(Port, Every);
 		FString R;
 		auto Line = [&](const FString& L) { R += L; R += TEXT("\n"); };
+		const int64 Week = WeekStart();
 
-		Line(TEXT("T|Your largest"));
+		Line(TEXT("S|fish_mine"));
+		Line(TEXT("T|Your largest (all time)"));
 		float Mine[S_Num] = { 0.f, 0.f, 0.f, 0.f };
 		for (const FFile& X : Every) if (const FBest* B = X.Best.Find(AccountKey)) for (int32 s = 0; s < S_Num; ++s) Mine[s] = FMath::Max(Mine[s], B->B[s]);
 		for (int32 s = 0; s < S_Num; ++s)
 			Line(FString::Printf(TEXT("R|%s|%s|%s|"), SpeciesName(s), Mine[s] > 0.f ? *SizeText(s, Mine[s]) : TEXT("-"),
 				Mine[s] >= BoardAt(s) ? TEXT("trophy") : *FString::Printf(TEXT("trophy at %s"), *SizeText(s, BoardAt(s)))));
 
-		const int64 Week = WeekStart();
 		for (int32 pass = 0; pass < 2; ++pass)
 		{
-			Line(pass == 0 ? TEXT("T|All-time largest (every world)") : TEXT("T|This week's trophies (since Sunday midnight)"));
+			const bool bWk = pass == 0;
+			Line(bWk ? TEXT("S|fish_wk") : TEXT("S|fish_all"));
+			Line(bWk ? TEXT("T|Largest this week (every world)") : TEXT("T|Largest of all time (every world)"));
 			for (int32 s = 0; s < S_Num; ++s)
 			{
 				TArray<FEntry> L;
-				for (const FFile& X : Every) for (const FEntry& E : (pass == 0 ? X.Top : X.Board)) if (E.S == s && (pass == 0 || E.T >= Week)) L.Add(E);
+				for (const FFile& X : Every) for (const FEntry& E : (bWk ? X.WTop : X.Top)) if (E.S == s && (!bWk || E.T >= Week)) L.Add(E);
 				L.Sort([](const FEntry& A, const FEntry& B) { return A.Size > B.Size; });
 				FString Cells;
 				for (int32 i = 0; i < FMath::Min(L.Num(), 3); ++i) Cells += FString::Printf(TEXT("|%d. %s  %s"), i + 1, *L[i].Who, *SizeText(s, L[i].Size));
-				if (L.Num() == 0) Cells = pass == 0 ? TEXT("|none yet") : FString::Printf(TEXT("|none yet (%s or more)"), *SizeText(s, BoardAt(s)));
+				if (L.Num() == 0) Cells = TEXT("|none yet");
 				Line(FString::Printf(TEXT("R|%s%s"), SpeciesName(s), *Cells));
 			}
 		}
+
+		// PvP wins: each world's counts per account, summed (the name from this world's file first)
+		struct FSum { FString Name; int32 All = 0, Wk = 0; };
+		TMap<FString, FSum> Sum;
+		for (int32 f = 0; f < Every.Num(); ++f) for (const auto& KV : Every[f].Pvp)
+		{
+			FSum& S = Sum.FindOrAdd(KV.Key);
+			if (!KV.Value.Name.IsEmpty() && (S.Name.IsEmpty() || f == 0)) S.Name = KV.Value.Name;
+			S.All += KV.Value.All;
+			if (KV.Value.WeekOf == Week) S.Wk += KV.Value.Wk;
+		}
+		const FSum* Me = Sum.Find(AccountKey);
+		for (int32 pass = 0; pass < 2; ++pass)
+		{
+			const bool bWk = pass == 0;
+			Line(bWk ? TEXT("S|pvp_wk") : TEXT("S|pvp_all"));
+			Line(FString::Printf(TEXT("T|Your wins %s: %d"), bWk ? TEXT("this week") : TEXT("of all time"), Me ? (bWk ? Me->Wk : Me->All) : 0));
+			Line(bWk ? TEXT("T|Most PvP wins this week (every world)") : TEXT("T|Most PvP wins of all time (every world)"));
+			TArray<FSum> L;
+			for (const auto& KV : Sum) if ((bWk ? KV.Value.Wk : KV.Value.All) > 0) L.Add(KV.Value);
+			L.Sort([bWk](const FSum& A, const FSum& B) { return bWk ? A.Wk > B.Wk : A.All > B.All; });
+			for (int32 i = 0; i < FMath::Min(L.Num(), 10); ++i)
+			{
+				const int32 N = bWk ? L[i].Wk : L[i].All;
+				Line(FString::Printf(TEXT("R|%d.|%s|%d %s|"), i + 1, *L[i].Name, N, N == 1 ? TEXT("win") : TEXT("wins")));
+			}
+			if (L.Num() == 0) Line(TEXT("R|none yet|||"));
+		}
+		Line(FString::Printf(TEXT("W|Weekly boards start again every Monday at midnight, US Central time (next in %s)."), *UntilReset()));
 		return R;
 	}
 }

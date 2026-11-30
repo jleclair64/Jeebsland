@@ -3,6 +3,7 @@
 #include "KnightGameState.h"
 #include "KnightCharacter.h"
 #include "KnightPlayerController.h"
+#include "KnightPlayerState.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "KnightHUD.h"
@@ -33,6 +34,7 @@ AKnightGameMode::AKnightGameMode()
 	HUDClass = AKnightHUD::StaticClass();
 	GameStateClass = AKnightGameState::StaticClass();
 	PlayerControllerClass = AKnightPlayerController::StaticClass();
+	PlayerStateClass = AKnightPlayerState::StaticClass();   // (2026-11-29, the PvP wins board)
 }
 
 bool AKnightGameMode::IsOnline() const

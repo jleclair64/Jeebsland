@@ -289,6 +289,8 @@ public:
 	void AskRecords();
 	UFUNCTION(Server, Reliable) void ServerAskRecords();
 	UFUNCTION(Client, Reliable) void ClientRecords(const FString& Text);
+	// (test builds: jeeb.Test.PvpWin, jeeb.Test.Fish; PvpWins.cpp) the server records a PvP win (Kind 255) or a catch of species Kind; nothing in Shipping
+	UFUNCTION(Server, Reliable) void ServerTestRecord(uint8 Kind, float Size);
 	FString RecordsText;
 	double RecordsAskedAt = -100.0;
 	double LastRecordsServe = -100.0;   // (server)
