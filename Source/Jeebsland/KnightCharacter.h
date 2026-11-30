@@ -169,6 +169,7 @@ public:
 	bool bFastHorse = false;   // (server) riding a horse at a gallop
 	// Fall damage (owner 2026-11-23, KnightCharacterFall.cpp; the server decides, Tuning.ini [Pvp])
 	void TickFall(float DeltaSeconds);
+	friend class ASteelePit;   // (PitFight.cpp: Steele Creek's ring heals, places and knocks out its fighters)
 #if !UE_BUILD_SHIPPING
 	friend struct FPvpTestDriver;   // (PvpTest.cpp: the online test of the PvP zones, fall damage and the mounted-target arrow bonus)
 	friend struct FArrowTestDriver;   // (ArrowTest.cpp: the online test of the distinct arrows)
@@ -288,6 +289,9 @@ public:
 	// Trophy records (JeebRecords.h): the RECORDS tab asks; the server answers with the lines to show
 	void AskRecords();
 	UFUNCTION(Server, Reliable) void ServerAskRecords();
+	// Steele Creek's pit (PitFight.h): join or leave the queue, choose or lock a wager (EPitOp); the server decides
+	UFUNCTION(Server, Reliable) void ServerPit(uint8 Op, int32 Value);
+	int32 PitPick = 0;   // (this machine) the wager shown in the pit's picker
 	UFUNCTION(Client, Reliable) void ClientRecords(const FString& Text);
 	FString RecordsText;
 	double RecordsAskedAt = -100.0;
@@ -700,7 +704,7 @@ protected:
 	void Spell3Down() { SpellKeyDown(2); }
 	void Select4() { SelectHotbar(3); }
 		void Select5() { SelectHotbar(4); }
-	void ScrollUp() { StartKick(); }   // (the wheel up kicks)
+	void ScrollUp();   // (the wheel up kicks; while choosing a pit wager the wheel picks the amount instead, PitFight.h)
 	void ScrollDown();   // (the wheel down rolls, 2026-11-15, owner; the low sweep, StartSweep, is shelved: no longer bound)
 	bool bTestWheelRoll = false;   // test pictures: let the wheel roll run under -JeebShot
 	void NextWeapon() { CycleHotbar(1); }   // R: the next weapon on the bar, left to right (round to the first again)

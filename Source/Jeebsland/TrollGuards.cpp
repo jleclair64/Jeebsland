@@ -1,4 +1,5 @@
 #include "TrollGuards.h"
+#include "PitFight.h"
 #include "KnightCharacter.h"
 #include "SkillComponent.h"
 #include "HealthComponent.h"
@@ -166,6 +167,7 @@ bool ATrollGuard::Wanted(const AActor* A, float Sight) const
 		const double* G = GGrudge.Find(const_cast<AKnightCharacter*>(K));
 		if (G && GetWorld()->GetTimeSeconds() - *G < GrudgeSecs && D < Sight * 1.5f) return true;   // (whoever struck a guard, any class)
 		if (!IsKnightClass(K)) return false;
+		if (const ASteelePit* Pit = ASteelePit::Get(GetWorld())) if (Pit->IsFighter(K)) return false;   // (a knight let into the pit fights there in peace: [PitFight] KnightsMayJoin)
 		if (K->IsInvisible() && D > 400.f) return false;
 		return D < Sight && JeebTrollGuards::InTown(KP, 2.f);   // (a knight inside the palisade: the sneak)
 	}

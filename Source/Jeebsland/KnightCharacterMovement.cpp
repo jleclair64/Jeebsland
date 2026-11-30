@@ -1,4 +1,5 @@
 #include "KnightCharacter.h"
+#include "PitFight.h"
 #include "KnightMovement.h"
 #include "Misc/CommandLine.h"
 #include "HAL/IConsoleManager.h"
@@ -393,8 +394,15 @@ void AKnightCharacter::DoMove(float Right, float Forward)
 // The wheel down is the roll (owner, 2026-11-15; the double-tap on W/A/S/D and V/Alt are gone). The way W, A, S, D are held decides the
 // direction, relative to the camera (two keys: the diagonal); with none held he rolls straight ahead. The rest is StartRoll, which
 // the server repeats (ServerRoll). The low sweep that used to be on the wheel down is shelved (2026-11-15, owner): StartSweep and its data stay.
+void AKnightCharacter::ScrollUp()
+{
+	if (JeebPit::LocalWagering(this)) return;   // (the pit's wager picker has the wheel, KnightHUDPit.cpp)
+	StartKick();
+}
+
 void AKnightCharacter::ScrollDown()
 {
+	if (JeebPit::LocalWagering(this)) return;
 	if (bMounted || IsUIOpen() || bPanelCursor) return;
 	float Fwd = 0.f, Right = 0.f;
 	if (const APlayerController* PC = Cast<APlayerController>(GetController()))

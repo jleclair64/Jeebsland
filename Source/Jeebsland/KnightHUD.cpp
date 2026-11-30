@@ -279,6 +279,7 @@ void AKnightHUD::DrawHUD()
 
 
 	DrawPvp(Pawn->GetActorLocation(), GetWorld()->GetTimeSeconds());   // (PvP zones: the red title on entering and the icon while inside: KnightHUDPvp.cpp)
+	DrawPit(Knight);   // (Steele Creek's pit: the wager picker, the match and the queue position: KnightHUDPit.cpp)
 	DrawStones();   // (the stone circles' noon event: KnightHUDStones.cpp)
 	// (2026-11-27: the trade window and the Market tab fill the middle of the screen: no minimap or hotbar over their CONFIRM and rows)
 	bool bBigWindow = Knight->IsTradeOpen() || (Knight->IsBankOpen() && BankTab == 1);

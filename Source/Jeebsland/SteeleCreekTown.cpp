@@ -401,6 +401,7 @@ void ASteeleCreekTown::BuildBuildings()
 	for (const JeebSteele::FPlot& P : JeebSteele::Plots())
 	{
 		const TCHAR* MeshPath = RebuiltMesh(P.Def.Model);
+		if (FCString::Strcmp(P.Def.Name, TEXT("FightPit")) == 0) continue;   // (2026-11-29: the plot keeps its level pad; the ring on it is ASteelePit's, PitFight.h)
 		if (!MeshPath) { UE_LOG(LogTemp, Warning, TEXT("JEEBSTEELE %s: no rebuilt model for %s"), P.Def.Name, P.Def.Model); continue; }
 		const FString Path(MeshPath), ColPath = Path + TEXT("_Col");
 		// (a palisade piece, 2026-11-28: no pad; it stands on the lower ground of its two ends and middle, its stone footing sunk 40 cm)

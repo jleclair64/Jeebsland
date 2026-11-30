@@ -1,4 +1,5 @@
 #include "KnightCharacter.h"
+#include "PitFight.h"
 #include "GameFramework/PlayerState.h"
 #include "JeebBroomData.h"
 #include "Messages.h"
@@ -279,7 +280,8 @@ bool AKnightCharacter::GetInteractPrompt(FString& OutText) const
 		else OutText = FString::Printf(TEXT("Locked. Needs Lockpicking level %d"), Box->Lock);
 		return true;
 	}
-	if (NearBroomStall()) { OutText = TEXT("Broom shop"); return true; }   // (Silver Point's broom stall, 2026-11-22)
+	if (NearBroomStall()) { OutText = TEXT("Broom shop"); return true; }
+	if (JeebPit::Prompt(this, OutText)) return true;   // (the pit's join post, PitFight.h)   // (Silver Point's broom stall, 2026-11-22)
 	switch (FindInteractable(Idx, Npc, Horse))
 	{
 	case EInteract::Horse: OutText = Horse && Horse->IsWild() ? TEXT("Press E to climb on the wild horse") : Horse && Horse->GetOwnerKnight() == this ? TEXT("Press E to ride your horse") : TEXT("Press E to ride the horse"); return true;
@@ -439,6 +441,7 @@ void AKnightCharacter::OnInteractKey()
 	if (bBankOpen) { CloseBank(); return; }
 	if (!IsUIOpen() && !bOnBroom && NearBroomStall()) { OpenBroomShop(); return; }   // (Silver Point's broom stall, 2026-11-22)
 	if (IsUIOpen() || bRolling || bSliding || bClimbing || InClimbMove() || GetCharacterMovement()->IsFalling()) return;
+	if (JeebPit::LocalUseE(this)) return;   // (Steele Creek's pit: join or leave the queue, lock the wager, leave the ring; PitFight.h)
 	int32 Idx = -1;
 	ANpc* Npc = nullptr;
 	AHorse* Horse = nullptr;
