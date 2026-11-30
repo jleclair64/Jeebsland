@@ -562,7 +562,6 @@ void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBl
 	// the trunk (2026-11-29, the hunch's new approach): the 2026-11-27 fixed +14 degrees could not undo a bend that is in his body and the
 	// retargeted idle, not in the keys. His trunk is now measured each frame (hips to the base of his neck) and turned onto a set upright
 	// line first, the neck taking the turn back so his face stays where it looked; the keys' own lean and coil then go on top of that.
-	TrollStandTall(B, 4.f, 1.f);
 	// then the coil shared up the spine, the head turned back by most of it so he keeps his eyes on what he hits
 	const float Yaw = FMath::DegreesToRadians(Now.Twist), Lean = FMath::DegreesToRadians(Now.Lean);
 	static const float Share[3] = { 0.22f, 0.36f, 0.42f };
@@ -570,6 +569,7 @@ void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBl
 	for (int32 i = 0; i < 3; ++i) TurnInMesh(B, SpineB[i], FQuat(FVector::UpVector, Yaw * Share[i]) * FQuat(FVector::XAxisVector, Lean * Share[i]));
 	TurnInMesh(B, Neck, FQuat(FVector::UpVector, -Yaw * 0.35f));
 	TurnInMesh(B, Head, FQuat(FVector::UpVector, -Yaw * 0.35f));
+	TrollStandTall(B, 4.f + 0.5f * FMath::Max(0.f, -Now.Lean), 1.f);   // (review 2026-11-30: after the keys' lean and coil, so nothing folds him over again; a little of the key's forward lean kept)
 	// the right hand, then the club turned onto its line
 	const float Arm = float(RefPos[Bone[RFore]].Size() + RefPos[Bone[RHand]].Size());
 	const FVector Sh = BonePos(B, RArm);

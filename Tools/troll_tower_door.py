@@ -19,7 +19,7 @@ bm = bmesh.new(); bm.from_mesh(me)
 uvl = bm.loops.layers.uv.active
 
 X0, X1 = -0.26, 0.11        # the doorway's sides (1.36 m), centred on the stone base
-Z0, ZT = -0.905, -0.185     # its foot (a little under the ground: building_clean sinks the model 25 cm) and the lintel's underside
+Z0, ZT = -0.905, -0.24     # its foot (a little under the ground: building_clean sinks the model 25 cm) and the lintel's underside
 FRONT_Y = -0.30             # what is in front of this plane inside the doorway is cut away
 # 1. the timber colour: the left leg post, above the stone base
 us = []
@@ -80,9 +80,9 @@ n = 5
 w = (X1 - X0) / n
 for i in range(n):
     d = 0.004 * ((i * 7) % 3)
-    box(X0 + i * w + 0.002, X0 + (i + 1) * w - 0.002, -0.335 - d, -0.300, Z0, ZT - 0.004, shade=0.0)
+    box(X0 + i * w + 0.002, X0 + (i + 1) * w - 0.002, -0.310 - d, -0.280, Z0, ZT - 0.004, shade=0.0)
 for zc in (Z0 + 0.20, ZT - 0.18):                                    # two cross battens
-    box(X0 + 0.02, X1 - 0.02, -0.352, -0.335, zc - 0.025, zc + 0.025)
+    box(X0 + 0.02, X1 - 0.02, -0.325, -0.310, zc - 0.025, zc + 0.025)
 bm.to_mesh(me); bm.free()
 bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB')
 print("TOWERDOOR wrote", dst)
