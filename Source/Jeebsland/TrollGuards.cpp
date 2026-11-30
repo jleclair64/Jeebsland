@@ -430,7 +430,7 @@ void ATrollGuard::TickLook(float Dt)
 					const float C = FMath::Fmod(LoopT, 2.6f);
 					Blow = C < WindupT ? C / WindupT : C < WindupT + 0.5f ? 1.f + (C - WindupT) / 0.5f : 0.f;
 					static int32 Said = 0;
-					if (Said++ == 0) UE_LOG(LogJeebGuard, Display, TEXT("JEEBGUARD blow test at %.0f %.0f"), At.X, At.Y);
+					if (Said++ % 240 == 0) UE_LOG(LogJeebGuard, Display, TEXT("JEEBGUARD blow test at %.0f %.0f body %d vis %d"), At.X, At.Y, Body ? 1 : 0, Body && Body->IsVisible() ? 1 : 0);
 				}
 	}
 #endif
