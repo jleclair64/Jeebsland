@@ -512,3 +512,7 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON: a finder that needs a perfect spot (a square stretch of wall for a ladder) needs a fallback, or a change of shape silently drops what it places; count what it placed after every terrain change.
 - (troll fixes 2026-11-30) A new part added to a hand-painted model must reuse that model's painted look and follow how its sister pieces are built (recess, surround, decoration); a flat-colour box laid on the front reads as a placeholder.
 - (troll fixes 2026-11-30) Test a posture fix at the frames where the problem shows (the peak of the move), and check that no later pose layer overrides it.
+
+## Troll moves (2026-12-02, agent trollmoves)
+- LESSON: a throw needs a visibly bent elbow in the wind-up. Placing the hand at about 0.7 arm lengths with an elbow hint still read as a straight arm on the troll (his 29 cm hand lengthens the forearm by eye): set the bend by the drawn hand, not the joint, and drive the throw hips, then elbow, then forearm.
+- LESSON: judge a swing plane from the front, not the side: the side view hides the diagonal and makes a forehand read as an overhead chop.
