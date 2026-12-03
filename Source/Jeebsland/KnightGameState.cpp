@@ -1407,5 +1407,5 @@ void AKnightGameState::Tick(float DeltaSeconds)
 	LowFogClock = bLowSky ? LowFogClock + DeltaSeconds : 0.f;
 	const float LowFogFull = bLowSky ? FMath::Max(0.f, BlackFog->GetFloat()) : 1.f;
 	const float LowFog = bLowSky ? FMath::Lerp(FMath::Min(LowFogFull, 4.f), LowFogFull, FMath::Clamp((LowFogClock - 5.f) / 5.f, 0.f, 1.f)) : 1.f;
-	FogActor->GetComponent()->SetFogDensity(FMath::Lerp(FogNow * FogScale * LowFog, JeebTune::V().FogDensity, FMath::Max(ADayNight::Storm, 0.7f * AOpenWorld::SilverMistNow)) * (1.f - 0.92f * ACaves::CameraInside));   // (2026-11-28: almost none inside a cave: the Deeps showed the storm's haze down their passages)   // (and Silver Point's summit fog, 2026-11-28)   // (a mountain-top snowstorm: thick fog, ADayNight::Storm)
+	FogActor->GetComponent()->SetFogDensity(FMath::Lerp(FogNow * FogScale * LowFog, JeebTune::V().FogDensity, FMath::Max3(ADayNight::Storm, 0.7f * AOpenWorld::SilverMistNow, AOpenWorld::HighHazeNow)) * (1.f - 0.92f * ACaves::CameraInside));   // (2026-11-28: almost none inside a cave: the Deeps showed the storm's haze down their passages)   // (and Silver Point's summit fog, 2026-11-28)   // (a mountain-top snowstorm: thick fog, ADayNight::Storm)
 }
