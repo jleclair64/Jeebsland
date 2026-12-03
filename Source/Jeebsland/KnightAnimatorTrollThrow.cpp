@@ -70,7 +70,7 @@ void FKnightAnimator::TrollSackHand(const FInput& In, FPose& B)
 //     whips over and through to a straight arm ahead and a little up (the rock goes), and follows through down and across to his left
 //     hip, the chest turning through and leaning in.
 // From the right shoulder, in arm lengths (mesh: +X his left, +Y ahead, +Z up). C is the charge: a deeper coil.
-static FVector TrollWindHand(float C) { return FVector(-0.52f, -0.30f - 0.10f * C, 0.36f + 0.06f * C); }
+static FVector TrollWindHand(float C) { return FVector(-0.48f, -0.20f - 0.08f * C, 0.48f + 0.04f * C); }
 static FVector TrollWindElbow(float C) { return FVector(-0.46f, -0.06f - 0.06f * C, 0.02f); }
 
 void FKnightAnimator::TrollThrow(const FInput& In, FPose& B, float Dt)
