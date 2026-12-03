@@ -516,3 +516,8 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 ## Troll moves (2026-12-02, agent trollmoves)
 - LESSON: a throw needs a visibly bent elbow in the wind-up. Placing the hand at about 0.7 arm lengths with an elbow hint still read as a straight arm on the troll (his 29 cm hand lengthens the forearm by eye): set the bend by the drawn hand, not the joint, and drive the throw hips, then elbow, then forearm.
 - LESSON: judge a swing plane from the front, not the side: the side view hides the diagonal and makes a forehand read as an overhead chop.
+## Troll armour refit (2026-12-02, trollfix)
+- LESSON: When armour is refitted onto a skinned body, cover or push in every body part under it (back, collar, armpit, ankle, foot) and check from behind and below, not only front and side.
+- LESSON: Boots need a real sole below the foot and the foot skin must not show below the ankle; check toe, heel and sole from a low side angle in run and swing.
+- LESSON: Judge skin colour in direct sun as well as shade.
+- LESSON: Scale wrist and ankle trims to about 1.2x the limb width, compared against the fist and boot in a close picture.

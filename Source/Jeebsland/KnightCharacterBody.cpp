@@ -851,7 +851,10 @@ void AKnightCharacter::RebuildHeld()
 	// (2026-11-24, owner: "the way he holds a sword makes no sense".) A knight-sized sword in the troll's 50 cm hand had its whole grip hidden inside
 	// his fist and a blade no longer than his forearm. In his hand every knight-sized weapon and tool is drawn bigger about its grip (Tuning.ini
 	// TrollWeaponScale; his own club is already his size). Looks only: the hit boxes and reach stay the weapon's own.
-	const float TrollScale = (bIsTroll && !JeebItems::IsClubKind(K)) ? FMath::Clamp(JeebTune::V().TrollWeaponScale, 0.5f, 3.f) * (K == JeebItems::K_Dagger ? 1.6f : 1.f) : 1.f;   // (2026-11-28: the dagger a further 1.6x, 2.4x in all, so it reads as a troll's knife, not a toothpick)
+	// (2026-12-02, owner: "make the troll club items 40% larger so they fit the troll's size": his clubs by TrollClubScale. Looks only, like the
+	// rest: the hit boxes still reach WeaponDesign::BladeReach, so the bigger head now runs a little past where blows land.)
+	const float TrollScale = !bIsTroll ? 1.f : JeebItems::IsClubKind(K) ? FMath::Clamp(JeebTune::V().TrollClubScale, 0.5f, 3.f)
+		: FMath::Clamp(JeebTune::V().TrollWeaponScale, 0.5f, 3.f) * (K == JeebItems::K_Dagger ? 1.6f : 1.f);   // (2026-11-28: the dagger a further 1.6x, 2.4x in all, so it reads as a troll's knife, not a toothpick)
 	if (TrollScale != 1.f)
 		for (int32 i = FirstHeld; i < HeldComps.Num(); ++i)
 			if (HeldComps[i] && HeldComps[i]->GetAttachParent() == WristR)

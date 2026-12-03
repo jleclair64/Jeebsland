@@ -58,10 +58,10 @@ PIECES = [
     # (2026-11-24: weld / smooth: see repair(); poseclear: the clearance kept in the test poses, see pose_clear(); taper: (from, margin), see taper_top().
     # The helmet's model is a heap of loose plates and fur strands: it is welded but left flat-shaded, smooth shading across its shards looked worse.)
     dict(name="Helmet", file="helmet", fixed=((-0.25, -0.29, 1.93), (0.25, 0.24, 2.30)), clear=0.012, rigid="Head", noconform=True),   # (2026-11-25: the clean Meshy remesh, one connected mesh, so smooth shading is fine)
-    dict(name="Chest", file="chest", rot=(25, 0, 0), fixed=((-0.46, -0.36, 1.16), (0.46, 0.38, 1.85)), clear=0.015, poseclear=(0.012, 0.05, ["Hips", "Spine", "Spine01", "Spine02", "neck", "RightShoulder"]), poseonly=(lambda co: co.y > 0.0), allow=["Hips", "Spine", "Spine01", "Spine02", "neck", "RightShoulder"]),
-    dict(name="Shoulders", file="shoulder", rot=(0, 0, -90), fixed=((-0.78, -0.29, 1.72), (-0.26, 0.41, 2.22)), mirror=True, clear=0.015, allow=["RightShoulder", "RightArm", "Spine02"]),
-    dict(name="Arms", file="gauntlet", limb=("RightForeArm", "RightHand", ["RightForeArm"]), grow=1.18, len=1.05, cut_skin=True, clear=0.012, mirror=True, allow=["RightForeArm", "RightHand"]),
-    dict(name="Legs", file="boot", limb=("RightLeg", "RightToeBase", ["RightLeg", "RightFoot"]), grow=1.15, len=1.08, cut_skin=True, clear=0.012, taper=(0.42, 0.03), poseclear=(0.006, 0.025, ["RightLeg", "RightFoot", "RightToeBase"]), mirror=True, allow=["RightLeg", "RightFoot"]),   # (not the toe bone: the boot is stiff, and the bits of it that followed his toe joint swung out under and behind his foot as he ran)
+    dict(name="Chest", file="chest", rot=(25, 0, 0), fixed=((-0.46, -0.36, 1.16), (0.46, 0.38, 1.85)), clear=0.015, poseclear=(0.012, 0.05, ["Hips", "Spine", "Spine01", "Spine02", "neck", "RightShoulder"]), poseonly=(lambda co: co.y > 0.0), allow=["Hips", "Spine", "Spine01", "Spine02", "neck", "RightShoulder"], hug=(0.12, ["Spine", "Spine01", "Spine02", "neck", "RightShoulder"], 0.07), undershirt=0.008),
+    dict(name="Shoulders", file="shoulder", rot=(0, 0, -90), fixed=((-0.78, -0.29, 1.72), (-0.26, 0.41, 2.22)), mirror=True, clear=0.015, allow=["RightShoulder", "RightArm", "Spine02"], settle=["RightShoulder", "RightArm"], hug=(0.10, ["RightShoulder", "RightArm", "Spine02"], 0.07)),
+    dict(name="Arms", file="gauntlet", limb=("RightForeArm", "RightHand", ["RightForeArm"]), grow=1.0, len=1.0, cut_skin=True, paint_skin=True, inflate=1.25, hug=(0.10, ["RightForeArm", "RightHand"], 0.04), clear=0.012, mirror=True, allow=["RightForeArm", "RightHand"]),
+    dict(name="Legs", file="boot", limb=("RightLeg", "RightToeBase", ["RightLeg", "RightFoot"]), grow=1.0, len=1.08, cut_skin=True, paint_skin=True, inflate=1.3, hug=(0.10, ["RightLeg", "RightFoot", "RightToeBase"], 0.05), clear=0.012, taper=(0.42, 0.03), poseclear=(0.006, 0.025, ["RightLeg", "RightFoot", "RightToeBase"]), mirror=True, allow=["RightLeg", "RightFoot"]),   # (not the toe bone: the boot is stiff, and the bits of it that followed his toe joint swung out under and behind his foot as he ran)
 ]
 ONLY = os.environ.get("TK_ONLY", "")
 
@@ -198,6 +198,119 @@ def conform(ob, clear):
     me.update()
     return n
 
+# ---------------- 2026-12-02: hugging the upright body (owner: "ensure it fits close to his model and isn't floating or showing skin through
+# the armor. The wrist and ankle armor looks too big"; "I can see the troll's feet through the bottom of his shoes") ----------------
+def part_tree(groups):
+    """His skin at the bind pose, only the faces mostly on those bones (Left added for Right names)."""
+    gs = set(groups) | {g.replace("Right", "Left") for g in groups}
+    bm = bm_body.copy(); bm.verts.ensure_lookup_table()
+    gone = [f for f in bm.faces if sum(1 for v in f.verts if bgrp[v.index] in gs) * 2 < len(f.verts)]
+    bmesh.ops.delete(bm, geom=gone, context='FACES'); bm.normal_update()
+    return BVHTree.FromBMesh(bm), bm
+
+def hug(ob, clear, most, groups, radius=0.06, reach=0.35):
+    """Drawn in onto his skin: for each point, how far the piece's inner wall stands off the skin near it (the least clearance of the piece's
+    points within Radius) less Clear, at most Most; that pull is smoothed through space and every point (inner wall and outer relief alike)
+    is moved by it toward the skin, so the shell keeps its thickness and its carving and only the gap closes."""
+    from mathutils import kdtree
+    tree, keep = part_tree(groups)
+    me = ob.data; Wm = ob.matrix_world; Wi = Wm.inverted()
+    P = [Wm @ v.co for v in me.vertices]; N = len(P)
+    s = np.full(N, 9.0); dirs = [None] * N
+    for i, p in enumerate(P):
+        loc, nrm, idx, d = tree.find_nearest(p)
+        if loc is None or d > reach: continue
+        n = nrm * NSIGN; s[i] = (p - loc).dot(n); dirs[i] = n
+    kd = kdtree.KDTree(N)
+    for i, p in enumerate(P): kd.insert(p, i)
+    kd.balance()
+    gap = np.zeros(N)
+    for i in range(N):
+        if dirs[i] is None: continue
+        m = min(s[j] for _, j, _ in kd.find_range(P[i], radius))
+        gap[i] = min(most, max(0.0, m - clear))
+    pull = np.zeros(N)
+    for i in range(N):
+        if dirs[i] is None: continue
+        ws = tot = 0.0
+        for _, j, dist in kd.find_range(P[i], radius):
+            w = 1.0 - dist / radius; ws += w * gap[j]; tot += w
+        pull[i] = ws / max(tot, 1e-6)
+    for i, v in enumerate(me.vertices):
+        if dirs[i] is None or pull[i] <= 0: continue
+        v.co = Wi @ (P[i] - dirs[i] * float(pull[i]))
+    me.update(); keep.free()
+    log("%s: hugged, pull mean %.1f cm, most %.1f cm" % (ob.name, 100 * float(pull[pull > 0].mean()) if (pull > 0).any() else 0, 100 * float(pull.max())))
+
+def settle(ob, clear, groups, most=0.25):
+    """The whole piece moved (no change of shape) toward the skin until its nearest tenth stands Clear off it: a fixed box laid for the old
+    hunched body left the pauldrons floating."""
+    tree, keep = part_tree(groups)
+    Wm = ob.matrix_world
+    best = []
+    for v in ob.data.vertices:
+        p = Wm @ v.co; loc, nrm, idx, d = tree.find_nearest(p)
+        if loc is None or d > 0.4: continue
+        best.append((d, (loc - p)))
+    keep.free()
+    if not best: return
+    best.sort(key=lambda t: t[0]); k = best[:max(10, len(best) // 10)]
+    gapv = float(np.percentile([t[0] for t in k], 50)) - clear
+    if gapv <= 0: log("%s: settle, already close" % ob.name); return
+    dirv = sum((t[1].normalized() for t in k), Vector()).normalized()
+    mv = dirv * min(most, gapv)
+    apply_matrix(ob, Matrix.Translation(mv))
+    log("%s: settled %.1f cm toward the skin (%s)" % (ob.name, 100 * mv.length, tuple(round(x, 2) for x in dirv)))
+
+def undershirt(clear):
+    """A thin leather layer laid on his torso skin under the chest plate (the plate's neckline and the gaps between its plates showed bare
+    skin). Made from his own torso faces, so it bends exactly as his skin does; drawn in the chest's dark leather."""
+    gs = {"Spine", "Spine01", "Spine02", "neck", "LeftShoulder", "RightShoulder"}
+    bm = bmesh.new(); bm.from_mesh(body.data); bm.transform(BW); bm.verts.ensure_lookup_table()
+    gone = [f for f in bm.faces if not all(bgrp[v.index] in gs for v in f.verts) or sum(v.co.z for v in f.verts) / len(f.verts) > 1.86 or sum(v.co.z for v in f.verts) / len(f.verts) < 1.25]
+    bmesh.ops.delete(bm, geom=gone, context='FACES')
+    bm.normal_update()
+    for v in bm.verts: v.co = v.co + v.normal * (clear * NSIGN)
+    me = bpy.data.meshes.new("Undershirt"); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new("Undershirt", me); bpy.context.scene.collection.objects.link(ob)
+    for p in me.polygons: p.use_smooth = True
+    log("undershirt: %d faces" % len(me.polygons))
+    return ob
+
+def join_under(chest, under):
+    """The undershirt joined to the chest, all its UVs on one dark-leather point of the chest's picture."""
+    cols, mets, _, _ = face_colours(chest)
+    lum = cols @ np.array([0.2126, 0.7152, 0.0722])
+    ok = np.nonzero((mets < 0.3) & (cols[:, 0] > cols[:, 2]) & (lum > 0.05) & (lum < 0.25))[0]
+    if len(ok) == 0: ok = np.argsort(lum)[len(lum) // 4: len(lum) // 4 + 1]
+    pick = ok[np.argsort(lum[ok])[len(ok) // 2]]
+    uv = chest.data.uv_layers.active.data
+    p = chest.data.polygons[int(pick)]
+    u = sum((uv[l].uv for l in p.loop_indices), Vector((0, 0))) / len(p.loop_indices)
+    under.data.uv_layers.new(name=chest.data.uv_layers.active.name)
+    for l in under.data.uv_layers[0].data: l.uv = u
+    under.data.materials.append(chest.material_slots[1].material)   # (the leather and fur slot)
+    bpy.ops.object.select_all(action='DESELECT'); chest.select_set(True); under.select_set(True)
+    bpy.context.view_layer.objects.active = chest
+    bpy.ops.object.join()
+    log("undershirt on the chest's leather at uv %.3f %.3f (colour %s)" % (u.x, u.y, np.round(cols[int(pick)], 3)))
+
+def paint_skin(img):
+    """The boot's and gauntlet's green toes and fingers that Meshy painted (cut away before, which left the boot open underneath so his
+    foot showed through the sole): kept as a closed shell and painted the piece's own leather instead."""
+    w, h = img.size
+    A = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    c = A[..., :3]; r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    mx = c.max(-1); mn = c.min(-1); sat = (mx - mn) / np.maximum(mx, 1e-4)
+    skin = (g >= r * 0.98) & (g > b * 1.12) & (sat > 0.12) & (mx > 0.08)
+    leather = (r > g) & (r > b) & (sat > 0.2) & (mx > 0.08) & ~skin
+    tone = c[leather].mean(0) if leather.any() else np.array([0.20, 0.12, 0.07])
+    lumc = c @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    shade = np.clip(lumc / max(float(lumc[skin].mean()) if skin.any() else 0.3, 1e-3), 0.5, 1.4)
+    c[skin] = tone[None, :] * shade[skin][:, None]
+    A[..., :3] = c; img.pixels = A.ravel()
+    log("painted %d skin texels as leather %s" % (int(skin.sum()), np.round(tone, 3)))
+
 def inside_frac(ob, clear):
     n = k = 0
     for v in ob.data.vertices:
@@ -238,7 +351,7 @@ def keep_bones(ob, allow):
         else:
             for n, w in keep: ob.vertex_groups[n].add([v.index], w / tot, 'REPLACE')
 
-def skin_to_body(ob, rigid=None, allow=None):
+def skin_to_body(ob, rigid=None, allow=None, smooth=True):
     ob.parent = arm
     ob.matrix_parent_inverse = arm.matrix_world.inverted()
     for g in list(ob.vertex_groups): ob.vertex_groups.remove(g)
@@ -254,14 +367,14 @@ def skin_to_body(ob, rigid=None, allow=None):
         # smooth so the shell bends as one piece, not pinched along the skin's own folds
         bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True)
         bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
-        bpy.ops.object.vertex_group_smooth(group_select_mode='ALL', factor=0.6, repeat=6)
+        if smooth: bpy.ops.object.vertex_group_smooth(group_select_mode='ALL', factor=0.6, repeat=6)
         bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
         bpy.ops.object.vertex_group_normalize_all(lock_active=False)
         bpy.ops.object.mode_set(mode='OBJECT')
     if allow: keep_bones(ob, allow)
     m = ob.modifiers.new("Armature", 'ARMATURE'); m.object = arm
 
-def split_metal(ob, name):
+def split_metal(ob, name, paint=False):
     """Two slots: the iron (Meshy's metallic over a half) and the leather and fur."""
     cols, mets, base, mr = face_colours(ob)
     src = ob.material_slots[0].material
@@ -273,7 +386,9 @@ def split_metal(ob, name):
     # the pictures, for the importer
     for im, kind in ((base, "Base"), (mr, "MR")):
         if im is None: continue
-        c = im.copy(); c.scale(TEX, TEX); c.filepath_raw = os.path.join(OUT, "T_TK_%s_%s.png" % (name, kind)); c.file_format = 'PNG'; c.save(); bpy.data.images.remove(c)
+        c = im.copy(); c.scale(TEX, TEX)
+        if paint and kind == "Base": paint_skin(c)
+        c.filepath_raw = os.path.join(OUT, "T_TK_%s_%s.png" % (name, kind)); c.file_format = 'PNG'; c.save(); bpy.data.images.remove(c)
     for n in src.node_tree.nodes:
         if n.type == 'TEX_IMAGE' and n.image and tex_kind(n) == "Normal":
             c = n.image.copy(); c.scale(TEX, TEX); c.filepath_raw = os.path.join(OUT, "T_TK_%s_Normal.png" % name); c.file_format = 'PNG'; c.save(); bpy.data.images.remove(c)
@@ -454,7 +569,7 @@ for P in PIECES:
         bpy.context.view_layer.objects.active = ob; bpy.ops.object.modifier_apply(modifier="D")
     rx, ry, rz = (math.radians(a) for a in P.get("rot", (0, 0, 0)))
     apply_matrix(ob, Matrix.Rotation(rz, 4, 'Z') @ Matrix.Rotation(ry, 4, 'Y') @ Matrix.Rotation(rx, 4, 'X'))
-    if P.get("cut_skin"): cut_skin(ob)
+    if P.get("cut_skin") and not P.get("paint_skin"): cut_skin(ob)
     if "fixed" in P:
         lay_in_box(ob, np.array(P["fixed"][0]), np.array(P["fixed"][1]))
     elif "box" in P:
@@ -479,15 +594,20 @@ for P in PIECES:
         lo[0] = Sj.x - 0.20; hi[0] = Sj.x + 0.10
         cy = (lo[1] + hi[1]) / 2; lo[1], hi[1] = cy - 0.16, cy + 0.16
         lay_in_box(ob, lo, hi)
-    if "limb" in P: inflate(ob, P["clear"], joint(P["limb"][0]) - joint(P["limb"][1]))
-    if "taper" in P: taper_top(ob, P["limb"][0], "RightFoot", ["RightLeg"], P["taper"][0], P["taper"][1])
+    if "limb" in P: inflate(ob, P["clear"], joint(P["limb"][0]) - joint(P["limb"][1]), P.get("inflate", 1.3))
     elif not P.get("shoulder") and "fixed" not in P: inflate(ob, P["clear"])
+    if "settle" in P: settle(ob, P["clear"], P["settle"])
+    if "hug" in P: hug(ob, P["clear"], *P["hug"])
+    if "taper" in P: taper_top(ob, P["limb"][0], "RightFoot", ["RightLeg"], P["taper"][0], P["taper"][1])
     n = 0 if P.get("noconform") else conform(ob, P["clear"])
     log("%s: %d points pushed out of the skin" % (P["name"], n))
     if P.get("mirror") or P.get("shoulder"): mirror_copy(ob)
-    split_metal(ob, P["name"])
+    split_metal(ob, P["name"], P.get("paint_skin", False))
     skin_to_body(ob, P.get("rigid"), P.get("allow"))
     if P.get("poseclear"): pose_clear(ob, P["poseclear"][0], 3, P["poseclear"][1], P["poseclear"][2], P.get("poseonly"))
+    if P.get("undershirt"):
+        u = undershirt(P["undershirt"]); skin_to_body(u, None, None, smooth=False)
+        join_under(ob, u)
     tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
     Pw = verts_world(ob)
     log("%s: %d triangles, box %s .. %s" % (P["name"], tris, np.round(Pw.min(0), 3), np.round(Pw.max(0), 3)))
