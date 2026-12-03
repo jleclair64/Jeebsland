@@ -575,6 +575,8 @@ void AKnightCharacter::ServerHorse_Implementation(uint8 Op, AHorse* H)
 	case HO_Mount:
 	{
 		if (!H || bMounted || bSitting || bClimbing || InClimbMove() || H->HasRider() || H->IsDown()) return;
+		const TCHAR* Inside = nullptr;
+		if (IsIndoorsOrCave(Inside)) { Skills->Say(2.5f, FColor::Yellow, FString::Printf(TEXT("No horses %s."), Inside)); return; }   // (2026-12-02, owner)
 		if (FVector::Dist2D(H->GetActorLocation(), GetActorLocation()) > JeebHorse::Reach + 150.f) return;   // (lag allowance)
 		ServerSideMount(H);
 		return;

@@ -5,8 +5,8 @@
 // and magic to spare, then sets bOnBroom (replicated to everyone) and puts his movement into flight; the owner's machine and everyone else's
 // follow from OnRep_Broom. The flight itself is UKnightMovement::PhysFlying below, run inside each saved move on both the owner's machine and
 // the server, so they agree: WASD steers on the level, Space (bWantsRise) climbs, Ctrl (bWantsLetGo) sinks, never above BroomCeiling metres over
-// the ground. The server drains the magic bar (Brooms.csv Drain); at 0 it sets bBroomEmpty, the broom slows to a halt and drifts down at
-// BroomDrift, and touching the ground ends the ride. The broom itself is items 930+ (Brooms.csv); Silver Point's stall sells them (Broom.cpp).
+// the ground. The server drains the magic bar (Brooms.csv Drain); see below.
+// (2026-12-02, owner: at 0 the broom vanishes and he falls with normal fall damage; idle he hovers with a small bob; no horses or brooms indoors or in caves.)
 // Also here: the bar's size by Magic level (MagicCap), the per-item spell costs and the flying cost (SpellCostMul), and the orb guard's drain.
 #include "KnightCharacter.h"
 #include "KnightMovement.h"
@@ -18,6 +18,14 @@
 #include "Npc.h"
 #include "Messages.h"
 #include "Terrain.h"
+#include "Caves.h"
+#include "OakHill.h"
+#include "SteeleCreek.h"
+#include "SilverPoint.h"
+#include "RoadHouses.h"
+#include "Horse.h"
+#include "DeepCaves.h"
+#include "UnrealClient.h"
 #include "JeebTuning.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -108,6 +116,8 @@ void AKnightCharacter::ServerToggleBroom_Implementation()
 	UKnightMovement* KM = KnightMove();
 	if (bMounted || bSitting || bClimbing || InClimbMove() || bKnockedDown || Health <= 0.f || (KM && KM->InWater())) { Skills->Say(2.5f, FColor::Yellow, TEXT("You can't call your broom now.")); return; }
 	if (Magic < T.BroomMinMagic) { Skills->Say(2.5f, FColor::Yellow, TEXT("Not enough magic to fly. Let it fill a little.")); return; }
+	const TCHAR* Inside = nullptr;
+	if (IsIndoorsOrCave(Inside)) { Skills->Say(2.5f, FColor::Yellow, FString::Printf(TEXT("No brooms %s."), Inside)); return; }   // (2026-12-02, owner)
 	StartBroomSrv(Row);
 }
 
@@ -187,9 +197,22 @@ void AKnightCharacter::TickBroom(float Dt)
 #endif
 	if (HasAuthority())
 	{
+		// (2026-12-02, owner: "I don't want players to be allowed to use horses or brooms inside buildings or in caves. Troll sprint is okay." Checked four times a second)
+		const TCHAR* Inside = nullptr;
+		RideIndoorT -= Dt;
+		const bool bInsideNow = (bOnBroom || bMounted) && RideIndoorT <= 0.f && IsIndoorsOrCave(Inside);
+		if (RideIndoorT <= 0.f) RideIndoorT = 0.25f;
+		if (bInsideNow && bMounted)
+		{
+			if (Skills) Skills->Say(3.f, FColor::Yellow, FString::Printf(TEXT("No horses %s. You get down."), Inside));
+			ServerSideDismount();
+			UE_LOG(LogTemp, Log, TEXT("JEEBINDOORS %s put off his horse %s at %s"), *GetName(), Inside, *GetActorLocation().ToCompactString());
+		}
+		if (bInsideNow && bOnBroom) UE_LOG(LogTemp, Log, TEXT("JEEBINDOORS %s put off his broom %s at %s"), *GetName(), Inside, *GetActorLocation().ToCompactString());
 		if (bOnBroom)
 		{
 			if (Move && Move->MovementMode != MOVE_Flying) EndBroomSrv(Move->IsMovingOnGround() ? TEXT("landed") : TEXT("left the air"));
+			else if (bInsideNow) { if (Skills) Skills->Say(3.f, FColor::Yellow, FString::Printf(TEXT("No brooms %s. You step off."), Inside)); EndBroomSrv(TEXT("indoors")); }   // (2026-12-02, owner)
 			else if (Health <= 0.f || bKnockedDown || !bIsWizard) EndBroomSrv(TEXT("knocked off"));
 			else
 			{
@@ -207,13 +230,14 @@ void AKnightCharacter::TickBroom(float Dt)
 					Magic = FMath::Max(0.f, Magic - JeebBroom::Row(BroomRow).Drain * FMath::Max(0.f, T.BroomDrainMul) * Dt);
 					MagicUsedAt = GetWorld()->GetTimeSeconds();
 				}
-				if (Magic <= 0.f && !bBroomEmpty)
+				// (2026-12-02, owner: "if the wizard runs out of magic the broom disappears and he falls and takes damage (and potentially to his death)":
+				// no more slowing and drifting down. The ride ends, his movement goes to Falling and TickFall's ordinary fall damage applies on landing)
+				if (Magic <= 0.f)
 				{
-					bBroomEmpty = true;
-					ForceNetUpdate();
-					if (Skills) Skills->Say(3.f, FColor(190, 140, 255), TEXT("Your magic is spent. The broom slows and sinks..."));
-					UE_LOG(LogTemp, Log, TEXT("JEEBBROOM %s out of magic at %s (%.0f m above the ground)"), *GetName(), *GetActorLocation().ToCompactString(),
+					UE_LOG(LogTemp, Log, TEXT("JEEBBROOM %s out of magic at %s (%.0f m above the ground): the broom vanishes"), *GetName(), *GetActorLocation().ToCompactString(),
 						(GetActorLocation().Z - JeebTerrain::HeightAt(GetActorLocation().X, GetActorLocation().Y)) / 100.f);
+					if (Skills) Skills->Say(3.f, FColor(190, 140, 255), TEXT("Your magic is spent. The broom vanishes beneath you!"));
+					EndBroomSrv(TEXT("out of magic"));
 				}
 			}
 		}
@@ -251,7 +275,8 @@ void AKnightCharacter::TickBroom(float Dt)
 				// (once the other wizard has been in the world 22 s, so his machine has seen the flight: the magic set low so it runs out)
 				if (BroomTestStep == 2) Magic = FMath::Max(Magic, 30.f);   // (kept flying while he waits)
 				if (BroomTestStep == 2 && Order.ContainsByPredicate([this](const TWeakObjectPtr<AKnightCharacter>& W) { return W.Get() && W.Get() != this && W->BroomTestT > 22.f; })) { BroomTestStep = 4; Magic = FMath::Min(Magic, 6.f); UE_LOG(LogTemp, Log, TEXT("JEEBBROOMTEST flier magic set to %.0f so it runs out, %.1f m up, speed %.0f"), Magic, Above, Move ? Move->Velocity.Size2D() : 0.f); }
-				if (BroomTestStep == 4 && !bOnBroom) { BroomTestStep = 5; UE_LOG(LogTemp, Log, TEXT("JEEBBROOMTEST PASS landed and stepped off at %s, %.1f m above the ground, falling %.0f cm/s"), *GetActorLocation().ToCompactString(), Above, Move ? Move->Velocity.Z : 0.f); }
+				if (BroomTestStep == 4 && !bOnBroom) { BroomTestStep = 5; BroomTestHealth = Health; UE_LOG(LogTemp, Log, TEXT("JEEBBROOMTEST PASS out of magic: broom gone at %s, %.1f m above the ground, falling %d (mode %d), health %.0f"), *GetActorLocation().ToCompactString(), Above, Move && Move->IsFalling() ? 1 : 0, Move ? int32(Move->MovementMode) : -1, Health); }
+				if (BroomTestStep == 5 && Move && !Move->IsFalling()) { BroomTestStep = 6; UE_LOG(LogTemp, Log, TEXT("JEEBBROOMTEST %s fell and landed: health %.0f (was %.0f), dead %d"), Health < BroomTestHealth ? TEXT("PASS") : TEXT("FAIL"), Health, BroomTestHealth, Health <= 0.f ? 1 : 0); }
 				if (bOnBroom && Tick2 != int32((BroomTestT - Dt) / 2.f))
 					UE_LOG(LogTemp, Log, TEXT("JEEBBROOMTEST flier t %.0f: %.1f m up, speed %.0f across %.0f up, magic %.1f, empty %d"), BroomTestT, Above, Move ? Move->Velocity.Size2D() : 0.f, Move ? Move->Velocity.Z : 0.f, Magic, bBroomEmpty ? 1 : 0);
 			}
@@ -293,6 +318,42 @@ void AKnightCharacter::TickBroom(float Dt)
 							Skills->CountItem(JeebItems::BroomId(0)), Skills->GetItemCount(EItemType::Logs), Skills->GetItemCount(EItemType::Hide), Skills->GetXPTotal(ESkillType::Magic));
 					}
 				}
+				// (2026-12-02) No brooms indoors or in caves: put inside a cave of The Deeps and asked to fly (refused); then up on the broom outside and moved
+				// into the cave (put off); then into a Silver Point building (refused, or noted if that spot reads as outdoors)
+				const TCHAR* InW = nullptr;
+				if (BroomTestStep == 5 && BroomTestT > 34.f && JeebDeep::Mouths().Num() > 0)
+				{
+					BroomTestStep = 6; Magic = MagicCap(); Skills->AddInvItem(JeebItems::BroomId(0), 1);
+					const JeebDeep::FMouth& M = JeebDeep::Mouths()[0];
+					BroomTestSpot = M.At + FVector(M.D.X, M.D.Y, 0.f) * 1500.f + FVector(0.f, 0.f, 120.f);
+					TeleportTo(BroomTestSpot, GetActorRotation(), false, true);
+				}
+				if (BroomTestStep == 6 && BroomTestT > 36.f)
+				{
+					BroomTestStep = 7;
+					const bool bIn = IsIndoorsOrCave(InW);
+					ServerToggleBroom_Implementation();
+					UE_LOG(LogTemp, Log, TEXT("JEEBBROOMTEST %s in the cave (inside %.2f, reads %d %s): T asked, on the broom %d"), !bOnBroom && bIn ? TEXT("PASS") : TEXT("FAIL"), JeebCaves::InsideAt(GetActorLocation()), bIn ? 1 : 0, InW ? InW : TEXT("-"), bOnBroom ? 1 : 0);
+					const JeebDeep::FMouth& M = JeebDeep::Mouths()[0];
+					TeleportTo(M.Outside + FVector(-M.D.X, -M.D.Y, 0.f) * 600.f + FVector(0.f, 0.f, 150.f), GetActorRotation(), false, true);
+				}
+				if (BroomTestStep == 7 && BroomTestT > 38.f) { BroomTestStep = 8; ServerToggleBroom_Implementation(); UE_LOG(LogTemp, Log, TEXT("JEEBBROOMTEST outside the cave: T asked, on the broom %d (inside %.2f)"), bOnBroom ? 1 : 0, JeebCaves::InsideAt(GetActorLocation())); }
+				if (BroomTestStep == 8 && BroomTestT > 40.f) { BroomTestStep = 9; TeleportTo(BroomTestSpot, GetActorRotation(), false, true); }
+				if (BroomTestStep == 9 && BroomTestT > 41.f) { BroomTestStep = 10; UE_LOG(LogTemp, Log, TEXT("JEEBBROOMTEST %s flown into the cave: on the broom %d"), !bOnBroom ? TEXT("PASS") : TEXT("FAIL"), bOnBroom ? 1 : 0); }
+				if (BroomTestStep == 10 && BroomTestT > 42.f && JeebSilver::Plots().Num() > 0)
+				{
+					BroomTestStep = 11;
+					const FVector2D C = JeebSilver::Plots()[0].Centre;
+					BroomTestSpot = FVector(C.X, C.Y, JeebTerrain::HeightAt(C.X, C.Y) + 150.f);
+					TeleportTo(BroomTestSpot, GetActorRotation(), false, true);
+				}
+				if (BroomTestStep == 11 && BroomTestT > 44.f)
+				{
+					BroomTestStep = 12;
+					const bool bIn = IsIndoorsOrCave(InW);
+					ServerToggleBroom_Implementation();
+					UE_LOG(LogTemp, Log, TEXT("JEEBBROOMTEST %s in Silver Point's %s at %s: reads %d %s, on the broom %d"), bIn && !bOnBroom ? TEXT("PASS") : TEXT("NOTE"), JeebSilver::Plots()[0].Id, *GetActorLocation().ToCompactString(), bIn ? 1 : 0, InW ? InW : TEXT("-"), bOnBroom ? 1 : 0);
+				}
 			}
 		}
 		else if (!HasAuthority())
@@ -306,6 +367,13 @@ void AKnightCharacter::TickBroom(float Dt)
 			if (BroomTestStep == 10 && BroomTestT > 13.f) { BroomTestStep = 11; CloseShop(); UE_LOG(LogTemp, Log, TEXT("JEEBBROOMDO my pack holds %d Ashwood Broom"), Skills ? Skills->CountItem(JeebItems::BroomId(2)) : -1); }
 			if (BroomTestStep == 1 && bOnBroom && KM) { KM->bWantsRise = Above < T.BroomCeiling + 5.f && BroomTestT < 40.f; if (!KM->bWantsRise) BroomTestStep = 2; }
 			if (BroomTestStep == 2 && bOnBroom) AddMovementInput(GetActorForwardVector().GetSafeNormal2D(), 1.f);
+			if (BroomTestStep == 2 && bOnBroom && BroomTestT > 30.f && BroomTestT - Dt <= 30.f)   // (2026-12-02: a melee swing in flight, by the key's path and straight to the server: no swing, still on the broom)
+			{
+				StartAttack(EAtkStyle::Slash, 1, 0.f);
+				ServerAttack(uint8(EAtkStyle::Slash), 1, 0.f);
+				UE_LOG(LogTemp, Log, TEXT("JEEBBROOMDO melee asked in flight: swinging here %d, flying %d"), bAttacking ? 1 : 0, Move && Move->MovementMode == MOVE_Flying ? 1 : 0);
+			}
+			if (BroomTestStep == 2 && BroomTestT > 31.f && BroomTestT - Dt <= 31.f) UE_LOG(LogTemp, Log, TEXT("JEEBBROOMDO %s a second after the melee ask: on the broom %d, flying %d"), bOnBroom && Move && Move->MovementMode == MOVE_Flying ? TEXT("PASS") : TEXT("FAIL"), bOnBroom ? 1 : 0, Move && Move->MovementMode == MOVE_Flying ? 1 : 0);
 			if (bOnBroom && Tick2 != int32((BroomTestT - Dt) / 2.f))
 				UE_LOG(LogTemp, Log, TEXT("JEEBBROOMDO t %.0f: %.1f m up, speed %.0f, magic I see %.1f, empty %d"), BroomTestT, Above, Move ? Move->Velocity.Size2D() : 0.f, Magic, bBroomEmpty ? 1 : 0);
 		}
@@ -371,6 +439,30 @@ void AKnightCharacter::TickBroom(float Dt)
 			}
 		}
 		if (bOnBroom && ShotMode.StartsWith(TEXT("fly")) && BroomTestT > 2.f) AddMovementInput(GetActorForwardVector().GetSafeNormal2D(), 1.f);
+		// (2026-12-02) "tilt": side pictures hovering, climbing (Space) and diving (Ctrl), a left-side picture for the hand, then a 120-frame film
+		// of the hover bob with the camera turning round him, then a climb and a dive (smear check): Saved/Shots/broomtilt_*.png
+		if (bOnBroom && ShotMode.StartsWith(TEXT("tilt")))
+		{
+			UKnightMovement* SKM = KnightMove();
+			APlayerController* SPC = Cast<APlayerController>(GetController());
+			const float AboveM = (GetActorLocation().Z - JeebTerrain::HeightAt(GetActorLocation().X, GetActorLocation().Y)) / 100.f;
+			static float Yaw0 = 1e9f; if (Yaw0 > 1e8f) Yaw0 = GetActorRotation().Yaw;
+			const float t = BroomTestT;
+			if (SKM)
+			{
+				SKM->bWantsRise = (t < 4.f && AboveM < 8.f) || (t > 5.f && t < 6.5f) || (t > 14.f && t < 15.2f);
+				SKM->bWantsLetGo = (t > 7.f && t < 8.f) || (t > 15.8f && t < 16.6f);
+			}
+			auto Shot = [&](float At, const TCHAR* Name) { if (t > At && t - Dt <= At) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("broomtilt_%s.png"), Name), false, false); UE_LOG(LogTemp, Log, TEXT("JEEBBROOMSHOT %s at %.1f m, pitch %.1f, body %.1f, vz %.0f"), Name, AboveM, BroomPitchNow, BroomPitchNow - BroomRestPitch, GetVelocity().Z); } };
+			if (SPC && t < 9.f) SPC->SetControlRotation(FRotator(-6.f, Yaw0 + 90.f, 0.f));
+			if (SPC && t >= 9.f && t < 11.f) SPC->SetControlRotation(FRotator(-10.f, Yaw0 - 70.f, 0.f));
+			if (SPC && t >= 11.f) SPC->SetControlRotation(FRotator(-6.f, Yaw0 + 90.f + (t - 11.f) * 25.f, 0.f));
+			Shot(4.8f, TEXT("hover")); Shot(6.2f, TEXT("climb")); Shot(7.8f, TEXT("dive")); Shot(10.f, TEXT("left"));
+			static int32 FilmN = 0;
+			if (t > 12.f && FilmN < 600 && (t < 13.f || (t > 14.3f && t < 16.6f)))
+				FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("broomtilt_film_%03d.png"), FilmN++), false, false);
+			if (t > 17.f && t - Dt <= 17.f) { UE_LOG(LogTemp, Log, TEXT("JEEBBROOMSHOT done, %d film frames"), FilmN); FPlatformMisc::RequestExit(false); }
+		}
 	}
 	// Anyone's machine with -BroomNetDo: what it sees of the other players' brooms, every 3 s
 	if (bNetDo && !HasAuthority() && !IsLocallyControlled() && bOnBroom)
@@ -413,11 +505,49 @@ void AKnightCharacter::UpdateBroomModel()
 	if (USkeletalMeshComponent* Sk = GetMesh(); Sk && Sk->GetBoneIndex(TEXT("Hips")) != INDEX_NONE) Hip = Sk->GetBoneLocation(TEXT("Hips"));
 	// (sprinting, the broom points the way it flies, eased)
 	float Pitch = CVarBroomPitch.GetValueOnGameThread();
-	if (BroomSprinting() && GetVelocity().Size() > 300.f) Pitch = GetVelocity().Rotation().Pitch;
+	BroomRestPitch = Pitch;
+	const FVector V = GetVelocity();
+	if (BroomSprinting() && V.Size() > 300.f) Pitch = V.Rotation().Pitch;
+	// (2026-12-02, owner: "he's facing down if traveling down or facing up if traveling up": out of the sprint too, the broom and his body tilt with the climb or dive,
+	// by the angle of his path, a slow drift counted against BroomTiltFlat so hovering and turning stay level)
+	else Pitch += FMath::RadiansToDegrees(FMath::Atan2(float(V.Z), FMath::Max(float(V.Size2D()), JeebTune::V().BroomTiltFlat)));
+	Pitch = FMath::Clamp(Pitch, -JeebTune::V().BroomTiltMax, JeebTune::V().BroomTiltMax);
 	BroomPitchNow = FMath::FInterpTo(BroomPitchNow, Pitch, FMath::Max(GetWorld()->GetDeltaSeconds(), 0.001f), 8.f);
 	const FRotator Face(BroomPitchNow, GetActorRotation().Yaw, 0.f);
 	BroomModel->SetWorldLocationAndRotation(Hip + Face.Vector() * CVarBroomFwd.GetValueOnGameThread() + FVector(0.f, 0.f, JeebTune::V().BroomSeatUp), Face);
 	BroomModel->SetWorldScale3D(FVector(CVarBroomScale.GetValueOnGameThread()));
+}
+
+// ---------------------------------------------------------------- indoors and caves (2026-12-02, owner: no horses or brooms inside buildings or in caves)
+// The server's test (the same on every machine: everything here is built from fixed seeds). In a cave: JeebCaves::InsideAt (the hill caves and The Deeps)
+// past BroomCaveIn, a few metres in from the mouth. In a building: over a building's footprint (the same towns' lists the snow uses to stay off roofs:
+// Oak Hill, Steele Creek, Silver Point, the roadside houses, the old village huts and cottage) AND under a roof: a line straight up from his head meets
+// something within BroomRoofReach metres, so flying over the rooftops is fine. Where says where, for the HUD line ("indoors" / "in caves").
+bool AKnightCharacter::IsIndoorsOrCave(const TCHAR*& Where) const
+{
+	const auto& T = JeebTune::V();
+	const FVector P = GetActorLocation();
+	if (JeebCaves::InsideAt(P) > T.BroomCaveIn) { Where = TEXT("in caves"); return true; }
+	const float X = P.X, Y = P.Y;
+	bool bFoot = false;
+	if (JeebOakHill::Enabled() && JeebOakHill::InBox(X, Y) && JeebOakHill::OnBuilding(X, Y)) bFoot = true;
+	else if (JeebSteele::InBox(X, Y) && JeebSteele::OnBuilding(X, Y)) bFoot = true;
+	else if (JeebSilver::OnBuilding(X, Y) || JeebRoad::OnBuilding(X, Y)) bFoot = true;
+	else if (FMath::Abs(X) < 9000.f && FMath::Abs(Y) < 9000.f)
+	{
+		const FVector2D P2(X, Y);
+		for (const FVector2D& S : JeebTerrain::HutSites()) if (FVector2D::DistSquared(P2, S) < 480.f * 480.f) bFoot = true;
+		for (const JeebTerrain::FHutDef& H : JeebTerrain::VillageHuts()) if (FVector2D::DistSquared(P2, H.Pos) < 480.f * 480.f) bFoot = true;
+	}
+	if (!bFoot) return false;
+	FHitResult Hit;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(JeebRoof), false, this);
+	if (RideHorse) Q.AddIgnoredActor(RideHorse);
+	const FVector From = P + FVector(0.f, 0.f, 60.f);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, From, From + FVector(0.f, 0.f, T.BroomRoofReach * 100.f), ECC_Visibility, Q)) return false;
+	if (Cast<APawn>(Hit.GetActor())) return false;
+	Where = TEXT("indoors");
+	return true;
 }
 
 // ---------------------------------------------------------------- the flight (inside each move: the owner's machine and the server agree)

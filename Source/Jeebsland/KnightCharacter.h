@@ -1298,6 +1298,11 @@ protected:
 	float BroomTestT = 0.f; int32 BroomTestStep = 0;
 	float FishTestT = 0.f;
 	float BroomPitchNow = 6.f;   // (the broom model's eased pitch)
+	float BroomRestPitch = 6.f;  // (2026-12-02: the broom's pitch at rest, jeeb.Broom.Pitch; the body tilts by BroomPitchNow less this)
+	float RideIndoorT = 0.f;
+	float BroomTestHealth = 0.f; FVector BroomTestSpot = FVector::ZeroVector;   // (tests)     // (the server: the next indoors-or-cave check for a rider)
+public:
+	bool IsIndoorsOrCave(const TCHAR*& Where) const;   // (2026-12-02, owner: no horses or brooms indoors or in caves; KnightCharacterBroom.cpp)
 };
 
 // The playable troll (2026-11-19): the knight's pawn in troll mode (KnightCharacterTroll.cpp). AKnightGameMode gives one to a player who
