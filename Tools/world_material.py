@@ -31,7 +31,7 @@ ROCK_AVERAGE = palette.rgb("RockFar")   # what the stone fades to far away: a da
                                        # them, read lavender or pink-beige against the green hills)
 ROCK_PHOTO_GAIN = (2.2, 2.1, 2.0)   # (rock_face is dark rust: desaturated 70% then brightened to about the old stone's level)
 ROCK_TINT = (1.0, 1.0, 1.0)   # the RockTint parameter's default
-MOOR_HEATHER = (0.098, 0.060, 0.086)   # the moor's heather from a distance: a dusky purple-brown (2026-11-25)
+MOOR_HEATHER = (0.056, 0.060, 0.024)   # the moor's heather patches: a muted dark olive green-brown (was a dusky purple-brown 0.098, 0.060, 0.086 until 2026-12-02; owner: pink-purple blotches on grass and rock tops)
 MOOR_TAWNY = (0.118, 0.118, 0.058)      # and its tawny deer grass: a dry gold-brown
 PALE_ROCK = (2.25, 2.2, 2.05)          # the Pale Cove's and the Needles' stone: the same rock greyed and about twice as light
 EARTH_BALANCE = palette.rgb("Earth")   # T_Dirt (average linear 0.069, 0.036, 0.016: dark rust) times this averages a light packed tan
@@ -235,6 +235,10 @@ def build_ground(grass_tex, dirt_tex, rock_tex, patches):
     moor_v = g.mask(uv1m, False, True)
     m_edge = g.addn(g.mul(g.add(rag, -0.5), 0.7), g.mul(g.add(med, -0.5), 0.5))
     hea = g.sat(g.mul(g.add(g.addn(moor_v, m_edge), -0.22), 2.6))
+    # (2026-12-02, owner: pink-purple blotches on the grass patches of rock tops: the fine mesh's wall points carry V = 1 + paleness
+    # (WorldTerrain.cpp), which read here as full heather. A V of 1 or more is a wall (a drift's own plateau of exactly 1 is lost: its
+    # colour is now close to the grass, so it does not show): never heather there.)
+    hea = g.muln(hea, g.one(unreal.MaterialExpressionOneMinus, g.ramp(moor_v, 0.999, 0.9995)))
     taw = g.sat(g.mul(g.add(g.addn(g.mul(moor_v, -1.0), m_edge), -0.22), 2.6))
     m_shade = g.muln(g.lerpc(0.78, 1.22, medm), g.lerpc(0.62, 1.38, rag))   # (light and shade at 10 m, and clumps at 1.5-4 m: heather is never one flat colour)
     grass = g.lerp(grass, g.muln(g.c3(MOOR_HEATHER), m_shade), g.mul(hea, 0.86))
@@ -497,7 +501,10 @@ def build_stone(rock_tex, patches):
     col = g.lerp(side, top, g.ramp(nz, 0.45, 0.75))
     col = g.muln(col, g.vector("Tint", (1.0, 1.0, 1.0)))
     moss = g.mul(g.muln(g.ramp(nz, 0.6, 0.9), g.mask(g.tex(patches, g.mul(g.mask(wp, True, True), 1.0 / 90.0)), True, False)), 0.45)
+    snow_gate = g.muln(g.ramp(wz, 3800.0, 4800.0), g.ramp(g.mask(wp, True, False), 29000.0, 33000.0))   # (above the snow line: snow, not moss; 2026-12-02)
+    moss = g.muln(moss, g.one(unreal.MaterialExpressionOneMinus, snow_gate))
     col = g.lerp(col, palette.grade_plant_extra(mat, palette.colour(mat, "Moss")), moss)
+    col = g.lerp(col, palette.colour(mat, "Snow"), g.mul(g.muln(snow_gate, g.ramp(nz, 0.3, 0.8)), 0.95))
     g.out(palette.grade_world(mat, col), unreal.MaterialProperty.MP_BASE_COLOR)
     g.out(g.c(0.85), unreal.MaterialProperty.MP_ROUGHNESS)
     g.out(g.c(0.25), unreal.MaterialProperty.MP_SPECULAR)
@@ -571,12 +578,22 @@ def build_boulder(rock_tex, patches):
     fleck = g.muln(g.ramp(fine, 0.72, 0.8), g.mul(up, 0.35))   # small scattered flecks beyond the patches
     moss_a = g.sat(g.addn(moss_a, fleck))
     n2 = mid
+    # Snow instead of moss on the mountain (2026-12-02, owner: "snow on them instead of moss"): above the ground's snow line
+    # (JeebOpen::SnowFrom 4500 cm, OpenWorld.h) and east of X 29000..33000 (where snow lies at all) the moss is gone and the rock tops and
+    # ledges wear white: patchy low down, nearly solid by 65 m, thinner on steep sides.
+    wpx = g.mask(wp, True, False)
+    snow_gate = g.muln(g.ramp(wz, 3800.0, 4800.0), g.ramp(wpx, 29000.0, 33000.0))
+    moss_a = g.muln(moss_a, g.one(unreal.MaterialExpressionOneMinus, snow_gate))
+    zr = g.ramp(wz, 4000.0, 6500.0)
+    sfield = g.addn(g.addn(zr, g.mul(up, 0.6)), g.addn(g.mul(g.add(mid, -0.5), 0.45), g.mul(g.add(big, -0.5), 0.35)))
+    snow_a = g.muln(g.ramp(g.add(sfield, -0.5), 0.0, 0.3), snow_gate)
     moss_c = g.lerp(g.c3((0.06, 0.07, 0.045)), g.c3((0.1, 0.115, 0.065)), fine)   # dark, muted olive with lighter tufts
     col = g.lerp(col, palette.grade_plant_extra(mat, moss_c), g.mul(moss_a, 0.75))
+    col = g.lerp(col, palette.colour(mat, "Snow"), g.mul(snow_a, 0.95))
     g.out(palette.grade_world(mat, col), unreal.MaterialProperty.MP_BASE_COLOR)
     if nrm_t is not None:
         g.out(g.tex(nrm_t, uv, normal=True), unreal.MaterialProperty.MP_NORMAL)
-    g.out(g.lerpc(0.82, 0.95, moss_a), unreal.MaterialProperty.MP_ROUGHNESS)
+    g.out(g.lerp(g.lerpc(0.82, 0.95, moss_a), g.c(0.6), snow_a), unreal.MaterialProperty.MP_ROUGHNESS)
     g.out(g.c(0.3), unreal.MaterialProperty.MP_SPECULAR)
     finish(mat, "M_Boulder")
     sm = unreal.EditorAssetLibrary.load_asset("/Game/TownDecor/SM_BoulderMossy")
