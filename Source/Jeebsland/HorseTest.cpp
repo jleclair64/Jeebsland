@@ -251,7 +251,7 @@ struct FHorseTestDriver
 			static TWeakObjectPtr<AHorse> Steed; static float D1 = 0.f, Hp0f = 0.f;
 			if (JeebPvp::Zones().Num() == 0 || !K2) { Check(false, TEXT("a PvP zone and a second player for the arrow check")); Stage = 900; return; }
 			const JeebPvp::FZone& Z = JeebPvp::Zones()[0];
-			const FVector2D Mid = (Z.Min + Z.Max) * 0.5f;
+			const FVector2D Mid = Z.Inside();   // (a spot well inside the outline)
 			if (Sub == 0)
 			{
 				AHorse* W2 = nullptr;

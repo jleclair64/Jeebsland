@@ -17,8 +17,14 @@ namespace JeebPvp
 	struct FZone
 	{
 		FString Name, Title;
-		FVector2D Min, Max;   // cm, world X (north) and Y (east)
+		FVector2D Min, Max;   // cm, world X (north) and Y (east): the rectangle, or the outline's bounding box
 		float SignEvery = 0.f;   // cm between the warning signs along its edge, 0 none
+		TArray<FVector2D> Poly;   // (2026-12-02) the outline, cm, from Content/Data/PvpZonePoints.csv; empty: the rectangle Min..Max
+		bool Contains(float X, float Y) const;   // the box first, then the outline (even-odd test)
+		// The edge as a closed loop of corners, wound so that +90 degrees yaw from each step points out of the zone
+		TArray<FVector2D> Loop() const;
+		// A spot well inside (40 m from the edge in every direction), the nearest such to the middle of its box (tests)
+		FVector2D Inside() const;
 	};
 	const TArray<FZone>& Zones();
 	// The zone this spot lies in (X, Y in cm), or INDEX_NONE; the index is into Zones()
