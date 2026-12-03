@@ -222,6 +222,8 @@ void ADayNight::BeginPlay()
 		OldDirExponent = FC->DirectionalInscatteringExponent;
 		OldDirStart = FC->DirectionalInscatteringStartDistance;
 		OldFalloff = FC->FogHeightFalloff;
+		InitAmbient = FC->SkyAtmosphereAmbientContributionColorScale;
+		InitSkyCapture = FC->SkyLightCaptureAffectsHeightFogStrength;
 		break;
 	}
 	for (TActorIterator<AActor> It(World); It; ++It)
@@ -494,16 +496,37 @@ void ADayNight::TickLook(float High)
 			FLinearColor Haze = FMath::Lerp(DayHaze, NightHaze, Night * Night);
 			const float L = Haze.GetLuminance();
 			Haze = FMath::Lerp(Haze, FLinearColor(L * 0.95f, L, L * 1.06f), Storm * FMath::Clamp(JeebTune::V().FogGrey, 0.f, 1.f));
+			// (2026-12-02, owner: "all of the sky to look white and none to look red") in Silver Point's fog or snowfall, or a storm up
+			// there, the haze is a plain white-grey at any hour (dimmer at night), takes none of the sky's or the low sun's colour, and
+			// covers the sky too: the height fog's 4 km cutoff, which keeps the far sky clear of haze, is off while it lasts
+			const float White = FMath::Clamp(FMath::Max(Storm, AOpenWorld::SilverMistNow), 0.f, 1.f);
+			Haze = FMath::Lerp(Haze, FLinearColor(L, L, L * 1.03f), White);
+			WhiteNow = White;
 			FC->SetFogInscatteringColor(Haze * (1.f - 0.97f * ACaves::CameraInside));   // (0.85 until 2026-11-28: the Deeps' dark passages showed a blue haze)   // (inside a cave the air between is dark, Caves.h)
-			const float Mist = FMath::Max(Storm, 0.7f * AOpenWorld::SilverMistNow);   // (2026-11-28: Silver Point's summit fog, the same air, a little thinner)
+			const float Mist = FMath::Max3(Storm, 0.7f * AOpenWorld::SilverMistNow, AOpenWorld::HighHazeNow);   // (2026-12-02: and the always-on haze from Silver Point's height up)   // (2026-11-28: Silver Point's summit fog, the same air, a little thinner)
 			FC->SetFogHeightFalloff(FMath::Lerp(OldFalloff, JeebTune::V().FogFalloff, Mist));
 			FC->SetStartDistance(FMath::Lerp(HazeStart.GetValueOnGameThread(), 0.f, Mist));
 		}
 		// Looking toward the sun the haze takes on its colour, most at the low sun (the golden hour)
 		const FLinearColor SunCol = SunNow;
-		FC->SetDirectionalInscatteringColor(SunCol * (SunGlow.GetValueOnGameThread() * FMath::Lerp(0.3f, 0.1f, High) * (1.f - Night * Night) * (1.f - 0.8f * Storm) * (1.f - ACaves::CameraInside)));   // (none at night, little in a storm, none in a cave)
+		FC->SetDirectionalInscatteringColor(SunCol * (SunGlow.GetValueOnGameThread() * FMath::Lerp(0.3f, 0.1f, High) * (1.f - Night * Night) * (1.f - 0.8f * Storm) * (1.f - WhiteNow) * (1.f - ACaves::CameraInside)));   // (none at night, little in a storm, none in a cave or Silver Point's white fog)
 		FC->SetDirectionalInscatteringExponent(6.f);
 		FC->SetDirectionalInscatteringStartDistance(4000.f);
+		{
+			static IConsoleVariable* BlackOn = IConsoleManager::Get().FindConsoleVariable(TEXT("jeeb.Sky.Black"));
+			const bool bBlack = BlackOn && BlackOn->GetInt() != 0;
+			const float Cut = WhiteNow > 0.02f ? 0.f : 400000.f;   // (0: no cutoff, the sky behind is fogged too)
+			bool bDirty = false;
+			if (FC->FogCutoffDistance != Cut) { FC->FogCutoffDistance = Cut; bDirty = true; }
+			if (!bBlack)   // (LOW's black sky sets these itself, TickBlackSky)
+			{
+				const FLinearColor Amb = FMath::Lerp(InitAmbient, FLinearColor::Black, WhiteNow);
+				const float Cap = InitSkyCapture * (1.f - WhiteNow);
+				if (!FC->SkyAtmosphereAmbientContributionColorScale.Equals(Amb, 0.01f)) { FC->SkyAtmosphereAmbientContributionColorScale = Amb; bDirty = true; }
+				if (!FMath::IsNearlyEqual(FC->SkyLightCaptureAffectsHeightFogStrength, Cap, 0.01f)) { FC->SkyLightCaptureAffectsHeightFogStrength = Cap; bDirty = true; }
+			}
+			if (bDirty) FC->MarkRenderStateDirty();
+		}
 	}
 	if (USkyAtmosphereComponent* SA = Atmosphere.Get())
 	{
@@ -851,7 +874,7 @@ void ADayNight::TickBlackSky()
 	// the haze: darker (it blends into the black) and starting close by; no sky-blue aerial perspective on the dome
 	if (UExponentialHeightFogComponent* FC = Fog.IsValid() ? Fog->GetComponent() : nullptr)
 	{
-		FC->SetFogInscatteringColor(FC->FogInscatteringLuminance * FMath::Clamp(JeebBlackSky::HazeMul.GetValueOnGameThread(), 0.f, 1.f));
+		FC->SetFogInscatteringColor(FC->FogInscatteringLuminance * FMath::Lerp(FMath::Clamp(JeebBlackSky::HazeMul.GetValueOnGameThread(), 0.f, 1.f), 1.f, WhiteNow));   // (2026-12-02: Silver Point's white fog stays white under the black sky)
 		FC->SetDirectionalInscatteringColor(FC->DirectionalInscatteringLuminance * FMath::Clamp(JeebBlackSky::HazeMul.GetValueOnGameThread(), 0.f, 1.f));
 		if (Storm < 0.01f && AOpenWorld::SilverMistNow < 0.01f) FC->SetStartDistance(JeebBlackSky::HazeStart.GetValueOnGameThread());
 	}

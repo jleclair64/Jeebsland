@@ -27,10 +27,17 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "UObject/ConstructorHelpers.h"
+#include "JeebTuning.h"
+#include "WorldMap.h"
+#include "Engine/Engine.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 
 float AOpenWorld::SnowNow = 0.f;
 float AOpenWorld::StormNow = 0.f;
 float AOpenWorld::SilverMistNow = 0.f;
+float AOpenWorld::HighHazeNow = 0.f;
 
 namespace
 {
@@ -435,6 +442,7 @@ void AOpenWorld::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	TickRoadWalk(DeltaSeconds);
+	TickSinkScan();
 	UWorld* W = GetWorld();
 	APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;   // (this machine's own view: looks only)
 	if (!PC || !PC->PlayerCameraManager || !Flakes || Flake.Num() == 0) return;
@@ -456,6 +464,7 @@ void AOpenWorld::Tick(float DeltaSeconds)
 	SnowNow = Force >= 0.f ? FMath::Min(Force, 1.f) : JeebOpen::Snowing(Clock);
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
 	const FVector Fwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
+	HighHazeNow = FMath::Clamp(JeebTune::V().HighHaze, 0.f, 1.f) * JeebOpen::StormAlt(Cam.Z) * (1.f - ACaves::CameraInside);   // (2026-12-02, owner: the view-limiting fog only from Silver Point's height, but always there)
 	StormNow = SnowNow * JeebOpen::StormAlt(Cam.Z) * (1.f - ACaves::CameraInside);   // (none inside a cave)   // (the storm where the camera is: ADayNight thickens the fog with it)
 	// (2026-11-22, owner: "Why is it snowing in Oak hill? Snow only supposed to fall in snowy areas") the flakes show only where snow lies on
 	// the ground round the camera (JeebOpen's snow map, sampled at five spots 25 m apart twice a second), fading in over the snow's edge
@@ -473,7 +482,7 @@ void AOpenWorld::Tick(float DeltaSeconds)
 #if !UE_BUILD_SHIPPING
 	if (!bLaddersChecked && GetWorld()->GetTimeSeconds() > 8.f) { bLaddersChecked = true; CheckSilverLadders(); }
 #endif
-	const float Amount = FMath::Max(CoverNow * SnowNow * JeebOpen::StormAlt(Cam.Z), SilverSnowNow) * FMath::Clamp(CVarSnowAmount.GetValueOnGameThread(), 0.f, 2.f);
+	const float Amount = FMath::Max(CoverNow * SnowNow * JeebWorld::Smooth(JeebTune::V().FlakeFromM * 100.f, FMath::Max(JeebTune::V().FlakeFromM * 100.f + 100.f, JeebTune::V().FlakeToM * 100.f), Cam.Z), SilverSnowNow) * FMath::Clamp(CVarSnowAmount.GetValueOnGameThread(), 0.f, 2.f);
 	const int32 Want = FMath::Clamp(FMath::RoundToInt(NumFlakes * Amount), 0, NumFlakes);
 	if (Want == 0 && Shown == 0) return;
 	const float SizeK = FMath::Clamp(CVarSnowSize.GetValueOnGameThread(), 0.2f, 4.f);
@@ -532,6 +541,7 @@ void AOpenWorld::TickSilverWeather(float Dt, double Clock, const FVector& Cam)
 	// (round 2) the mist banks, and the height fog thickened while the camera is in the fog on the top or its upper slopes
 	TickSilverMist(Fog * FMath::Clamp(CVarSilverFog.GetValueOnGameThread(), 0.f, 2.f), Cam);
 	SilverMistNow = Fog * JeebWorld::Smooth(20000.f, 12000.f, D) * JeebWorld::Smooth(JeebOpen::SilverTop - 6000.f, JeebOpen::SilverTop - 2000.f, Cam.Z) * (1.f - ACaves::CameraInside) * FMath::Clamp(CVarSilverFog.GetValueOnGameThread(), 0.f, 1.5f);
+	SilverMistNow = FMath::Max(SilverMistNow, FMath::Clamp(SilverSnowNow / 0.85f, 0.f, 1.f));   // (2026-12-02, owner: in the summit snowfall too the whole sky is fog white, DayNight)
 	if (!SilverFog)
 	{
 		SilverFog = NewObject<ULocalFogVolumeComponent>(this, TEXT("SilverFog"));
@@ -812,9 +822,14 @@ void AOpenWorld::BuildSilverGround()
 {
 	const JeebOpen::FSite* S = JeebSilver::Site();
 	if (!S || JeebSilver::Plots().Num() == 0 || IsNetMode(NM_DedicatedServer)) return;
-	const float Step = 100.f, Half = 6400.f, Lift = 14.f;   // (14 cm: over the knolls the world's 2 m triangles poked through 8 cm as thin white zigzags)
-	const int32 N = FMath::RoundToInt(2.f * Half / Step);
-	const FVector2D O = S->Pos - FVector2D(Half, Half);
+	// (2026-12-02, owner: "Why is the troll sinking into the ground at Silver Point? The NPCs are sinking too": feet stand on the solid
+	// world ground, and the cobbles were drawn 14 cm over it, so every boot sank 14 cm. Now the disc's 1 m grid is laid on the 2 m
+	// ground's own grid points with the same diagonal, so each of its triangles lies in the ground's plane, and it needs only 3 cm.)
+	const float Step = 100.f, Half = 6400.f, Lift = 3.f;   // (14 until 2026-12-02: over the knolls the 2 m triangles poked through 8 cm, the disc being off their grid)
+	const int32 N = FMath::RoundToInt(2.f * Half / Step) + 2;
+	FVector2D O = S->Pos - FVector2D(Half, Half);
+	if (const JeebTerrain::FFinePatch* Fp = JeebTerrain::FinePatchAt(S->Pos.X, S->Pos.Y))   // (on the 2 m grid)
+		O = FVector2D(Fp->X0 + FMath::FloorToFloat((O.X - Fp->X0) / JeebTerrain::FineStep) * JeebTerrain::FineStep, Fp->Y0 + FMath::FloorToFloat((O.Y - Fp->Y0) / JeebTerrain::FineStep) * JeebTerrain::FineStep);
 	TArray<FVector> V, Nrm; TArray<FVector2D> UV; TArray<FLinearColor> Col; TArray<int32> Tri;
 	const int32 W = N + 1;
 	V.Reserve(W * W); Nrm.Reserve(W * W); UV.Reserve(W * W); Col.Reserve(W * W);
@@ -909,4 +924,87 @@ void AOpenWorld::BuildSilverGround()
 	}
 	else UE_LOG(LogTemp, Warning, TEXT("JEEBSILVER missing /Game/TownLab/M_TL_Ground: no cobbles"));
 	UE_LOG(LogTemp, Log, TEXT("JEEBSILVER cobbles: %d cells, %d triangles"), Cells, Tri.Num() / 3);
+}
+
+// -SilverSinkScan (test builds, 2026-12-02, owner: "Why is the troll sinking into the ground at Silver Point? The NPCs are sinking too"):
+// at 20 s and 45 s, traces straight down over the village and the mountain's upper slopes (2 m grid, 140 m round the middle) and
+// compares the solid ground hit with the drawn ground (DrawnHeight) and the height function; then every character within 300 m:
+// where his feet are, the solid under him, the drawn ground there and the lowest point of his drawn mesh. Logs JEEBSINK.
+void AOpenWorld::TickSinkScan()
+{
+#if !UE_BUILD_SHIPPING
+	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("SilverSinkScan"));
+	static int32 Done = 0;
+	if (!bOn || Done >= 2) return;
+	const float T = GetWorld()->GetTimeSeconds();
+	static bool bMoved = false;
+	if (!bMoved && T > 12.f) { bMoved = true; const FVector2D M = JeebOpen::SilverMid(); if (APlayerController* PC = GetWorld()->GetFirstPlayerController()) if (APawn* P = PC->GetPawn()) P->TeleportTo(FVector(M.X + 1500.f, M.Y + 300.f, JeebTerrain::HeightAt(M.X + 1500.f, M.Y + 300.f) + 300.f), FRotator::ZeroRotator); }
+	if (T < (Done == 0 ? 20.f : 45.f)) return;
+	++Done;
+	const FVector2D Mid = JeebOpen::SilverMid();
+	UWorld* W = GetWorld();
+	FCollisionQueryParams Q(TEXT("JeebSink"), true);
+	for (TActorIterator<APawn> It(W); It; ++It) Q.AddIgnoredActor(*It);
+	int32 N = 0, Miss = 0, Over10 = 0, Over30 = 0, Over100 = 0, Under10 = 0, HOver30 = 0;
+	double Sum = 0.0;
+	struct FBad { float D; FVector P; FString What; };
+	TArray<FBad> Worst;
+	TMap<FString, int32> Hits;
+	int32 VilN = 0, VilOver = 0, VilOver30 = 0, VilUnder = 0; double VilSum = 0.0; float VilMin = 0.f; FVector VilMinAt = FVector::ZeroVector;
+	for (float X = Mid.X - 14000.f; X <= Mid.X + 14000.f; X += 200.f)
+		for (float Y = Mid.Y - 14000.f; Y <= Mid.Y + 14000.f; Y += 200.f)
+		{
+			if (FVector2D::DistSquared(FVector2D(X, Y), Mid) > FMath::Square(14000.f)) continue;
+			const float Hd = JeebTerrain::DrawnHeight(X, Y), Hh = JeebTerrain::HeightAt(X, Y);
+			FHitResult H;
+			if (!W->LineTraceSingleByChannel(H, FVector(X, Y, Hh + 4000.f), FVector(X, Y, Hh - 6000.f), ECC_Pawn, Q)) { ++Miss; continue; }
+			++N;
+			const FString What = H.GetComponent() ? FString::Printf(TEXT("%s.%s"), *GetNameSafe(H.GetActor()), *H.GetComponent()->GetName()) : TEXT("?");
+			Hits.FindOrAdd(FString::Printf(TEXT("%s/%s"), H.GetActor() ? *H.GetActor()->GetClass()->GetName() : TEXT("?"), H.GetComponent() ? *H.GetComponent()->GetClass()->GetName() : TEXT("?")))++;
+			const float D = Hd - H.ImpactPoint.Z;   // + : the solid lies under the drawn ground (feet sink)
+			Sum += D;
+			if (D > 10.f) ++Over10; if (D > 30.f) ++Over30; if (D > 100.f) ++Over100; if (D < -10.f) ++Under10;
+			if (Hh - H.ImpactPoint.Z > 30.f) ++HOver30;
+			const float Rm = FVector2D::Distance(FVector2D(X, Y), Mid) / 100.f;
+			if (Rm < 75.f) { ++VilN; VilSum += D; if (D < -10.f) ++VilOver; if (D < -30.f) ++VilOver30; if (D > 10.f) ++VilUnder; if (D < VilMin) { VilMin = D; VilMinAt = H.ImpactPoint; } }
+			if (D > 10.f) { Worst.Add({ D, H.ImpactPoint, What }); }   // (only where the solid is under the drawn ground: the cliff's moved wall points stand out the other way and are expected)
+		}
+	Worst.Sort([](const FBad& A, const FBad& B) { return A.D > B.D; });
+	UE_LOG(LogTemp, Display, TEXT("JEEBSINK middle %.0f %.0f, top %.0f"), Mid.X, Mid.Y, JeebOpen::SilverTop);
+	UE_LOG(LogTemp, Display, TEXT("JEEBSINK village (75 m): %d points, drawn minus solid mean %.1f cm; solid over DrawnHeight by >10 cm %d, >30 cm %d; under by >10 cm %d; most over %.0f cm at %.0f %.0f %.0f"), VilN, VilN ? VilSum / VilN : 0.0, VilOver, VilOver30, VilUnder, VilMin, VilMinAt.X, VilMinAt.Y, VilMinAt.Z);
+	UE_LOG(LogTemp, Display, TEXT("JEEBSINK ground scan at %.0f s: %d points (%d missed), drawn minus solid mean %.1f cm; solid under drawn by >10 cm %d, >30 cm %d, >1 m %d; over drawn by >10 cm %d; HeightAt over solid by >30 cm %d"),
+		T, N, Miss, N ? Sum / N : 0.0, Over10, Over30, Over100, Under10, HOver30);
+	for (const TPair<FString, int32>& P : Hits) UE_LOG(LogTemp, Display, TEXT("JEEBSINK hit %s x%d"), *P.Key, P.Value);
+	for (int32 i = 0; i < FMath::Min(15, Worst.Num()); ++i)
+		UE_LOG(LogTemp, Display, TEXT("JEEBSINK worst %.0f cm at %.0f %.0f %.0f (%.0f m from the middle) on %s"), Worst[i].D, Worst[i].P.X, Worst[i].P.Y, Worst[i].P.Z, FVector2D::Distance(FVector2D(Worst[i].P), Mid) / 100.f, *Worst[i].What);
+	for (TActorIterator<ACharacter> It(W); It; ++It)
+	{
+		ACharacter* C = *It;
+		const FVector L = C->GetActorLocation();
+		if (FVector2D::Distance(FVector2D(L), Mid) > 30000.f) continue;
+		const float Half = C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		FCollisionQueryParams Q2(TEXT("JeebSink2"), true, C);
+		FHitResult H;
+		const bool bHit = W->LineTraceSingleByChannel(H, L, L - FVector(0.f, 0.f, Half + 3000.f), ECC_Pawn, Q2);
+		float MeshLow = 0.f;
+		if (C->GetMesh()) MeshLow = C->GetMesh()->Bounds.GetBox().Min.Z;
+		UE_LOG(LogTemp, Display, TEXT("JEEBSINK char %s at %.0f %.0f: feet %.0f, solid %s, drawn %.0f (feet minus drawn %.0f cm), mesh origin %.0f cm over feet, mesh bounds low %.0f cm over feet, moving %d"),
+			*C->GetName(), L.X, L.Y, L.Z - Half, bHit ? *FString::Printf(TEXT("%.0f"), H.ImpactPoint.Z) : TEXT("none"), JeebTerrain::DrawnHeight(L.X, L.Y), L.Z - Half - JeebTerrain::DrawnHeight(L.X, L.Y),
+			C->GetMesh() ? C->GetMesh()->GetComponentLocation().Z - (L.Z - Half) : 0.f, MeshLow - (L.Z - Half), C->GetCharacterMovement() ? int32(C->GetCharacterMovement()->MovementMode) : -1);
+	}
+	int32 NpcN = 0;
+	for (TActorIterator<AActor> It(W); It; ++It)
+	{
+		AActor* A = *It;
+		if (A->IsA<ACharacter>() || !A->GetClass()->GetName().Contains(TEXT("Npc"))) continue;
+		const FVector L = A->GetActorLocation();
+		if (FVector2D::Distance(FVector2D(L), Mid) > 9000.f || ++NpcN > 25) continue;
+		FCollisionQueryParams Q2(TEXT("JeebSink3"), true, A);
+		FHitResult H;
+		const bool bHit = W->LineTraceSingleByChannel(H, L + FVector(0.f, 0.f, 300.f), L - FVector(0.f, 0.f, 3000.f), ECC_Pawn, Q2);
+		const FBox B = A->GetComponentsBoundingBox(false);
+		UE_LOG(LogTemp, Display, TEXT("JEEBSINK npc %s at %.0f %.0f: actor z %.0f, solid %s (actor minus solid %.0f cm), drawn %.0f, body bounds low %.0f"),
+			*A->GetName(), L.X, L.Y, L.Z, bHit ? *FString::Printf(TEXT("%.0f"), H.ImpactPoint.Z) : TEXT("none"), bHit ? L.Z - H.ImpactPoint.Z : 0.f, JeebTerrain::DrawnHeight(L.X, L.Y), B.IsValid ? B.Min.Z : 0.f);
+	}
+#endif
 }

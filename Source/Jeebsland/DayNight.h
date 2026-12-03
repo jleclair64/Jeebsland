@@ -68,6 +68,9 @@ private:
 	FLinearColor OldDirGlow = FLinearColor::Black;   // the map's own sun glow in the haze (for -OldLook)
 	float OldDirExponent = 4.f, OldDirStart = 10000.f, OldAerialStart = 0.1f;
 	float OldFalloff = 0.2f;   // the map's own height fog fall-off (a snowstorm flattens it)
+	float WhiteNow = 0.f;   // (2026-12-02) 0 .. 1: Silver Point's fog, snowfall or storm round the camera: the haze goes plain white and covers the sky
+	FLinearColor InitAmbient = FLinearColor::White;   // the height fog's own sky-colour settings, eased off in the white fog
+	float InitSkyCapture = 1.f;
 	float ContactNow = -1.f;   // the sun's contact shadow length last set (it is only re-sent when it changes)
 	float DfNow = -1.f;        // the sun's distance field shadow reach last set, m (jeeb.Shadow.DF)
 	float FarNow = -1.f;      // the sun's far shadow cascade reach last set, m (jeeb.Shadow.Far)
