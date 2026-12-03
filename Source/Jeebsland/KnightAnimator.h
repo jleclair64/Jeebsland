@@ -354,6 +354,7 @@ private:
 	float TrollClubSwing(const JeebAnim::FInput& In, FPose& B, float& OutBlend, bool b2);   // the troll's club blows; returns 1 (the left hand holds the haft)
 	void TrollClubCarry(const JeebAnim::FInput& In, FPose& B);   // at ease, the club carried on his right shoulder, head up (2026-11-29)
 	void TrollStandTall(FPose& B, float LeanDeg, float W);       // his trunk measured and turned upright: the swing's base (2026-11-29)
+	void TrollStride(FPose& B, float Mul, const FVector& DirM, float Speed, float Dt);   // his longer strides at a slower step rate (2026-12-02, KnightAnimatorTroll.cpp)
 	void TrollClubClear(FPose& B);   // the troll's right hand pushed out until the held club clears his belly (the knight's cuts on his body)
 	bool bTrollOldSwing = false;     // (test builds, -TrollOldSwing: the 2026-11-21 two-handed club blows)
 	bool bTrollKnightSwing = false;  // (test builds, -TrollKnightSwing: the knight's own sword cuts on him, as 2026-11-22/23)
@@ -365,6 +366,8 @@ private:
 	void TrollSackHand(const JeebAnim::FInput& In, FPose& B);          // the left fist held a little out and forward, round the sack's neck
 	float TrollThrowW = 0.f;   // how far the throw's pose is on (eased)
 	float TrollSackW = 0.f;    // how far the sack's carrying arm is on (eased; 2026-11-24)
+	float TrollStrideDrop = 0.f;   // cm his hips are sunk for the long stride (eased)
+	FVector TrollPlantPrev = FVector::ZeroVector; int32 TrollPlantFoot = -1; float TrollSlideSum = 0.f, TrollSlideT = 0.f; int32 TrollSlideN = 0;   // (the foot-slide log)
 	uint8 TrollThrowMode = 0; float TrollThrowT = 0.f, TrollThrowC = 0.f;   // the wind-up or throw being shown, kept while its pose fades out (2026-11-24)
 	FTransform TrollFistWorld(bool bLeft, float AlongBlade) const;   // the hole of his drawn fist, from his own mesh's hand bone
 	void WearTroll(int32 Piece, int32 Tier);

@@ -1109,6 +1109,7 @@ private:
 	float BowAimAlpha = 0.f;       // the aiming pose and camera, eased in and out
 	float BowCamAlpha = 0.f;
 	float CastCamAlpha = 0.f;   // (the wand or staff in hand: the camera slides right so the wizard is left of the reticle)
+	float RockCamAlpha = 0.f;   // (the troll's rocks in hand: the camera slides right so he stands left of the reticle, Tuning.ini TrollRockCamSide; local only)
 	int32 ArrowPick = 0;           // the arrows picked in the arrow slot (when you still have some)
 public:
 	// Free climbing and the mantle (2026-11-12): the movement component is KnightMovement.h; the knight's side is KnightCharacterClimb.cpp

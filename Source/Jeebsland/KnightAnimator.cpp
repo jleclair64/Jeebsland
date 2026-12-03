@@ -543,6 +543,18 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 		static float LogT = 0.f;
 		if (bLog && (RunShare > 0.9f || USprint > 0.9f) && (LogT += Dt) > 1.f) { LogT = 0.f; UE_LOG(LogTemp, Log, TEXT("JEEBRUNRATE sprint %d speed %.0f stride %.0f cycle %.2f s: rate %.3f -> %.3f cycles/s (was period %.3f s, now %.3f s)"), USprint > 0.9f ? 1 : 0, Speed, Stride, CycleLen, RateBefore, Rate, 1.f / RateBefore, 1.f / Rate); }
 	}
+	// The troll's step rate (owner 2026-12-02: "at full sprint I want the troll to take slower steps by about 50% (and everything in between),
+	// his legs move too fast"): from the clips' own rate standing, to TrollStepAtRun at his running speed, to TrollStepAtSprint at the rush's
+	// top. The ground speed is the same, so his strides are lengthened by as much as it takes for the planted foot to keep pace (TrollStride).
+	float TrollMul = 1.f;
+	if (L.bTroll)
+	{
+		const auto& Tn = JeebTune::V();
+		const float Walk = FMath::Max(Tn.TrollWalkSpeed, 50.f), Top = FMath::Max(Tn.TrollSprintSpeed, Walk + 1.f);
+		const float Step = Speed <= Walk ? FMath::Lerp(1.f, Tn.TrollStepAtRun, Speed / Walk) : FMath::Lerp(Tn.TrollStepAtRun, Tn.TrollStepAtSprint, FMath::Clamp((Speed - Walk) / (Top - Walk), 0.f, 1.f));
+		Rate *= FMath::Clamp(Step, 0.3f, 1.f);
+		TrollMul = FMath::Clamp((Speed / FMath::Max(Stride, 1.f)) / FMath::Max(Rate, 0.01f), 1.f, 2.6f);   // (what the cycle now covers against the ground)
+	}
 	// In the air nothing pushes on the ground, so the legs have no stride to keep up with: they carry on at half their pace and settle back on landing (owner, 2026-11-05; 50% more on 2026-11-06)
 	AirLegs = FMath::FInterpTo(AirLegs, In.bFalling ? 0.5f : 1.f, Dt, In.bFalling ? 9.f : 14.f);
 	Phase = FMath::Fmod(Phase + Rate * AirLegs * Dt, 1.f);
@@ -554,6 +566,8 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 			Accum(Scratch, W[i], Out, SumW);
 		}
 	Finish(Out, SumW);
+	if (L.bTroll && !In.bFalling) TrollStride(Out, TrollMul, Speed > 1.f ? FVector(-LV.Y, LV.X, 0.f) / Speed : FVector(0.f, 1.f, 0.f), Speed, Dt);
+	else if (L.bTroll) TrollStrideDrop = FMath::FInterpTo(TrollStrideDrop, 0.f, Dt, 8.f);
 	// (the hand differs most between his own walk and the sword-and-shield clips, and a mix of them swings it fast at the halfway point, with a blade in it: it
 	// follows at a steady rate instead)
 	{
