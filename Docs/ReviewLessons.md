@@ -512,3 +512,9 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON: a finder that needs a perfect spot (a square stretch of wall for a ladder) needs a fallback, or a change of shape silently drops what it places; count what it placed after every terrain change.
 - (troll fixes 2026-11-30) A new part added to a hand-painted model must reuse that model's painted look and follow how its sister pieces are built (recess, surround, decoration); a flat-colour box laid on the front reads as a placeholder.
 - (troll fixes 2026-11-30) Test a posture fix at the frames where the problem shows (the peak of the move), and check that no later pose layer overrides it.
+
+## Troll armour refit (2026-12-02, trollfix)
+- LESSON: When armour is refitted onto a skinned body, cover or push in every body part under it (back, collar, armpit, ankle, foot) and check from behind and below, not only front and side.
+- LESSON: Boots need a real sole below the foot and the foot skin must not show below the ankle; check toe, heel and sole from a low side angle in run and swing.
+- LESSON: Judge skin colour in direct sun as well as shade.
+- LESSON: Scale wrist and ankle trims to about 1.2x the limb width, compared against the fist and boot in a close picture.

@@ -60,6 +60,32 @@ if img is None: raise RuntimeError("PEOPLE no texture")
 w, h = img.size
 px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
 rgb = px[..., :3]
+# (2026-12-02, owner: "Fix the troll's skin so it's not bright green like the Hulk", "make the loincloth and belt brown, not black".) Meshy
+# painted him a saturated grass green and his belt and loincloth a dark plum: the skin is drawn to the muted olive of
+# Docs/Troll/Concept_Base_2.png (hue a little toward yellow, about 60% of the saturation) and the leather to a warm mid brown, each blended
+# by hue so nothing seams. Tunable from the environment while judging: TROLL_SKIN="hue sat val", TROLL_LEATHER="hue sat val".
+if NAME == "Troll":
+    mx = rgb.max(-1); mn = rgb.min(-1); d = np.maximum(mx - mn, 1e-5)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60.0
+    sat = np.where(mx > 1e-4, (mx - mn) / np.maximum(mx, 1e-4), 0); val = mx
+    sh, ss, sv = (float(x) for x in os.environ.get("TROLL_SKIN", "72 0.52 0.80").split())
+    lh, ls, lv = (float(x) for x in os.environ.get("TROLL_LEATHER", "26 1.15 1.45").split())
+    def band(x, a, b, soft=8.0): return np.clip((x - a) / soft, 0, 1) * np.clip((b - x) / soft, 0, 1)
+    wskin = band(hue, 45, 150) * np.clip((sat - 0.10) / 0.10, 0, 1)
+    wleather = (1 - band(hue, 45, 150)) * np.clip((sat - 0.12) / 0.10, 0, 1) * np.clip((0.45 - val) / 0.10, 0, 1)   # (dark leather only: teeth, nails and horn stay as painted)
+    nh = np.where(wskin > 0, hue + (sh - 87.0) * wskin, hue)   # (his mean skin hue is about 87: the whole band shifted, keeping its variation)
+    ns = sat * (1 + (ss - 1) * wskin); nv = val * (1 + (sv - 1) * wskin)
+    hl = np.where(hue > 180, hue - 360, hue)   # (plum wraps round red)
+    nh = np.where(wleather > 0, nh + ((lh + (hl - 10) * 0.3) - nh) * wleather, nh)
+    ns = np.clip(ns * (1 + (ls - 1) * wleather), 0, 1); nv = np.clip(nv * (1 + (lv - 1) * wleather), 0, 1)
+    nh = nh % 360; c = nv * ns; hp = nh / 60.0; x = c * (1 - np.abs(hp % 2 - 1)); z = np.zeros_like(c)
+    i = np.floor(hp).astype(int) % 6
+    R = np.choose(i, [c, x, z, z, x, c]); G = np.choose(i, [x, c, c, x, z, z]); B = np.choose(i, [z, z, x, c, c, x])
+    m = nv - c
+    rgb = np.stack([R + m, G + m, B + m], -1).astype(np.float32)
+    px[..., :3] = rgb; img.pixels = px.ravel()
+    print("PEOPLE Troll recoloured: skin share %.2f, leather share %.2f" % (float((wskin > 0.5).mean()), float((wleather > 0.5).mean())))
 img.filepath_raw = os.path.join(OUT, "T_%s_Base.png" % NAME); img.file_format = 'PNG'; img.save()
 
 # Garment key: hue in the blue-green band, some saturation, not near-black

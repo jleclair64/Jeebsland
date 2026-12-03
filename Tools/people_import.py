@@ -73,9 +73,11 @@ def make_master(base_tex, mask_tex):
     mel.connect_material_expressions(dyed, "", lerp, "B")
     mel.connect_material_expressions(amt, "", lerp, "Alpha")
     mel.connect_material_property(lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    for prop, val, y in ((unreal.MaterialProperty.MP_ROUGHNESS, 0.82, 600), (unreal.MaterialProperty.MP_SPECULAR, 0.35, 700)):
-        c = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -150, y)
-        c.set_editor_property("r", val)
+    # (2026-12-02: parameters, so one body can be duller: the troll's skin read shiny)
+    for prop, val, y, pn in ((unreal.MaterialProperty.MP_ROUGHNESS, 0.82, 600, "Rough"), (unreal.MaterialProperty.MP_SPECULAR, 0.35, 700, "Spec")):
+        c = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -150, y)
+        c.set_editor_property("parameter_name", pn)
+        c.set_editor_property("default_value", val)
         mel.connect_material_property(c, "", prop)
     mel.recompile_material(m)
     lib.save_loaded_asset(m, False)
@@ -116,6 +118,9 @@ for n in names:
     mel.set_material_instance_parent(mi, m)
     mel.set_material_instance_texture_parameter_value(mi, "Base", tb)
     mel.set_material_instance_texture_parameter_value(mi, "Mask", tm)
+    if n == "Troll":   # (owner 2026-12-02: less shine on his skin)
+        mel.set_material_instance_scalar_parameter_value(mi, "Rough", 0.95)
+        mel.set_material_instance_scalar_parameter_value(mi, "Spec", 0.18)
     lib.save_loaded_asset(mi, False)
     slots = []
     for s in skm.get_editor_property("materials"):
