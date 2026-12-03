@@ -521,3 +521,9 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON: Boots need a real sole below the foot and the foot skin must not show below the ankle; check toe, heel and sole from a low side angle in run and swing.
 - LESSON: Judge skin colour in direct sun as well as shade.
 - LESSON: Scale wrist and ankle trims to about 1.2x the limb width, compared against the fist and boot in a close picture.
+
+## Troll armour set 2 (2026-12-03, trollfix)
+- LESSON: Armour for a Meshy body fits best when it is generated on the same body: one image-to-image of the body's own concept picture wearing the set, one image-to-3d, then cut apart by colour and place (Tools/troll_kit_v2_split.py). The pieces land in place with no box-fitting.
+- LESSON: Check every cut edge of a Meshy shell from behind and in motion in daylight; put a skin-hugging undershirt under seams between pieces (the shoulder top) rather than trusting the plates to meet.
+- LESSON: Set skin brightness by looking at it in noon sun, not in the dim test room.
+- LESSON: Hide body skin under closed boots with its own material slot (SK_Troll "M_Troll_Feet") instead of pushing the boot out of the skin; check every LOD.

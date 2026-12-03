@@ -34,6 +34,13 @@ t = unreal.AssetImportTask()
 t.filename = SRC; t.destination_path = FOLDER; t.destination_name = "SK_Troll"
 t.replace_existing = True; t.automated = True; t.save = True; t.options = ui
 tools.import_asset_tasks([t])
+# (2026-12-03) his colour picture too (people_export.py's TROLL_SKIN recolour), over T_Troll_Base, which MI_Troll uses
+tt = unreal.AssetImportTask()
+tt.filename = os.path.join(os.path.dirname(SRC), "T_Troll_Base.png"); tt.destination_path = FOLDER; tt.destination_name = "T_Troll_Base"
+tt.replace_existing = True; tt.automated = True; tt.save = True
+tools.import_asset_tasks([tt])
+tb = lib.load_asset(FOLDER + "/T_Troll_Base")
+if tb: tb.set_editor_property("max_texture_size", 2048); lib.save_loaded_asset(tb, False); log("T_Troll_Base reimported")
 skm = lib.load_asset(FOLDER + "/SK_Troll")
 slots = []
 for s in skm.get_editor_property("materials"):

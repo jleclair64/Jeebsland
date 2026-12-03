@@ -20,7 +20,7 @@ argv = sys.argv[sys.argv.index("--") + 1:]
 RIG, LO, OUT = argv[0], argv[1], argv[2]
 RENDER = "render" in argv[3:]
 os.makedirs(OUT, exist_ok=True)
-TEX = 1024
+TEX = int(os.environ.get("TK_TEX", "1024"))
 
 def log(s): print("TKFIT " + s)
 
@@ -63,6 +63,17 @@ PIECES = [
     dict(name="Arms", file="gauntlet", limb=("RightForeArm", "RightHand", ["RightForeArm"]), grow=1.0, len=1.0, cut_skin=True, paint_skin=True, inflate=1.25, hug=(0.10, ["RightForeArm", "RightHand"], 0.04), clear=0.012, mirror=True, allow=["RightForeArm", "RightHand"]),
     dict(name="Legs", file="boot", limb=("RightLeg", "RightToeBase", ["RightLeg", "RightFoot"]), grow=1.0, len=1.08, cut_skin=True, paint_skin=True, inflate=1.3, hug=(0.10, ["RightLeg", "RightFoot", "RightToeBase"], 0.05), clear=0.012, taper=(0.42, 0.03), poseclear=(0.006, 0.025, ["RightLeg", "RightFoot", "RightToeBase"]), mirror=True, allow=["RightLeg", "RightFoot"]),   # (not the toe bone: the boot is stiff, and the bits of it that followed his toe joint swung out under and behind his foot as he ran)
 ]
+# (2026-12-03, the second set, Art/TrollKit/V2: one Meshy model of him wearing it, cut apart by Tools/troll_kit_v2_split.py, so every piece is
+# already in place on his bind pose ("keep"); the bracer is only turned onto his forearm bone ("rigid_limb", no change of size). The
+# helmet is the old one. Hug, push-out, pose clearance, skin weights and the undershirt as before.)
+if os.environ.get("TK_V2") == "1":
+    os.environ.setdefault("TK_UNDER_TOP", "1.97"); _T = ["Spine", "Spine01", "Spine02", "neck", "RightShoulder"]
+    PIECES = [PIECES[0],
+        dict(name="Chest", file="chest", keep=True, clear=0.010, poseclear=(0.010, 0.05, ["Hips"] + _T), poseonly=(lambda co: co.y > -0.05), allow=["Hips"] + _T, hug=(0.06, _T, 0.06), undershirt=0.006),
+        dict(name="Shoulders", file="shoulder", keep=True, mirror=True, clear=0.012, allow=["RightShoulder", "RightArm", "Spine02"], settle=["RightShoulder", "RightArm"], hug=(0.06, ["RightShoulder", "RightArm", "Spine02"], 0.06)),
+        dict(name="Arms", file="gauntlet", rigid_limb=("RightForeArm", "RightHand", ["RightForeArm"]), inflate=1.08, hug=(0.02, ["RightForeArm"], 0.04), clear=0.010, mirror=True, allow=["RightForeArm", "RightHand"]),
+        dict(name="Legs", file="boot", keep=True, paint_skin=True, hug=(0.08, ["RightLeg", "RightFoot", "RightToeBase"], 0.05), clear=0.012, poseclear=(0.008, 0.03, ["RightLeg", "RightFoot", "RightToeBase"]), mirror=True, allow=["RightLeg", "RightFoot"]),
+    ]
 ONLY = os.environ.get("TK_ONLY", "")
 
 def load_piece(fn):
@@ -184,6 +195,22 @@ def lay_limb(ob, top, bottom, groups, grow, length):
     tgt = mid + side * (want["side"][1] - mid.dot(side)) + front * (want["front"][1] - mid.dot(front))
     apply_matrix(ob, Matrix.Translation(tgt - cur))
 
+def rigid_limb(ob, top, bottom, groups):
+    """(V2) Turned about its middle so its long axis lies along the bone, then centred across the bone on the skin round it at the same place
+    along it. Its size is kept (it was made on the same body)."""
+    A, Bj = joint(top), joint(bottom)
+    up = (A - Bj).normalized()
+    P = verts_world(ob); c, ax = principal(P)
+    if ax.dot(up) < 0: ax = -ax
+    c = Vector(c)
+    apply_matrix(ob, Matrix.Translation(c) @ ax.rotation_difference(up).to_matrix().to_4x4() @ Matrix.Translation(-c))
+    R = region(groups, -1 if top.startswith("Right") else 1)
+    t = (c - Bj).dot(up)
+    R = R[np.abs((R - np.array(tuple(Bj))) @ np.array(tuple(up)) - t) < 0.08]
+    m = Vector(R.mean(0)); want = m - up * (m - Bj).dot(up) + up * t
+    apply_matrix(ob, Matrix.Translation(want - c))
+    log("%s: turned %.0f degrees onto %s, moved %.1f cm" % (ob.name, math.degrees(ax.angle(up)), top, 100 * (want - c).length))
+
 def conform(ob, clear):
     """Wherever the piece dips into the skin or comes within Clear of it, it is pushed out along the skin's normal."""
     me = ob.data; n = 0
@@ -265,9 +292,9 @@ def settle(ob, clear, groups, most=0.25):
 def undershirt(clear):
     """A thin leather layer laid on his torso skin under the chest plate (the plate's neckline and the gaps between its plates showed bare
     skin). Made from his own torso faces, so it bends exactly as his skin does; drawn in the chest's dark leather."""
-    gs = {"Spine", "Spine01", "Spine02", "neck", "LeftShoulder", "RightShoulder"}
+    gs = {"Spine", "Spine01", "Spine02", "neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm"}
     bm = bmesh.new(); bm.from_mesh(body.data); bm.transform(BW); bm.verts.ensure_lookup_table()
-    gone = [f for f in bm.faces if not all(bgrp[v.index] in gs for v in f.verts) or sum(v.co.z for v in f.verts) / len(f.verts) > 1.86 or sum(v.co.z for v in f.verts) / len(f.verts) < 1.25]
+    gone = [f for f in bm.faces if not all(bgrp[v.index] in gs for v in f.verts) or (any(bgrp[v.index] in ("LeftArm", "RightArm") for v in f.verts) and sum(v.co.z for v in f.verts) / len(f.verts) < 1.66) or sum(v.co.z for v in f.verts) / len(f.verts) > float(os.environ.get("TK_UNDER_TOP", "1.86")) or sum(v.co.z for v in f.verts) / len(f.verts) < 1.25]
     bmesh.ops.delete(bm, geom=gone, context='FACES')
     bm.normal_update()
     for v in bm.verts: v.co = v.co + v.normal * (clear * NSIGN)
@@ -581,6 +608,8 @@ for P in PIECES:
         if "zfrom" in P: lo[2] = lo[2] + (hi[2] - lo[2]) * P["zfrom"]   # (the helmet: the upper part of the head, brow up)
         c = (lo + hi) / 2; h = (hi - lo) / 2 * np.array(grow)
         lay_in_box(ob, c - h + np.array(shift), c + h + np.array(shift))
+    elif "rigid_limb" in P:
+        rigid_limb(ob, *P["rigid_limb"])
     elif "limb" in P:
         top, bottom, groups = P["limb"]
         lay_limb(ob, top, bottom, groups, P["grow"], P["len"])
@@ -594,14 +623,17 @@ for P in PIECES:
         lo[0] = Sj.x - 0.20; hi[0] = Sj.x + 0.10
         cy = (lo[1] + hi[1]) / 2; lo[1], hi[1] = cy - 0.16, cy + 0.16
         lay_in_box(ob, lo, hi)
-    if "limb" in P: inflate(ob, P["clear"], joint(P["limb"][0]) - joint(P["limb"][1]), P.get("inflate", 1.3))
-    elif not P.get("shoulder") and "fixed" not in P: inflate(ob, P["clear"])
+    if "limb" in P or "rigid_limb" in P:
+        L_ = P.get("limb") or P["rigid_limb"]; inflate(ob, P["clear"], joint(L_[0]) - joint(L_[1]), P.get("inflate", 1.3))
+    elif not P.get("shoulder") and "fixed" not in P and not P.get("keep"): inflate(ob, P["clear"])
     if "settle" in P: settle(ob, P["clear"], P["settle"])
     if "hug" in P: hug(ob, P["clear"], *P["hug"])
     if "taper" in P: taper_top(ob, P["limb"][0], "RightFoot", ["RightLeg"], P["taper"][0], P["taper"][1])
     n = 0 if P.get("noconform") else conform(ob, P["clear"])
     log("%s: %d points pushed out of the skin" % (P["name"], n))
-    if P.get("mirror") or P.get("shoulder"): mirror_copy(ob)
+    if P.get("mirror") or P.get("shoulder"):
+        mirror_copy(ob)
+        if P.get("keep") or "rigid_limb" in P: log("%s: %d mirrored points pushed out of the skin" % (P["name"], conform(ob, P["clear"])))   # (V2: his body is not quite symmetric)
     split_metal(ob, P["name"], P.get("paint_skin", False))
     skin_to_body(ob, P.get("rigid"), P.get("allow"))
     if P.get("poseclear"): pose_clear(ob, P["poseclear"][0], 3, P["poseclear"][1], P["poseclear"][2], P.get("poseonly"))

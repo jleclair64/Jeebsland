@@ -1,0 +1,16 @@
+{
+ "id": "01a23be6-9908-77eb-895e-f956c8970597",
+ "type": "image-to-image",
+ "ai_model": "nano-banana-pro",
+ "prompt": "The exact same troll, same body, same pose, same camera, same proportions, same plain light grey background, now wearing a close-fitting armour set: a dark blackened steel cuirass (breastplate and back plate) shaped tightly to his chest, belly and back, covering the whole torso up to the base of the neck with a low snug leather and short fur collar lying flat on the plates; rounded dark steel shoulder pauldrons sitting directly on the shoulders, strapped to the cuirass, covering the top of the upper arm and the armpit; slim dark steel and leather bracers that hug the forearms from wrist to just below the elbow, about as wide as the forearm, hands left bare; full closed dark steel and leather boots that cover the whole foot, toes, heel and ankle, with a thick sole, and shin greaves up to just below the knee, snug to the calf. Keep his bald head, face, bare upper arms, bare hands, brown fur loincloth and belt, and knees as they are. Armour leans realistic: dark steel with crisp bevels and a few rivets, rich brown polished leather straps and buckles, a little grey-brown fur, hand-painted textures, rich clean colours, no rust, no dirt, no blood. No weapon, no helmet, no cape.",
+ "status": "SUCCEEDED",
+ "progress": 100,
+ "created_at": 1796301299235,
+ "started_at": 1796301299249,
+ "finished_at": 1796301321985,
+ "expires_at": 1796560521985,
+ "image_urls": [
+  "https://assets.meshy.ai/9599298c-8d3b-4a6e-af20-4d0e0dffef18/uploads/image_01a23be6-9908-77eb-895e-f956c8970597_0.png?Expires=1796560521&Signature=khRCU2wb34hCD7wk6iWQkvbXRu5ALbxq0CqRmWJVLDM44WMVCyDMBE9iaqPZsHvozkf8N1~okKGU3tDH1ykGPkJTIeMKZRKVQ~tXoEg~9yw54SAcmFCQuOuaNQ1ooPenRih~LRjBevz-X1KZgB36hbuStTp~RDmjkqSLaOskrS0AjJCNNxBxGtv4ZvE1GssLI--50zeHmTGnAOKglnI9IjLBmr4tiUilYhID-oFSNBORCReUGqDyjEYbXsBEj6kxcmooTAO6EsEE17u~OrxDc1uRaqIkEp17c4I08uHgLjMDFy2GLqLvNbcsXDgx2zJ3yIA~83I0f2ZksnUyD~Lypw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+ ],
+ "consumed_credits": 9
+}

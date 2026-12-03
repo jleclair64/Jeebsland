@@ -3,7 +3,10 @@
 # Needs Art\TrollKit\Lo\lo_*.glb (the decimated Meshy models; the full ones in Art\TrollKit are not in git). -ExportOnly stops before Unreal.
 $proj = Split-Path $PSScriptRoot -Parent
 $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
-$lo = Join-Path $proj 'Art\TrollKit\Lo'
+# (2026-12-03: the second set, made for the upright body: Art\TrollKit\V2\Lo, cut from one Meshy model by troll_kit_v2_split.py;
+# the old pieces stay in Art\TrollKit\Lo. The helmet and sack are the old ones, copied in.)
+$lo = Join-Path $proj 'Art\TrollKit\V2\Lo'
+$env:TK_V2 = '1'; $env:TK_TEX = '2048'
 $out = Join-Path $proj 'Saved\TrollKit\Out'
 if ($args -notcontains '-ImportOnly') { & $blender -b -P (Join-Path $PSScriptRoot 'troll_armour_fit.py') -- (Join-Path $proj 'Art\People\Troll\Troll_rigged.glb') $lo $out 2>&1 | Select-String 'TKFIT|Error|Traceback' | ForEach-Object { Write-Host $_.Line } }
 if ($args -notcontains '-ImportOnly') { & $blender -b -P (Join-Path $PSScriptRoot 'troll_rocks_export.py') -- $lo $out 2>&1 | Select-String 'TKROCK|Error|Traceback' | ForEach-Object { Write-Host $_.Line } }

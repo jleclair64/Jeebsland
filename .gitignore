@@ -69,3 +69,9 @@ Art/TrollTown/*_base_color.png
 Art/TrollTown/*_metallic.png
 Art/TrollTown/*_roughness.png
 Art/TrollTown/*_normal.png
+
+# troll armour set 2 full Meshy model (50 MB) and its pictures: not in git
+Art/TrollKit/V2/troll_set*.glb
+Art/TrollKit/V2/troll_set_*.png
+Art/TrollKit/V2/Lo/lo_helmet.glb
+Art/TrollKit/V2/Lo/lo_sack.glb

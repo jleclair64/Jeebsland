@@ -69,7 +69,7 @@ if NAME == "Troll":
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60.0
     sat = np.where(mx > 1e-4, (mx - mn) / np.maximum(mx, 1e-4), 0); val = mx
-    sh, ss, sv = (float(x) for x in os.environ.get("TROLL_SKIN", "72 0.52 0.80").split())
+    sh, ss, sv = (float(x) for x in os.environ.get("TROLL_SKIN", "70 0.38 0.70").split())
     lh, ls, lv = (float(x) for x in os.environ.get("TROLL_LEATHER", "26 1.15 1.45").split())
     def band(x, a, b, soft=8.0): return np.clip((x - a) / soft, 0, 1) * np.clip((b - x) / soft, 0, 1)
     wskin = band(hue, 45, 150) * np.clip((sat - 0.10) / 0.10, 0, 1)
@@ -179,6 +179,17 @@ def troll_reweight(o):
     print("PEOPLE %s reweighted: %d face vertices to the Head, %d belt/cloth vertices toward the Hips" % (NAME, moved_face, moved_belt))
 if NAME == "Troll" and os.environ.get("TROLL_OLD_WEIGHTS") != "1":
     for o in meshes: troll_reweight(o)
+# (2026-12-03, owner: hide his foot skin while boots are worn, so nothing can ever show through.) His shins and feet below the boot
+# tops (bind-pose z under TROLL_FEET_Z, 0.42 m; the new boots reach about 0.6 m) go in their own slot "M_Troll_Feet" with the same
+# material; WearTroll (KnightAnimatorTrollThrow.cpp) hides that section whenever troll boots are worn.
+if NAME == "Troll":
+    FZ = float(os.environ.get("TROLL_FEET_Z", "0.42")); nf = 0
+    for o in meshes:
+        feet = o.data.materials[0].copy(); feet.name = "M_Troll_Feet"; o.data.materials.append(feet); k = len(o.data.materials) - 1
+        Wm = o.matrix_world
+        for p in o.data.polygons:
+            if max((Wm @ o.data.vertices[i].co).z for i in p.vertices) < FZ: p.material_index = k; nf += 1
+    print("PEOPLE Troll feet slot: %d faces below %.2f m" % (nf, FZ))
 export(os.path.join(OUT, "SK_%s.fbx" % NAME), [arm] + meshes, False)
 
 # ---- The clips

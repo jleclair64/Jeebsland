@@ -248,6 +248,21 @@ void FKnightAnimator::WearTroll(int32 Piece, int32 Tier)
 	bool bAny = false;
 	for (int32 i = 0; i < Piece_Count; ++i) bAny |= WornTiers[i] >= 0 && WornStyles[i] == JeebItems::AS_Troll;
 	TrollArmourComp->SetVisibility(bAny);
+	// (2026-12-03) His shins and feet under the boots (SK_Troll's "M_Troll_Feet" slot, people_export.py) are hidden while troll boots are
+	// worn, in every LOD, so no toe or sole can ever show through the boot.
+	if (Piece == Piece_Legs)
+		if (const FSkeletalMeshRenderData* R = TrollComp->GetSkinnedAsset() ? TrollComp->GetSkinnedAsset()->GetResourceForRendering() : nullptr)
+		{
+			const int32 Feet = TrollComp->GetMaterialIndex(TEXT("M_Troll_Feet"));
+			UE_LOG(LogTemp, Log, TEXT("JEEBTROLL feet slot %d %s"), Feet, Tier < 0 ? TEXT("shown") : TEXT("hidden"));
+			if (Feet != INDEX_NONE)
+				for (int32 Lod = 0; Lod < R->LODRenderData.Num(); ++Lod)
+				{
+					const TArray<FSkelMeshRenderSection>& Secs = R->LODRenderData[Lod].RenderSections;
+					for (int32 i = 0; i < Secs.Num(); ++i)
+						if (Secs[i].MaterialIndex == Feet) TrollComp->ShowMaterialSection(Feet, i, Tier < 0, Lod);
+				}
+		}
 	if (Tier < 0 || TrollArmourMat[Piece] == INDEX_NONE) return;
 	if (!TrollArmourMid[Piece]) TrollArmourMid[Piece] = TrollArmourComp->CreateDynamicMaterialInstance(TrollArmourMat[Piece], TrollArmourComp->GetMaterial(TrollArmourMat[Piece]));
 	if (UMaterialInstanceDynamic* M = TrollArmourMid[Piece])
