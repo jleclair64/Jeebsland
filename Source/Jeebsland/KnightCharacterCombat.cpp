@@ -118,8 +118,13 @@ void AKnightCharacter::StartAttack(EAtkStyle Style, int32 Dir, float Charge)
 	{
 		// The sword's jab: two quick swings that alternate, each with a small step forward (the low sweep and the dash attack:
 		// one each, keyed the same way)
+<<<<<<< HEAD
 		AttackDur = (Style == EAtkStyle::Sweep ? SweepDur : Style == EAtkStyle::Dash ? 0.3f + DashLag() : Cd * (Dir == JabSecond ? JeebTune::V().Jab2Share : JeebTune::V().Jab1Share)) / SwingSpeedScale();   // (testing: DefaultGame.ini SwingSpeed slows it)
 		if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling() && !bOnBroom)
+=======
+		AttackDur = (Style == EAtkStyle::Sweep ? SweepDur : Style == EAtkStyle::Dash ? 0.3f + DashLag() : Cd * (Dir == JabSecond ? JeebTune::V().Jab2Share : JeebTune::V().Jab1Share)) / SwingSpeedScale() / (bIsTroll && Style == EAtkStyle::Slash ? FMath::Clamp(JeebTune::V().TrollSwingSpeed, 0.5f, 3.f) : 1.f);   // (testing: DefaultGame.ini SwingSpeed slows it)
+		if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling())
+>>>>>>> agent/trollmoves
 			LaunchCharacter(GetActorForwardVector().GetSafeNormal2D() * (Style == EAtkStyle::Sweep ? 120.f : Style == EAtkStyle::Dash ? DashLunge : 210.f), true, false);   // (the player's machine and the server step together; the dash lunges on)
 	}
 	bAttacking = true;
@@ -930,7 +935,7 @@ float AKnightCharacter::JabPause() const
 {
 	const int32 K = SelectedKind();
 	if (AtkStyle != EAtkStyle::Slash || bSmashSwing || Smash != ESmash::None || !JeebItems::FightsLikeSword(K)) return 0.f;
-	return JeebItems::WeaponBase(K).Cooldown * (AttackDir == JabSecond ? JeebTune::V().Jab2Pause : JeebTune::V().Jab1Pause) / SwingSpeedScale();
+	return JeebItems::WeaponBase(K).Cooldown * (AttackDir == JabSecond ? JeebTune::V().Jab2Pause : JeebTune::V().Jab1Pause) / SwingSpeedScale() / (bIsTroll ? FMath::Clamp(JeebTune::V().TrollSwingSpeed, 0.5f, 3.f) : 1.f);   // (2026-12-02: the troll's blows are quicker, Tuning.ini TrollSwingSpeed)
 }
 
 float AKnightCharacter::SmashTimeLeft() const

@@ -28,10 +28,12 @@ static TAutoConsoleVariable<float> CVarTrollArmourTint(TEXT("jeeb.Troll.ArmourTi
 
 namespace
 {
-	struct FThrowKey { float T; FVector Hand; float Yaw; float Lean; };   // hand: from the right shoulder in arm lengths; Yaw + turns the chest to his right; Lean + leans it back
+	// hand and elbow: from the right shoulder in arm lengths (the elbow is placed: the arm bends where the key says, not where a hint falls);
+	// Yaw + turns the chest to his right; Lean + leans it back
+	struct FThrowKey { float T; FVector Hand; float Yaw; float Lean; FVector Elbow; };
 	FThrowKey LerpKey(const FThrowKey& A, const FThrowKey& B, float S)
 	{
-		return { FMath::Lerp(A.T, B.T, S), FMath::Lerp(A.Hand, B.Hand, S), FMath::Lerp(A.Yaw, B.Yaw, S), FMath::Lerp(A.Lean, B.Lean, S) };
+		return { FMath::Lerp(A.T, B.T, S), FMath::Lerp(A.Hand, B.Hand, S), FMath::Lerp(A.Yaw, B.Yaw, S), FMath::Lerp(A.Lean, B.Lean, S), FMath::Lerp(A.Elbow, B.Elbow, S) };
 	}
 }
 
@@ -59,11 +61,17 @@ void FKnightAnimator::TrollSackHand(const FInput& In, FPose& B)
 	}
 }
 
-// (2026-11-24, owner: the hand "too close to his face when holding/aiming: further from the face and more horizontal, not straight up and
-// down".) Where the wind-up holds the rock, for a charge C: the upper arm out to his right at shoulder height, the forearm lying back
-// nearly level behind it, so the fist and the rock (40 cm on past the wrist) sit out to the right of and behind his head, clear of his
-// face and of the camera's line. From the right shoulder, in arm lengths.
-static FVector TrollWindHand(float C) { return FVector(-0.54f, -0.40f - 0.14f * C, 0.08f + 0.08f * C); }
+// The throw (2026-12-02, owner: "the troll's throwing motion looks very unnatural with the way he bends his arm"). Before, only the hand
+// was placed and the elbow fell wherever a fixed hint put it: the forearm lay level behind his head through the wind-up and folded
+// against the upper arm as the hand came over. Now each key places the elbow too, as a pitcher's or a stone-thrower's overarm:
+//   the wind-up: the elbow out to his right at shoulder height, the forearm up and back from it (an L, the hand well out to the right of
+//     and behind his head, clear of his face and the camera's line: the owner's 2026-11-24 ask), the chest coiled right;
+//   the throw: the elbow leads, driven forward at shoulder height while the hand still trails up and back behind it; then the forearm
+//     whips over and through to a straight arm ahead and a little up (the rock goes), and follows through down and across to his left
+//     hip, the chest turning through and leaning in.
+// From the right shoulder, in arm lengths (mesh: +X his left, +Y ahead, +Z up). C is the charge: a deeper coil.
+static FVector TrollWindHand(float C) { return FVector(-0.48f, -0.20f - 0.08f * C, 0.48f + 0.04f * C); }
+static FVector TrollWindElbow(float C) { return FVector(-0.46f, -0.06f - 0.06f * C, 0.02f); }
 
 void FKnightAnimator::TrollThrow(const FInput& In, FPose& B, float Dt)
 {
@@ -85,44 +93,47 @@ void FKnightAnimator::TrollThrow(const FInput& In, FPose& B, float Dt)
 	const float C = FMath::Clamp(TrollThrowC, 0.f, 1.f);
 	FThrowKey K;
 	float Side = 0.f;       // degrees the chest tips to his right (the throwing shoulder drops in the wind-up, comes up and over in the throw)
-	FVector ElbowHint(-1.f, -0.25f, -0.15f);   // (the elbow out to his right, level with the shoulder)
 	FVector LeftWant;   // the sack arm, from the left shoulder in arm lengths
 	float LeftW = 0.f;
+	float Whip = 0.f;   // 0: the hand lies along the forearm; 1: the wrist snaps forward at the release
 	if (Mode != 2)
 	{
 		// the wind-up: in over a fifth of a second, then deeper as the charge fills
 		const float Wind = FMath::SmoothStep(0.f, 0.22f, RockT);
-		K = { 0.f, TrollWindHand(C), (16.f + 22.f * C) * Wind, (3.f + 4.f * C) * Wind };
+		K = { 0.f, TrollWindHand(C), (18.f + 22.f * C) * Wind, (3.f + 4.f * C) * Wind, TrollWindElbow(C) };
 		K.Hand = FMath::Lerp(FVector(-0.25f, 0.15f, -0.2f), K.Hand, Wind);
+		K.Elbow = FMath::Lerp(FVector(-0.30f, 0.02f, -0.40f), K.Elbow, Wind);
 		Side = (4.f + 5.f * C) * Wind;
-		LeftWant = FVector(0.20f, 0.46f, -0.60f);   // (the sack swings a little ahead as he leans back: a counterweight, not held out stiff)
-		LeftW = 0.4f * Wind;
+		LeftWant = FVector(0.20f, 0.50f, -0.40f);   // (the sack arm comes up a little ahead as he coils back: a counterweight)
+		LeftW = 0.45f * Wind;
 	}
 	else
 	{
-		// the throw: the elbow leads past his ear, the hand whips over and out ahead (the rock leaves about here), then low across his body
 		const float Big = 0.6f + 0.4f * C;
 		const FThrowKey Keys[] = {
-			{ 0.00f, TrollWindHand(C), 38.f * Big, 7.f * Big },
-			{ 0.07f, FVector(-0.42f, 0.02f, 0.66f), 10.f, -4.f },
-			{ 0.14f, FVector(-0.14f, 0.84f, 0.40f), -22.f * Big, -15.f * Big },
-			{ 0.30f, FVector(0.22f, 0.56f, -0.34f), -34.f * Big, -20.f * Big },
-			{ 0.55f, FVector(0.16f, 0.42f, -0.42f), -24.f * Big, -11.f * Big } };
+			{ 0.00f, TrollWindHand(C),                 40.f * Big,   7.f * Big, TrollWindElbow(C) },
+			{ 0.06f, FVector(-0.46f, 0.02f, 0.50f),    12.f * Big,   2.f,       FVector(-0.40f, 0.20f, 0.10f) },    // the elbow leads forward at shoulder height, the hand trails up and back
+			{ 0.12f, FVector(-0.24f, 0.86f, 0.36f),   -20.f * Big, -12.f * Big, FVector(-0.30f, 0.44f, 0.20f) },    // the forearm whips over: the arm nearly straight ahead and up, the rock goes
+			{ 0.22f, FVector(-0.02f, 0.84f, -0.22f),  -32.f * Big, -18.f * Big, FVector(-0.16f, 0.46f, -0.08f) },   // on through, straight ahead and down
+			{ 0.40f, FVector(0.28f, 0.48f, -0.62f),   -36.f * Big, -18.f * Big, FVector(0.02f, 0.32f, -0.36f) },    // across to his left hip
+			{ 0.65f, FVector(0.10f, 0.40f, -0.55f),   -20.f * Big,  -8.f * Big, FVector(-0.12f, 0.16f, -0.44f) } };  // easing back
 		const float T = RockT;
 		int32 i = 0;
 		while (i + 2 < UE_ARRAY_COUNT(Keys) && T > Keys[i + 1].T) ++i;
 		const float S = FMath::SmoothStep(0.f, 1.f, FMath::Clamp((T - Keys[i].T) / FMath::Max(Keys[i + 1].T - Keys[i].T, 0.01f), 0.f, 1.f));
 		K = LerpKey(Keys[i], Keys[i + 1], S);
-		// (the hand goes round the shoulder, not through it: the way from the shoulder is turned, its length eased)
+		// (the hand and the elbow go round the shoulder, not through it: the way from the shoulder is turned, its length eased)
+		auto Round = [S](const FVector& A, const FVector& Bk)
 		{
-			const FVector A = Keys[i].Hand, Bk = Keys[i + 1].Hand;
 			const FQuat Q = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(A.GetSafeNormal(), Bk.GetSafeNormal()), S);
-			K.Hand = Q.RotateVector(A.GetSafeNormal()) * FMath::Lerp(float(A.Size()), float(Bk.Size()), S);
-		}
-		Side = FMath::Lerp(9.f * Big, -10.f * Big, FMath::SmoothStep(0.f, 0.16f, T)) * (1.f - FMath::SmoothStep(0.3f, 0.55f, T));
-		ElbowHint = FMath::Lerp(FVector(-1.f, -0.25f, -0.15f), FVector(-0.8f, -0.3f, -0.6f), FMath::SmoothStep(0.05f, 0.2f, T));
-		LeftWant = FMath::Lerp(FVector(0.20f, 0.46f, -0.60f), FVector(0.34f, 0.12f, -0.66f), FMath::SmoothStep(0.f, 0.18f, T));   // (the sack arm swings back for balance)
-		LeftW = 0.5f * (1.f - FMath::SmoothStep(0.3f, 0.55f, T));
+			return Q.RotateVector(A.GetSafeNormal()) * FMath::Lerp(float(A.Size()), float(Bk.Size()), S);
+		};
+		K.Hand = Round(Keys[i].Hand, Keys[i + 1].Hand);
+		K.Elbow = Round(Keys[i].Elbow, Keys[i + 1].Elbow);
+		Side = FMath::Lerp(9.f * Big, -10.f * Big, FMath::SmoothStep(0.f, 0.14f, T)) * (1.f - FMath::SmoothStep(0.3f, 0.6f, T));
+		LeftWant = FMath::Lerp(FVector(0.20f, 0.50f, -0.40f), FVector(0.34f, 0.05f, -0.62f), FMath::SmoothStep(0.f, 0.16f, T));   // (the sack arm pulls back and down for balance as the throwing arm comes through)
+		LeftW = 0.5f * (1.f - FMath::SmoothStep(0.35f, 0.65f, T));
+		Whip = FMath::SmoothStep(0.06f, 0.12f, T) * (1.f - FMath::SmoothStep(0.22f, 0.45f, T));
 	}
 	// the chest first (the shoulders move with it), shared along the spine so the whole trunk coils and comes through, not just the top;
 	// the head turns back by most of it so he keeps looking where he throws
@@ -133,22 +144,26 @@ void FKnightAnimator::TrollThrow(const FInput& In, FPose& B, float Dt)
 		TurnInMesh(B, SpineB[i], FQuat(FVector::ZAxisVector, Yaw * Share[i]) * FQuat(FVector::XAxisVector, Lean * Share[i]) * FQuat(FVector::YAxisVector, -Tip * Share[i]));
 	TurnInMesh(B, Neck, FQuat(FVector::ZAxisVector, -Yaw * 0.35f));
 	TurnInMesh(B, Head, FQuat(FVector::ZAxisVector, -Yaw * 0.4f));
-	// the throwing arm
+	// the throwing arm: the hand where the key puts it, the elbow bent toward the key's elbow (the hint is the way from the shoulder-hand
+	// line out to that elbow, so the bend lies in the plane the key means)
 	const FVector ShR = BonePos(B, RArm), NowR = BonePos(B, RHand);
-	L.ReachTo(B, RArm, RFore, RHand, FMath::Lerp(NowR, ShR + K.Hand * Arm, W), ElbowHint);
-	// the hand itself lies back along the forearm, nearly level, while he holds the wind-up (his hand hangs 30 degrees off his forearm at rest,
-	// which stood the fist up on end beside his head); let go of in the first tenth of a second of the throw
+	const FVector HandAt = FMath::Lerp(NowR, ShR + K.Hand * Arm, W);
 	{
-		const float Flat = W * (Mode != 2 ? FMath::SmoothStep(0.f, 0.22f, RockT) : 1.f - FMath::SmoothStep(0.f, 0.1f, RockT));
-		if (Flat > 0.005f)
-		{
-			FQuat HR;
-			const FVector Wrist = BonePos(B, RHand, &HR);
-			const FVector Hole = HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollFistR)).GetSafeNormal();
-			const FVector Fore = (Wrist - BonePos(B, RFore)).GetSafeNormal();
-			const FVector Want = FVector(Fore.X, Fore.Y, Fore.Z * 0.35f).GetSafeNormal();
-			if (!Hole.IsNearlyZero() && !Want.IsNearlyZero()) TurnInMesh(B, RHand, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Hole, Want), Flat));
-		}
+		const FVector ElbowAt = ShR + K.Elbow * Arm;
+		const FVector Line = (HandAt - ShR).GetSafeNormal();
+		FVector Hint = ElbowAt - ShR;
+		Hint = (Hint - Line * FVector::DotProduct(Hint, Line));
+		if (Hint.SizeSquared() < 1.f) Hint = FVector(-0.8f, -0.3f, -0.6f);
+		L.ReachTo(B, RArm, RFore, RHand, HandAt, FMath::Lerp(FVector(-0.8f, -0.3f, -0.6f), Hint.GetSafeNormal(), W).GetSafeNormal());
+	}
+	// the hand: straight on from the forearm in the wind-up (the rock held up and back behind the shoulder), snapped forward through the release
+	{
+		FQuat HR;
+		const FVector Wrist = BonePos(B, RHand, &HR);
+		const FVector Hole = HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollFistR)).GetSafeNormal();
+		const FVector Fore = (Wrist - BonePos(B, RFore)).GetSafeNormal();
+		const FVector Want = (Fore + FVector(0.f, 0.f, -0.7f) * Whip).GetSafeNormal();   // (the wrist breaks down over the release)
+		if (!Hole.IsNearlyZero() && !Want.IsNearlyZero()) TurnInMesh(B, RHand, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Hole, Want), W));
 	}
 	// the sack arm
 	if (LeftW > 0.005f)

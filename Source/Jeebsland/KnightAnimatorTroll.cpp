@@ -159,7 +159,10 @@ FClipLib::FClipLib(const FClipLib& K, bool)
 	// outside his fingers. The hole is the middle of his curled hand, measured in Blender on Troll_rigged.glb (the right hand's
 	// vertices weighted over 0.6 to RightHand, from the RightHand joint, Blender metres). -TrollFist=X_Y_Z (cm, Blender axes) tries another.
 	{
-		FVector Fb(-0.021f, -0.066f, -0.402f);
+		// (2026-12-02, the new upright body of 2026-11-30: "the club is floating", the sack and rock not in his hands. His new hand is shorter
+		// and curls forward: the middle of the fist is 29 cm from the wrist, not 40 cm straight down. Measured the same way on the new
+		// Troll_rigged.glb; the left hand's mirror matches it to 1 cm. The old body's was -0.021, -0.066, -0.402.)
+		FVector Fb(-0.005f, -0.152f, -0.249f);
 		Fb *= 100.f;
 #if !UE_BUILD_SHIPPING
 		FString FS; TArray<FString> FP;
@@ -292,6 +295,38 @@ void FKnightAnimator::TrollClubClear(FPose& B)
 			BonePos(B, RHand, &Now);
 			TurnInMesh(B, RHand, HR * Now.Inverse());
 		}
+	}
+	// (2026-12-02, review of the new body: the club passed through his head and right shoulder in the overhead blow) the club is kept out of
+	// a ball round his head and one round his right shoulder: where any point along it (past the fist) is inside, the hand is pushed straight
+	// out sideways from that ball's middle, keeping its turn, so the club passes beside him. A pure function of the pose, as above.
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		FQuat HR;
+		const FVector Hand = BonePos(B, RHand, &HR);
+		const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollFistR));
+		const FVector Dir = HR.RotateVector(L.BladeInHand).GetSafeNormal();
+		const FVector Balls[2] = { BonePos(B, Head) + FVector(0.f, 0.f, 8.f), BonePos(B, RArm) };
+		const float BallR[2] = { 32.f, 24.f };
+		FVector Push = FVector::ZeroVector;
+		for (float s = 20.f; s <= 125.f; s += 5.f)
+		{
+			const FVector Pt = Grip + Dir * s;
+			for (int32 i = 0; i < 2; ++i)
+			{
+				const FVector D3 = Pt - Balls[i];
+				if (D3.SizeSquared() >= BallR[i] * BallR[i]) continue;
+				FVector D(D3.X, D3.Y, 0.f);
+				if (D.SizeSquared() < 1.f) D = FVector(-1.f, 0.f, 0.f);   // (straight over the middle: out to his right)
+				D = D.GetSafeNormal();
+				const float Need = FMath::Sqrt(FMath::Max(BallR[i] * BallR[i] - float(D3.Z * D3.Z), 0.f)) - float(FVector(D3.X, D3.Y, 0.f).Size());
+				if (Need > Push.Size()) Push = D * Need;
+			}
+		}
+		if (Push.IsNearlyZero(0.5f)) break;
+		L.ReachTo(B, RArm, RFore, RHand, Hand + Push, FVector(-0.8f, -0.3f, -0.6f));
+		FQuat Now;
+		BonePos(B, RHand, &Now);
+		TurnInMesh(B, RHand, HR * Now.Inverse());
 	}
 	if (Rad <= 1.f) return;
 	const FVector Mid = BonePos(B, Spine1) + FVector(0.f, Fwd, 0.f);
@@ -524,15 +559,21 @@ void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBl
 	const float From = b2 ? Tn.Jab2From : Tn.Jab1From, To = b2 ? Tn.Jab2To : Tn.Jab1To;
 	const float UEnd = 1.f + (b2 ? Tn.Jab2Pause : Tn.Jab1Pause) / FMath::Max(b2 ? Tn.Jab2Share : Tn.Jab1Share, 0.05f);
 	static const FOneKey Rest  = { FVector(-0.25f, 0.45f, -0.05f), FVector(-0.10f, 0.35f, 0.93f),   0.f,   0.f, FVector(0.10f, 0.35f, -0.50f), 0.f };
-	static const FOneKey Wind1 = { FVector(-0.44f, -0.20f, 0.70f), FVector(-0.25f, -0.62f, 0.74f),  32.f,   7.f, FVector(0.05f, 0.62f, -0.08f), -0.25f };   // over the right shoulder, the head tipped back, his weight back
-	// (hit check, log JEEBTROLLTIP: aimed straight ahead of his right shoulder the head came down half a metre to the right of a knight stood in
-	// front of him; the hand and the club are angled in so the head crosses his middle line at a knight's chest height, 1.75 m out)
-	static const FOneKey Hit1  = { FVector(0.15f, 0.96f, -0.12f), FVector(0.37f, 0.90f, -0.30f), -26.f, -9.f, FVector(0.42f, -0.02f, -0.50f), 1.f };  // the arm out across his front, the head at a knight's chest on his middle line
-	static const FOneKey End1  = { FVector(0.34f, 0.62f, -0.50f),  FVector(0.52f, 0.52f, -0.68f), -40.f, -10.f, FVector(0.48f, -0.20f, -0.48f), 0.8f };  // run on low to his front left, the head clear of his left leg
-	// (blow 2 is swept at his own chest height, about 1.3 m: a knight's chest and head; at his shoulder height it passed over a knight)
-	static const FOneKey Wind2 = { FVector(0.50f, 0.42f, -0.12f),  FVector(0.62f, -0.55f, 0.55f), -46.f,  -4.f, FVector(0.50f, -0.20f, -0.45f), 0.2f };  // carried up across to the left side of his chest, the head behind it
-	static const FOneKey Hit2  = { FVector(-0.30f, 0.90f, -0.40f), FVector(-0.35f, 0.93f, -0.04f),  8.f,  -6.f, FVector(0.50f, 0.05f, -0.45f), 1.f };   // level across his front at arm's length
-	static const FOneKey End2  = { FVector(-0.98f, 0.25f, -0.30f), FVector(-0.80f, -0.55f, 0.16f),  40.f,  -3.f, FVector(0.30f, 0.50f, -0.30f), 0.4f };   // out wide on his right, the head run on behind
+	// (2026-12-02, owner: "I want the swings from left click to be like the knight's swing planes, not vertical.") The knight's combo is a wide
+	// forehand (SlashWide) that sweeps from high on his right, down across his front at about 30 degrees, to low on his left, then a rising
+	// backhand (SlashCross) from low on his left, flatter, up to high on his right. The troll's blows now lie on the same two planes: the hand
+	// goes round him at the side (the arc is mostly about the up axis), never up over his head and straight down as the old chop did, and
+	// the club points out from the arc (it lags a little behind the hand going in and runs ahead of it after the hit).
+	// Blow 1: the forehand, coiled right, the club out behind his right shoulder and well wide of his head
+	static const FOneKey Wind1 = { FVector(-0.78f, -0.08f, 0.30f), FVector(-0.62f, -0.55f, 0.56f),  40.f,   5.f, FVector(0.10f, 0.62f, -0.10f), -0.25f };
+	// across his front at a knight's chest on his middle line (the head about 1.4 m up, 2.2 m out), still falling at about 30 degrees
+	static const FOneKey Hit1  = { FVector(0.02f, 0.96f, -0.08f), FVector(0.22f, 0.93f, -0.30f), -24.f, -8.f, FVector(0.42f, -0.02f, -0.50f), 1.f };
+	static const FOneKey End1  = { FVector(0.68f, 0.50f, -0.42f), FVector(0.82f, 0.22f, -0.53f), -42.f, -8.f, FVector(0.48f, -0.25f, -0.45f), 0.7f };   // run on low and wide to his left, clear of his left leg
+	// Blow 2: the backhand, coiled left with the club behind him on his left at hip height, swept up and flatter across his front
+	// (at a knight's chest and head, about 1.3-1.5 m) to end high and wide on his right
+	static const FOneKey Wind2 = { FVector(0.55f, 0.35f, -0.30f), FVector(0.70f, -0.62f, -0.05f), -46.f,  -4.f, FVector(0.50f, -0.20f, -0.45f), 0.2f };
+	static const FOneKey Hit2  = { FVector(-0.22f, 0.92f, -0.30f), FVector(-0.22f, 0.96f, 0.10f),   10.f,  -6.f, FVector(0.50f, 0.05f, -0.45f), 1.f };
+	static const FOneKey End2  = { FVector(-0.90f, 0.28f, 0.05f), FVector(-0.70f, -0.30f, 0.65f),   42.f,  -2.f, FVector(0.30f, 0.50f, -0.30f), 0.4f };
 	const FOneKey& K0 = b2 ? Wind2 : Wind1, &K1 = b2 ? Hit2 : Hit1, &K2 = b2 ? End2 : End1;
 	FOneKey Now;
 	if (U < From) Now = LerpOne(b2 ? End1 : Rest, K0, FMath::SmoothStep(0.f, From * 0.88f, U));   // (drawn back, and a breath there: the weight gathers)
@@ -677,7 +718,7 @@ static TAutoConsoleVariable<FString> CVarTrollCarry(TEXT("jeeb.Troll.Carry"), TE
 
 void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
 {
-	if (In.Stowed() || In.bSitting || In.bMounted) return;
+	if (In.Stowed() || In.bSitting || In.bMounted || In.bRockSack) return;   // (2026-12-02: the club is put away while the rocks are out; his right hand holds a rock)
 	const float W = FMath::Clamp((1.f - In.BlockAlpha) * (1.f - In.CrouchAlpha), 0.f, 1.f);
 	if (W < 0.01f) return;
 	FVector Hand(-0.05f, 0.30f, -0.40f), Dir(-0.10f, -0.42f, 0.90f);
@@ -698,4 +739,61 @@ void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
 	BonePos(B, RHand, &HandRot);
 	const FVector ClubNow = HandRot.RotateVector(L.BladeInHand).GetSafeNormal();
 	TurnInMesh(B, RHand, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(ClubNow, Dir.GetSafeNormal()), W));
+}
+
+// The troll's long stride (2026-12-02, owner: "at full sprint I want the troll to take slower steps by about 50% (and everything in
+// between)"). Locomotion plays his legs' cycle slower (Tuning.ini TrollStepAtRun / TrollStepAtSprint) at the same ground speed, so each
+// cycle must cover Mul times the clips' own distance: every foot's place ahead of or behind its hip, along the way he goes, is stretched by
+// Mul (sideways and up are left alone), and the legs reach for it, the feet keeping their turn. Since the planted foot's travel back under
+// him is stretched by the same Mul, it keeps pace with the ground at the slower rate. Where the planted (lower) foot would then be out of
+// the leg's reach, his hips sink a little (at most TrollStrideDrop cm, eased) so it still bears his weight: the bounding run of a heavy
+// body. Looks only. Mesh space: +X his left, +Y ahead, +Z up; DirM the way he goes, flat and unit.
+void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, float Speed, float Dt)
+{
+	const auto& Tn = JeebTune::V();
+	const float Leg = float(RefPos[Bone[LLeg]].Size() + RefPos[Bone[LFoot]].Size());
+	FVector Want[2], Was[2];
+	FQuat FootQ[2];
+	const int32 Ups[2] = { LUp, RUp }, Mids[2] = { LLeg, RLeg }, Feet[2] = { LFoot, RFoot };
+	float Need = 0.f;
+	const int32 Low = BonePos(B, LFoot).Z <= BonePos(B, RFoot).Z ? 0 : 1;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		Was[i] = BonePos(B, Feet[i], &FootQ[i]);
+		const FVector Up = BonePos(B, Ups[i]);
+		const float Along = float(FVector::DotProduct(Was[i] - Up, DirM));
+		Want[i] = Was[i] + DirM * Along * (Mul - 1.f);
+		if (i == Low)
+		{
+			const FVector D = Want[i] - Up;
+			const float H = float(FVector(D.X, D.Y, 0.f).Size()), Dz = float(-D.Z), Reach = 0.98f * Leg;
+			if (D.Size() > Reach && H < Reach) Need = Dz - FMath::Sqrt(Reach * Reach - H * H);
+			else if (H >= Reach) Need = Dz;
+		}
+	}
+	const float Cap = FMath::Max(Tn.TrollStrideDrop, 0.f) * FMath::Clamp((Mul - 1.f) * 4.f, 0.f, 1.f);
+	TrollStrideDrop = FMath::FInterpTo(TrollStrideDrop, FMath::Clamp(Need, 0.f, Cap), Dt, 10.f);
+	if (Mul > 1.005f)
+	{
+		B.Hip.Z -= TrollStrideDrop;
+		L.ReachTo(B, LUp, LLeg, LFoot, Want[0], FVector(0.2f, 1.f, 0.2f));
+		L.ReachTo(B, RUp, RLeg, RFoot, Want[1], FVector(-0.2f, 1.f, 0.2f));
+		for (int32 i = 0; i < 2; ++i) { FQuat Q; BonePos(B, Feet[i], &Q); TurnInMesh(B, Feet[i], FootQ[i] * Q.Inverse()); }
+	}
+	// the foot-slide log (-JeebShot): the planted foot should go back under him at his ground speed; the leftover is the slide (cm/s)
+	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));
+	if (!bLog) return;
+	const int32 Lo = BonePos(B, LFoot).Z <= BonePos(B, RFoot).Z ? 0 : 1;
+	const FVector Now = BonePos(B, Feet[Lo]);
+	if (Lo == TrollPlantFoot && Dt > 0.f && Speed > 50.f)
+	{
+		const FVector V = (Now - TrollPlantPrev) / Dt + DirM * Speed;
+		TrollSlideSum += float(FVector(V.X, V.Y, 0.f).Size()); ++TrollSlideN;
+	}
+	TrollPlantFoot = Lo; TrollPlantPrev = Now;
+	if ((TrollSlideT += Dt) > 0.5f && TrollSlideN > 0)
+	{
+		UE_LOG(LogTemp, Log, TEXT("JEEBTROLLSTRIDE speed %.0f stride x%.2f hips down %.1f cm planted-foot slide %.0f cm/s (%.0f%% of speed)"), Speed, Mul, TrollStrideDrop, TrollSlideSum / TrollSlideN, 100.f * TrollSlideSum / TrollSlideN / FMath::Max(Speed, 1.f));
+		TrollSlideT = 0.f; TrollSlideSum = 0.f; TrollSlideN = 0;
+	}
 }

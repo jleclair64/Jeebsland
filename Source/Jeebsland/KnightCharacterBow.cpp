@@ -385,6 +385,11 @@ void AKnightCharacter::TickBow(float Dt)
 				const float Side = JeebTune::V().CastCamSide;
 				CastCamAlpha = FMath::FInterpTo(CastCamAlpha, (bIsWizard && Side > 0.f) ? 1.f : 0.f, Dt, FMath::Max(0.5f, JeebTune::V().CastCamBlend));
 				Boom->SocketOffset.Y += Side * CastCamAlpha * CastCamAlpha * (3.f - 2.f * CastCamAlpha) * (1.f - A);
+				// the troll with his rocks in hand (owner 2026-12-02: "shift to the right so the troll isn't in the way of where the stone is
+				// being thrown"): the same slide while the sack is out. The rock already aims at what is under the reticle (RockAimDir)
+				const float RockSide = JeebTune::V().TrollRockCamSide;
+				RockCamAlpha = FMath::FInterpTo(RockCamAlpha, (bIsTroll && RockSide > 0.f && InRockMode()) ? 1.f : 0.f, Dt, FMath::Max(0.5f, JeebTune::V().CastCamBlend));
+				Boom->SocketOffset.Y += RockSide * RockCamAlpha * RockCamAlpha * (3.f - 2.f * RockCamAlpha) * (1.f - A);
 			}
 			// A jump leaves the ground at full speed, and a camera nailed to him whips the whole world up and down with it: its height follows softly instead, the same whatever the frame rate.
 			const float Z = GetActorLocation().Z;

@@ -309,8 +309,9 @@ void AKnightCharacter::UpdateRockSack()
 		if (!RockInHand->GetStaticMesh() || RockInHand->GetStaticMesh()->GetName() == TEXT("Sphere")) RockInHand->SetWorldScale3D(FVector(0.15f));
 	}
 	RockSack->SetVisibility(bShow);
-	// (the rock is in his right fist from the start of a wind-up until it leaves at the throw)
-	RockInHand->SetVisibility(bShow && Rock == ERock::Charging);
+	// (2026-12-02, owner: "he doesn't have a rock in his hand when the bag is out") a rock is in his right fist whenever the sack is out; it is
+	// gone from the moment it is thrown (the flying rock leaves at once) until the throw has played out, then the next one is in his hand again
+	RockInHand->SetVisibility(bShow && Rock != ERock::Throw);
 	if (!bShow) return;
 	// The sack hangs from his left fist by its neck: upright in the world (it swings from the fist, it isn't held stiff), turned with him
 	const FTransform L = Anim->TrollLeftFistWorld();
