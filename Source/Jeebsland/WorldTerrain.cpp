@@ -366,6 +366,11 @@ void AWorldTerrain::BuildFine()
 					TArray<uint8> Touch; Touch.SetNumZeroed(Shared);
 					TArray<int32> Kept; Kept.Reserve(Tri.Num());
 					TMap<FIntVector, int32> Weld;
+					TArray<int32> WallTris;
+					bool bWallSmooth = true;
+#if !UE_BUILD_SHIPPING
+					bWallSmooth = !FParse::Param(FCommandLine::Get(), TEXT("OldWallNormals"));   // (test builds: the old shading, for before-and-after pictures)
+#endif
 					constexpr float Band = 200.f;
 					auto OutOf = [&](int32 Idx) { const int32 i = CI + Idx / W, j = CJ + Idx % W; return FVector2D(At(i - 1, j) - At(i + 1, j), At(i, j - 1) - At(i, j + 1)).GetSafeNormal(); };
 					// a wall's point on the edge between two of the chunk's points (Lo the lower) at height Z
@@ -440,11 +445,34 @@ void AWorldTerrain::BuildFine()
 							if (JeebDeep::CutsTri(V[Q0], V[R1], V[R2])) { ++CaveCut; continue; }
 							Kept.Append({ Q0, R1, R2 });
 							const FVector Wn = -FVector::CrossProduct(V[R1] - V[Q0], V[R2] - V[Q0]);   // (the ground's triangles are wound with their cross product down)
-							N[Q0] += Wn; N[R1] += Wn; N[R2] += Wn;
+							if (!bWallSmooth) { N[Q0] += Wn; N[R1] += Wn; N[R2] += Wn; continue; }
+							// (2026-12-02, smooth stone: each corner's share of the face's normal by the corner's angle, not the face's area, so the
+							// long thin band triangles no longer pull their points' shading into straight streaks along the 2 m bands)
+							const FVector Wu = Wn.GetSafeNormal();
+							const int32 Cn[3] = { Q0, R1, R2 };
+							for (int32 k = 0; k < 3; ++k)
+							{
+								const FVector E1 = (V[Cn[(k + 1) % 3]] - V[Cn[k]]).GetSafeNormal(), E2 = (V[Cn[(k + 2) % 3]] - V[Cn[k]]).GetSafeNormal();
+								N[Cn[k]] += Wu * FMath::Acos(FMath::Clamp(FVector::DotProduct(E1, E2), -1.f, 1.f));
+							}
+							WallTris.Append({ Q0, R1, R2 });
 						}
 					}
 					for (int32 v = 0; v < Shared; ++v) if (Touch[v] && !Acc[v].IsNearlyZero()) N[v] = Acc[v].GetSafeNormal();
 					for (int32 v = Shared; v < V.Num(); ++v) N[v] = N[v].IsNearlyZero() ? FVector::UpVector : N[v].GetSafeNormal();
+					// (then two passes of each wall point's normal blended with its neighbours' along the wall's edges: the bands' creases soften
+					// into round stone; the points, and so the collision and the climbing ledges, stay where they are)
+					for (int32 Pass = 0; Pass < 2 && WallTris.Num(); ++Pass)
+					{
+						TArray<FVector> Sum; Sum.SetNumZeroed(V.Num() - Shared);
+						for (int32 t = 0; t + 2 < WallTris.Num(); t += 3)
+							for (int32 k = 0; k < 3; ++k)
+							{
+								const int32 A = WallTris[t + k];
+								if (A >= Shared) Sum[A - Shared] += N[WallTris[t + (k + 1) % 3]] + N[WallTris[t + (k + 2) % 3]];
+							}
+						for (int32 v = Shared; v < V.Num(); ++v) if (!Sum[v - Shared].IsNearlyZero()) N[v] = (N[v] + Sum[v - Shared].GetSafeNormal()).GetSafeNormal();
+					}
 					Tri = MoveTemp(Kept);
 				}
 				UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
