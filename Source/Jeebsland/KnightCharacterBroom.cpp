@@ -25,6 +25,7 @@
 #include "RoadHouses.h"
 #include "Horse.h"
 #include "DeepCaves.h"
+#include "UnrealClient.h"
 #include "JeebTuning.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -438,6 +439,30 @@ void AKnightCharacter::TickBroom(float Dt)
 			}
 		}
 		if (bOnBroom && ShotMode.StartsWith(TEXT("fly")) && BroomTestT > 2.f) AddMovementInput(GetActorForwardVector().GetSafeNormal2D(), 1.f);
+		// (2026-12-02) "tilt": side pictures hovering, climbing (Space) and diving (Ctrl), a left-side picture for the hand, then a 120-frame film
+		// of the hover bob with the camera turning round him, then a climb and a dive (smear check): Saved/Shots/broomtilt_*.png
+		if (bOnBroom && ShotMode.StartsWith(TEXT("tilt")))
+		{
+			UKnightMovement* SKM = KnightMove();
+			APlayerController* SPC = Cast<APlayerController>(GetController());
+			const float AboveM = (GetActorLocation().Z - JeebTerrain::HeightAt(GetActorLocation().X, GetActorLocation().Y)) / 100.f;
+			static float Yaw0 = 1e9f; if (Yaw0 > 1e8f) Yaw0 = GetActorRotation().Yaw;
+			const float t = BroomTestT;
+			if (SKM)
+			{
+				SKM->bWantsRise = (t < 4.f && AboveM < 8.f) || (t > 5.f && t < 6.5f) || (t > 14.f && t < 15.2f);
+				SKM->bWantsLetGo = (t > 7.f && t < 8.f) || (t > 15.8f && t < 16.6f);
+			}
+			auto Shot = [&](float At, const TCHAR* Name) { if (t > At && t - Dt <= At) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("broomtilt_%s.png"), Name), false, false); UE_LOG(LogTemp, Log, TEXT("JEEBBROOMSHOT %s at %.1f m, pitch %.1f, body %.1f, vz %.0f"), Name, AboveM, BroomPitchNow, BroomPitchNow - BroomRestPitch, GetVelocity().Z); } };
+			if (SPC && t < 9.f) SPC->SetControlRotation(FRotator(-6.f, Yaw0 + 90.f, 0.f));
+			if (SPC && t >= 9.f && t < 11.f) SPC->SetControlRotation(FRotator(-10.f, Yaw0 - 70.f, 0.f));
+			if (SPC && t >= 11.f) SPC->SetControlRotation(FRotator(-6.f, Yaw0 + 90.f + (t - 11.f) * 25.f, 0.f));
+			Shot(4.8f, TEXT("hover")); Shot(6.2f, TEXT("climb")); Shot(7.8f, TEXT("dive")); Shot(10.f, TEXT("left"));
+			static int32 FilmN = 0;
+			if (t > 12.f && FilmN < 600 && (t < 13.f || (t > 14.3f && t < 16.6f)))
+				FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("broomtilt_film_%03d.png"), FilmN++), false, false);
+			if (t > 17.f && t - Dt <= 17.f) { UE_LOG(LogTemp, Log, TEXT("JEEBBROOMSHOT done, %d film frames"), FilmN); FPlatformMisc::RequestExit(false); }
+		}
 	}
 	// Anyone's machine with -BroomNetDo: what it sees of the other players' brooms, every 3 s
 	if (bNetDo && !HasAuthority() && !IsLocallyControlled() && bOnBroom)
