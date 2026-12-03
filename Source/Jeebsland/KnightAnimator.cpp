@@ -714,6 +714,7 @@ void FKnightAnimator::ToolHeadClear(FPose& P, const FInput& In) const
 static TAutoConsoleVariable<float> CVarRideRaise(TEXT("jeeb.Ride.Raise"), 100.f, TEXT("How far (cm) the seated pose is lifted when riding the horse, from the bench seat up to the saddle."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarBroomRaise(TEXT("jeeb.Broom.Raise"), 40.f, TEXT("How far (cm) the seated pose is lifted on the wizard's broom (2026-11-22)."), ECVF_Default);
 static TAutoConsoleVariable<FString> CVarBroomHandR(TEXT("jeeb.Broom.HandR"), TEXT("24,-3,4"), TEXT("Right wrist on the broom: cm along the handle from the seat, cm to his left, cm above the handle (2026-11-24)."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarBroomWristL(TEXT("jeeb.Broom.WristL"), TEXT("0,0,0"), TEXT("Left hand on the broom (2026-12-02, owner: wrap it round the handle): degrees the hand turns after the reach, about his left (+X, curls the fingers under), ahead (+Y), up (+Z), mesh frame."), ECVF_Default);
 static TAutoConsoleVariable<FString> CVarBroomHandL(TEXT("jeeb.Broom.HandL"), TEXT("54,3,4"), TEXT("Left wrist on the broom: cm along the handle from the seat, cm to his left, cm above the handle (2026-11-24)."), ECVF_Default);
 static constexpr float GreatLeftBelow = 14.f;   // (the big sword: how far behind the right fist's grip point the left fist's goes, along the grip)
 
@@ -1823,7 +1824,7 @@ int32 FKnightAnimator::ChooseAction(float Dt, const FInput& In, FPose& B, float&
 		if (In.bMounted) if (const FMove* Sit = Moves.Find(TEXT("Sit")))
 		{
 			PlayAt(TEXT("Sit"), Sit->ClipHit, 1000.f, B, &OutBlend);
-			B.Hip.Z += In.bBroom ? CVarBroomRaise.GetValueOnGameThread() : CVarRideRaise.GetValueOnGameThread();
+			B.Hip.Z += In.bBroom ? CVarBroomRaise.GetValueOnGameThread() + In.BroomBob : CVarRideRaise.GetValueOnGameThread();
 		}
 		if (Moves.Contains(TEXT("Cast_Wand"))) { CastPose(In, B, OutBlend); break; }
 		[[fallthrough]];   // (no cast rows: the spear's lunge below)
@@ -1849,7 +1850,7 @@ int32 FKnightAnimator::ChooseAction(float Dt, const FInput& In, FPose& B, float&
 	case 71:   // sitting: down into the seat over ClipStart..ClipHit, then held
 		if (const FMove* M = Moves.Find(TEXT("Sit")))
 			PlayAt(TEXT("Sit"), FMath::Min(M->ClipStart + ActionT, M->ClipHit), 1000.f, B, &OutBlend);
-		if (In.bMounted) B.Hip.Z += In.bBroom ? CVarBroomRaise.GetValueOnGameThread() : CVarRideRaise.GetValueOnGameThread();   // (riding: up from the bench seat to the saddle; on the broom only up to it)
+		if (In.bMounted) B.Hip.Z += In.bBroom ? CVarBroomRaise.GetValueOnGameThread() + In.BroomBob : CVarRideRaise.GetValueOnGameThread();   // (riding: up from the bench seat to the saddle; on the broom only up to it, plus the hover's bob)
 		break;
 	case 72:   // sliding: into the slide over ClipStart..ClipHit, then held
 		if (const FMove* M = Moves.Find(TEXT("Slide")))
@@ -2923,6 +2924,10 @@ void FKnightAnimator::BroomHands(FPose& P, const FInput& In, float Dt)
 		TurnInMesh(P, Neck, FQuat(FVector::XAxisVector, FMath::DegreesToRadians(Lean * 0.45f)));   // (his head stays up to see where he flies)
 	}
 	if (BroomHandW <= 0.001f) return;
+	// (2026-12-02, owner: "he's facing down if traveling down or facing up if traveling up": his whole body turns with the broom about his hips, which the broom
+	// pivots at; nose up is a lean back. The hands below are then put on the tilted handle)
+	const float Tilt = FMath::Clamp(In.BroomBodyPitch, -60.f, 60.f) * FMath::SmoothStep(0.f, 1.f, BroomHandW);
+	if (FMath::Abs(Tilt) > 0.01f) TurnInMesh(P, Hips, FQuat(FVector::XAxisVector, FMath::DegreesToRadians(Tilt)));
 	const FVector HipAt = BonePos(P, Hips);
 	const float Pr = FMath::DegreesToRadians(In.BroomPitch), Cs = FMath::Cos(Pr), Sn = FMath::Sin(Pr);
 	auto Wrist = [&](const FString& S)
@@ -2939,4 +2944,10 @@ void FKnightAnimator::BroomHands(FPose& P, const FInput& In, float Dt)
 	L.ReachTo(P, RArm, RFore, RHand, Wrist(CVarBroomHandR.GetValueOnGameThread()), FVector(-0.6f, -0.3f, -1.f));
 	const float W = FMath::SmoothStep(0.f, 1.f, BroomHandW);
 	for (int32 i = 0; i < 6; ++i) { FQuat& R = P.Rot[L.Bone[Arms[i]]]; R = FQuat::Slerp(Was[i], R, W); }
+	{
+		TArray<FString> V; CVarBroomWristL.GetValueOnGameThread().ParseIntoArray(V, TEXT(","));
+		const float Ax = V.Num() > 0 ? FCString::Atof(*V[0]) : 0.f, Ay = V.Num() > 1 ? FCString::Atof(*V[1]) : 0.f, Az = V.Num() > 2 ? FCString::Atof(*V[2]) : 0.f;
+		const FQuat Q = FQuat(FVector::ZAxisVector, FMath::DegreesToRadians(Az * W)) * FQuat(FVector::YAxisVector, FMath::DegreesToRadians(Ay * W)) * FQuat(FVector::XAxisVector, FMath::DegreesToRadians(Ax * W));
+		if (!Q.Equals(FQuat::Identity, 1e-5f)) TurnInMesh(P, LHand, Q);
+	}
 }

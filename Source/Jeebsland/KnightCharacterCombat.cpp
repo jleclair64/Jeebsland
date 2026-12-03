@@ -94,6 +94,10 @@ void AKnightCharacter::StartAttack(EAtkStyle Style, int32 Dir, float Charge)
 {
 	if (bDrinking) return;   // (the bottle is in that hand)
 	if (Style == EAtkStyle::Cast && BroomSprinting()) return;   // (2026-11-24: the server too: no spells in the broom's sprint)
+	// (2026-12-02, owner: "the wizard falls off his broom when he swings a melee weapon": the swing's step forward was a LaunchCharacter, which puts any
+	// movement into Falling, and the server ends a ride that leaves flight. Melee is not for riders, as on the horse: his left hand is on the handle and the
+	// swing clips are standing moves. Spells still cast from the seat. Both machines refuse it, so neither starts the swing.)
+	if (bOnBroom && Style != EAtkStyle::Cast) return;
 	const int32 K = SelectedKind();
 	const float Cd = (K >= 0) ? JeebItems::WeaponBase(K).Cooldown : 0.5f;
 	if (bAttacking && AtkStyle == EAtkStyle::Kick && Style == EAtkStyle::Sweep) { KickFade = 1.f; KickFadeT = AttackT / FMath::Max(AttackDur, 0.01f); }   // (a landed kick cut short by the sweep: the leg eases out from there)
@@ -107,7 +111,7 @@ void AKnightCharacter::StartAttack(EAtkStyle Style, int32 Dir, float Charge)
 	if (Style == EAtkStyle::Kick)
 	{
 		AttackDur = KickDur / SwingSpeedScale();
-		if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling())
+		if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling() && !bOnBroom)
 			LaunchCharacter(GetActorForwardVector().GetSafeNormal2D() * 160.f, true, false);   // a small step in as the knee comes up
 	}
 	if ((Style == EAtkStyle::Slash || Style == EAtkStyle::Sweep || Style == EAtkStyle::Dash) && (JeebItems::FightsLikeSword(K) || (Style == EAtkStyle::Dash && WizardDashKind(K))))
@@ -115,7 +119,7 @@ void AKnightCharacter::StartAttack(EAtkStyle Style, int32 Dir, float Charge)
 		// The sword's jab: two quick swings that alternate, each with a small step forward (the low sweep and the dash attack:
 		// one each, keyed the same way)
 		AttackDur = (Style == EAtkStyle::Sweep ? SweepDur : Style == EAtkStyle::Dash ? 0.3f + DashLag() : Cd * (Dir == JabSecond ? JeebTune::V().Jab2Share : JeebTune::V().Jab1Share)) / SwingSpeedScale();   // (testing: DefaultGame.ini SwingSpeed slows it)
-		if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling())
+		if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling() && !bOnBroom)
 			LaunchCharacter(GetActorForwardVector().GetSafeNormal2D() * (Style == EAtkStyle::Sweep ? 120.f : Style == EAtkStyle::Dash ? DashLunge : 210.f), true, false);   // (the player's machine and the server step together; the dash lunges on)
 	}
 	bAttacking = true;
@@ -885,7 +889,7 @@ void AKnightCharacter::SetSmash(ESmash P, float Charge, bool bTell)
 		HitThisSwing.Reset();   // (a new move: it can hit everyone again)
 		bHitPrevValid = false;
 		AttackYaw = GetActorRotation().Yaw;   // the swipe goes the way he faces now
-		if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling())
+		if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling() && !bOnBroom)
 			LaunchCharacter(GetActorForwardVector().GetSafeNormal2D() * 240.f, true, false);   // a step into the cut (the player's machine and the server together)
 	}
 	if (!bTell || GetNetMode() == NM_Standalone) return;
@@ -1063,7 +1067,7 @@ void AKnightCharacter::ApplyReact(float Stun, const FVector& Vel, bool bLaunch)
 		return;
 	}
 	StunLeft = FMath::Max(StunLeft, Stun);
-	if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling()) LaunchCharacter(Vel, true, false);   // pushed back
+	if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling() && !bOnBroom) LaunchCharacter(Vel, true, false);   // pushed back
 }
 
 void AKnightCharacter::NoteDI(const FVector& Dir)
@@ -1241,7 +1245,7 @@ void AKnightCharacter::BeginRebound(float Dur)
 	ReboundDur = Dur;
 	QueuedJabs = 0;   // (the combo is broken: a buffered press is lost unless it comes in the last moment)
 	QueuedClick = -10.f;
-	if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling())
+	if ((IsLocallyControlled() || HasAuthority()) && !GetCharacterMovement()->IsFalling() && !bOnBroom)
 		LaunchCharacter(-GetActorForwardVector().GetSafeNormal2D() * 260.f, true, false);   // knocked back a step
 }
 

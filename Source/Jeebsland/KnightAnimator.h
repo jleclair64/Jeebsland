@@ -178,6 +178,8 @@ namespace JeebAnim
 		bool bMounted = false;   // riding (the test horse): the sitting pose, raised to the saddle
 		bool bBroomSprint = false;   // (2026-11-24) sprinting on the broom: leaning forward over it
 		float BroomPitch = 6.f;      // (2026-11-24) the broom's pitch in degrees, so the hands follow the handle
+		float BroomBodyPitch = 0.f;  // (2026-12-02) degrees his whole body tilts nose up (+) or down with the broom in a climb or dive
+		float BroomBob = 0.f;        // (2026-12-02) cm his seat bobs up (+) or down while he hovers on the broom
 		bool bBroom = false;     // (2026-11-22) on the wizard's broom: the riding pose, raised only to the broom (jeeb.Broom.Raise)
 		bool bSliding = false;
 		bool bFishing = false;
