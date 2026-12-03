@@ -41,7 +41,7 @@ struct FArrowTestDriver
 		for (float Tol : { 50.f, 100.f, 250.f })
 			for (float Y = Z.Min.Y + 3000.f; Y < Z.Max.Y - 3000.f; Y += 1500.f)
 			{
-				bool bOk = true;
+				bool bOk = JeebPvp::Zones()[0].Contains(X, Y) && JeebPvp::Zones()[0].Contains(X, Y + 1500.f);   // (inside the outline)
 				const float G0 = JeebTerrain::DrawnHeight(X, Y);
 				for (float Dy = -300.f; Dy <= 1500.f; Dy += 300.f)
 				{
@@ -89,7 +89,7 @@ struct FArrowTestDriver
 			if (Seen < 0.f) Seen = Clock;
 			if (Clock - Seen < 20.f) { Next = Clock + 1.f; return; }
 			PA = Ks[0]; PB = Ks[1]; A = Ks[0]; B = Ks[1];
-			X0 = JeebPvp::Zones()[0].Min.X + 2500.f; Y0 = FindY(X0);
+			X0 = JeebPvp::Zones()[0].Inside().X; Y0 = FindY(X0);
 			Place(A, FVector2D(X0, Y0), FVector2D(X0, Y0 + 1200.f)); Place(B, FVector2D(X0, Y0 + 1200.f), FVector2D(X0, Y0)); B->Health = float(B->MaxHealth);
 			Log(FString::Printf(TEXT("placed: A at %s, B at %s"), *A->GetActorLocation().ToCompactString(), *B->GetActorLocation().ToCompactString()));
 			Log(FString::Printf(TEXT("start: shooter %s, target %s at %.0f %.0f; target armour takes %.2f of a body hit"), *A->GetName(), *B->GetName(), X0, Y0, ZoneTake(B->GetSkills(), 0)));

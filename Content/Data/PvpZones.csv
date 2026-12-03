@@ -1,7 +1,8 @@
 Name,Title,X0,Y0,X1,Y1,SignEvery
 # PvP zones (2026-11-23, Source/Jeebsland/PvpZones.cpp). One row per zone, a rectangle on the ground. Players can hurt each other only while BOTH stand inside the same kind of zone (the server decides).
+# (2026-12-02, owner's drawing) a row with X0..Y1 left blank is an outline zone: its corners are in PvpZonePoints.csv under the same Name (Tools/pvp_borders.py traces them from the snow line and the rivers). The old Hollow Heath and Frozen North rectangles are gone.
 # Coordinates are metres in the world's own axes: X grows NORTH, Y grows EAST (Oak Hill's plaza is about X -35, Y 183); the map runs X -1264 .. 1056, Y -360 .. 1344. Corners past the map's edge are fine.
 # Title: the red name shown on entering. SignEvery: metres between the warning signs along the zone's edge (0 = none); signs stand 3 m outside the line, facing out.
 # Every machine builds the signs and shows the title from this file and the server decides the damage from it, so change it, then restart the game and the world servers. (The warning signs only show at the map's edges that lie inside the map.)
-Snowy North,THE FROZEN NORTH,840,-400,1100,1400,60
-Hollow Heath,THE HOLLOW HEATH,35,605,335,905,60
+Snowy North,THE FROZEN NORTH,,,,,60
+Southern Wilds,THE SOUTHERN WILDS,,,,,60

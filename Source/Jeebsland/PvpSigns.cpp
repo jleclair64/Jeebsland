@@ -10,6 +10,9 @@
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "OpenWorld.h"
 
 APvpSigns::APvpSigns()
 {
@@ -26,6 +29,35 @@ void APvpSigns::BeginPlay()
 	SetActorLocation(FVector::ZeroVector);
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("JeebPvpTest"))) SetActorTickEnabled(true);
+#endif
+#if !UE_BUILD_SHIPPING
+	// (2026-12-02) -JeebPvpDump: write the ground's snow, height and water every 10 m, the coast and the rivers' lines to Saved/PvpDump/,
+	// the data Tools/pvp_borders.py traces the zones' borders from (the river bank, the snow line), then quit
+	if (FParse::Param(FCommandLine::Get(), TEXT("JeebPvpDump")))
+	{
+		const FString Dir = FPaths::ProjectSavedDir() / TEXT("PvpDump");
+		TArray<FString> G; G.Add(TEXT("X,Y,Height,Snow,WaterEdge,Water"));
+		for (float X = JeebWorld::MinX; X <= JeebWorld::MaxX; X += 1000.f)
+			for (float Y = JeebWorld::MinY; Y <= JeebWorld::MaxY; Y += 1000.f)
+			{
+				const float H = JeebTerrain::HeightAt(X, Y); float S = -1.0e9f;
+				const bool bWet = JeebWater::SurfaceAt(X, Y, S) && S > H - 30.f;
+				G.Add(FString::Printf(TEXT("%.0f,%.0f,%.0f,%.3f,%.0f,%d"), X / 100.f, Y / 100.f, H / 100.f, JeebOpen::SnowOnGround(X, Y), FMath::Min(JeebWorld::WaterEdge(X, Y), 1.0e6f) / 100.f, bWet ? 1 : 0));
+			}
+		FFileHelper::SaveStringArrayToFile(G, *(Dir / TEXT("grid.csv")));
+		TArray<FString> R; R.Add(TEXT("River,i,X,Y,Half"));
+		const TArray<JeebWorld::FRiver>& Rs = JeebWorld::Rivers();
+		for (int32 r = 0; r < Rs.Num(); ++r)
+			for (int32 i = 0; i < Rs[r].Pts.Num(); ++i)
+				R.Add(FString::Printf(TEXT("%d,%d,%.1f,%.1f,%.1f"), r, i, Rs[r].Pts[i].X / 100.f, Rs[r].Pts[i].Y / 100.f, (Rs[r].Halfs.IsValidIndex(i) ? Rs[r].Halfs[i] : Rs[r].HalfWidth) / 100.f));
+		FFileHelper::SaveStringArrayToFile(R, *(Dir / TEXT("rivers.csv")));
+		TArray<FString> Co; Co.Add(TEXT("X,CoastY"));
+		for (float X = JeebWorld::MinX; X <= JeebWorld::MaxX; X += 1000.f) Co.Add(FString::Printf(TEXT("%.0f,%.1f"), X / 100.f, JeebWorld::CoastY(X) / 100.f));
+		FFileHelper::SaveStringArrayToFile(Co, *(Dir / TEXT("coast.csv")));
+		UE_LOG(LogTemp, Log, TEXT("JEEBPVPDUMP written %d grid rows, %d river points to %s"), G.Num(), R.Num(), *Dir);
+		FPlatformMisc::RequestExit(false);
+		return;
+	}
 #endif
 	if (IsNetMode(NM_DedicatedServer)) return;   // (nothing to see on a server)
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -58,19 +90,27 @@ void APvpSigns::BeginPlay()
 	{
 		const JeebPvp::FZone& Z = Zones[zi];
 		if (Z.SignEvery < 500.f) continue;
-		// the four sides: a start, the way along, and the way out (yaw), each clipped to the map
-		struct FSide { FVector2D From, Along; float Len, Yaw; };
-		const FSide Sides[4] = {
-			{ FVector2D(Z.Min.X, Z.Min.Y), FVector2D(0.f, 1.f), Z.Max.Y - Z.Min.Y, 180.f },
-			{ FVector2D(Z.Max.X, Z.Min.Y), FVector2D(0.f, 1.f), Z.Max.Y - Z.Min.Y, 0.f },
-			{ FVector2D(Z.Min.X, Z.Min.Y), FVector2D(1.f, 0.f), Z.Max.X - Z.Min.X, -90.f },
-			{ FVector2D(Z.Min.X, Z.Max.Y), FVector2D(1.f, 0.f), Z.Max.X - Z.Min.X, 90.f } };
-		for (const FSide& S : Sides)
+		// (2026-12-02) walk the zone's edge (its outline, or the rectangle's four sides) and put a sign every SignEvery along it, carried
+		// over the corners so the spacing stays even round the bends; each faces straight out from the stretch it stands on
+		const TArray<FVector2D> L = Z.Loop();
+		float Carry = 0.f;
+		for (int32 e = 0; e < L.Num(); ++e)
 		{
+			const FVector2D E0 = L[e], E1 = L[(e + 1) % L.Num()];
+			const float Len = FVector2D::Distance(E0, E1);
+			if (Len < 1.f) continue;
+			const FVector2D Along = (E1 - E0) / Len;
+			struct { float Yaw; } S{ FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)) + 90.f };   // (facing out)
 			const FVector2D Out(FMath::Cos(FMath::DegreesToRadians(S.Yaw)), FMath::Sin(FMath::DegreesToRadians(S.Yaw)));
-			for (float D = 0.f; D <= S.Len; D += Z.SignEvery)
+			float D = Carry;
+			for (; D <= Len; D += Z.SignEvery)
 			{
-				const FVector2D P = S.From + S.Along * D + Out * 300.f;
+				FVector2D P = E0 + Along * D + Out * 300.f;
+				// (an edge down a river's middle: the sign stands on the far bank, the first dry ground up to 60 m further out)
+				{
+					float Sw = -1.0e9f;
+					for (int32 k = 0; k < 30 && JeebWater::SurfaceAt(P.X, P.Y, Sw) && Sw > JeebTerrain::HeightAt(P.X, P.Y) - 30.f; ++k) P += Out * 200.f;
+				}
 				if (P.X < JeebWorld::MinX + 1500.f || P.X > JeebWorld::MaxX - 1500.f || P.Y < JeebWorld::MinY + 1500.f || P.Y > JeebWorld::MaxY - 1500.f) continue;   // (off the map)
 				if (JeebPvp::ZoneAt(P.X, P.Y) != INDEX_NONE) continue;   // (inside another zone: no line there)
 				const float G = JeebTerrain::HeightAt(P.X, P.Y);
@@ -123,6 +163,7 @@ void APvpSigns::BeginPlay()
 				}
 				++Count;
 			}
+			Carry = D - Len;
 		}
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBPVP %d warning signs round %d zone(s)"), Count, Zones.Num());
