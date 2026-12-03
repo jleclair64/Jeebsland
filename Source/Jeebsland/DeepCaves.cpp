@@ -179,9 +179,33 @@ namespace
 		return Best;
 	}
 	// the whole rock as meshed: the caves cut out of (the ground 1.5 m under the real ground, or a frame)
+	// (2026-12-02, the owner: holes in the cave walls showing the sky) away from the mouths, the caves' air never comes nearer the ground
+	// than SealRock, measured down and sideways (a passage by a cliff's face broke out through it), so the rock closes over every breach
+	constexpr float SealRock = 160.f, SealSide = 220.f;
+	bool GSealOff = false;   // (-OldDeepRock, test builds: the old open rock, for before-and-after pictures)
+	int32 GSealed = 0;       // (grid points the seal turned to rock, logged)
+	inline float Sealed(const FVector& P, float GroundZ, float Cf)
+	{
+		if (GSealOff || Cf > 240.f) return Cf;
+		// (no seal in a mouth's frame box, eased in over 8 m past it, so every mouth still opens)
+		float Fade = 1.f;
+		for (const FMouth& M : GMouths)
+		{
+			const FVector2D Q = XY(P), Lo = XY(M.Box.Min), Hi = XY(M.Box.Max);
+			const float Dx = FMath::Max3(float(Lo.X - Q.X), 0.f, float(Q.X - Hi.X)), Dy = FMath::Max3(float(Lo.Y - Q.Y), 0.f, float(Q.Y - Hi.Y));
+			Fade = FMath::Min(Fade, Sm(0.f, 800.f, FMath::Sqrt(Dx * Dx + Dy * Dy)));
+		}
+		if (Fade <= 0.f) return Cf;
+		float G = GroundZ;
+		for (int32 k = 0; k < 8; ++k) { const FVector2D O = Dir(k * PI / 4.f) * SealSide; G = FMath::Min(G, H(P.X + O.X, P.Y + O.Y)); }
+		const float Room = G - Soil - SealRock - P.Z;   // > 0: rock enough over this point
+		const float Out = FMath::Max(Cf, -Room * Fade);
+		if (Cf < 0.f && Out >= 0.f) FPlatformAtomics::InterlockedIncrement(&GSealed);
+		return Out;
+	}
 	inline float Full(const FVector& P, float GroundZ)
 	{
-		return FMath::Min(CaveField(P), FMath::Max(GroundZ - Soil - P.Z, HoodIn(P)));
+		return FMath::Min(Sealed(P, GroundZ, CaveField(P)), FMath::Max(GroundZ - Soil - P.Z, HoodIn(P)));
 	}
 
 	// ------------------------------------------------------------------------------------------------ placing it
@@ -668,7 +692,26 @@ namespace
 				UE_LOG(LogTemp, Log, TEXT("JEEBDEEP spot %s %s at %.0f %.0f %.0f yaw %.0f %s"), *Sp.Room, *Sp.Kind, P.X, P.Y, P.Z, Sp.Yaw, *Sp.Note);
 			}
 		}
-		UE_LOG(LogTemp, Log, TEXT("JEEBDEEP things: %d wall torches, %d lights in all, %d props, %d crystals, %d spots (%d chests); passages %d m, %d m of them lit (%.0f%%)"),
+		// (2026-12-02, the owner: crystals floating on the wall) seat each crystal: from its foot, look back along its axis (then down, then
+		// every way level) for the rock's face and put the foot 10 cm into it, so the 12 cm the prism's foot already sinks hides the seam
+		if (!GSealOff)
+		{
+			int32 Seated = 0, Lost = 0;
+			for (FCrystal& Cr : GCrystals)
+			{
+				const FVector Tries[] = { -Cr.Up, FVector(0.f, 0.f, -1.f), FVector(1.f, 0.f, 0.f), FVector(-1.f, 0.f, 0.f), FVector(0.f, 1.f, 0.f), FVector(0.f, -1.f, 0.f), FVector(0.f, 0.f, 1.f) };
+				float BestD = 1.0e9f; FVector BestAt = Cr.At;
+				if (CaveField(Cr.At) > 0.f) BestD = 0.f;   // (already in the rock: seated)
+				else for (const FVector& D : Tries)
+					for (float S = 0.f; S < FMath::Min(BestD, 260.f); S += 5.f)
+						if (CaveField(Cr.At + D * S) > 0.f) { BestD = S; BestAt = Cr.At + D * (S + 10.f); break; }
+				if (BestD > 1.0e8f) { ++Lost; Cr.Size = 0.f; continue; }   // (nothing near to stand on: left out)
+				if (BestD > 0.f) { Cr.At = BestAt; ++Seated; }
+			}
+			GCrystals.RemoveAll([](const FCrystal& C) { return C.Size <= 0.f; });
+			UE_LOG(LogTemp, Log, TEXT("JEEBDEEP crystals seated: %d moved onto the rock, %d with no rock near left out"), Seated, Lost);
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBDEEP things:%d wall torches, %d lights in all, %d props, %d crystals, %d spots (%d chests); passages %d m, %d m of them lit (%.0f%%)"),
 			GTorches.Num(), GLights.Num(), GProps.Num(), GCrystals.Num(), GSpots.Num(), GChests.Num(), AllLen, LitLen, 100.f * LitLen / FMath::Max(AllLen, 1));
 	}
 
@@ -931,10 +974,40 @@ namespace
 				continue;
 			}
 			const int32 Lv = M.Kind == 3 ? 0 : 2;
-			const int32 To = Nearest(Pts.Last(), Lv, 1200.f, 0.2f);
+			int32 To = Nearest(Pts.Last(), Lv, 1200.f, 0.2f);
 			if (To < 0) { UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP %s: no point of level %d near"), *M.Name, Lv); continue; }
 			TArray<FVector> Rest;
 			Bowed(Pts.Last(), GNodes[To].P, 0.12f * ((m & 1) ? 1.f : -1.f), Rest);
+			// (2026-12-02, the owner: a cliff mouth blocked a few metres in) the nearest point could lie along the cliff, and the way to it ran out
+			// through the cliff's face (17 m of open air over its roof). Try the points of the level by distance, and a few bends, for a way the
+			// rock covers; the best covered if none is fully
+			{
+				float BestCover = PathCover(Rest, 530.f, 260.f, 2);
+				if (BestCover < NeedCover)
+				{
+					TArray<int32> Cand;
+					for (int32 n = 0; n < GNodes.Num(); ++n)
+					{
+						if (GNodes[n].Level != Lv || GNodes[n].bHelix || GNodes[n].Mouth >= 0 || (n < Gone.Num() && Gone[n])) continue;
+						const float D = FVector2D::Distance(XY(GNodes[n].P), XY(Pts.Last()));
+						if (D >= 1200.f && D < 16000.f && FMath::Abs(GNodes[n].P.Z - Pts.Last().Z) <= 0.2f * D) Cand.Add(n);
+					}
+					Cand.Sort([&](int32 A, int32 B) { return FVector2D::Distance(XY(GNodes[A].P), XY(Pts.Last())) < FVector2D::Distance(XY(GNodes[B].P), XY(Pts.Last())); });
+					const float Old = BestCover;
+					for (const int32 n : Cand)
+					{
+						for (const float Bow : { 0.f, 0.12f, -0.12f, 0.3f, -0.3f })
+						{
+							TArray<FVector> Try; Bowed(Pts.Last(), GNodes[n].P, Bow, Try);
+							const float Cv = PathCover(Try, 530.f, 260.f, 2);
+							if (Cv > BestCover) { BestCover = Cv; To = n; Rest = MoveTemp(Try); }
+							if (BestCover >= NeedCover) break;
+						}
+						if (BestCover >= NeedCover) break;
+					}
+					UE_LOG(LogTemp, Log, TEXT("JEEBDEEP %s: its way in had %.1f m of rock over it at the least; now %.1f m (to %.0f %.0f)"), *M.Name, Old / 100.f, BestCover / 100.f, GNodes[To].P.X, GNodes[To].P.Y);
+				}
+			}
 			Rest.RemoveAt(0);
 			Pts.Append(Rest);
 			Must.Add({ M.Node, To }); MustPath.Add(Pts); MustKind.Add(2);
@@ -1160,6 +1233,9 @@ void JeebDeep::Prepare(UWorld* World)
 	if (!On() || !World || !World->GetMapName().Contains(TEXT("Field"))) { UE_LOG(LogTemp, Log, TEXT("JEEBDEEP none (switched off, or not the real map)")); return; }
 	const TArray<FVector2D>& Road = JeebOpen::SilverRoadLine();
 	if (Road.Num() < 100) { UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP no mountain road: no Deeps")); return; }
+#if !UE_BUILD_SHIPPING
+	GSealOff = FParse::Param(FCommandLine::Get(), TEXT("OldDeepRock"));   // (every machine of a test needs the same switch)
+#endif
 	const double T0 = FPlatformTime::Seconds();
 	FCtx Cx; Cx.Mid = JeebOpen::SilverMid(); Cx.Road = &Road;
 	for (const FVector2D& P : Road) if (FVector2D::Distance(P, Cx.Mid) < 7700.f) { const FVector2D D = P - Cx.Mid; Cx.PhiE = FMath::Atan2(D.Y, D.X); break; }
@@ -1228,7 +1304,9 @@ bool JeebDeep::CutsTri(const FVector& A, const FVector& B, const FVector& C)
 	if (!GOk) return false;
 	for (const FMouth& M : GMouths)
 	{
-		if (!M.Box.IsInsideXY(A) || !M.Box.IsInsideXY(B) || !M.Box.IsInsideXY(C)) continue;
+		// (2026-12-02: a triangle with any corner over the frame's box, not only all three: a cliff's wide face triangle straddling the box's
+		// edge stood on in the passage a few metres in and blocked it)
+		if (!M.Box.IsInsideXY(A) && !M.Box.IsInsideXY(B) && !M.Box.IsInsideXY(C)) continue;
 		// (2026-11-28: cut a triangle with any corner in the passage's air (it would poke into the passage) or all three inside the
 		// frame; one only partly inside the frame's solid rock is hidden by it and kept, or the cut showed the shelf under the ground)
 		int32 InHood = 0; bool bAir = false, bFront = false;
@@ -1445,7 +1523,13 @@ void ADeepCaves::BuildRock(bool bServer)
 			MeshHash = FCrc::MemCrc32(O.V.GetData(), O.V.Num() * sizeof(FVector), MeshHash);
 		}
 		U0.SetNum(V.Num());
-		for (int32 i = 0; i < V.Num(); ++i) U0[i] = FVector2D(V[i].X / 1000.f, V[i].Y / 1000.f);
+		// (2026-12-02, the owner: "wires strung together" on the cave walls) the rock was textured straight down from above, so on every steep
+		// wall the texture ran out into long stripes; now each point takes the plane it faces most (above, east-west or north-south)
+		for (int32 i = 0; i < V.Num(); ++i)
+		{
+			const FVector An = N[i].GetAbs();
+			U0[i] = (GSealOff || (An.Z >= An.X && An.Z >= An.Y)) ? FVector2D(V[i].X / 1000.f, V[i].Y / 1000.f) : An.X >= An.Y ? FVector2D(V[i].Y / 1000.f, V[i].Z / 1000.f) : FVector2D(V[i].X / 1000.f, V[i].Z / 1000.f);
+		}
 		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
 		PM->SetupAttachment(RootComponent);
 		PM->bUseAsyncCooking = true;
@@ -1470,6 +1554,7 @@ void ADeepCaves::BuildRock(bool bServer)
 		RockCentres.Add(PM->Bounds.Origin);
 		AllTris += T.Num() / 3;
 	}
+	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP seal: %d grid points of passage air near the ground closed to rock%s"), GSealed, GSealOff ? TEXT(" (OFF: -OldDeepRock)") : TEXT(""));
 	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP mesh: %d chunks of %d, %d meshes, %d triangles, in %.0f ms; hash=%08x"), Outs.FilterByPredicate([](const FOut& O) { return O.T.Num() > 0; }).Num(), Chunks.Num(), Rock.Num(), AllTris, (FPlatformTime::Seconds() - T0) * 1000.0, MeshHash);
 }
 
