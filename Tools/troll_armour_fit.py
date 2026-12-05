@@ -71,7 +71,7 @@ if os.environ.get("TK_V2") == "1":
     PIECES = [PIECES[0],
         dict(name="Chest", file="chest", keep=True, clear=0.010, poseclear=(0.010, 0.05, ["Hips"] + _T), poseonly=(lambda co: co.y > -0.05), allow=["Hips"] + _T, hug=(0.06, _T, 0.06), undershirt=0.006),
         dict(name="Shoulders", file="shoulder", keep=True, mirror=True, clear=0.012, allow=["RightShoulder", "RightArm", "Spine02"], settle=["RightShoulder", "RightArm"], hug=(0.06, ["RightShoulder", "RightArm", "Spine02"], 0.06)),
-        dict(name="Arms", file="gauntlet", rigid_limb=("RightForeArm", "RightHand", ["RightForeArm"]), inflate=1.08, hug=(0.02, ["RightForeArm"], 0.04), clear=0.010, mirror=True, allow=["RightForeArm", "RightHand"]),
+        dict(name="Arms", file="gauntlet", **({"keep": True} if os.environ.get("TK_ARMKEEP") else {"rigid_limb": ("RightForeArm", "RightHand", ["RightForeArm"]), "inflate": float(os.environ.get("TK_INF", "1.08"))}), hug=(0.02, ["RightForeArm"], 0.04), clear=0.010, mirror=True, rigid=(None if os.environ.get("TK_NORIGID") else ("RightForeArm", "LeftForeArm")), allow=["RightForeArm", "RightHand"]),
         dict(name="Legs", file="boot", keep=True, paint_skin=True, hug=(0.08, ["RightLeg", "RightFoot", "RightToeBase"], 0.05), clear=0.012, poseclear=(0.008, 0.03, ["RightLeg", "RightFoot", "RightToeBase"]), mirror=True, allow=["RightLeg", "RightFoot"]),
     ]
 ONLY = os.environ.get("TK_ONLY", "")
@@ -210,6 +210,36 @@ def rigid_limb(ob, top, bottom, groups):
     m = Vector(R.mean(0)); want = m - up * (m - Bj).dot(up) + up * t
     apply_matrix(ob, Matrix.Translation(want - c))
     log("%s: turned %.0f degrees onto %s, moved %.1f cm" % (ob.name, math.degrees(ax.angle(up)), top, 100 * (want - c).length))
+
+def radial_push(ob, clear, top, bottom, rad=0.05, rounds=2):
+    """(2026-12-05, the crumpled bracer) Where the piece dips into the skin, a smooth radial push away from the limb's axis instead of pushing
+    each point along its own skin normal (that tore the bracer into creases: its holes and edges each went their own way). The need is
+    spread over Rad, so the piece keeps its shape and only swells where the arm is thicker; the few points left are pushed after."""
+    from mathutils import kdtree
+    me = ob.data; N = len(me.vertices); Wm = ob.matrix_world
+    P = [Wm @ v.co for v in me.vertices]
+    need = np.zeros(N)
+    for i, p in enumerate(P):
+        loc, nrm, idx, d = bvh.find_nearest(p)
+        if loc is None or d > 0.08: continue
+        s = (p - loc).dot(nrm * NSIGN)
+        if s < clear: need[i] = clear - s
+    kd = kdtree.KDTree(N)
+    for i, p in enumerate(P): kd.insert(p, i)
+    kd.balance()
+    nb = [[(j, d) for _, j, d in kd.find_range(P[i], rad)] for i in range(N)]
+    for _ in range(rounds):
+        mx = np.array([max(need[j] for j, _ in nb[i]) for i in range(N)])
+        need = np.array([sum((1 - d / rad) * mx[j] for j, d in nb[i]) / max(sum(1 - d / rad for j, d in nb[i]), 1e-6) for i in range(N)])
+    A, Bj = joint(top), joint(bottom)
+    for i, v in enumerate(me.vertices):
+        if need[i] <= 1e-4: continue
+        a, b = (A, Bj) if P[i].x < 0 else (Vector((-A.x, A.y, A.z)), Vector((-Bj.x, Bj.y, Bj.z)))
+        ax = (a - b).normalized(); q = P[i] - b; r = q - ax * q.dot(ax)
+        if r.length < 1e-5: continue
+        v.co = Wm.inverted() @ (P[i] + r.normalized() * float(need[i]) * 1.1)
+    me.update()
+    log("%s: radial push, mean %.1f cm over %d points, most %.1f cm" % (ob.name, 100 * float(need[need > 1e-4].mean()) if (need > 1e-4).any() else 0, int((need > 1e-4).sum()), 100 * float(need.max())))
 
 def conform(ob, clear):
     """Wherever the piece dips into the skin or comes within Clear of it, it is pushed out along the skin's normal."""
@@ -383,7 +413,10 @@ def skin_to_body(ob, rigid=None, allow=None, smooth=True):
     ob.matrix_parent_inverse = arm.matrix_world.inverted()
     for g in list(ob.vertex_groups): ob.vertex_groups.remove(g)
     for b in arm.data.bones: ob.vertex_groups.new(name=b.name)
-    if rigid:
+    if isinstance(rigid, tuple):   # (2026-12-05, the bracer: wholly on his forearm bone, right side and left side, so it bends nowhere and cannot tear)
+        R_ = [v.index for v in ob.data.vertices if v.co.x < 0]; L_ = [v.index for v in ob.data.vertices if v.co.x >= 0]
+        ob.vertex_groups[rigid[0]].add(R_, 1.0, 'REPLACE'); ob.vertex_groups[rigid[1]].add(L_, 1.0, 'REPLACE')
+    elif rigid:
         ob.vertex_groups[rigid].add(range(len(ob.data.vertices)), 1.0, 'REPLACE')
     else:
         dt = ob.modifiers.new("W", 'DATA_TRANSFER'); dt.object = body
@@ -629,10 +662,12 @@ for P in PIECES:
     if "settle" in P: settle(ob, P["clear"], P["settle"])
     if "hug" in P: hug(ob, P["clear"], *P["hug"])
     if "taper" in P: taper_top(ob, P["limb"][0], "RightFoot", ["RightLeg"], P["taper"][0], P["taper"][1])
-    n = 0 if P.get("noconform") else conform(ob, P["clear"])
+    smooth_arm = bool(P.get("rigid_limb")) and not os.environ.get("TK_OLDPUSH")   # (2026-12-05: the bracer is swelled radially, see radial_push)
+    n = 0 if (P.get("noconform") or smooth_arm) else conform(ob, P["clear"])
     log("%s: %d points pushed out of the skin" % (P["name"], n))
     if P.get("mirror") or P.get("shoulder"):
         mirror_copy(ob)
+        if smooth_arm: radial_push(ob, P["clear"], P["rigid_limb"][0], P["rigid_limb"][1])
         if P.get("keep") or "rigid_limb" in P: log("%s: %d mirrored points pushed out of the skin" % (P["name"], conform(ob, P["clear"])))   # (V2: his body is not quite symmetric)
     split_metal(ob, P["name"], P.get("paint_skin", False))
     skin_to_body(ob, P.get("rigid"), P.get("allow"))
