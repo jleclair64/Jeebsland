@@ -1955,8 +1955,8 @@ void FClipLib::SolveGear()
 		Rot = FQuat(Rot.RotateVector(KnightDesign::BladeDir(1)).GetSafeNormal(), FMath::DegreesToRadians(SwordRollDeg)) * Rot;
 		// (2026-11-11) The grip sits in the hole of the closed fist: both hands are bent shut round this line in the mesh (Tools/knight_fist.py), in front of the palm at the base of the fingers
 		FVector Fist = FistHole(Hand.GetLocation(), NewF, Rot.RotateVector(KnightDesign::BladeDir(1)), 1) + NewF * (Along.X - 7.f) + FVector(0.f, Along.Y, 0.f) + FVector(Along.Z, 0.f, 0.f);
-		if (bTroll && !TrollFistR.IsNearlyZero())   // (the troll's big hand: the middle of his curled fingers, KnightAnimatorTroll.cpp)
-			Fist = Hand.TransformPosition(RestRot[Bone[RHand]].Inverse().RotateVector(TrollFistR)) + NewF * (Along.X - 7.f) + FVector(0.f, Along.Y, 0.f) + FVector(Along.Z, 0.f, 0.f);
+		if (bTroll && !TrollClubFist.IsNearlyZero())   // (the troll's big hand: the middle of his curled fingers, KnightAnimatorTroll.cpp)
+			Fist = Hand.TransformPosition(RestRot[Bone[RHand]].Inverse().RotateVector(TrollClubFist)) + NewF * (Along.X - 7.f) + FVector(0.f, Along.Y, 0.f) + FVector(Along.Z, 0.f, 0.f);
 		RightGrip = FTransform(Rot, Fist - Rot.RotateVector(G)) * Hand.Inverse();
 		// The real grip, measured on Mixamo's own Paladin W/Prop, who holds a sword on these clips (2026-11-05, Tools/knight_ref_grip.py).
 		// In his T-pose the blade leaves the fist forward, 14 degrees out and a little down; carried through the same line-up the clips use (knight_clip_retarget.py), that is

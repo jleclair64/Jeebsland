@@ -73,6 +73,7 @@ namespace JeebAnim
 		TArray<FVector> RestPos;               // each bone at the bind pose, in the mesh's space
 		TArray<FQuat> RestRot;                 // ... and its turn there
 		TArray<FString> TrollBone;             // (troll) the troll mesh's bone for each of ours, empty if none
+		FVector TrollClubFist = FVector::ZeroVector;   // (troll, 2026-12-05) where the club's grip sits from the wrist joint, mesh space, bind pose (rocks and the sack keep TrollFistR)
 		FVector TrollFistR = FVector::ZeroVector;   // (troll) the hole in his right fist from the wrist joint, mesh space, bind pose (his hand is 50 cm long)
 		int32 Bone[B_Count];
 		TArray<FString> BoneName;
