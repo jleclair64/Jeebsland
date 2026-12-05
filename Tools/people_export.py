@@ -69,7 +69,7 @@ if NAME == "Troll":
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60.0
     sat = np.where(mx > 1e-4, (mx - mn) / np.maximum(mx, 1e-4), 0); val = mx
-    sh, ss, sv = (float(x) for x in os.environ.get("TROLL_SKIN", "78 0.36 0.58").split())
+    sh, ss, sv = (float(x) for x in os.environ.get("TROLL_SKIN", "86 0.40 0.50").split())
     lh, ls, lv = (float(x) for x in os.environ.get("TROLL_LEATHER", "26 1.15 1.45").split())
     def band(x, a, b, soft=8.0): return np.clip((x - a) / soft, 0, 1) * np.clip((b - x) / soft, 0, 1)
     wskin = band(hue, 45, 150) * np.clip((sat - 0.10) / 0.10, 0, 1)
