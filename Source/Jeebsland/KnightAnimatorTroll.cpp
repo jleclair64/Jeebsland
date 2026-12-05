@@ -169,6 +169,15 @@ FClipLib::FClipLib(const FClipLib& K, bool)
 		if (FParse::Value(FCommandLine::Get(), TEXT("TrollFist="), FS) && FS.ParseIntoArray(FP, TEXT("_")) == 3) Fb = FVector(FCString::Atof(*FP[0]), FCString::Atof(*FP[1]), FCString::Atof(*FP[2]));
 #endif
 		TrollFistR = Q.RotateVector(Fb);
+		// (2026-12-05, owner: "the troll isn't holding the club still"; his picture: a closed fist, the handle beside it, behind and above the
+		// knuckles, the pommel at his belly.) The mesh fist is shut; the club's grip point was what was wrong. Found by pictures of the club at
+		// ease from the front, side and 3/4 (Tools/troll_fist_try.sh): the handle now runs down into the top of the fist. Rocks and the sack
+		// keep TrollFistR. -TrollClubFist=X_Y_Z (cm, the same Blender axes) tries another.
+		FVector Cb(-0.5f, 12.8f, 1.9f);
+#if !UE_BUILD_SHIPPING
+		if (FParse::Value(FCommandLine::Get(), TEXT("TrollClubFist="), FS) && FS.ParseIntoArray(FP, TEXT("_")) == 3) Cb = FVector(FCString::Atof(*FP[0]), FCString::Atof(*FP[1]), FCString::Atof(*FP[2]));
+#endif
+		TrollClubFist = Q.RotateVector(Cb);
 	}
 	Finalize();
 	bReady = Clips.Contains(TEXT("Rest"));
@@ -283,7 +292,7 @@ void FKnightAnimator::TrollClubClear(FPose& B)
 	{
 		FQuat HR;
 		const FVector Hand = BonePos(B, RHand, &HR);
-		const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollFistR));
+		const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollClubFist));
 		const FVector Dir = HR.RotateVector(L.BladeInHand).GetSafeNormal();
 		const float Floor = float(FMath::Min(BonePos(B, LToe).Z, BonePos(B, RToe).Z)) + 35.f;
 		float Lift = FMath::Max(0.f, float(BonePos(B, Hips).Z) - float(Grip.Z));
@@ -303,7 +312,7 @@ void FKnightAnimator::TrollClubClear(FPose& B)
 	{
 		FQuat HR;
 		const FVector Hand = BonePos(B, RHand, &HR);
-		const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollFistR));
+		const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollClubFist));
 		const FVector Dir = HR.RotateVector(L.BladeInHand).GetSafeNormal();
 		const FVector Balls[2] = { BonePos(B, Head) + FVector(0.f, 0.f, 8.f), BonePos(B, RArm) };
 		const float BallR[2] = { 32.f, 24.f };
@@ -335,7 +344,7 @@ void FKnightAnimator::TrollClubClear(FPose& B)
 	{
 		FQuat HR;
 		const FVector Hand = BonePos(B, RHand, &HR);
-		const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollFistR));   // (the fist's hole)
+		const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollClubFist));   // (the fist's hole)
 		const FVector Dir = HR.RotateVector(L.BladeInHand).GetSafeNormal();
 		FVector Push = FVector::ZeroVector;
 		for (float s = -15.f; s <= 100.f; s += 5.f)

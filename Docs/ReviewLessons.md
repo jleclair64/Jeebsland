@@ -532,3 +532,4 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON: Check every cut edge of a Meshy shell from behind and in motion in daylight; put a skin-hugging undershirt under seams between pieces (the shoulder top) rather than trusting the plates to meet.
 - LESSON: Set skin brightness by looking at it in noon sun, not in the dim test room.
 - LESSON: Hide body skin under closed boots with its own material slot (SK_Troll "M_Troll_Feet") instead of pushing the boot out of the skin; check every LOD.
+- LESSON: (2026-12-05, troll club grip) Check a grip in moving frames with a close-up of the fist, not only at ease; and a measured fist hole can still be wrong for the held item: prove it with a front and side picture (the troll's handle ran 25 cm beside his shut fist).
