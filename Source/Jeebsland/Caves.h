@@ -43,6 +43,12 @@ namespace JeebCaves
 		TArray<FCrystal> Crystals;
 		TArray<FVector> Lights;
 		float Score = 0.f, MinCover = 0.f;
+		// (2026-12-05, Docs/TrollBossPlan.md) the boss cave near Oak Hill: a short passage and one big chamber, wall torches instead of crystals
+		bool bBoss = false;
+		TArray<FTransform> Torches;           // SM_TorchWall places (looks; their lights are in Lights)
+		FVector Arena = FVector::ZeroVector;  // the chamber's middle, on its floor
+		float ArenaR = 0.f;                   // cm: the flat floor's radius the boss keeps to
+		FVector2D ArenaD = FVector2D(1.f, 0.f);   // the heading at the chamber's middle (further in)
 	};
 
 	constexpr int32 RingN = 24, FloorN = 5;   // points round a ring; the first FloorN are the flat floor, left to right
@@ -55,7 +61,9 @@ namespace JeebCaves
 	uint32 Hash();
 	inline int64 CellKey(float X0, float Y0) { return (int64(FMath::FloorToInt(X0 / 200.f + 0.5f)) << 32) ^ int64(uint32(FMath::FloorToInt(Y0 / 200.f + 0.5f))); }
 	bool HoleCell(float X0, float Y0);  // the 2 m ground cell with its low corner here is left out (a mountain cave's mouth)
-	bool CutsAt(const FVector& P);     // a sea cliff wall's face here is left out (inside a sea mouth's opening, under its roof)
+	bool CutsAt(const FVector& P, bool bBossOnly = false);     // a sea cliff wall's face here is left out (inside a sea mouth's opening, under its roof)
+	const FCave* Boss();               // the boss cave near Oak Hill (Trollmaw Cave), or null (no caves, or no spot found)
+	bool InBossCave(const FVector& P);  // inside its passage or chamber (the server's and every machine's same test)
 	bool Covered(float X, float Y);     // under a cave's rock frame: no grass, trees, bushes or small life
 	float InsideAt(const FVector& P);   // 0 outside or at the mouth .. 1 from 10 m in (this machine's looks: the sky, exposure, storm)
 	const TArray<FBox2D>& FineBoxes();  // the mountain caves' 2 m ground patches (empty until Prepare)
@@ -84,6 +92,8 @@ protected:
 private:
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Gems;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
+	UPROPERTY() TArray<TObjectPtr<class UInstancedStaticMeshComponent>> TorchSets;
+	TArray<float> LampScale;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GemMats;
 	TArray<int32> LampCave;
 	TArray<float> LampBase;

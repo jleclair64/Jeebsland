@@ -6,6 +6,10 @@
 #include "GroundMask.h"
 #include "OpenWorld.h"
 #include "SkillComponent.h"
+#include "OakHill.h"
+#include "FoeData.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -46,6 +50,14 @@ namespace
 
 	// The passage's shape along it (cm from the mouth): two bends of opposite hand, a pinch, then the chamber, which closes in a round end
 	constexpr float Len = 5900.f;
+	// (the boss cave, 2026-12-05: a troll-sized mouth, 23 m of passage dropping about 3.5 m, then a chamber about 30 m wide and 11.5 m high)
+	void BossShape(float A, float Floor0, float& Floor, float& HalfW, float& Height)
+	{
+		const float Ch = Sm(2300.f, 3300.f, A), Cl = Sm(5000.f, 5860.f, A);
+		HalfW = FMath::Lerp(FMath::Lerp(FMath::Lerp(320.f, 290.f, Sm(0.f, 600.f, A)), 1500.f, Ch), 60.f, Cl);
+		Height = FMath::Lerp(FMath::Lerp(FMath::Lerp(540.f, 500.f, Sm(0.f, 600.f, A)), 1150.f, Ch), 90.f, Cl);
+		Floor = Floor0 - 150.f * Sm(0.f, 800.f, A) - 0.12f * FMath::Max(0.f, FMath::Min(A, 2500.f) - 800.f);
+	}
 	void Shape(bool bSea, float A, float Floor0, float& Floor, float& HalfW, float& Height)
 	{
 		HalfW = FMath::Lerp(270.f, 220.f, Sm(0.f, 600.f, A)) - 50.f * Sm(2400.f, 2700.f, A) * (1.f - Sm(2900.f, 3200.f, A));
@@ -71,11 +83,11 @@ namespace
 		{
 			JeebCaves::FStation S;
 			S.A = A; S.P = P;
-			const float Hd = Base + Heading(A, C.Turn);
+			const float Hd = Base + (C.bBoss ? C.Turn * FMath::DegreesToRadians(35.f * Sm(700.f, 1900.f, A)) : Heading(A, C.Turn));
 			S.Dir = FVector2D(FMath::Cos(Hd), FMath::Sin(Hd));
-			Shape(C.bSea, A, C.Floor0, S.Floor, S.HalfW, S.Height);
+			if (C.bBoss) BossShape(A, C.Floor0, S.Floor, S.HalfW, S.Height); else Shape(C.bSea, A, C.Floor0, S.Floor, S.HalfW, S.Height);
 			C.St.Add(S);
-			const float Hn = Base + Heading(A + 0.5f * JeebCaves::Step, C.Turn);
+			const float Hn = Base + (C.bBoss ? C.Turn * FMath::DegreesToRadians(35.f * Sm(700.f, 1900.f, A + 0.5f * JeebCaves::Step)) : Heading(A + 0.5f * JeebCaves::Step, C.Turn));
 			P += FVector2D(FMath::Cos(Hn), FMath::Sin(Hn)) * JeebCaves::Step;
 		}
 	}
@@ -87,7 +99,8 @@ namespace
 		{
 			if (S.A < 1300.f) continue;   // (nearer the mouth the frame and the cut cells take care of it)
 			const float Want = S.A > 3900.f ? MinWant + 50.f : MinWant;
-			for (const float X : { -1.f, 0.f, 1.f })
+			for (const float X : { -1.f, -0.5f, 0.f, 0.5f, 1.f })
+			if (C.bBoss || (X != 0.5f && X != -0.5f))   // (the boss chamber is 30 m wide: its roof is checked at five points across; the other caves as before)
 			{
 				const FVector2D Q = S.P + S.Lat() * (X * S.HalfW);
 				const float Over = H(Q) - (S.Floor + S.Height);
@@ -158,6 +171,77 @@ namespace
 		return false;
 	}
 
+	// The boss cave (2026-12-05, Docs/TrollBossPlan.md): the nearest good mouth to Oak Hill's plaza at the foot of one of the forest hills'
+	// rock faces, 150-520 m out, with rock over the whole big chamber. The same tests as a mountain cave; its own clearances (the forest's
+	// roads 40 m, water 25 m, Oak Hill's box, the old square, Steele Creek).
+	const bool GBossPin = true;
+	float GBossBack3 = 330.f, GBossBack6 = 560.f;
+	bool FindBoss(JeebCaves::FCave& Out)
+	{
+		const FVector2D Plaza(JeebOakHill::PosX, JeebOakHill::PosY);
+		auto ForestRoad = [](const FVector2D& P)
+		{
+			float Best = 1.0e18f;
+			for (const TArray<FVector2D>& L : JeebOakForest::RoadLines()) for (int32 i = 0; i < L.Num(); i += 4) Best = FMath::Min(Best, float(FVector2D::DistSquared(P, L[i])));
+			return FMath::Sqrt(Best);
+		};
+		struct FCand { FVector2D M, D; float Score; int32 Turn; };
+		TArray<FCand> Cands;
+		int32 Rej[6] = { 0, 0, 0, 0, 0, 0 };
+		// (the search below takes about 5 s, on every machine at every start. The spot it found on 2026-12-05 is tried first, alone, with the
+		// same tests; only if the land there has changed so that it fails does the whole search run again. Same answer on every machine.)
+		for (int32 Pass = GBossPin ? 0 : 1; Pass < 2 && Cands.Num() == 0; ++Pass)
+		for (float X = Pass == 0 ? 23250.f : Plaza.X - 52000.f; X <= (Pass == 0 ? 23250.f : Plaza.X + 52000.f); X += 400.f)
+			for (float Y = Pass == 0 ? 44690.f : Plaza.Y - 52000.f; Y <= (Pass == 0 ? 44690.f : Plaza.Y + 52000.f); Y += 400.f)
+			{
+				const FVector2D M(X, Y);
+				const float Dp = FVector2D::Distance(M, Plaza);
+				++Rej[0]; if (Dp < 15000.f || Dp > 52000.f) continue;
+				if (FMath::Abs(X) < 22000.f && FMath::Abs(Y) < 22000.f) continue;   // (the old square)
+				if (JeebFoes::InTown(X, Y, 6000.f) || JeebWorld::WaterEdge(X, Y) < 2500.f) continue;
+				++Rej[1];
+				const float F = H(M);
+				for (int32 k = Pass == 0 ? 3 : 0; k < (Pass == 0 ? 4 : 16); ++k)
+				{
+					const float Ang = 2.f * PI * k / 16.f;
+					const FVector2D D(FMath::Cos(Ang), FMath::Sin(Ang)), L(-D.Y, D.X);
+					// (a real face behind the mouth, as tall as the mouth within 6 m: on a gentle slope the frame stands free of the hill like a hoop)
+					const float Back3 = H(M + D * 300.f) - F, Back = H(M + D * 600.f) - F;
+					if (Back3 < GBossBack3 || Back < GBossBack6) continue; ++Rej[2];
+					const float F1 = H(M - D * 300.f), F2 = H(M - D * 700.f);
+					if (F1 < F - 200.f || F1 > F + 40.f || F2 < F - 450.f || F2 > F + 60.f) continue; ++Rej[3];
+					const float L1 = H(M + L * 400.f), L2 = H(M - L * 400.f);
+					if (L1 < F - 220.f || L1 > F + 320.f || L2 < F - 220.f || L2 > F + 320.f) continue; ++Rej[4];
+					for (int32 Turn = -1; Turn <= 1; Turn += 2)
+					{
+						JeebCaves::FCave C; C.bBoss = true; C.Mouth = M; C.D = D; C.Floor0 = F - 5.f; C.Turn = Turn;
+						BuildStations(C);
+						const float Cv = Cover(C, 300.f);
+						if (Cv < 0.f) continue;
+						// (the whole of it clear of the forest's roads and of water, not only the mouth)
+						bool bOk = ForestRoad(M - D * 600.f) > 4000.f;
+						for (int32 i = 0; i < C.St.Num() && bOk; i += 4) bOk = ForestRoad(C.St[i].P) > 2500.f && JeebWorld::WaterEdge(C.St[i].P.X, C.St[i].P.Y) > 2000.f && !JeebFoes::InTown(C.St[i].P.X, C.St[i].P.Y, 3000.f);
+						if (!bOk) continue;
+						++Rej[5];
+						Cands.Add({ M, D, FMath::Min(Cv, 1000.f) + 2.f * FMath::Min(Back3, 600.f) + FMath::Min(Back, 900.f) - 2.f * FMath::Abs(F - F1) - 0.012f * Dp, Turn });
+					}
+				}
+			}
+		if (Cands.Num() == 0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("JEEBCAVE search %s: no mouth within 520 m of Oak Hill (spots %d, clear %d, rising behind %d, gentle in front %d, level beside %d, rock enough %d)"), *Out.Name, Rej[0], Rej[1], Rej[2], Rej[3], Rej[4], Rej[5]);
+			return false;
+		}
+		Cands.StableSort([](const FCand& A, const FCand& B) { return A.Score > B.Score; });
+		const FCand& Cd = Cands[0];
+		Out.bBoss = true; Out.Mouth = Cd.M; Out.D = Cd.D; Out.Floor0 = H(Cd.M) - 5.f; Out.Turn = Cd.Turn; Out.Score = Cd.Score;
+		BuildStations(Out);
+		Out.MinCover = Cover(Out, 300.f);
+		UE_LOG(LogTemp, Log, TEXT("JEEBCAVE search %s: %d mouths with rock enough, best %.0f %.0f heading %.1f turn %d (%.0f m from Oak Hill's plaza, road %.0f m), ground %.1f m, rise behind %.0f cm in 3 m and %.0f in 6 m, score %.0f"), *Out.Name, Cands.Num(), Cd.M.X, Cd.M.Y,
+			FMath::RadiansToDegrees(FMath::Atan2(Cd.D.Y, Cd.D.X)), Cd.Turn, FVector2D::Distance(Cd.M, Plaza) / 100.f, ForestRoad(Cd.M) / 100.f, H(Cd.M) / 100.f, H(Cd.M + Cd.D * 300.f) - H(Cd.M), H(Cd.M + Cd.D * 600.f) - H(Cd.M), Cd.Score);
+		return true;
+	}
+
 	// A sea cave: a sheer, beachless stretch of the north-east wall, the mouth at the wall's foot in deep water
 	bool FindSea(JeebCaves::FCave& Out, float X0, float X1, int32 Turn)
 	{
@@ -225,7 +309,42 @@ namespace
 
 	void PlaceInside(JeebCaves::FCave& C, int32 Index)
 	{
-		C.Crystals.Reset(); C.Lights.Reset();
+		C.Crystals.Reset(); C.Lights.Reset(); C.Torches.Reset();
+		if (C.bBoss)
+		{
+			// wall torches (SM_TorchWall: its back plate at its origin, standing out along +Y, the flame about 1 m up), 2.3 m over the floor:
+			// one wall then the other along the passage, ten round the chamber; each with its light a little out from the wall
+			auto Torch = [&](int32 Si, bool bLeft)
+			{
+				const JeebCaves::FStation& S = C.St[Si];
+				// the ring point on that side nearest 2.3 m over the floor
+				int32 Bk = JeebCaves::FloorN; float Bd = 1.0e9f;
+				for (int32 k = JeebCaves::FloorN; k < JeebCaves::RingN; ++k)
+				{
+					const FVector W = JeebCaves::RingPoint(C, Si, k);
+					const float Lat = FVector2D::DotProduct(FVector2D(W.X, W.Y) - S.P, S.Lat());
+					if ((Lat > 0.f) != bLeft) continue;
+					const float Dz = FMath::Abs(W.Z - (S.Floor + 230.f));
+					if (Dz < Bd) { Bd = Dz; Bk = k; }
+				}
+				const FVector W = JeebCaves::RingPoint(C, Si, Bk);
+				FVector2D In = S.P - FVector2D(W.X, W.Y); In = In.GetSafeNormal();
+				const FVector At(W.X + In.X * 28.f, W.Y + In.Y * 28.f, S.Floor + 230.f);
+				const FTransform Xf(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(In.Y, In.X)) - 90.f, 0.f), At);
+				C.Torches.Add(Xf);
+				C.Lights.Add(Xf.TransformPosition(FVector(0.f, 60.f, 110.f)));
+			};
+			bool bLeft = C.Turn > 0;
+			for (int32 i = 0; i < C.St.Num(); ++i)
+			{
+				const float A = C.St[i].A;
+				if (A >= 600.f && A < 2500.f && FMath::Fmod(A, 750.f) < JeebCaves::Step) { Torch(i, bLeft); bLeft = !bLeft; }
+				if (A >= 2850.f && A <= 5250.f && FMath::Fmod(A - 2850.f, 600.f) < JeebCaves::Step) { Torch(i, true); Torch(i, false); }
+			}
+			int32 Mid = 0; for (int32 i = 0; i < C.St.Num(); ++i) if (FMath::Abs(C.St[i].A - 4150.f) < FMath::Abs(C.St[Mid].A - 4150.f)) Mid = i;
+			C.Arena = FVector(C.St[Mid].P.X, C.St[Mid].P.Y, C.St[Mid].Floor); C.ArenaR = 1080.f; C.ArenaD = C.St[Mid].Dir;
+			return;
+		}
 		FRandomStream R(9100 + Index * 131);
 		auto StationAt = [&](float A) { int32 Bi = 0; for (int32 i = 0; i < C.St.Num(); ++i) if (FMath::Abs(C.St[i].A - A) < FMath::Abs(C.St[Bi].A - A)) Bi = i; return Bi; };
 		auto Cluster = [&](int32 Si, int32 K, float Size, bool bLight)
@@ -297,6 +416,11 @@ void JeebCaves::Prepare(UWorld* World)
 		FCave C; C.Name = Sp.Name;
 		if (FindSea(C, Sp.X0, Sp.X1, Sp.Turn)) { C.Glow = Sp.Glow; C.Ore = Sp.Ore; GCaves.Add(C); }
 	}
+	// (2026-12-05) the boss cave near Oak Hill, LAST: caves 0-6 keep their numbers (jeeb.Test.GoCave) and their places
+	{
+		FCave C; C.Name = TEXT("Trollmaw Cave"); C.Glow = FLinearColor(1.f, 0.5f, 0.2f);
+		if (FindBoss(C)) GCaves.Add(C);
+	}
 	GHash = 0;
 	for (int32 i = 0; i < GCaves.Num(); ++i)
 	{
@@ -335,6 +459,18 @@ void JeebCaves::Prepare(UWorld* World)
 }
 
 const TArray<JeebCaves::FCave>& JeebCaves::All() { return GCaves; }
+const JeebCaves::FCave* JeebCaves::Boss() { for (const FCave& C : GCaves) if (C.bBoss) return &C; return nullptr; }
+bool JeebCaves::InBossCave(const FVector& P)
+{
+	const FCave* C = Boss();
+	if (!C || !C->Box.IsInside(FVector2D(P.X, P.Y))) return false;
+	const FVector2D P2(P.X, P.Y);
+	int32 Bi = 0; float Bd = 1.0e18f;
+	for (int32 i = 0; i < C->St.Num(); ++i) { const float D = FVector2D::DistSquared(P2, C->St[i].P); if (D < Bd) { Bd = D; Bi = i; } }
+	const FStation& S = C->St[Bi];
+	const float Lat = FMath::Abs(FVector2D::DotProduct(P2 - S.P, S.Lat())), Along = S.A + FVector2D::DotProduct(P2 - S.P, S.Dir);
+	return Along > 300.f && Lat < S.HalfW + 200.f && P.Z > S.Floor - 300.f && P.Z < S.Floor + S.Height + 300.f;
+}
 uint32 JeebCaves::Hash() { return GHash; }
 const TArray<FBox2D>& JeebCaves::FineBoxes()
 {
@@ -350,18 +486,18 @@ bool JeebCaves::HoleCell(float X0, float Y0)
 
 
 // (a sea cliff's wall: only the faces in the mouth's opening go, the wall over the roof stays; whole cells would leave a notch to the top)
-bool JeebCaves::CutsAt(const FVector& P)
+bool JeebCaves::CutsAt(const FVector& P, bool bBossOnly)
 {
 	const FVector2D Q(P.X, P.Y);
 	for (const FCave& C : GCaves)
 	{
-		if (!C.Box.IsInside(Q) || C.Holes.Num() == 0) continue;
+		if (!C.Box.IsInside(Q) || C.Holes.Num() == 0 || (bBossOnly && !C.bBoss)) continue;
 		int32 Bi = 0; float Bd = 1.0e18f;
 		for (int32 i = 0; i < C.St.Num() && C.St[i].A <= 1600.f; ++i) { const float Dd = FVector2D::DistSquared(Q, C.St[i].P); if (Dd < Bd) { Bd = Dd; Bi = i; } }
 		const FStation& S = C.St[Bi];
 		const float Along = S.A + FVector2D::DotProduct(Q - S.P, S.Dir), Lat = FVector2D::DotProduct(Q - S.P, S.Lat());
 		if (Along < -60.f || Along > 1500.f || FMath::Abs(Lat) > S.HalfW + 60.f) continue;
-		if (P.Z > S.Floor + S.Height + 60.f) continue;
+		if (P.Z > S.Floor + S.Height + (bBossOnly ? 280.f : 60.f)) continue;   // (a steep face's triangles hang down into the opening from well over the roof; the frame covers the rim)
 		return true;
 	}
 	return false;
@@ -376,6 +512,8 @@ bool JeebCaves::Covered(float X, float Y)
 		const FVector2D Q = P - C.Mouth;
 		const float Along = FVector2D::DotProduct(Q, C.D), Lat = FVector2D::DotProduct(Q, FVector2D(-C.D.Y, C.D.X));
 		if (Along > -(HoodEnd + 150.f) && Along < 1600.f && FMath::Abs(Lat) < C.St[0].HalfW + HoodEnd + 150.f) return true;
+		// (the boss cave: a clear apron before the mouth, widening to 20 m out, so the forest does not hide it)
+		if (C.bBoss && Along > -2000.f && Along <= 0.f && FMath::Abs(Lat) < 500.f + 0.3f * -Along) return true;
 	}
 	return false;
 }
@@ -645,7 +783,26 @@ void ACaves::BeginPlay()
 			L->SetSourceRadius(20.f);
 			L->SetVisibility(false);
 			L->RegisterComponent();
-			Lamps.Add(L); LampCave.Add(c); LampBase.Add(1.f);
+			Lamps.Add(L); LampCave.Add(c); LampBase.Add(1.f); LampScale.Add(C.bBoss ? 1.7f : 1.f);
+			if (C.bBoss) L->SetLightColor(FLinearColor(1.f, 0.58f, 0.27f));
+		}
+		if (C.Torches.Num() > 0)
+		{
+			static const TCHAR* Paths[2] = { TEXT("/Game/TownDecor/SM_TorchWall.SM_TorchWall"), TEXT("/Game/TownDecor/SM_TorchWallFlame.SM_TorchWallFlame") };
+			for (const TCHAR* Pth : Paths)
+			{
+				UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, Pth);
+				if (!SM) { UE_LOG(LogTemp, Warning, TEXT("JEEBCAVE %s is missing: no wall torches in %s"), Pth, *C.Name); continue; }
+				UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(this);
+				I->SetupAttachment(RootComponent);
+				I->SetStaticMesh(SM);
+				I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				I->SetCastShadow(false);
+				I->SetLightingChannels(true, true, false);
+				I->RegisterComponent();
+				for (const FTransform& Xf : C.Torches) I->AddInstance(Xf, true);
+				TorchSets.Add(I);
+			}
 		}
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBCAVE crystals and lights: %d caves, %d lights"), All.Num(), Lamps.Num());
@@ -658,7 +815,7 @@ void ACaves::Tick(float Dt)
 	if (!Pc || !Pc->PlayerCameraManager) return;
 #if !UE_BUILD_SHIPPING
 	// (jeeb.Test.GoCave N, single player: put me 8 m outside cave N's mouth (1 to 7), facing in; JEEBCAVE lists them)
-	static IConsoleVariable* GoCave = IConsoleManager::Get().RegisterConsoleVariable(TEXT("jeeb.Test.GoCave"), 0, TEXT("Test builds, single player: N puts you 8 m outside cave N's mouth, facing in (1 Storm Peak, 2 West Range, 3 Middle Range, 4 East Mass, 5 Gull, 6 Seal, 7 Kraken; the log's JEEBCAVE lines)."));
+	static IConsoleVariable* GoCave = IConsoleManager::Get().RegisterConsoleVariable(TEXT("jeeb.Test.GoCave"), 0, TEXT("Test builds, single player: N puts you 8 m outside cave N's mouth, facing in (1 Storm Peak, 2 West Range, 3 Middle Range, 4 East Mass, 5 Gull, 6 Seal, 7 Kraken, 8 Trollmaw by Oak Hill; the log's JEEBCAVE lines)."));
 	if (GoCave && GoCave->GetInt() > 0)
 	{
 		const int32 N = GoCave->GetInt() - 1;
@@ -699,18 +856,20 @@ void ACaves::Tick(float Dt)
 		const bool bCh = CVarCaveChannel.GetValueOnGameThread() != 0;
 		const int32 Sh = CVarCaveShadows.GetValueOnGameThread();
 		const bool bShadow = Sh >= 2 || (Sh == 1 && (i == 0 || LampCave[i - 1] != LampCave[i]));
-		const bool bStale = FMath::Abs(L->AttenuationRadius - Reach) > 1.f || L->LightingChannels.bChannel1 != bCh || L->LightingChannels.bChannel0 == bCh || L->CastShadows != bShadow;
+		const float ReachI = Reach * (LampScale.IsValidIndex(i) ? LampScale[i] : 1.f);
+		const bool bStale = FMath::Abs(L->AttenuationRadius - ReachI) > 1.f || L->LightingChannels.bChannel1 != bCh || L->LightingChannels.bChannel0 == bCh || L->CastShadows != bShadow;
 		if (bStale)
 		{
 			if (L->IsVisible()) { L->SetVisibility(false); continue; }
-			L->SetAttenuationRadius(Reach);
+			L->SetAttenuationRadius(ReachI);
 			L->SetLightingChannels(!bCh, bCh, false);
 			L->SetCastShadows(bShadow);
 			continue;
 		}
 		if (L->IsVisible() != On[LampCave[i]]) L->SetVisibility(On[LampCave[i]]);
 		if (!On[LampCave[i]]) continue;
-		const float Want = Lm * (1.f + 0.06f * FMath::Sin(Pulse * 0.9f + i * 1.7f));   // (a slow breath, never a flicker)
+		const bool bTorch = LampScale.IsValidIndex(i) && LampScale[i] > 1.01f;   // (the boss cave's torches: brighter, and a soft flicker)
+		const float Want = bTorch ? Lm * 2.6f * (1.f + 0.07f * FMath::Sin(Pulse * 7.3f + i * 2.1f) + 0.05f * FMath::Sin(Pulse * 12.7f + i * 0.7f)) : Lm * (1.f + 0.06f * FMath::Sin(Pulse * 0.9f + i * 1.7f));   // (a slow breath, never a flicker)
 		if (FMath::Abs(L->Intensity - Want) > Lm * 0.01f) L->SetIntensity(Want);
 	}
 	// (people take the cave lights too: every pawn's parts on channel 1 as well, looked over once a second; outside no light uses it)

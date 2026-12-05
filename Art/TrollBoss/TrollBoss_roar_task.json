@@ -1,0 +1,20 @@
+{
+ "id": "01a2481b-47a2-702b-b5cb-98719d22f400",
+ "type": "animate",
+ "name": "",
+ "status": "SUCCEEDED",
+ "created_at": 1796506077215,
+ "progress": 100,
+ "started_at": 1796506077224,
+ "finished_at": 1796506081604,
+ "expires_at": 1796765281604,
+ "task_error": null,
+ "result": {
+  "animation_glb_url": "https://assets.meshy.ai/9599298c-8d3b-4a6e-af20-4d0e0dffef18/tasks/01a2481b-47a2-702b-b5cb-98719d22f400/output/Animation_Chest_Pound_Taunt_withSkin.glb?Expires=1796765281&Signature=F4gKlJi53ecHOGLq2Sr6pCEMS5G7yjY8LxaCXOpO8ArGq3JwdS6ZKg1FXyNaZZoTszMnsP4Dm~j7xz84ZEDBKSLjr0mRI8~SmIYmcfTgVL0JO1RAaRUd~4Qtl9aPV-pmyzVzHfkVVT1mb18OelSA80jbGxVsiP1y5yZkka8hagXGqwCx~uM2FOtc4rL5yH83C7hGxy1eXGaPNMZ2EvAWGD1757V72VL7PUJ-Gf9WzDQ6VYlL9dxIw5s21bzMiYPLnUtIKKfoh~mJU30rovzoOuM2g36FeOttabrnSJ~1mw4-HO1BJ62h3H1qF~lafMBylkolKuCwtmzGqT2nQZubkQ__&Key-Pair-Id=K1VGYTHIYLM9UM",
+  "animation_fbx_url": "https://assets.meshy.ai/9599298c-8d3b-4a6e-af20-4d0e0dffef18/tasks/01a2481b-47a2-702b-b5cb-98719d22f400/output/Animation_Chest_Pound_Taunt_withSkin.fbx?Expires=1796765281&Signature=M~RGfXzbaxnGEakolqz6WB8OZtr~ldMqdiSgUQWA61aUJmyP3wJctd0uhZ1DUPU9ERz8z7LfIga6p-sGvB9w5GLam3tIAUannBM0hXb3DMaKOICbN6BE-5xpruVQJxL7c0-tDEEU26YDpAvs6byJMs7YH2VcF63wmlTwdOLWmCCXCi8xpcfI5IW5hjJIoaD-UHONaRPJFXNXEZXkqPX0R3~H3cixpiGNtXp~K3sIRQMpFOG02Ma92CvEUNk9TX-IhbQ6qudOex2Y7iOTQom413bBqNGl4oael5SPSDqFBln4VQ4hm6hiYx2agM59JrzmolTYbz9CY-jxjwtY6e-QAw__&Key-Pair-Id=K1VGYTHIYLM9UM",
+  "processed_usdz_url": "",
+  "processed_armature_fbx_url": "",
+  "processed_animation_fps_fbx_url": ""
+ },
+ "consumed_credits": 3
+}

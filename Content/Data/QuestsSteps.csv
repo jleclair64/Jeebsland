@@ -32,3 +32,5 @@ StableHorse,bring,Bram,TinOre,2,,,Bring 2 tin ore to Bram.,"Tin for the bits. Ne
 StableHorse,bring,Bram,Hide,1,,,Bring a beast hide to Bram (deer give them).,"A fine hide. Now for the horse.|Go out to the meadow past my yard. Press E by a wild horse to climb on, and stay on her till she calms.","A hide from a deer will do."
 StableHorse,tame,,,1,,16 165,Ride a wild horse on the meadow east of the stable until it calms.,,
 StableHorse,talk,Bram,,,,,Go back to Bram with your calmed horse.,"",
+CaveTroll,kill,,TrollBoss,1,,trollcave,"Go into Trollmaw Cave in the hills near Oak Hill and kill Grumlok the Cave Troll.",,
+CaveTroll,talk,Edda,,,,,Tell Edda Marsh the troll is dead.,"I felt it stop. The ground has not been this still since spring.",

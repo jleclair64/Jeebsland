@@ -421,6 +421,8 @@ void AWorldTerrain::BuildFine()
 						if (Fn.Z < 0.f) Fn = -Fn;
 						if (JeebDeep::CutsTri(V[Tri[t]], V[Tri[t + 1]], V[Tri[t + 2]])) { ++CaveCut; continue; }   // (a mouth of the Deeps: its frame stands here, DeepCaves.h)
 						if (Fn.Z >= 0.5f && JeebCaves::CutsAt((V[Tri[t]] + V[Tri[t + 1]] + V[Tri[t + 2]]) / 3.f)) { ++CaveCut; continue; }
+						// (2026-12-05: Trollmaw Cave's mouth is in a steep grass face of Silver Point's foot, where no stone wall is drawn: those faces go whole)
+						if (Fn.Z < 0.5f && !JeebOpen::SilverWallsAt(float(V[Tri[t]].X), float(V[Tri[t]].Y)) && JeebCaves::CutsAt((V[Tri[t]] + V[Tri[t + 1]] + V[Tri[t + 2]]) / 3.f, true)) { ++CaveCut; continue; }
 						if (Fn.Z >= 0.5f || !JeebOpen::SilverWallsAt(float(V[Tri[t]].X), float(V[Tri[t]].Y))) { for (int32 k = 0; k < 3; ++k) { Acc[Tri[t + k]] += Fn; Kept.Add(Tri[t + k]); } continue; }   // (2026-11-28: no stone walls on Silver Point's mountain away from its cliff)
 						int32 Ix[3] = { Tri[t], Tri[t + 1], Tri[t + 2] };
 						for (int32 k = 0; k < 3; ++k) Touch[Ix[k]] = 1;

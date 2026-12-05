@@ -192,6 +192,9 @@ void FNpcAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 	Head = FMath::FInterpTo(Head, A->Head, DeltaSeconds, 5.f);
 	ClubEase = A->ClubEase; HandRefCS = A->HandRefCS; Blow = A->Blow;
 	BlowW = FMath::FInterpTo(BlowW, A->Blow > 0.f ? 1.f : 0.f, DeltaSeconds, 30.f);
+	if (A->ActClip && A->ActWant > 0.f) { ActClip = A->ActClip; ActTime = A->ActTime; }   // (fading out: the last clip and time stay)
+	ActW = FMath::FInterpConstantTo(ActW, A->ActClip ? FMath::Clamp(A->ActWant, 0.f, 1.f) : 0.f, DeltaSeconds, 1.f / 0.15f);
+	if (ActW <= 0.f && !A->ActClip) ActClip = nullptr;
 }
 
 // ------------------------------------------------------------------ the troll guard's club blow (2026-11-29)
@@ -307,6 +310,18 @@ bool FNpcAnimProxy::Evaluate(FPoseContext& Output)
 	{
 		FAnimationPoseData Out(Output);
 		FAnimationRuntime::BlendPosesTogether(Poses, Curves, Attrs, W, Out);
+	}
+
+	// (the boss's blows, roar and death: one clip at the owner's time, over the gaits)
+	if (ActClip && ActW > 0.001f)
+	{
+		FCompactPose P; P.SetBoneContainer(&Output.Pose.GetBoneContainer());
+		FBlendedCurve C; C.InitFrom(Output.Curve);
+		UE::Anim::FStackAttributeContainer At;
+		FAnimationPoseData PD(P, C, At);
+		ActClip->GetAnimationPose(PD, FAnimExtractContext(double(FMath::Clamp(ActTime, 0.f, ActClip->GetPlayLength())), false));
+		if (ActW >= 0.999f) Output.Pose = P;
+		else for (FCompactPoseBoneIndex B : Output.Pose.ForEachBoneIndex()) Output.Pose[B].BlendWith(P[B], ActW);
 	}
 
 	NpcBlowLayer(Output, ClubEase, HandRefCS, Blow, BlowW);   // (the troll guards' club and blow; nothing for other people)

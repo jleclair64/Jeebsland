@@ -177,6 +177,7 @@ private:
 	void DrawPvp(const FVector& Where, float Now);
 	// The stone circles' event (StoneCircle.h): the dawn announcement, the countdown before high noon and the wake (KnightHUDStones.cpp)
 	void DrawPit(AKnightCharacter* Knight);
+	void DrawBoss(AKnightCharacter* Knight);   // (the cave troll's wide health bar: KnightHUDBoss.cpp)
 	void DrawStones();
 	double StoneToldNoon = -1.0, StoneWokeNoon = -1.0; float StoneToldT = -100.f, StoneWokeT = -100.f; int32 StoneCountLog = -1;
 #if !UE_BUILD_SHIPPING
