@@ -3,6 +3,7 @@
 #include "OakHill.h"
 #include "Terrain.h"
 #include "FoeData.h"
+#include "Caves.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -345,6 +346,7 @@ namespace JeebQuests
 		if (M.IsEmpty()) return false;
 		if (const FPersonDef* P = FindPerson(FName(*Mark.TrimStartAndEnd()))) { Out = P->Pos; return true; }
 		if (M == TEXT("pen")) { Out = JeebTerrain::PenCenter(); return true; }
+		if (M == TEXT("trollcave")) { if (const JeebCaves::FCave* C = JeebCaves::Boss()) { Out = C->Mouth; return true; } return false; }   // (Trollmaw Cave's mouth, Caves.cpp)
 		if (M == TEXT("pond")) { Out = JeebTerrain::PondCenter(); return true; }
 		if (M == TEXT("rocks")) { Out = FVector2D(900.f, -100.f); return true; }   // (the tin rocks by the old starting point, east of the old village site: KnightGameState.cpp)
 		return PlaceFrom(Mark, Out);

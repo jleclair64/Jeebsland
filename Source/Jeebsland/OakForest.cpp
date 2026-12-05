@@ -627,6 +627,7 @@ struct FOakForestBuild
 				float Slope;
 				const float Z = Hs.At(X, Y, &Slope);
 				if (Slope > 0.72f) continue;   // (36 degrees: nothing on steeper ground; 0.5 before the hills, 2026-11-16, whose slopes reach 35 so they stay forested)
+				if (JeebCaves::Covered(X, Y)) continue;   // (2026-12-05: Trollmaw Cave's mouth and the clear apron before it, Caves.h)
 				if (OnForestRoadBox(X, Y, 600.f) && JeebTerrain::PathClearance(X, Y) < 400.f) continue;
 				// glades: a slow noise opens clearings here and there; hollows (lower than the ground 30 m round) are thicker, rises thinner
 				const float Glade = JeebWorld::Smooth(-0.32f, -0.12f, Noise(P, 9000.f, 3.3f, 8.8f));
@@ -1043,6 +1044,7 @@ struct FOakForestBuild
 				const FVector2D P = C + FVector2D(FMath::Cos(Th), FMath::Sin(Th)) * Rr;
 				if (!JeebOpen::SilverOnLedge(P.X, P.Y)) continue;
 				++Tries;
+				if (JeebCaves::Covered(P.X, P.Y)) continue;   // (2026-12-05: Trollmaw Cave's mouth at the mountain's foot and the clear apron before it)
 				if (JeebOpen::SilverLadderClear(P.X, P.Y) < 380.f) continue;   // (2026-11-29: room to step on and off the cliff's ladders)
 				if (FMath::PerlinNoise2D(P / 1500.f + FVector2D(2.2f, 7.1f)) + 0.6f * Clump < 0.05f) continue;   // (clumps with gaps between)
 				const int32 Kind = Pick < 0.45f ? K_Half2 : K_Full1 + int32(Pick * 7.f) % 3;
@@ -1069,6 +1071,7 @@ struct FOakForestBuild
 				const float Th = F.FRandRange(0.f, 2.f * PI), Rr = FMath::Sqrt(F.FRandRange(FMath::Square(10500.f), FMath::Square(JeebOpen::SilverReach - 1500.f))), Pick = F.FRand(), Sc = F.FRand(), Yaw = F.FRandRange(0.f, 360.f), Keep = F.FRand();
 				const FVector2D P = C + FVector2D(FMath::Cos(Th), FMath::Sin(Th)) * Rr;
 				if (JeebOpen::SilverMountW(P.X, P.Y) < 0.5f || JeebOpen::SilverOnLedge(P.X, P.Y)) continue;
+				if (JeebCaves::Covered(P.X, P.Y)) continue;   // (2026-12-05: Trollmaw Cave's mouth at the mountain's foot and the clear apron before it)
 				const float Z = JeebTerrain::HeightAt(P.X, P.Y);
 				const float Gx = (JeebTerrain::HeightAt(P.X + 200.f, P.Y) - JeebTerrain::HeightAt(P.X - 200.f, P.Y)) / 400.f, Gy = (JeebTerrain::HeightAt(P.X, P.Y + 200.f) - JeebTerrain::HeightAt(P.X, P.Y - 200.f)) / 400.f;
 				const float Up = 1.f / FMath::Sqrt(1.f + Gx * Gx + Gy * Gy);

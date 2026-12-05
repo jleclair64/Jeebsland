@@ -279,6 +279,7 @@ void AKnightHUD::DrawHUD()
 
 
 	DrawPvp(Pawn->GetActorLocation(), GetWorld()->GetTimeSeconds());   // (PvP zones: the red title on entering and the icon while inside: KnightHUDPvp.cpp)
+	DrawBoss(Knight);   // (the cave troll's wide health bar in Trollmaw Cave: KnightHUDBoss.cpp)
 	DrawPit(Knight);   // (Steele Creek's pit: the wager picker, the match and the queue position: KnightHUDPit.cpp)
 	DrawStones();   // (the stone circles' noon event: KnightHUDStones.cpp)
 	// (2026-11-27: the trade window and the Market tab fill the middle of the screen: no minimap or hotbar over their CONFIRM and rows)
@@ -351,7 +352,7 @@ void AKnightHUD::DrawHUD()
 		const float Now = GetWorld()->GetTimeSeconds();
 		for (UHealthComponent* H : UHealthComponent::All())
 		{
-			if (!H || !H->ShowBar(Now) || !H->GetOwner() || H->GetOwner()->IsHidden()) continue;
+			if (!H || !H->ShowBar(Now) || !H->GetOwner() || H->GetOwner()->IsHidden() || H->GetOwner()->ActorHasTag(TEXT("JeebBossBar"))) continue;   // (a boss has its own wide bar: KnightHUDBoss.cpp)
 			const FVector Pt = H->GetOwner()->GetActorLocation() + FVector(0.f, 0.f, H->BarHeight);
 			if (FVector::Dist(Pt, Pawn->GetActorLocation()) > 2800.f) continue;
 			FVector2D SP;

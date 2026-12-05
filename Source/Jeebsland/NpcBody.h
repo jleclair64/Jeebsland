@@ -59,6 +59,11 @@ public:
 	void SetClub(const FVector& AtEase, const FQuat& HandRef) { ClubEase = AtEase; HandRefCS = HandRef; }
 	void DriveBlow(float Phase) { Blow = Phase; }
 	FVector ClubEase = FVector::ZeroVector; FQuat HandRefCS = FQuat::Identity; float Blow = 0.f;
+	// (2026-12-05, the cave troll boss) one more clip laid over the gaits at a time the owner sets each frame (a blow whose wind-up can be any
+	// tuned length and still lands on the clip's own hit frame; a death that holds its last pose). Weight 0..1, eased here over 0.15 s.
+	void DriveAct(UAnimSequence* InClip, float InTime, float InWeight) { ActClip = InClip; ActTime = InTime; ActWant = InWeight; }
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> ActClip;
+	float ActTime = 0.f, ActWant = 0.f;
 
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> Clip[5];
 	int32 Want = 0;
@@ -85,4 +90,5 @@ struct FNpcAnimProxy : public FAnimInstanceProxy
 	float Weight[5] = { 1.f, 0.f, 0.f, 0.f, 0.f };
 	float Head = 0.f;
 	FVector ClubEase = FVector::ZeroVector; FQuat HandRefCS = FQuat::Identity; float Blow = 0.f, BlowW = 0.f;
+	UAnimSequence* ActClip = nullptr; float ActTime = 0.f, ActW = 0.f;
 };

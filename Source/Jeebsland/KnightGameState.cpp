@@ -101,6 +101,7 @@
 #include "Guards.h"
 #include "Goblins.h"
 #include "TrollGuards.h"
+#include "TrollBoss.h"
 #include "Deer.h"
 #include "FoeData.h"
 #include "Bushes.h"
@@ -340,6 +341,7 @@ void AKnightGameState::BuildWorld()
 	JeebGuards::SpawnAll(World);   // Oak Hill's town guards (Guards.h; the server only, replicated; after the town's people)
 	JeebGoblins::SpawnBand(World);   // Steele Creek's goblin pickpockets (Goblins.h; the server only)
 	ASteelePit::Spawn(World);   // Steele Creek's fighting ring, its queue and PvP matches (PitFight.h; the server spawns it, replicated; every machine builds the ring)
+	ATrollBoss::Spawn(World);        // the cave troll in Trollmaw Cave near Oak Hill (TrollBoss.h; the server only)
 	JeebTrollGuards::Spawn(World);   // Steele Creek's troll guards at its gates and on its lanes (TrollGuards.h; the server only)
 	World->SpawnActor<AFoeCamps>(FVector::ZeroVector, FRotator::ZeroRotator);   // the bandits' camps in the forest (FoeCamps.h, FoeCamps.csv / Foes.csv; after the forest and its ruins, which they keep off; on every machine: the server places the bandits)
 	for (const JeebHorse::FStableDef& D : JeebHorse::Stables())   // the stables and their wild horses (Horse.h, Stables.csv; after everything solid, which the yard keeps off; every machine builds the yard, the server keeps the horses)
