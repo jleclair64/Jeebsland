@@ -662,7 +662,7 @@ for P in PIECES:
     if "settle" in P: settle(ob, P["clear"], P["settle"])
     if "hug" in P: hug(ob, P["clear"], *P["hug"])
     if "taper" in P: taper_top(ob, P["limb"][0], "RightFoot", ["RightLeg"], P["taper"][0], P["taper"][1])
-    smooth_arm = bool(P.get("rigid_limb")) and not os.environ.get("TK_OLDPUSH")   # (2026-12-05: the bracer is swelled radially, see radial_push)
+    smooth_arm = bool(P.get("rigid_limb")) and bool(os.environ.get("TK_RADIALPUSH"))   # (2026-12-05: the bracer is swelled radially, see radial_push)
     n = 0 if (P.get("noconform") or smooth_arm) else conform(ob, P["clear"])
     log("%s: %d points pushed out of the skin" % (P["name"], n))
     if P.get("mirror") or P.get("shoulder"):
