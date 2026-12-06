@@ -62,7 +62,7 @@ namespace JeebPlayTest
 			float WokeAt = -1.f, DeadAt = -1.f, BackAt = -1.f; int32 Attempts = 0; float KillTime = -1.f;
 			TWeakObjectPtr<AActor> Sack;
 			// -PlayTestDeaths=N: the respawn crash check, N deaths in the chamber mid-fight (die, respawn, put back in the same frame)
-			int32 DeathLoop = 0;
+			int32 DeathLoop = 0; bool bHandinPut = false;
 		};
 		FRun R;
 
@@ -223,7 +223,7 @@ namespace JeebPlayTest
 				Still(TEXT("start"));
 				FParse::Value(FCommandLine::Get(), TEXT("PlayTestDeaths="), R.DeathLoop);
 				if (R.DeathLoop > 0 || FParse::Param(FCommandLine::Get(), TEXT("PlayTestBossOnly")))   // (straight into the chamber: the crash check, or a balance run)
-				{ SetCVar(TEXT("jeeb.Test.GoBoss"), TEXT("1")); Next(6, R.DeathLoop > 0 ? TEXT("chamber: death loop") : TEXT("chamber: boss only")); break; }
+				{ SetCVar(TEXT("jeeb.Test.BossQuest"), TEXT("1")); SetCVar(TEXT("jeeb.Test.GoBoss"), TEXT("1")); Next(6, R.DeathLoop > 0 ? TEXT("chamber: death loop") : TEXT("chamber: boss only")); break; }
 				Next(1, TEXT("walk to Edda"));
 			}
 			break;
@@ -387,7 +387,7 @@ namespace JeebPlayTest
 				break;
 			}
 			if (R.Rocks > 0 && R.Clock < R.NextRock - 8.f) break;   // (holding and throwing the rock: 2 s)
-			if (D > 150.f) {   /* (230 cm landed 17 hits in 3.5 min, balance run 1; 380 cm missed every swing in the first run) */ const FVector Dir = (BL - K->GetActorLocation()).GetSafeNormal2D(); Face(PC, K, BL); K->AddMovementInput(Dir, 1.f); }
+			if (D > 200.f) {   /* (2026-12-06: his body now blocks at 110 cm, so 150 was never reached and no swing came; 230 cm landed 17 hits in 3.5 min, balance run 1; 380 cm missed every swing in the first run) */ const FVector Dir = (BL - K->GetActorLocation()).GetSafeNormal2D(); Face(PC, K, BL); K->AddMovementInput(Dir, 1.f); }
 			else if (R.Clock > R.NextSwing)
 			{
 				Face(PC, K, BL); TrollDo(TEXT("jab1")); ++R.Swings; R.NextSwing = R.Clock + 1.1f;
@@ -408,7 +408,7 @@ namespace JeebPlayTest
 			}
 			break;
 		case 8:
-			if (InStage < 0.1f) { if (ANpc* E = FindPerson(W, FName(TEXT("Edda")))) Put(K, E->GetActorLocation() + FVector(900.f, 0.f, 0.f)); R.Chest = 0; }
+			if (!R.bHandinPut) { R.bHandinPut = true; R.StageAt = R.Clock;   /* (once, not "in the first 0.1 s": a slow first frame after the loot still skipped it, and the hand-in was never tried, 2026-12-06) */ if (ANpc* E = FindPerson(W, FName(TEXT("Edda")))) Put(K, E->GetActorLocation() + FVector(900.f, 0.f, 0.f)); R.Chest = 0; }
 			if (InStage > 3.f)
 			{
 				ANpc* E = FindPerson(W, FName(TEXT("Edda")));
