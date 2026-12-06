@@ -852,6 +852,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 	if (GreatW > 0.005f) L.BothHandsOnGrip(Final, FMath::SmoothStep(0.f, 1.f, GreatW), GreatLeftBelow);
 	if (L.bTroll) TrollThrow(In, Final, Dt);   // (the troll's sack of rocks and his throw: KnightAnimatorTrollThrow.cpp)
 	if (L.bTroll) TrollArmsClear(In, Final);   // (2026-12-05: no arm through his body, no wrist bent back on the club: KnightAnimatorTroll.cpp)
+	GripAuto(In, Final, Dt);   // (2026-12-05: jeeb.Grip.Auto, GripSolver.cpp)
 	SetFists(In, Dt);
 	bHavePrev = true;
 
