@@ -28,6 +28,9 @@
 #include "Misc/Paths.h"
 #include "UObject/ConstructorHelpers.h"
 #include "JeebTuning.h"
+#include "UObject/UObjectIterator.h"
+#include "TimerManager.h"
+#include "Misc/CommandLine.h"
 #include "WorldMap.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
@@ -96,11 +99,66 @@ AOpenWorld::AOpenWorld()
 	Rand.Initialize(4242);
 }
 
+// (2026-12-06, owner: "This house isn't sitting on flat ground") every building in the world, whoever placed it (Oak Hill, Steele Creek,
+// Silver Point, the roadside and placeholder houses, the church): its base's corners and sides, 15% in from its mesh's box (past the
+// eaves), against the drawn ground. Over 15 cm floating (with no foundation under that spot reaching the ground) or 15 cm sunk is logged
+// JEEBHOUSECHECK BAD; then a summary. Runs once, 8 s into play, on every machine (a server reads the solids' meshes, a player the drawn ones).
+static void JeebCheckBuildings(UWorld* World)
+{
+	if (!World) return;
+	const bool bServer = World->GetNetMode() == NM_DedicatedServer;
+	TArray<FTransform> Founds;
+	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+		if (It->GetWorld() == World && It->ComponentHasTag(FName(TEXT("JeebFoundation")))) Founds.Add(It->GetComponentTransform());
+	int32 Count = 0, Bad = 0; float WorstUp = 0.f, WorstDown = 0.f;
+	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+	{
+		UStaticMeshComponent* C = *It;
+		if (C->GetWorld() != World || !C->GetStaticMesh() || C->ComponentHasTag(FName(TEXT("JeebFoundation")))) continue;
+		const FString Path = C->GetStaticMesh()->GetPathName(), Name = C->GetStaticMesh()->GetName();
+		const bool bBuilding = (Name.StartsWith(TEXT("SM_TL_")) && !Name.StartsWith(TEXT("SM_TL_Boulder")) && !Name.Contains(TEXT("Palisade"))) || Path.StartsWith(TEXT("/Game/Buildings/"));
+		if (!bBuilding || Name.EndsWith(TEXT("_Col")) != bServer) continue;
+		TArray<FTransform> Xs;
+		if (UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(C)) { for (int32 i = 0; i < I->GetInstanceCount(); ++i) { FTransform T; I->GetInstanceTransform(i, T, true); Xs.Add(T); } }
+		else Xs.Add(C->GetComponentTransform());
+		const FBox B = C->GetStaticMesh()->GetBoundingBox();
+		const FVector Sz = B.GetSize();
+		const float Zb = FMath::Clamp(0.f, float(B.Min.Z), float(B.Max.Z));
+		for (const FTransform& T : Xs)
+		{
+			++Count;
+			float Up = 0.f, Down = 0.f;
+			for (int32 a = 0; a <= 2; ++a) for (int32 b = 0; b <= 2; ++b)
+			{
+				if (a == 1 && b == 1) continue;
+				const FVector L(B.Min.X + Sz.X * (0.15f + 0.35f * a), B.Min.Y + Sz.Y * (0.15f + 0.35f * b), Zb);
+				const FVector P = T.TransformPosition(L);
+				const float G = JeebTerrain::DrawnHeight(float(P.X), float(P.Y));
+				float Base = float(P.Z);
+				for (const FTransform& F : Founds)
+				{
+					const FVector Lf = F.InverseTransformPosition(P);
+					if (FMath::Abs(Lf.X) <= 50.f && FMath::Abs(Lf.Y) <= 50.f) Base = FMath::Min(Base, float(F.TransformPosition(FVector(0.f, 0.f, -50.f)).Z));
+				}
+				Up = FMath::Max(Up, Base - G); Down = FMath::Max(Down, G - float(P.Z));
+			}
+			WorstUp = FMath::Max(WorstUp, Up); WorstDown = FMath::Max(WorstDown, Down);
+			if (Up > 15.f || Down > 15.f)
+			{
+				++Bad;
+				UE_LOG(LogTemp, Warning, TEXT("JEEBHOUSECHECK BAD %s at %.0f %.0f %.0f: base up to %.0f cm over the ground, up to %.0f cm under it (%s)"), *Name, T.GetLocation().X, T.GetLocation().Y, T.GetLocation().Z, Up, Down, *C->GetOwner()->GetClass()->GetName());
+			}
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("JEEBHOUSECHECK %d buildings checked, %d off the ground by over 15 cm; worst floating %.0f cm, worst sunk %.0f cm (%d foundations)"), Count, Bad, WorstUp, WorstDown, Founds.Num());
+}
+
 void AOpenWorld::BeginPlay()
 {
 	Super::BeginPlay();
 	SetActorLocation(FVector::ZeroVector);
 	BuildHouses();
+	{ FTimerHandle H; GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this]() { JeebCheckBuildings(GetWorld()); }), 8.f, false); }
 	// (the broom stall on the plaza went 2026-11-27: the wizard's shop is at the broom shop now, JeebBroom::StallSpot)
 	BuildSilverGround();
 	if (IsNetMode(NM_DedicatedServer)) return;   // (no snow to draw on a server)
@@ -171,7 +229,50 @@ void AOpenWorld::BuildHouses()
 		UInstancedStaticMeshComponent* Solid = K.Solid;
 		const float Sc = ScaleOver > 0.f ? ScaleOver : Model->Scale;   // (the roadside houses' own scale, 2026-11-28)
 		const float ScaleZ = ScaleOver > 0.f ? ScaleOver : Model->ScaleZ > 0.f ? Model->ScaleZ : Model->Scale;
-		const float Z = ZOver > -1.0e8f ? ZOver : JeebTerrain::HeightAt(At.X, At.Y);
+		// (2026-12-06, owner: "This house isn't sitting on flat ground") every house is seated on the drawn ground round its walls, not on
+		// the height at its middle: at most SinkMax into the highest ground, and where the ground still falls away below it, a stone
+		// foundation from under its floor down into the lowest ground (solid on every machine; pure function of the fixed ground)
+		FVector2D WLo(Model->WX0 * Sc, -Model->WY1 * Sc), WHi(Model->WX1 * Sc, -Model->WY0 * Sc);
+		// (and the mesh's own box, 15% in from each side as the building check measures it: some models' wall numbers are smaller than the model)
+		if (UStaticMesh* Sm = Mesh ? Mesh : Solid ? Solid->GetStaticMesh().Get() : nullptr)
+		{
+			const FBox Bx = Sm->GetBoundingBox(); const FVector Sz = Bx.GetSize();
+			WLo = FVector2D(FMath::Min(WLo.X, float(Bx.Min.X + 0.15f * Sz.X) * Sc), FMath::Min(WLo.Y, float(Bx.Min.Y + 0.15f * Sz.Y) * Sc));
+			WHi = FVector2D(FMath::Max(WHi.X, float(Bx.Max.X - 0.15f * Sz.X) * Sc), FMath::Max(WHi.Y, float(Bx.Max.Y - 0.15f * Sz.Y) * Sc));
+		}
+		const FVector2D Ax(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))), Ay(-Ax.Y, Ax.X);
+		float GLo = 1.0e9f, GHi = -1.0e9f;
+		for (int32 a = 0; a <= 8; ++a) for (int32 b = 0; b <= 8; ++b)
+		{
+			if (a != 0 && a != 8 && b != 0 && b != 8) continue;
+			const FVector2D W = At + Ax * FMath::Lerp(WLo.X, WHi.X, a / 8.f) + Ay * FMath::Lerp(WLo.Y, WHi.Y, b / 8.f);
+			const float G = JeebTerrain::DrawnHeight(W.X, W.Y); GLo = FMath::Min(GLo, G); GHi = FMath::Max(GHi, G);
+		}
+		constexpr float SinkMax = 15.f;
+		bool bOldSeat = false;
+#if !UE_BUILD_SHIPPING
+		bOldSeat = FParse::Param(FCommandLine::Get(), TEXT("OldHouseSeat"));   // (test builds: the old seat, for before-and-after numbers)
+#endif
+		const float Z = bOldSeat ? (ZOver > -1.0e8f ? ZOver : JeebTerrain::HeightAt(At.X, At.Y)) : FMath::Max(GLo - 3.f, GHi - SinkMax);   // (the roadside houses too: their own seat sank the high side up to 29 cm)
+		if (!bOldSeat && Z - GLo > 10.f && WHi.X > WLo.X)
+		{
+			const float Top = Z + 8.f, Bottom = GLo - 40.f;   // (its top just under the walls' own stone base; its foot well into the ground)
+			const FVector2D Mid = (WLo + WHi) * 0.5f, Half = (WHi - WLo) * 0.5f + FVector2D(12.f, 12.f);
+			const FVector2D C = At + Ax * Mid.X + Ay * Mid.Y;
+			const FTransform Fx(FRotator(0.f, Yaw, 0.f), FVector(C.X, C.Y, 0.5f * (Top + Bottom)), FVector(Half.X / 50.f, Half.Y / 50.f, (Top - Bottom) / 100.f));
+			UStaticMeshComponent* F = NewObject<UStaticMeshComponent>(this);
+			F->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+			F->SetupAttachment(GetRootComponent());
+			F->SetMobility(EComponentMobility::Static);
+			F->SetWorldTransform(Fx);
+			F->SetCollisionProfileName(TEXT("BlockAll"));
+			F->SetCanEverAffectNavigation(false);
+			F->ComponentTags.Add(FName(TEXT("JeebFoundation")));
+			if (!bServer) { if (UMaterialInterface* Stone = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Stone.M_Stone"))) F->SetMaterial(0, Stone); }
+			else F->SetVisibility(false);
+			F->RegisterComponent();
+			UE_LOG(LogTemp, Log, TEXT("JEEBHOUSE %s: foundation %.0f cm deep under its low side (ground under its walls %.0f to %.0f, floor %.0f)"), What, Top - Bottom, GLo, GHi, Z);
+		}
 		const FTransform Xf(FRotator(0.f, Yaw, 0.f), FVector(At.X, At.Y, Z), FVector(Sc, Sc, ScaleZ));
 		if (Mesh)
 		{

@@ -15,6 +15,46 @@ namespace JeebRoadSlope { void Report(); }
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 
+// (2026-12-06) the stone walls' facets, measured: the angle between every two stone triangles that share an edge (a crease a flat
+// face makes against its neighbour). Logged JEEBROCK facets by BuildFine, before and after the walls are rounded.
+namespace JeebWallFacets
+{
+	struct FStat { int64 Tris = 0, Edges = 0, Over10 = 0, Over20 = 0, Over30 = 0, Over45 = 0; double Sum = 0.0; float Max = 0.f; };
+	void Stats(const TArray<FVector>& V, const TArray<int32>& T, FStat& S)
+	{
+		TMap<uint64, int32> First;
+		S.Tris += T.Num() / 3;
+		auto EK = [](int32 a, int32 b) { return a < b ? (uint64(a) << 32) | uint32(b) : (uint64(b) << 32) | uint32(a); };
+		for (int32 t = 0; t + 2 < T.Num(); t += 3)
+		{
+			const FVector Fn = FVector::CrossProduct(V[T[t + 1]] - V[T[t]], V[T[t + 2]] - V[T[t]]).GetSafeNormal();
+			for (int32 k = 0; k < 3; ++k)
+			{
+				const uint64 Key = EK(T[t + k], T[t + (k + 1) % 3]);
+				if (const int32* O = First.Find(Key))
+				{
+					const FVector On = FVector::CrossProduct(V[T[*O + 1]] - V[T[*O]], V[T[*O + 2]] - V[T[*O]]).GetSafeNormal();
+					const float A = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(FVector::DotProduct(Fn, On)), -1.f, 1.f)));
+					++S.Edges; S.Sum += A; S.Max = FMath::Max(S.Max, A);
+					S.Over10 += A > 10.f; S.Over20 += A > 20.f; S.Over30 += A > 30.f; S.Over45 += A > 45.f;
+				}
+				else First.Add(Key, t);
+			}
+		}
+	}
+	FString Line(const FStat& S)
+	{
+		const double E = FMath::Max<double>(1.0, double(S.Edges));
+		return FString::Printf(TEXT("%lld triangles, %lld shared edges, mean crease %.1f deg, over 10 deg %.1f%%, over 20 %.1f%%, over 30 %.1f%%, over 45 %.2f%%, worst %.0f"),
+			S.Tris, S.Edges, S.Sum / E, 100.0 * S.Over10 / E, 100.0 * S.Over20 / E, 100.0 * S.Over30 / E, 100.0 * S.Over45 / E, S.Max);
+	}
+}
+namespace
+{
+	JeebWallFacets::FStat GWallBefore, GWallAfter;
+	int32 GWallFaces = 0, GWallLoneFaces = 0, GWallLoneTris = 0;
+}
+
 namespace
 {
 	constexpr int32 ChunkCells = 40;   // cells per chunk side
@@ -414,6 +454,51 @@ void AWorldTerrain::BuildFine()
 						++WallPoints;
 						return New;
 					};
+					// (2026-12-06, owner: "fix all the jagged straight corners on these rock faces"; a repeat, so fixed at the source, not retuned)
+					// 1. A steep triangle becomes stone only as part of a face: a run of fewer than MinWall steep triangles joined edge to edge
+					// (and not cut by the chunk's border) stays grass. Lone steep triangles in a grass slope drew as flat stone slabs.
+					// 2. After banding, every stone triangle is split in four, its new points laid on the curved surface the stone's smooth
+					// normals describe (PN triangles), so faces bend into each other instead of meeting at straight creases. Points on a
+					// stone face's outer edge stay on the straight edge, so no crack opens against the grass. -OldWallFacets: the old way.
+					bool bNewFacets = true;
+#if !UE_BUILD_SHIPPING
+					bNewFacets = !FParse::Param(FCommandLine::Get(), TEXT("OldWallFacets"));
+#endif
+					TArray<uint8> Demote; Demote.SetNumZeroed(Tri.Num() / 3);
+					{
+						constexpr int32 MinWall = 10;
+						const int32 NT = Tri.Num() / 3;
+						TArray<uint8> Steep; Steep.SetNumZeroed(NT);
+						TMap<uint64, TArray<int32, TInlineAllocator<2>>> EdgeTris;
+						auto EK = [](int32 a, int32 b) { return a < b ? (uint64(a) << 32) | uint32(b) : (uint64(b) << 32) | uint32(a); };
+						for (int32 q = 0; q < NT; ++q)
+						{
+							const int32 t = q * 3;
+							FVector Fn = FVector::CrossProduct(V[Tri[t + 1]] - V[Tri[t]], V[Tri[t + 2]] - V[Tri[t]]).GetSafeNormal();
+							if (Fn.Z < 0.f) Fn = -Fn;
+							Steep[q] = Fn.Z < 0.5f && JeebOpen::SilverWallsAt(float(V[Tri[t]].X), float(V[Tri[t]].Y));
+							if (Steep[q]) for (int32 k = 0; k < 3; ++k) EdgeTris.FindOrAdd(EK(Tri[t + k], Tri[t + (k + 1) % 3])).Add(q);
+						}
+						auto OnBorder = [&](int32 Idx) { const int32 i = CI + Idx / W, j = CJ + Idx % W; return i == CI || i == I1 || j == CJ || j == J1; };
+						TArray<int32> Comp; Comp.Init(-1, NT);
+						for (int32 q = 0; q < NT; ++q)
+						{
+							if (!Steep[q] || Comp[q] >= 0) continue;
+							TArray<int32> Stack = { q }, Members; Comp[q] = q; bool bEdge = false;
+							while (Stack.Num())
+							{
+								const int32 c = Stack.Pop(); Members.Add(c);
+								for (int32 k = 0; k < 3; ++k)
+								{
+									const int32 a = Tri[c * 3 + k], b = Tri[c * 3 + (k + 1) % 3];
+									bEdge |= OnBorder(a);
+									for (int32 o : EdgeTris[EK(a, b)]) if (Comp[o] < 0) { Comp[o] = q; Stack.Add(o); }
+								}
+							}
+							++GWallFaces;
+							if (Members.Num() < MinWall && !bEdge) { GWallLoneTris += Members.Num(); ++GWallLoneFaces; if (bNewFacets) for (int32 c : Members) Demote[c] = 1; }
+						}
+					}
 					auto Cuts = [&](int32 Lo, int32 Hi, TArray<int32, TInlineAllocator<48>>& Out)
 					{
 						const float Z0 = V[Lo].Z, Z1 = V[Hi].Z;
@@ -428,7 +513,7 @@ void AWorldTerrain::BuildFine()
 						if (Fn.Z >= 0.5f && JeebCaves::CutsAt((V[Tri[t]] + V[Tri[t + 1]] + V[Tri[t + 2]]) / 3.f)) { ++CaveCut; continue; }
 						// (2026-12-05: Trollmaw Cave's mouth is in a steep grass face of Silver Point's foot, where no stone wall is drawn: those faces go whole)
 						if (Fn.Z < 0.5f && !JeebOpen::SilverWallsAt(float(V[Tri[t]].X), float(V[Tri[t]].Y)) && JeebCaves::CutsAt((V[Tri[t]] + V[Tri[t + 1]] + V[Tri[t + 2]]) / 3.f, true)) { ++CaveCut; continue; }
-						if (Fn.Z >= 0.5f || !JeebOpen::SilverWallsAt(float(V[Tri[t]].X), float(V[Tri[t]].Y))) { for (int32 k = 0; k < 3; ++k) { Acc[Tri[t + k]] += Fn; Kept.Add(Tri[t + k]); } continue; }   // (2026-11-28: no stone walls on Silver Point's mountain away from its cliff)
+						if (Fn.Z >= 0.5f || Demote[t / 3] || !JeebOpen::SilverWallsAt(float(V[Tri[t]].X), float(V[Tri[t]].Y))) { for (int32 k = 0; k < 3; ++k) { Acc[Tri[t + k]] += Fn; Kept.Add(Tri[t + k]); } continue; }   // (2026-11-28: no stone walls on Silver Point's mountain away from its cliff)
 						int32 Ix[3] = { Tri[t], Tri[t + 1], Tri[t + 2] };
 						for (int32 k = 0; k < 3; ++k) Touch[Ix[k]] = 1;
 						auto Lower = [&](int32 A, int32 B) { return V[A].Z < V[B].Z || (V[A].Z == V[B].Z && A < B); };
@@ -450,7 +535,7 @@ void AWorldTerrain::BuildFine()
 							const int32 R1 = bSame ? Q1 : Q2, R2 = bSame ? Q2 : Q1;
 							if (JeebCaves::CutsAt((V[Q0] + V[R1] + V[R2]) / 3.f)) { ++CaveCut; continue; }
 							if (JeebDeep::CutsTri(V[Q0], V[R1], V[R2])) { ++CaveCut; continue; }
-							Kept.Append({ Q0, R1, R2 });
+							if (!bWallSmooth || !bNewFacets) Kept.Append({ Q0, R1, R2 });
 							const FVector Wn = -FVector::CrossProduct(V[R1] - V[Q0], V[R2] - V[Q0]);   // (the ground's triangles are wound with their cross product down)
 							if (!bWallSmooth) { N[Q0] += Wn; N[R1] += Wn; N[R2] += Wn; continue; }
 							// (2026-12-02, smooth stone: each corner's share of the face's normal by the corner's angle, not the face's area, so the
@@ -480,6 +565,50 @@ void AWorldTerrain::BuildFine()
 							}
 						for (int32 v = Shared; v < V.Num(); ++v) if (!Sum[v - Shared].IsNearlyZero()) N[v] = (N[v] + Sum[v - Shared].GetSafeNormal()).GetSafeNormal();
 					}
+					if (bWallSmooth && bNewFacets && WallTris.Num())
+					{
+						JeebWallFacets::Stats(V, WallTris, GWallBefore);
+						for (int32 Level = 0; Level < 1; ++Level)   // (one split: four times the stone triangles; two made 4 million)
+						{
+							auto EK = [](int32 a, int32 b) { return a < b ? (uint64(a) << 32) | uint32(b) : (uint64(b) << 32) | uint32(a); };
+							TMap<uint64, int32> Use, Mid;
+							for (int32 t = 0; t + 2 < WallTris.Num(); t += 3) for (int32 k = 0; k < 3; ++k) ++Use.FindOrAdd(EK(WallTris[t + k], WallTris[t + (k + 1) % 3]));
+							auto MidOf = [&](int32 a, int32 b) -> int32
+							{
+								const uint64 Key = EK(a, b);
+								if (const int32* Got = Mid.Find(Key)) return *Got;
+								const FVector A = V[a], B = V[b];
+								FVector Q = (A + B) * 0.5f;
+								if (Use[Key] >= 2)   // (a shared edge bends with the stone; an outer edge stays straight against the grass)
+								{
+									const FVector E = B - A, Na = N[a], Nb = N[b];
+									const FVector B1 = A + (E - FVector::DotProduct(E, Na) * Na) / 3.f, B2 = B + (-E + FVector::DotProduct(E, Nb) * Nb) / 3.f;
+									FVector D = (A + 3.f * B1 + 3.f * B2 + B) / 8.f - Q;
+									D = D.GetClampedToMaxSize(FMath::Min(0.2f * float(E.Size()), 60.f));
+									Q += D * JeebWorld::Smooth(300.f, 600.f, JeebOpen::SilverLadderClear(float(Q.X), float(Q.Y)));
+								}
+								const int32 New = V.Add(Q);
+								N.Add((N[a] + N[b]).GetSafeNormal());
+								UV.Add(FVector2D(Q.X / 1000.f, Q.Y / 1000.f));
+								UV1.Add((UV1[a] + UV1[b]) * 0.5f);
+								Col.Add((Col[a] + Col[b]) * 0.5f);
+								Mid.Add(Key, New);
+								++WallPoints;
+								return New;
+							};
+							TArray<int32> Out; Out.Reserve(WallTris.Num() * 4);
+							for (int32 t = 0; t + 2 < WallTris.Num(); t += 3)
+							{
+								const int32 a = WallTris[t], b = WallTris[t + 1], c = WallTris[t + 2];
+								const int32 ab = MidOf(a, b), bc = MidOf(b, c), ca = MidOf(c, a);
+								Out.Append({ a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca });
+							}
+							WallTris = MoveTemp(Out);
+						}
+						JeebWallFacets::Stats(V, WallTris, GWallAfter);
+						Kept.Append(WallTris);
+					}
+					else if (WallTris.Num()) JeebWallFacets::Stats(V, WallTris, GWallBefore);
 					Tri = MoveTemp(Kept);
 				}
 				UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
@@ -499,6 +628,9 @@ void AWorldTerrain::BuildFine()
 			}
 	}
 	for (const JeebTerrain::FFinePatch& Fp : JeebTerrain::FinePatches()) UE_LOG(LogTemp, Log, TEXT("JEEBWATER fine patch X %.0f..%.0f Y %.0f..%.0f"), Fp.X0, Fp.X1, Fp.Y0, Fp.Y1);
+	UE_LOG(LogTemp, Log, TEXT("JEEBROCK stone faces: %d, of them %d lone (%d steep triangles, under 10 joined: %s)"), GWallFaces, GWallLoneFaces, GWallLoneTris, GWallAfter.Tris ? TEXT("drawn as grass") : TEXT("drawn as stone, -OldWallFacets"));
+	UE_LOG(LogTemp, Log, TEXT("JEEBROCK facets as banded: %s"), *JeebWallFacets::Line(GWallBefore));
+	if (GWallAfter.Tris) UE_LOG(LogTemp, Log, TEXT("JEEBROCK facets rounded:  %s"), *JeebWallFacets::Line(GWallAfter));
 	UE_LOG(LogTemp, Log, TEXT("JEEBWATER fine ground: %d patches, %d cells of 2 m (%d points on the sea cliffs' walls), built in %.0f ms; %d cells left out at cave mouths"), JeebTerrain::FinePatches().Num(), Cells, WallPoints, (FPlatformTime::Seconds() - T0) * 1000.0, CaveCut);
 	// (2026-11-25, the map rework: where the sea cliffs and Anchorage's bay lie, for placing test views and for comparing machines)
 	{
