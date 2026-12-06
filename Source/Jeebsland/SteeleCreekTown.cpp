@@ -1,4 +1,5 @@
 #include "SteeleCreekTown.h"
+#include "HouseInterior.h"
 #include "SteeleCreek.h"
 #include "Terrain.h"
 #include "TownLabDecor.h"
@@ -408,6 +409,9 @@ void ASteeleCreekTown::BuildBuildings()
 		const FVector At(P.Centre.X, P.Centre.Y, P.Def.bNoPad ? FMath::Min3(JeebTerrain::HeightAt(P.EndA.X, P.EndA.Y), JeebTerrain::HeightAt(P.EndB.X, P.EndB.Y), JeebTerrain::HeightAt(P.Centre.X, P.Centre.Y)) - 40.f : P.Level + P.Def.Lift);
 		const FTransform Xf(FRotator(0.f, P.Yaw, 0.f), At, FVector(P.ScaleX > 0.f ? P.ScaleX : P.Scale, P.Scale, P.ScaleZ));
 		UE_LOG(LogTemp, Log, TEXT("JEEBSTEELE PLOT %s (%s) at %.0f %.0f %.0f yaw %.0f scale %.2f; ground there %.0f"), P.Def.Name, *FPaths::GetBaseFilename(Path), At.X, At.Y, At.Z, P.Yaw, P.Scale, JeebTerrain::HeightAt(At.X, At.Y));
+		// (2026-12-06, step-through rooms: Docs/InteriorsPlan.md phase 4) the huts by their design pool, the brew hut its own with its keeper inside
+		if (FCString::Strcmp(P.Def.Model, TEXT("TrollHut")) == 0) AHouseInterior::SpawnPortal(this, FString(TEXT("SC_")) + P.Def.Name, TEXT("TrollHut_*"), P.Def.Model, P.Centre, P.Yaw, P.Scale);
+		else if (FCString::Strcmp(P.Def.Model, TEXT("TrollBrewHut")) == 0) AHouseInterior::SpawnPortal(this, FString(TEXT("SC_")) + P.Def.Name, TEXT("SC_BrewHut"), P.Def.Model, P.Centre, P.Yaw, P.Scale);
 		if (!bServer)
 			if (UStaticMesh* Mesh = LoadMesh(Path))
 			{

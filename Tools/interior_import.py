@@ -11,6 +11,7 @@ work = os.path.join(proj, "Saved", "KnightBuild", "Interior")
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 lib = unreal.EditorAssetLibrary
 ONLY = os.environ.get("INTERIOR_IMPORT", "all")   # all / house / props / none
+NAMES = [s for s in os.environ.get("INTERIOR_NAMES", "").split(",") if s]   # (2026-12-06) only these props (the new kit); empty: every SM_Int_*.glb in the work folder
 
 def fbx(f, dest, name, colours, nanite):
     ui = unreal.FbxImportUI()
@@ -56,6 +57,7 @@ if ONLY in ("all", "props"):
     unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX True")
     for fn in sorted(os.listdir(work)):
         if not fn.startswith("SM_Int_") or not fn.endswith(".glb"): continue
+        if NAMES and fn[7:-4] not in NAMES: continue
         name = fn[:-4]
         folder = "/Game/Interior/" + name[7:]
         if lib.does_directory_exist(folder): lib.delete_directory(folder)
@@ -73,7 +75,7 @@ if ONLY in ("all", "props"):
 
 # bounds of everything the room uses
 import csv
-with open(os.path.join(proj, "Content", "Data", "InteriorHouse.csv")) as f:
+with (open(os.path.join(proj, "Content", "Data", "InteriorHouse.csv")) if os.path.exists(os.path.join(proj, "Content", "Data", "InteriorHouse.csv")) else open(os.devnull)) as f:
     seen = set()
     for row in csv.reader(f):
         if not row or not row[0].startswith("/Game/") or row[0] in seen: continue
@@ -82,4 +84,26 @@ with open(os.path.join(proj, "Content", "Data", "InteriorHouse.csv")) as f:
         if not m: print("INTBOUNDS MISSING", row[0]); continue
         b = m.get_bounding_box()
         print("INTBOUNDS %s lo %.0f %.0f %.0f hi %.0f %.0f %.0f" % (row[0], b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z))
+# (2026-12-06) bounds of the new kit and of the item props the rooms borrow (the crystal ball, books): rows for Tools/interior_bounds.csv
+for p in ["/Game/Interior/%s/SM_Int_%s" % (n, n) for n in NAMES] + ["/Game/Props/SM_CrystalBall", "/Game/Props/SM_SpellBook", "/Game/Props/SM_OpenBook", "/Game/Props/SM_Staff", "/Game/Props/SM_Wand", "/Game/Props/SM_Pipe", "/Game/Props/SM_Broom", "/Game/Props/SM_TrollClub", "/Game/Props/SM_Potion", "/Game/Props/SM_PotionGreen", "/Game/Props/SM_PotionPurple", "/Game/Props/SM_PotionRed", "/Game/TownDecor/SM_Stump", "/Game/TownDecor/SM_TorchBlazingFlame"]:
+    m = lib.load_asset(p)
+    if not m: print("INTBOUNDS2 MISSING", p); continue
+    b = m.get_bounding_box()
+    print("INTBOUNDS2 %s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f" % (p, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z))
 print("INTIMPORT done")
+
+# (2026-12-06) the wizard and troll rooms' plasters: instances of the room plaster with their own tint (deep midnight blue and plum for the
+# wizards, a slate for the wizard smithy, a dark brown stone for the trolls); ZL - Tint multiplies the plaster's yellow picture
+if NAMES:
+    MEL = unreal.MaterialEditingLibrary
+    pl = "/Game/Medieval_Tavern/Materials/Material_Instance/MI_Plaster_Wall_001"
+    for nm, rgb in {"Midnight": (0.17, 0.27, 1.5), "Plum": (0.40, 0.18, 1.15), "Slate": (0.50, 0.58, 1.6), "Stone": (0.46, 0.40, 0.80), "Teal": (0.14, 0.40, 1.1)}.items():
+        path = "/Game/Interior/Mats/MI_Int_Plaster_" + nm
+        if not lib.does_asset_exist(path):
+            a = tools.create_asset("MI_Int_Plaster_" + nm, "/Game/Interior/Mats", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+            MEL.set_material_instance_parent(a, lib.load_asset(pl))
+        a = lib.load_asset(path)
+        MEL.set_material_instance_vector_parameter_value(a, "ZL - Tint", unreal.LinearColor(rgb[0], rgb[1], rgb[2], 1.0))
+        MEL.update_material_instance(a)
+        lib.save_asset(path)
+        print("INTIMPORT plaster", nm)

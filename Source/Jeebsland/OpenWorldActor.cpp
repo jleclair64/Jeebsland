@@ -5,6 +5,7 @@
 #include "SilverPoint.h"
 #include "RoadHouses.h"
 #include "SilverClock.h"
+#include "HouseInterior.h"
 #include "Terrain.h"
 #include "WorldTerrain.h"
 #include "ProceduralMeshComponent.h"
@@ -331,6 +332,8 @@ void AOpenWorld::BuildHouses()
 		FKit* K = SilverKits.Find(P.Kind);
 		if (!K) K = &SilverKits.Add(P.Kind, Load(JeebOakHill::FindModel(P.Model), FString::Printf(TEXT("/Game/TownLab/Silver/SM_TL_SP%s"), P.Kind)));
 		Put(*K, P.Centre, P.Yaw, *FString::Printf(TEXT("Silver Point %s"), P.Id));
+		// (2026-12-06, step-through rooms: Docs/InteriorsPlan.md phases 3 and 4) the homes by their design pool, the shops each their own
+		AHouseInterior::SpawnPortal(this, FString(TEXT("SP_")) + P.Id, FCString::Strcmp(P.Kind, TEXT("Home")) == 0 ? FString(TEXT("WizHome_*")) : FString(TEXT("SP_")) + P.Id, P.Model, P.Centre, P.Yaw, K->Model->Scale);
 		if (!bServer && FCString::Strcmp(P.Kind, TEXT("TownHall")) == 0)   // (its working clock on Central time: SilverClock.h, 2026-11-27)
 			ASilverClock::PlaceOn(GetWorld(), FVector(P.Centre.X, P.Centre.Y, JeebTerrain::HeightAt(P.Centre.X, P.Centre.Y)), P.Yaw);
 	}
@@ -367,6 +370,7 @@ void AOpenWorld::BuildHouses()
 			const JeebOpen::FSilverHouse& Hs = RoadHouses[i];
 			const FKit& K = (Hs.bWizard && Wiz) ? *Wiz : House;
 			Put(K, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), *FString::Printf(TEXT("Silver Point road house %d"), i + 1));
+			if (Hs.bWizard) AHouseInterior::SpawnPortal(this, FString::Printf(TEXT("SPM%d"), i + 1), TEXT("WizHome_*"), K.Model->Name, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), K.Model->Scale);
 		}
 	}
 	// the roadside houses (RoadHouses.h, 2026-11-28): wizard and thatched houses on the Silver road, thatched and troll houses on the Steele
@@ -394,6 +398,8 @@ void AOpenWorld::BuildHouses()
 			for (float G : Gs) { Gap = FMath::Max(Gap, Z - G); Sunk = FMath::Max(Sunk, G - Z); }
 			WorstGap = FMath::Max(WorstGap, Gap); WorstSunk = FMath::Max(WorstSunk, Sunk);
 			Put(*K, H.Centre, H.Yaw, *FString::Printf(TEXT("roadside %s"), *H.Id), H.Scale, Z);
+			if (H.Kind == JeebRoad::Wizard) AHouseInterior::SpawnPortal(this, H.Id, TEXT("WizHome_*"), H.Model, H.Centre, H.Yaw, H.Scale);
+			else if (H.Kind == JeebRoad::Troll) AHouseInterior::SpawnPortal(this, H.Id, FCString::Strcmp(H.Model, TEXT("TrollBrewHut")) == 0 ? TEXT("SC_BrewHut") : TEXT("TrollHut_*"), H.Model, H.Centre, H.Yaw, H.Scale);
 			UE_LOG(LogTemp, Log, TEXT("JEEBROADHOUSE %s seated: walls up to %.0f cm over the drawn ground, up to %.0f cm into it"), *H.Id, Gap, Sunk);
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBROADHOUSE seated %d: worst gap under a wall %.0f cm, worst sunk %.0f cm"), JeebRoad::Houses().Num(), WorstGap, WorstSunk);
@@ -577,8 +583,9 @@ void AOpenWorld::Tick(float DeltaSeconds)
 	SnowNow = Force >= 0.f ? FMath::Min(Force, 1.f) : JeebOpen::Snowing(Clock);
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
 	const FVector Fwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
-	HighHazeNow = FMath::Clamp(JeebTune::V().HighHaze, 0.f, 1.f) * JeebOpen::StormAlt(Cam.Z) * (1.f - ACaves::CameraInside);   // (2026-12-02, owner: the view-limiting fog only from Silver Point's height, but always there)
-	StormNow = SnowNow * JeebOpen::StormAlt(Cam.Z) * (1.f - ACaves::CameraInside);   // (none inside a cave)   // (the storm where the camera is: ADayNight thickens the fog with it)
+	const float RoomUp = JeebWorld::Smooth(JeebOpen::SilverTop + 30000.f, JeebOpen::SilverTop + 15000.f, Cam.Z);   // (2026-12-06: 0 in the step-through rooms, which float 600 m up: no storm, haze, mist or snow in them)
+	HighHazeNow = FMath::Clamp(JeebTune::V().HighHaze, 0.f, 1.f) * JeebOpen::StormAlt(Cam.Z) * RoomUp * (1.f - ACaves::CameraInside);   // (2026-12-02, owner: the view-limiting fog only from Silver Point's height, but always there)
+	StormNow = SnowNow * JeebOpen::StormAlt(Cam.Z) * RoomUp * (1.f - ACaves::CameraInside);   // (none inside a cave)   // (the storm where the camera is: ADayNight thickens the fog with it)
 	// (2026-11-22, owner: "Why is it snowing in Oak hill? Snow only supposed to fall in snowy areas") the flakes show only where snow lies on
 	// the ground round the camera (JeebOpen's snow map, sampled at five spots 25 m apart twice a second), fading in over the snow's edge
 	CoverAge += DeltaSeconds;
@@ -595,7 +602,7 @@ void AOpenWorld::Tick(float DeltaSeconds)
 #if !UE_BUILD_SHIPPING
 	if (!bLaddersChecked && GetWorld()->GetTimeSeconds() > 8.f) { bLaddersChecked = true; CheckSilverLadders(); }
 #endif
-	const float Amount = FMath::Max(CoverNow * SnowNow * JeebWorld::Smooth(JeebTune::V().FlakeFromM * 100.f, FMath::Max(JeebTune::V().FlakeFromM * 100.f + 100.f, JeebTune::V().FlakeToM * 100.f), Cam.Z), SilverSnowNow) * FMath::Clamp(CVarSnowAmount.GetValueOnGameThread(), 0.f, 2.f);
+	const float Amount = FMath::Max(CoverNow * SnowNow * RoomUp * JeebWorld::Smooth(JeebTune::V().FlakeFromM * 100.f, FMath::Max(JeebTune::V().FlakeFromM * 100.f + 100.f, JeebTune::V().FlakeToM * 100.f), Cam.Z), SilverSnowNow) * FMath::Clamp(CVarSnowAmount.GetValueOnGameThread(), 0.f, 2.f);
 	const int32 Want = FMath::Clamp(FMath::RoundToInt(NumFlakes * Amount), 0, NumFlakes);
 	if (Want == 0 && Shown == 0) return;
 	const float SizeK = FMath::Clamp(CVarSnowSize.GetValueOnGameThread(), 0.2f, 4.f);
@@ -646,6 +653,8 @@ void AOpenWorld::TickSilverWeather(float Dt, double Clock, const FVector& Cam)
 	if (const float Fw = CVarSilverForce.GetValueOnGameThread(); Fw >= 0.f) { Fog = FMath::IsNearlyEqual(Fw, 1.f) ? 1.f : 0.f; Snow = FMath::IsNearlyEqual(Fw, 2.f) ? 1.f : 0.f; }
 	const FVector2D Mid = JeebOpen::SilverMid();
 	const float D = float(FVector2D::Distance(FVector2D(Cam.X, Cam.Y), Mid));
+	Fog *= JeebWorld::Smooth(JeebOpen::SilverTop + 30000.f, JeebOpen::SilverTop + 15000.f, Cam.Z); Snow *= JeebWorld::Smooth(JeebOpen::SilverTop + 30000.f, JeebOpen::SilverTop + 15000.f, Cam.Z);   // (2026-12-06: the step-through rooms float 600 m up, over the summit: no mist or snow inside them)
+
 	Fog *= 1.f - FMath::Clamp(SnowNow * JeebOpen::StormAlt(JeebOpen::SilverTop), 0.f, 1.f);
 	// the snowfall: only with the camera on the top or its upper slopes
 	const float Near = JeebWorld::Smooth(17000.f, 10000.f, D) * JeebWorld::Smooth(JeebOpen::SilverTop - 4500.f, JeebOpen::SilverTop - 1500.f, Cam.Z) * (1.f - ACaves::CameraInside);

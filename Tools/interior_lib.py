@@ -53,6 +53,7 @@ class Piece:
 class Room:
     def __init__(s, plot, title):
         s.plot, s.title, s.lines, s.pieces, s.problems = plot, title, [], [], []
+        s.X0, s.X1, s.Y0, s.Y1, s.H, s.K = X0, X1, Y0, Y1, H, 1.0   # (2026-12-06: a bigger room, the trolls' at 1.35, sets its own: Tools/interior_wizard_troll.py)
     def note(s, text): s.lines.append("# " + text)
     def raw(s, text): s.lines.append(text)
     def light(s, x, y, z, lm, radius, fire=False):
@@ -83,7 +84,7 @@ class Room:
         k.setdefault("kind", "floor" if z < 1 else "wall")
         p = s.put(mesh, 0, 0, z, yaw, **k)
         dx, dy = (p.hi[0] - p.lo[0]) * 0.5, (p.hi[1] - p.lo[1]) * 0.5
-        x, y = {"N": (along, Y0 + dy + gap), "S": (along, Y1 - dy - gap), "W": (X0 + dx + gap, along), "E": (X1 - dx - gap, along)}[side]
+        x, y = {"N": (along, s.Y0 + dy + gap), "S": (along, s.Y1 - dy - gap), "W": (s.X0 + dx + gap, along), "E": (s.X1 - dx - gap, along)}[side]
         s.pieces.remove(p); s.lines.remove(p)
         return s.put(mesh, x, y, z, yaw, **k)
     def check(s):
@@ -94,9 +95,9 @@ class Room:
         for p in s.pieces:
             n = p.mesh.split("/")[-1]
             if p.kind == "shell": continue
-            if p.lo[0] < X0 - 0.5 or p.hi[0] > X1 + 0.5 or p.lo[1] < Y0 - 0.5 or p.hi[1] > Y1 + 0.5: bad.append("%s through a wall: %s .. %s" % (n, [round(v) for v in p.lo], [round(v) for v in p.hi]))
-            if p.lo[2] < -0.6 or p.hi[2] > H + 0.5: bad.append("%s through the floor or ceiling: z %.0f .. %.0f" % (n, p.lo[2], p.hi[2]))
-            if p.kind in ("floor",) and p.hi[2] - p.lo[2] > 6 and p.hi[0] > -45 and p.lo[0] < 99 and p.hi[1] > 95: bad.append("%s stands in the doorway's path" % n)
+            if p.lo[0] < s.X0 - 0.5 or p.hi[0] > s.X1 + 0.5 or p.lo[1] < s.Y0 - 0.5 or p.hi[1] > s.Y1 + 0.5: bad.append("%s through a wall: %s .. %s" % (n, [round(v) for v in p.lo], [round(v) for v in p.hi]))
+            if p.lo[2] < -0.6 or p.hi[2] > s.H + 0.5: bad.append("%s through the floor or ceiling: z %.0f .. %.0f" % (n, p.lo[2], p.hi[2]))
+            if p.kind in ("floor",) and p.hi[2] - p.lo[2] > 6 and p.hi[0] > -45 * s.K and p.lo[0] < 99 * s.K and p.hi[1] > 95: bad.append("%s stands in the doorway's path" % n)
             if p.kind == "on" and p.parent is not None:
                 q = p.parent
                 if p.cx < q.lo[0] or p.cx > q.hi[0] or p.cy < q.lo[1] or p.cy > q.hi[1]: bad.append("%s is not over %s" % (n, q.mesh.split("/")[-1]))

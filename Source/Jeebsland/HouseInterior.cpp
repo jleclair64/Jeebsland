@@ -118,6 +118,39 @@ bool AHouseInterior::HasRoom(const TCHAR* PlotId)
 	return PlotId && *PlotId && FPaths::FileExists(FPaths::ProjectContentDir() / FString::Printf(TEXT("Data/Interior_%s.csv"), PlotId));
 }
 
+AHouseInterior* AHouseInterior::SpawnPortal(AActor* Owner, const FString& Id, const FString& File, const TCHAR* Model, const FVector2D& Centre, float Yaw, float Scale)
+{
+	UWorld* World = Owner ? Owner->GetWorld() : nullptr;
+	const JeebOakHill::FModel* Mdl = Model ? JeebOakHill::FindModel(Model) : nullptr;
+	float DoorX = 0.f;
+	if (!World || !Mdl || !JeebOakHill::PaintedDoorX(Model, DoorX)) return nullptr;
+	FString Use = File;
+	if (Use.EndsWith(TEXT("*")))
+	{
+		const FString Base = Use.LeftChop(1);
+		int32 N = 0;
+		while (N < 8 && HasRoom(*FString::Printf(TEXT("%s%c"), *Base, TCHAR('A' + N)))) ++N;
+		if (N == 0) return nullptr;
+		Use = FString::Printf(TEXT("%s%c"), *Base, TCHAR('A' + int32(FCrc::StrCrc32(*Id) % uint32(N))));
+	}
+	if (!HasRoom(*Use)) return nullptr;
+	const float Ground = JeebTerrain::HeightAt(Centre.X, Centre.Y);
+	const FTransform RoomXf(FRotator(0.f, Yaw, 0.f), FVector(Centre.X, Centre.Y, Ground + PortalLift));
+	AHouseInterior* Room = World->SpawnActorDeferred<AHouseInterior>(StaticClass(), RoomXf, Owner, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Room) return nullptr;
+	// (80 cm out from the foundation's front wall; the model's door faces its +Y, DoorYaw 90: as ATownLabTown does it for Oak Hill)
+	const FVector Local(DoorX * Scale, -Mdl->WY0 * Scale + 80.f, 0.f);
+	const FVector2D Street = Centre + FVector2D(FRotator(0.f, Yaw, 0.f).RotateVector(Local));
+	Room->PlotId = Id;
+	Room->RoomFile = Use;
+	Room->bPortal = true;
+	Room->PortalOutYaw = FRotator::NormalizeAxis(Yaw + Mdl->DoorYaw);
+	Room->PortalOuter = FVector(Street.X, Street.Y, JeebTerrain::HeightAt(Street.X, Street.Y));
+	Room->FinishSpawning(RoomXf);
+	UE_LOG(LogTemp, Log, TEXT("JEEBINT PORTAL ROOM %s (%s, %s): street door at %s, out yaw %.0f"), *Id, *Use, Model, *Room->PortalOuter.ToCompactString(), Room->PortalOutYaw);
+	return Room;
+}
+
 FVector AHouseInterior::DoorKey() const { return GetActorTransform().TransformPosition(DoorHinge + FVector(0.f, 0.f, FloorZ)); }
 FVector AHouseInterior::DoorHandle() const { return GetActorTransform().TransformPosition(DoorMid + FVector(0.f, 0.f, FloorZ + 105.f)); }
 
@@ -378,7 +411,7 @@ void AHouseInterior::TickDoor(float Dt)
 void AHouseInterior::Build()
 {
 	int32 Pieces0 = 0, Solids = 0, Missing = 0;
-	BuildFrom(FString::Printf(TEXT("Data/Interior_%s.csv"), *PlotId), Pieces0, Solids, Missing);
+	BuildFrom(FString::Printf(TEXT("Data/Interior_%s.csv"), RoomFile.IsEmpty() ? *PlotId : *RoomFile), Pieces0, Solids, Missing);
 	const FTransform Xf = GetActorTransform();
 	int32 NLights = 0;
 	for (const FRow& R : Rows) if (R.Lm > 0.f) ++NLights;
@@ -783,6 +816,7 @@ void AHouseInterior::TestTick(float Dt)
 		if (AKnightCharacter* K = Cast<AKnightCharacter>(Me)) { if (bPortal) PortalAsk(K, this); else K->Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, DoorKey()); }
 		UE_LOG(LogTemp, Log, TEXT("JEEBDOOR test: asked to open %s; open %d, room %s"), *PlotId, bDoorOpen ? 1 : 0, bLoaded ? TEXT("loaded") : TEXT("not loaded"));
 	}
+	if (bPortal && bWalk && FParse::Param(FCommandLine::Get(), TEXT("OpenHouseStay"))) return;   // (-OpenHouseStay, 2026-12-06: he goes in and stays, for -ShotEyes pictures of the room)
 	// (a portal room: after the walk in, back to the room's door and out again through it, 8 s in; the test quits at 11 s)
 	static bool bAskedOut = false;
 	if (bPortal && bWalk && T > 5.f && !bAskedOut)

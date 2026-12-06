@@ -31,6 +31,15 @@ PROPS = [
     ("Barstool", "../Fab/Updraft/full/UpDraft_Art_Stylized_Tavern_Inn_Room_SAMPLER/Export/GLB/UD_TIR_Barstool.glb",          999999, 0, "l"),
     ("Tankard",  "../Fab/Updraft/full/UpDraft_Art_Stylized_Tavern_Inn_Room_SAMPLER/Export/GLB/UD_TIR_Tankard.glb",           999999, 0, "l"),
     ("Bottle",   "../Fab/Updraft/full/UpDraft_Art_Stylized_Tavern_Inn_Room_SAMPLER/Export/GLB/UD_TIR_Bottle_03_Medium.glb",  999999, 0, "l"),
+    # the wizard and troll room kits (2026-12-06; Meshy image-to-3d from Art/Interior/Kit/*_concept.png, the star rug made by Tools/interior_starrug.py)
+    ("AlchemyTable", "../Kit/AlchemyTable.glb", 14000, 170, "l"),
+    ("RobeStand",    "../Kit/RobeStand.glb",     12000, 185, "h"),
+    ("Armchair",     "../Kit/Armchair.glb",      12000, 105, "h"),
+    ("StarRug",      "../Kit/StarRug.glb",        6000, 200, "l"),
+    ("FurBed",       "../Kit/FurBed.glb",        14000, 205, "l"),
+    ("BoneRack",     "../Kit/BoneRack.glb",      12000, 170, "h"),
+    ("BigHearth",    "../Kit/BigHearth.glb",     14000, 210, "h"),
+    ("CrudeShelf",   "../Kit/CrudeShelf.glb",    12000, 150, "h"),
 ]
 for name, rel, keep, size, how in PROPS:
     if ONLY and name not in ONLY: continue

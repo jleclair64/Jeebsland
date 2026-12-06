@@ -121,3 +121,18 @@ Test: `-StartAtOpenHouse -OpenHouse=House_CLS3 -OpenHouseWalk -OpenHouseFilm`.
 arm shortens, and he walks to the hearth. Pictures: `Docs/Interiors/proof_cls3_hearth.png`, `proof_cls3_room.png`.
 Not checked: going back out (same code path, untested), online with two clients, frame time, the outer door's exact spot on the
 painted door (it uses the middle of the front wall), a fade on the cut (the first frame after the move is dark while the room builds).
+
+## Wizard and troll rooms (2026-12-06, agent creatures)
+Step-through rooms for the wizard buildings (Silver Point homes and shops, wizard-road and mountain homes) and the troll huts (Steele
+Creek and the road huts). `Tools/interior_wizard_troll.py` writes the csvs (any Python 3, then no build): `WizHome_A-D` (a design is
+picked per building id, `HouseInterior::RoomFile` "WizHome_*"), `SP_PotionShop`, `SP_WandShop`, `SP_CrystalShop`, `SP_PetShop`,
+`SP_Store`, `SP_Smith`, `TrollHut_A-C` and `SC_BrewHut` (troll rooms are the same frame at 1.35 times, in the csv; the `ROOM` row has
+the extents). Shop keepers stand inside behind their counters (`KEEPER` rows; ids "SP_"+place and "SC_"+place in `NpcLife.cpp`).
+Painted doors: `PaintedDoorX` in `OakHill.h` has the new models (measured with `Tools/door_front.py`, grids in the agent's Saved/Doors).
+New kit (Meshy, 192 credits, reduced in Blender; `Tools/meshy_kit.sh`, `interior_props.py`, `interior_import.py`, concepts in
+`Art/Interior/Kit`): alchemy table, robe stand, armchair, star-map rug (`interior_starrug.py`), fur bed, bone rack, big hearth, crude
+shelf; the crystal ball and books are the existing item props. Pictures: `Tools/room_shots.sh <id> <csv>` (walk in, stay with
+`-OpenHouseStay`, `-ShotEyes` overviews and close-ups from `Tools/room_eyes.py`) and `Tools/room_sheet.py` (contact sheets, Blender).
+Fix found by the pictures: the rooms float 600 m up, over Silver Point's summit, so its always-on haze, storm, mist and snow filled
+them grey; `OpenWorldActor.cpp` now fades all of those out above the summit by 150-300 m (`RoomUp`).
+Not done: the broom shop (kept its stall), the troll shops and halls, the large library; hearth flames are small.
