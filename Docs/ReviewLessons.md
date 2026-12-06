@@ -539,3 +539,4 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON: For a weapon swing, test the whole arc the weapon sweeps against the head and trunk at the in-between frames, not only the elbow and wrist angles.
 - LESSON: A held pose is checked against the owner's reference in a close view of the hand from every side. A fist that is too close to a big shoulder hides inside the deltoid and the club looks slung. Before rebuilding, try a live cvar with -ExecCmds.
 - LESSON: Mixamo end-of-clip poses (crouches, tucks) should not be held: use only the part of the clip you need and ease back to the stance.
+- LESSON (online, 2026-12-05): a blocking collision on a replicated, server-moved actor must not sit in clients' predicted movement paths unless it uses the server's position; keep it server-only or test for zero corrections. Never share one test copy between agents that kill Unreal by copy path.
