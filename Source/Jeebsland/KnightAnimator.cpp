@@ -1256,7 +1256,7 @@ void FKnightAnimator::SetFists(const FInput& In, float Dt)
 	static const FName FistName[2] = { TEXT("FistR"), TEXT("FistL") };
 	const float W[2] = { FMath::SmoothStep(0.f, 1.f, FistW[0]), FMath::SmoothStep(0.f, 1.f, FistW[1]) };
 	// the suit (a poseable mesh runs no animation, so its morph weights are set here and go to the renderer with its bones, RefreshBoneTransforms)
-	if (const USkeletalMesh* SM = Cast<USkeletalMesh>(Comp->GetSkinnedAsset()))
+	if (const USkeletalMesh* SM = L.bTroll ? nullptr : Cast<USkeletalMesh>(Comp->GetSkinnedAsset()))   // (not the troll's unseen knight mesh: no morph churn on a mesh nobody draws, 2026-12-05)
 	{
 		TMap<FName, float> Curves;
 		for (int32 h = 0; h < 2; ++h) if (W[h] > 0.001f) Curves.Add(FistName[h], W[h]);
@@ -2273,7 +2273,7 @@ void FKnightAnimator::Wear(int32 Piece, int32 Tier, int32 Style)
 		{
 			const TArray<FSkelMeshRenderSection>& Secs = R->LODRenderData[0].RenderSections;
 			for (int32 i = 0; i < Secs.Num(); ++i)
-				if (Secs[i].MaterialIndex == Mat) Comp->ShowMaterialSection(Mat, i, Tier >= 0 && !bDark, 0);
+				if (Secs[i].MaterialIndex == Mat) ShowSection(Comp, Mat, i, Tier >= 0 && !bDark, 0);
 		}
 	ShowBare(Piece, Tier < 0);
 	if (Tier < 0 || bDark) return;
@@ -2302,6 +2302,23 @@ static void ApplyDarkLook(UMaterialInstanceDynamic* M, const FLinearColor& Shade
 	M->SetScalarParameterValue(TEXT("DesatGain"), 2.3f * CVarArmourShine.GetValueOnGameThread() * CVarDarkLift.GetValueOnGameThread());
 }
 
+static TAutoConsoleVariable<int32> CVarSectionSkip(TEXT("jeeb.Anim.SectionSkip"), 1,
+	TEXT("1: a mesh section is shown or hidden only when that really changes (each call rebuilds the mesh's render state; the 2026-12-05 respawn crash). 0: the old way, every call (tests)."), ECVF_Default);
+
+void FKnightAnimator::ShowSection(USkinnedMeshComponent* C, int32 Mat, int32 Section, bool bShow, int32 Lod)
+{
+	if (!C || !C->GetSkinnedAsset()) return;
+	if (CVarSectionSkip.GetValueOnGameThread() != 0)
+	{
+		int32 Use = Mat;   // (the same material routing as USkinnedMeshComponent::ShowMaterialSection)
+		if (const FSkeletalMeshLODInfo* SI = C->GetSkinnedAsset()->GetLODInfo(Lod))
+			if (SI->LODMaterialMap.IsValidIndex(Section) && SI->LODMaterialMap[Section] != INDEX_NONE) Use = SI->LODMaterialMap[Section];
+		const bool bHiddenNow = C->LODInfo.IsValidIndex(Lod) && C->LODInfo[Lod].HiddenMaterials.IsValidIndex(Use) && C->LODInfo[Lod].HiddenMaterials[Use];
+		if (bHiddenNow == !bShow) return;   // (nothing changes: no render state rebuild)
+	}
+	C->ShowMaterialSection(Mat, Section, bShow, Lod);
+}
+
 void FKnightAnimator::ShowDarkSection(USkeletalMeshComponent* C, int32 Mat, bool bShow)
 {
 	if (const FSkeletalMeshRenderData* R = C->GetSkinnedAsset() ? C->GetSkinnedAsset()->GetResourceForRendering() : nullptr)
@@ -2309,7 +2326,7 @@ void FKnightAnimator::ShowDarkSection(USkeletalMeshComponent* C, int32 Mat, bool
 		{
 			const TArray<FSkelMeshRenderSection>& Secs = R->LODRenderData[0].RenderSections;
 			for (int32 i = 0; i < Secs.Num(); ++i)
-				if (Secs[i].MaterialIndex == Mat) C->ShowMaterialSection(Mat, i, bShow, 0);
+				if (Secs[i].MaterialIndex == Mat) ShowSection(C, Mat, i, bShow, 0);
 		}
 }
 
@@ -2401,7 +2418,7 @@ void FKnightAnimator::ShowBare(int32 Piece, bool bShow)
 		const int32 Mat = BareComp->GetMaterialIndex(FName(Rg.Slot));
 		if (Mat == INDEX_NONE) { UE_LOG(LogTemp, Warning, TEXT("JEEBANIM bare slot %s missing"), Rg.Slot); continue; }   // (a section nobody hides stays visible: mail through the armour)
 		for (int32 i = 0; i < Secs.Num(); ++i)
-			if (Secs[i].MaterialIndex == Mat) BareComp->ShowMaterialSection(Mat, i, Rg.bOn, 0);
+			if (Secs[i].MaterialIndex == Mat) ShowSection(BareComp, Mat, i, Rg.bOn, 0);
 	}
 	BareComp->SetVisibility(bAny);
 }

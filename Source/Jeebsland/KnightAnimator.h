@@ -394,6 +394,9 @@ private:
 	UMaterialInstanceDynamic* DarkMid[JeebAnim::Piece_Count] = {};
 	void ShowDark(int32 Piece, bool bShow);
 	static void ShowDarkSection(class USkeletalMeshComponent* C, int32 Mat, bool bShow);
+	// (2026-12-05, playtest crash on respawn) ShowMaterialSection only when the section's hidden flag really changes: the engine call always
+	// marks the render state dirty, so a death's kit re-wear rebuilt the troll's and his armour's render state on every respawn (KnightAnimator.cpp)
+	static void ShowSection(class USkinnedMeshComponent* C, int32 Mat, int32 Section, bool bShow, int32 Lod);
 	FLinearColor PieceShade[JeebAnim::Piece_Count] = { FLinearColor::White, FLinearColor::White, FLinearColor::White, FLinearColor::White, FLinearColor::White };
 	void ShowBare(int32 Piece, bool bShow);
 	int32 PieceMat[JeebAnim::Piece_Count];

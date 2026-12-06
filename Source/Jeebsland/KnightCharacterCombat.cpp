@@ -476,6 +476,15 @@ void AKnightCharacter::Die()
 	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	// (drowned, or died anywhere the ground is under water: on the nearest dry bank, since nobody can loot under water; out at sea, at the surface)
 	FVector SackAt(Fell.X, Fell.Y, JeebTerrain::HeightAt(Fell.X, Fell.Y) + 2.f);
+	// (2026-12-05, playtest) well under the ground's surface (a cave; the boss chamber under the hill) the terrain height is the hill above:
+	// the floor under his feet instead, so the sack lies where he fell, not on the hilltop over the cave
+	if (Fell.Z < SackAt.Z - 300.f)
+	{
+		FHitResult Hit;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(DeathSack), false, this);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Fell, Fell - FVector(0.f, 0.f, 600.f), ECC_WorldStatic, Q)) SackAt = Hit.ImpactPoint + FVector(0.f, 0.f, 2.f);
+		else SackAt.Z = Fell.Z - 90.f;
+	}
 	{
 		float Surf;
 		if (JeebWater::DepthAt(SackAt, Surf) > 10.f)
@@ -485,7 +494,7 @@ void AKnightCharacter::Die()
 		}
 	}
 	if (ALootDrop* Sack = GetWorld()->SpawnActor<ALootDrop>(SackAt, FRotator::ZeroRotator, SP))
-		Sack->SetupSack(Items, Where, Ingots);
+		{ Sack->SetupSack(Items, Where, Ingots); UE_LOG(LogTemp, Log, TEXT("JEEBDEATH %s fell at %s; sack of %d items and %d ingots at %s"), *GetName(), *Fell.ToCompactString(), Items.Num(), Ingots, *SackAt.ToCompactString()); }
 
 	Skills->ResetToStartingKit();
 	RefreshEquipment();
