@@ -804,6 +804,7 @@ void AHouseInterior::TestTick(float Dt)
 		if (AKnightCharacter* K = Cast<AKnightCharacter>(Me)) { if (bPortal) PortalAsk(K, this); else K->Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, DoorKey()); }
 		UE_LOG(LogTemp, Log, TEXT("JEEBDOOR test: asked to open %s; open %d, room %s"), *PlotId, bDoorOpen ? 1 : 0, bLoaded ? TEXT("loaded") : TEXT("not loaded"));
 	}
+	if (bPortal && bWalk && FParse::Param(FCommandLine::Get(), TEXT("OpenHouseStay"))) return;   // (-OpenHouseStay, 2026-12-06: he goes in and stays, for -ShotEyes pictures of the room)
 	// (a portal room: after the walk in, back to the room's door and out again through it, 8 s in; the test quits at 11 s)
 	static bool bAskedOut = false;
 	if (bPortal && bWalk && T > 5.f && !bAskedOut)
