@@ -728,8 +728,8 @@ void FKnightAnimator::ToolHeadClear(FPose& P, const FInput& In) const
 static TAutoConsoleVariable<float> CVarRideRaise(TEXT("jeeb.Ride.Raise"), 100.f, TEXT("How far (cm) the seated pose is lifted when riding the horse, from the bench seat up to the saddle."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarBroomRaise(TEXT("jeeb.Broom.Raise"), 40.f, TEXT("How far (cm) the seated pose is lifted on the wizard's broom (2026-11-22)."), ECVF_Default);
 static TAutoConsoleVariable<FString> CVarBroomHandR(TEXT("jeeb.Broom.HandR"), TEXT("24,-3,4"), TEXT("Right wrist on the broom: cm along the handle from the seat, cm to his left, cm above the handle (2026-11-24)."), ECVF_Default);
-static TAutoConsoleVariable<FString> CVarBroomWristL(TEXT("jeeb.Broom.WristL"), TEXT("0,0,0"), TEXT("Left hand on the broom (2026-12-02, owner: wrap it round the handle): degrees the hand turns after the reach, about his left (+X, curls the fingers under), ahead (+Y), up (+Z), mesh frame."), ECVF_Default);
-static TAutoConsoleVariable<FString> CVarBroomHandL(TEXT("jeeb.Broom.HandL"), TEXT("54,3,4"), TEXT("Left wrist on the broom: cm along the handle from the seat, cm to his left, cm above the handle (2026-11-24)."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarBroomWristL(TEXT("jeeb.Broom.WristL"), TEXT("-60,0,0"), TEXT("Left hand on the broom (2026-12-02, owner: wrap it round the handle; 2026-12-05 default -60 curls the fingers down over the front): degrees the hand turns after the reach, about his left (+X, curls the fingers under), ahead (+Y), up (+Z), mesh frame."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarBroomHandL(TEXT("jeeb.Broom.HandL"), TEXT("54,-4,2"), TEXT("Left wrist on the broom: cm along the handle from the seat, cm to his left, cm above the handle (2026-11-24)."), ECVF_Default);
 static constexpr float GreatLeftBelow = 14.f;   // (the big sword: how far behind the right fist's grip point the left fist's goes, along the grip)
 
 // Polished plate (owner 2026-11-15: "very shiny, reflective like a mirror"): live in Play through jeeb.Armour.Rough (the plate's roughness; the tier's own

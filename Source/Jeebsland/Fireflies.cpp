@@ -88,7 +88,7 @@ void AFireflies::WorkOutCell(int32 I, int32 J)
 			B.Home = FVector(X, Y, Z);
 			B.Phase = R.FRandRange(0.f, 2.f * PI);
 			B.Rate = R.FRandRange(0.18f, 0.42f);
-			B.Blink = R.FRandRange(0.45f, 0.9f);
+			B.Blink = R.FRandRange(1.f, 4.f);   // (seconds dark between flashes)
 			B.Radius = R.FRandRange(60.f, 170.f);
 			List.Add(B);
 			break;
@@ -150,8 +150,11 @@ void AFireflies::Tick(float DeltaSeconds)
 				const float A = T * B.Rate + B.Phase;
 				const float Px = B.Home.X + FMath::Cos(A) * B.Radius, Py = B.Home.Y + FMath::Sin(A * 1.3f) * B.Radius;
 				const FVector Pos(Px, Py, FMath::Max(JeebTerrain::DrawnHeight(Px, Py), B.Home.Z) + B.Rise + 30.f * FMath::Sin(A * 0.9f + B.Phase));
-				const float Pulse = 0.12f + 0.88f * FMath::Pow(0.5f + 0.5f * FMath::Sin(T * B.Blink * 2.2f + B.Phase * 3.f), 4.f);   // slow pulses of light
-				const float Size = Size0 * (1.f + D / 1000.f) * Fade * Near * (0.45f + 0.55f * Pulse);   // (bigger with distance, so far ones still read as a glow)
+				// (2026-12-05, owner: "flicker on and off like actual lightning bugs, not lit constantly") a glow of half a second, then dark for 1 to 4 s, each bug on its own beat
+				const float Glow = 0.5f, Cycle = Glow + B.Blink;
+				const float Tc = FMath::Fmod(T + B.Phase * Cycle, Cycle);
+				const float Pulse = Tc < Glow ? FMath::Square(FMath::Sin(PI * Tc / Glow)) : 0.f;
+				const float Size = Size0 * (1.f + D / 1000.f) * Fade * Near * Pulse;   // (bigger with distance, so far ones still read as a glow; dark = gone)
 				const FTransform Cur = FTransform(FQuat::Identity, Pos, FVector(FMath::Max(Size, 0.001f)));
 				PrevT[Used] = (SlotId[Used] == Id) ? NowT[Used] : Cur;
 				SlotId[Used] = Id;

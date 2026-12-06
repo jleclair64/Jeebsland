@@ -1299,6 +1299,7 @@ protected:
 	float BroomTestT = 0.f; int32 BroomTestStep = 0;
 	float FishTestT = 0.f;
 	float BroomPitchNow = 6.f;   // (the broom model's eased pitch)
+	mutable float BroomBobCm = 0.f;      // (2026-12-05: the hover bob the rider is posed with, so the broom model rises and sinks with him; set in KnightCharacterPose.cpp)
 	float BroomRestPitch = 6.f;  // (2026-12-02: the broom's pitch at rest, jeeb.Broom.Pitch; the body tilts by BroomPitchNow less this)
 	float RideIndoorT = 0.f;
 	float BroomTestHealth = 0.f; FVector BroomTestSpot = FVector::ZeroVector;   // (tests)     // (the server: the next indoors-or-cave check for a rider)

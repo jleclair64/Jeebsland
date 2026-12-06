@@ -72,11 +72,13 @@ void AKnightCharacter::FillAnimInput(JeebAnim::FInput& In) const
 	In.bBroomSprint = BroomSprinting() || (bOnBroom && LeanTest->GetInt() != 0);
 	In.BroomPitch = BroomPitchNow;
 	In.BroomBodyPitch = bOnBroom ? BroomPitchNow - BroomRestPitch : 0.f;
+	if (!bOnBroom) BroomBobCm = 0.f;
 	if (bOnBroom)   // (2026-12-02, owner: "make it float slightly up and down instead of coming to a perfect standstill": a slow bob, looks only, fading as he speeds up; each wizard on his own beat)
 	{
 		const auto& BT = JeebTune::V();
 		const float Ph = float(GetWorld()->GetTimeSeconds()) * 2.f * PI / FMath::Max(0.5f, BT.BroomBobPeriod) + float(GetUniqueID() % 97) * 0.37f;
 		In.BroomBob = BT.BroomBob * FMath::Sin(Ph) * (1.f - FMath::SmoothStep(100.f, 700.f, float(GetVelocity().Size())));
+		BroomBobCm = In.BroomBob;
 	}
 	In.bSideways = bSideways;
 	In.SwingU = FMath::Fmod(SwingTime, FMath::Max(SwingPeriod, 0.1f)) / FMath::Max(SwingPeriod, 0.1f);

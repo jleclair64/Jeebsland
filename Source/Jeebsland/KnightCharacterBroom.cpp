@@ -11,6 +11,7 @@
 #include "KnightCharacter.h"
 #include "KnightMovement.h"
 #include "Broom.h"
+#include "Camera/CameraActor.h"
 #include "Inventory.h"
 #include "SkillComponent.h"
 #include "QuestComponent.h"
@@ -455,9 +456,20 @@ void AKnightCharacter::TickBroom(float Dt)
 			}
 			auto Shot = [&](float At, const TCHAR* Name) { if (t > At && t - Dt <= At) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("broomtilt_%s.png"), Name), false, false); UE_LOG(LogTemp, Log, TEXT("JEEBBROOMSHOT %s at %.1f m, pitch %.1f, body %.1f, vz %.0f"), Name, AboveM, BroomPitchNow, BroomPitchNow - BroomRestPitch, GetVelocity().Z); } };
 			if (SPC && t < 9.f) SPC->SetControlRotation(FRotator(-6.f, Yaw0 + 90.f, 0.f));
-			if (SPC && t >= 9.f && t < 11.f) SPC->SetControlRotation(FRotator(-10.f, Yaw0 - 70.f, 0.f));
+			// (2026-12-05: close-ups of the left hand from a free camera ringed round him at angle YawA / YawB degrees from his front, +90 his right, -90 his left)
+			static float YawA = -90.f, YawB = -20.f, CamD = 130.f; static bool bYawRead = false; static ACameraActor* HandCam = nullptr;
+			if (!bYawRead) { bYawRead = true; FParse::Value(FCommandLine::Get(), TEXT("BroomYawA="), YawA); FParse::Value(FCommandLine::Get(), TEXT("BroomYawB="), YawB); FParse::Value(FCommandLine::Get(), TEXT("BroomCamD="), CamD); }
+			if (SPC && t >= 9.f && t < 11.5f)
+			{
+				if (!HandCam) HandCam = GetWorld()->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator);
+				const FRotator Fc(0.f, GetActorRotation().Yaw, 0.f);
+				const FVector Tgt = GetActorLocation() + Fc.RotateVector(FVector(55.f, -14.f, 8.f));
+				const FVector Dir = Fc.RotateVector(FVector(FMath::Cos(FMath::DegreesToRadians(t < 10.5f ? YawA : YawB)), FMath::Sin(FMath::DegreesToRadians(t < 10.5f ? YawA : YawB)), 0.3f)).GetSafeNormal();
+				if (HandCam) { HandCam->SetActorLocation(Tgt + Dir * CamD); HandCam->SetActorRotation((Tgt - HandCam->GetActorLocation()).Rotation()); SPC->SetViewTarget(HandCam); }
+			}
+			else if (SPC && HandCam && t >= 11.5f) { SPC->SetViewTarget(this); HandCam->Destroy(); HandCam = nullptr; }
 			if (SPC && t >= 11.f) SPC->SetControlRotation(FRotator(-6.f, Yaw0 + 90.f + (t - 11.f) * 25.f, 0.f));
-			Shot(4.8f, TEXT("hover")); Shot(6.2f, TEXT("climb")); Shot(7.8f, TEXT("dive")); Shot(10.f, TEXT("left"));
+			Shot(4.8f, TEXT("hover")); Shot(6.2f, TEXT("climb")); Shot(7.8f, TEXT("dive")); Shot(10.f, TEXT("left")); Shot(10.9f, TEXT("front"));
 			static int32 FilmN = 0;
 			if (t > 12.f && FilmN < 600 && (t < 13.f || (t > 14.3f && t < 16.6f)))
 				FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("broomtilt_film_%03d.png"), FilmN++), false, false);
@@ -514,8 +526,15 @@ void AKnightCharacter::UpdateBroomModel()
 	Pitch = FMath::Clamp(Pitch, -JeebTune::V().BroomTiltMax, JeebTune::V().BroomTiltMax);
 	BroomPitchNow = FMath::FInterpTo(BroomPitchNow, Pitch, FMath::Max(GetWorld()->GetDeltaSeconds(), 0.001f), 8.f);
 	const FRotator Face(BroomPitchNow, GetActorRotation().Yaw, 0.f);
-	BroomModel->SetWorldLocationAndRotation(Hip + Face.Vector() * CVarBroomFwd.GetValueOnGameThread() + FVector(0.f, 0.f, JeebTune::V().BroomSeatUp), Face);
+	BroomModel->SetWorldLocationAndRotation(Hip + Face.Vector() * CVarBroomFwd.GetValueOnGameThread() + FVector(0.f, 0.f, JeebTune::V().BroomSeatUp + BroomBobCm), Face);   // (2026-12-05, owner: the wizard bobbed but the broom stayed still; GetMesh() is not the posed mesh, so Hip above was only his feet position: add the same bob)
 	BroomModel->SetWorldScale3D(FVector(CVarBroomScale.GetValueOnGameThread()));
+#if !UE_BUILD_SHIPPING
+	{
+		static const bool bBobLog = FParse::Param(FCommandLine::Get(), TEXT("BroomBobLog"));
+		static float BobLogT = 0.f; BobLogT += GetWorld()->GetDeltaSeconds();
+		if (bBobLog && BobLogT > 0.2f) { BobLogT = 0.f; UE_LOG(LogTemp, Log, TEXT("JEEBBROOMBOB actorZ %.1f hipBoneZ %.1f broomZ %.1f"), GetActorLocation().Z, Hip.Z, BroomModel->GetComponentLocation().Z); }
+	}
+#endif
 }
 
 // ---------------------------------------------------------------- indoors and caves (2026-12-02, owner: no horses or brooms inside buildings or in caves)
