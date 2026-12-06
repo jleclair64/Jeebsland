@@ -828,10 +828,12 @@ void ATrollBoss::Tick(float DeltaSeconds)
 		Yaw = FMath::FixedTurn(GetActorRotation().Yaw, RYaw, 500.f * Dt);
 		SetActorLocationAndRotation(FVector(Cur.X, Cur.Y, FloorZ), FRotator(0.f, Yaw, 0.f));   // (the chamber's own flat floor: the hill is over him, no ground lookup)
 	}
-	// (playtest 2026-12-05) his body blocks players while he stands; lying dead (and gone) it doesn't. Every machine, from the replicated state
+	// (playtest 2026-12-05) his body blocks players while he stands; lying dead (and gone) it doesn't. On the server only: a client draws him a
+	// little behind the server, and its own blocking disagreed with the server's (corrections next to him in boss_net.sh); the server's
+	// movement check alone keeps players out of him, and a client that walks in is set back outside by the usual correction
 	if (Block)
 	{
-		const ECollisionEnabled::Type Want = StateNow() == EBossState::Dead ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics;
+		const ECollisionEnabled::Type Want = !HasAuthority() || StateNow() == EBossState::Dead ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics;
 		if (Block->GetCollisionEnabled() != Want) Block->SetCollisionEnabled(Want);
 	}
 	TickLook(Dt);
@@ -922,11 +924,17 @@ void ATrollBoss::TickClubDrop(float Dt, EBossState S, float St)
 	{
 		if (St < ClubLetGo) { ClubLast = Club->GetComponentLocation(); return; }
 		const FVector P = Club->GetComponentLocation();
-		ClubV = ((P - ClubLast) / Dt).GetClampedToMaxSize(500.f);
+		ClubV = ((P - ClubLast) / Dt).GetClampedToMaxSize(180.f);   // (a little of the hand's swing; more threw it across the room)
 		Club->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 		ClubP = P; ClubQ0 = Club->GetComponentQuat(); ClubT = 0.f;
-		// lying along the floor: the least turn that brings its haft level
-		const FVector Ax = ClubQ0.RotateVector(FVector(0.f, 0.f, -1.f));
+		// lying along the floor: the least turn that brings its haft (the mesh's longest side) level
+		FVector Long(0.f, 0.f, 1.f);
+		if (const UStaticMesh* M = Club->GetStaticMesh())
+		{
+			const FVector E = M->GetBounds().BoxExtent;
+			Long = E.X >= E.Y && E.X >= E.Z ? FVector(1.f, 0.f, 0.f) : E.Y >= E.Z ? FVector(0.f, 1.f, 0.f) : FVector(0.f, 0.f, 1.f);
+		}
+		const FVector Ax = ClubQ0.RotateVector(Long);
 		FVector Flat(Ax.X, Ax.Y, 0.f);
 		if (!Flat.Normalize()) Flat = GetActorRightVector();
 		ClubQ1 = FQuat::FindBetweenNormals(Ax, Flat) * ClubQ0;
