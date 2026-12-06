@@ -176,6 +176,18 @@ void AFireflies::Tick(float DeltaSeconds)
 	for (int32 k = Used; k < MaxBugs; ++k) { PrevT[k] = NowT[k] = FTransform(FQuat::Identity, FVector(0, 0, -9000.f), FVector(0.001f)); SlotId[k] = 0; }
 	Bugs->BatchUpdateInstancesTransforms(0, NowT, PrevT, true, false, true);
 #if !UE_BUILD_SHIPPING
-	static float LogT = 0.f; LogT += DeltaSeconds; if (LogT > 4.f && FParse::Param(FCommandLine::Get(), TEXT("JeebShot"))) { LogT = 0.f; UE_LOG(LogTemp, Log, TEXT("JEEBFIREFLY %d drawn, fade %.2f, %d squares worked out, player %.0f %.0f"), Used, Fade, Cells.Num(), Pl.X, Pl.Y); }
+	static float LogT = 0.f; LogT += DeltaSeconds;
+	if (LogT > 4.f && FParse::Param(FCommandLine::Get(), TEXT("JeebShot")))
+	{
+		LogT = 0.f; int32 Total = 0, Clumps = 0; float BestD = 1e12f; FVector2D Best(0, 0);
+		for (const TPair<int64, TArray<FBug>>& KV : Cells)
+		{
+			if (KV.Value.Num() == 0) continue;
+			FVector2D C(0, 0); for (const FBug& B : KV.Value) C += FVector2D(B.Home); C /= KV.Value.Num();
+			Total += KV.Value.Num(); ++Clumps;
+			const float D = FVector2D::DistSquared(C, FVector2D(Pl)); if (D < BestD) { BestD = D; Best = C; }
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBFIREFLY %d drawn, fade %.2f, %d squares worked out, %d clumps holding %d bugs, nearest clump heart %.0f %.0f, player %.0f %.0f"), Used, Fade, Cells.Num(), Clumps, Total, Best.X, Best.Y, Pl.X, Pl.Y);
+	}
 #endif
 }
