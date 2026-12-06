@@ -261,7 +261,8 @@ void AProjectile::Tick(float DeltaSeconds)
 		TArray<JeebHit::FCapsule> Hurt;
 		auto Consider = [&](UHealthComponent* H, AKnightCharacter* K, AActor* Who)
 		{
-			if (FVector::DistSquared(Who->GetActorLocation(), From) > FMath::Square(FVector::Dist(From, To) + 400.f)) return;
+			// (2026-12-05b: plus the body's own height and girth: the 5 m cave troll's head is more than 4 m from his feet, and arrows at it were never tested)
+			if (FVector::DistSquared(Who->GetActorLocation(), From) > FMath::Square(FVector::Dist(From, To) + 400.f + (H ? H->HitHeight + H->HitRadius : 0.f))) return;
 			Hurt.Reset();
 			JeebHit::FShieldWedge W;
 			bool bW;

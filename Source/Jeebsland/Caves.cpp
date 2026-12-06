@@ -24,6 +24,10 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "HouseLoot.h"
+#include "NpcBody.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimSequence.h"
 
 // Docs/CavesPlan.md. Every number that decides where a cave is and what shape it has is here, and nothing in it reads anything but the
 // finished height (JeebTerrain::HeightAt) and fixed numbers: the same caves on the server and every player's machine.
@@ -74,11 +78,91 @@ namespace
 	{
 		return Turn * FMath::DegreesToRadians(32.f * Sm(1500.f, 2400.f, A) - 64.f * Sm(2600.f, 3600.f, A) + 20.f * Sm(3900.f, 4900.f, A));
 	}
+	// ---- (2026-12-05b) the long Trollmaw: the owner, "make the cave about 20 times longer with twists and turns". The old cave's first
+	// 25 m stay exactly as they were (its mouth, frame and cut ground cells); then a winding passage of about 420 m with slopes up and
+	// down and three side rooms, then the boss chamber as before. The plan comes from a numbered seed; the first seed whose cave passes
+	// every test (rock over it, clear of itself, other caves, The Deeps and water) is taken: the same on every machine.
+	struct FBossPlan
+	{
+		int32 Seed = -1;
+		float Lp = 0.f;                       // where the chamber starts (cm from the mouth)
+		TArray<FVector3f> Turns;              // start, end, heading change (radians)
+		TArray<FVector3f> Slopes;             // start, end, rise per cm
+		TArray<FVector2f> Rooms;              // start, end
+		float Len() const { return Lp + 3600.f; }
+	};
+	FBossPlan GPlan;   // (Seed < 0: the old short cave)
+	FBossPlan MakePlan(int32 Seed, float Lp, int32 Turn)
+	{
+		FBossPlan P; P.Seed = Seed; P.Lp = Lp;
+		FRandomStream R(7100 + Seed * 7919);
+		P.Turns.Add(FVector3f(700.f, 1900.f, Turn * FMath::DegreesToRadians(35.f)));   // (the old cave's bend)
+		P.Slopes.Add(FVector3f(800.f, 2500.f, -0.12f));                                  // (... and its drop)
+		float A = 2500.f, Sign = float(-Turn), LastRoom = 2500.f;
+		const float End = Lp - 3000.f;   // (the last 30 m run straight at the chamber)
+		static const float SlopeSet[] = { -0.12f, -0.09f, -0.06f, -0.04f, -0.02f, 0.f, 0.03f, 0.06f };
+		while (A < End - 1500.f)
+		{
+			const bool bRoomDue = P.Rooms.Num() < 3 && A > 6000.f && A + 2600.f < End && (A - LastRoom > (Lp - 6000.f) / 4.3f || (A - LastRoom > 7000.f && R.FRand() < 0.25f));
+			if (bRoomDue)
+			{
+				P.Rooms.Add(FVector2f(A + 200.f, A + 2400.f));   // (straight and level through a room)
+				A += 2600.f; LastRoom = A;
+				continue;
+			}
+			const float L = FMath::Min(R.FRandRange(1800.f, 4200.f), End - A);
+			if (R.FRand() < 0.72f) Sign = -Sign;
+			P.Turns.Add(FVector3f(A, A + L, Sign * FMath::DegreesToRadians(R.FRandRange(25.f, 80.f))));
+			P.Slopes.Add(FVector3f(A, A + L, SlopeSet[R.RandRange(0, UE_ARRAY_COUNT(SlopeSet) - 1)]));
+			A += L;
+		}
+		return P;
+	}
+	float PlanHeading(const FBossPlan& P, float A)
+	{
+		float Hd = 0.f;
+		for (const FVector3f& T : P.Turns) Hd += T.Z * Sm(T.X, T.Y, A);
+		return Hd;
+	}
+	void PlanShape(const FBossPlan& P, float A, float Floor0, float& Floor, float& HalfW, float& Height)
+	{
+		const float Var = Sm(2500.f, 3500.f, A);
+		HalfW = FMath::Lerp(320.f, 290.f, Sm(0.f, 600.f, A)) + Var * (30.f + 45.f * FMath::Sin(A / 1900.f + P.Seed));
+		Height = FMath::Lerp(540.f, 500.f, Sm(0.f, 600.f, A)) + Var * (20.f + 55.f * FMath::Sin(A / 2700.f + 1.3f * P.Seed));
+		for (const FVector2f& Rm : P.Rooms)
+		{
+			const float B = Sm(Rm.X, Rm.X + 600.f, A) * (1.f - Sm(Rm.Y - 600.f, Rm.Y, A));
+			HalfW += 480.f * B; Height += 230.f * B;
+		}
+		const float Ch = Sm(P.Lp, P.Lp + 1000.f, A), Cl = Sm(P.Lp + 2700.f, P.Lp + 3560.f, A);
+		HalfW = FMath::Lerp(FMath::Lerp(HalfW, 1500.f, Ch), 60.f, Cl);
+		Height = FMath::Lerp(FMath::Lerp(Height, 1150.f, Ch), 90.f, Cl);
+		Floor = Floor0 - 150.f * Sm(0.f, 800.f, A);
+		for (const FVector3f& S : P.Slopes) Floor += S.Z * FMath::Clamp(A - S.X, 0.f, S.Y - S.X);
+	}
+
 	void BuildStations(JeebCaves::FCave& C)
 	{
 		C.St.Reset();
 		FVector2D P = C.Mouth;
 		const float Base = FMath::Atan2(C.D.Y, C.D.X);
+		if (C.bBoss && GPlan.Seed >= 0)
+		{
+			for (float A = 0.f; A <= GPlan.Len() - 40.f; A += JeebCaves::Step)
+			{
+				JeebCaves::FStation S;
+				S.A = A; S.P = P;
+				const float Hd = Base + PlanHeading(GPlan, A);
+				S.Dir = FVector2D(FMath::Cos(Hd), FMath::Sin(Hd));
+				PlanShape(GPlan, A, C.Floor0, S.Floor, S.HalfW, S.Height);
+				C.St.Add(S);
+				const float Hn = Base + PlanHeading(GPlan, A + 0.5f * JeebCaves::Step);
+				P += FVector2D(FMath::Cos(Hn), FMath::Sin(Hn)) * JeebCaves::Step;
+			}
+			C.Length = GPlan.Len();
+			return;
+		}
+		C.Length = Len;
 		for (float A = 0.f; A <= Len - 40.f; A += JeebCaves::Step)
 		{
 			JeebCaves::FStation S;
@@ -98,7 +182,7 @@ namespace
 		for (const JeebCaves::FStation& S : C.St)
 		{
 			if (S.A < 1300.f) continue;   // (nearer the mouth the frame and the cut cells take care of it)
-			const float Want = S.A > 3900.f ? MinWant + 50.f : MinWant;
+			const float Want = (S.A > 3900.f ? MinWant + 50.f : MinWant) + (C.bBoss && GPlan.Seed >= 0 && S.A > 2500.f ? 50.f : 0.f);   // (the long Trollmaw: 4 m of rock over the winding passage)
 			for (const float X : { -1.f, -0.5f, 0.f, 0.5f, 1.f })
 			if (C.bBoss || (X != 0.5f && X != -0.5f))   // (the boss chamber is 30 m wide: its roof is checked at five points across; the other caves as before)
 			{
@@ -335,14 +419,132 @@ namespace
 				C.Lights.Add(Xf.TransformPosition(FVector(0.f, 60.f, 110.f)));
 			};
 			bool bLeft = C.Turn > 0;
+			C.Rooms.Reset(); C.Dress.Reset(); C.Chests.Reset();
+			if (GPlan.Seed < 0)
+			{
+				for (int32 i = 0; i < C.St.Num(); ++i)
+				{
+					const float A = C.St[i].A;
+					if (A >= 600.f && A < 2500.f && FMath::Fmod(A, 750.f) < JeebCaves::Step) { Torch(i, bLeft); bLeft = !bLeft; }
+					if (A >= 2850.f && A <= 5250.f && FMath::Fmod(A - 2850.f, 600.f) < JeebCaves::Step) { Torch(i, true); Torch(i, false); }
+				}
+				int32 Mid = 0; for (int32 i = 0; i < C.St.Num(); ++i) if (FMath::Abs(C.St[i].A - 4150.f) < FMath::Abs(C.St[Mid].A - 4150.f)) Mid = i;
+				C.Arena = FVector(C.St[Mid].P.X, C.St[Mid].P.Y, C.St[Mid].Floor); C.ArenaR = 1080.f; C.ArenaD = C.St[Mid].Dir;
+				return;
+			}
+			// (the long Trollmaw) torches every 11 m along the passage, one wall then the other, with dark stretches between lit ones
+			// (about a third dark); both walls in the side rooms and round the chamber
+			const float Lp = GPlan.Lp;
+			auto InRoom = [&](float A) { for (const FVector2f& Rm : GPlan.Rooms) if (A > Rm.X - 300.f && A < Rm.Y + 300.f) return true; return false; };
 			for (int32 i = 0; i < C.St.Num(); ++i)
 			{
 				const float A = C.St[i].A;
-				if (A >= 600.f && A < 2500.f && FMath::Fmod(A, 750.f) < JeebCaves::Step) { Torch(i, bLeft); bLeft = !bLeft; }
-				if (A >= 2850.f && A <= 5250.f && FMath::Fmod(A - 2850.f, 600.f) < JeebCaves::Step) { Torch(i, true); Torch(i, false); }
+				const bool bDark = A > 3000.f && FMath::Sin(A / 5300.f + GPlan.Seed * 0.7f) > 0.5f;
+				if (A >= 600.f && A < Lp && !InRoom(A) && !bDark && FMath::Fmod(A, 1100.f) < JeebCaves::Step) { Torch(i, bLeft); bLeft = !bLeft; }
+				if (A >= Lp + 550.f && A <= Lp + 2950.f && FMath::Fmod(A - Lp - 550.f, 600.f) < JeebCaves::Step) { Torch(i, true); Torch(i, false); }
 			}
-			int32 Mid = 0; for (int32 i = 0; i < C.St.Num(); ++i) if (FMath::Abs(C.St[i].A - 4150.f) < FMath::Abs(C.St[Mid].A - 4150.f)) Mid = i;
+			auto StationAt = [&](float A) { int32 Bi = 0; for (int32 i = 0; i < C.St.Num(); ++i) if (FMath::Abs(C.St[i].A - A) < FMath::Abs(C.St[Bi].A - A)) Bi = i; return Bi; };
+			for (const FVector2f& Rm : GPlan.Rooms)
+			{
+				const int32 Si = StationAt(0.5f * (Rm.X + Rm.Y));
+				Torch(Si, true); Torch(Si, false);
+				const JeebCaves::FStation& S = C.St[Si];
+				C.Rooms.Add(FVector(S.P.X, S.P.Y, S.Floor));
+			}
+			const int32 Mid = StationAt(Lp + 1850.f);
 			C.Arena = FVector(C.St[Mid].P.X, C.St[Mid].P.Y, C.St[Mid].Floor); C.ArenaR = 1080.f; C.ArenaD = C.St[Mid].Dir;
+
+			// the dressing: everything stands on the flat floor (a ring's floor is level across), against a wall, from a fixed seed
+			FRandomStream R(9400 + GPlan.Seed);
+			auto Spot = [&](int32 Si, float Side, float In, float Along) -> FVector
+			{
+				const JeebCaves::FStation& S = C.St[Si];
+				const FVector2D Q = S.P + S.Lat() * (Side * (0.92f * S.HalfW - In)) + S.Dir * Along;
+				return FVector(Q.X, Q.Y, S.Floor - 3.f);
+			};
+			auto Add = [&](const TCHAR* Mesh, const FVector& At, float Yaw, float Scale = 1.f, bool bCollide = false, float Roll = 0.f, float Pitch = 0.f)
+			{
+				JeebCaves::FDress D; D.Mesh = Mesh; D.Xf = FTransform(FRotator(Pitch, Yaw, Roll), At, FVector(Scale)); D.bCollide = bCollide;
+				C.Dress.Add(D);
+			};
+			auto WallYaw = [&](int32 Si, float Side) { const FVector2D L = C.St[Si].Lat() * -Side; return FMath::RadiansToDegrees(FMath::Atan2(L.Y, L.X)); };   // (facing out of the wall)
+			const TCHAR* Crate = TEXT("/Game/TownDecor/SM_Crate.SM_Crate"); const TCHAR* CrateOpen = TEXT("/Game/TownDecor/SM_CrateOpen.SM_CrateOpen"); const TCHAR* CrateNoLid = TEXT("/Game/TownDecor/SM_CrateNoLid.SM_CrateNoLid");
+			const TCHAR* Barrel = TEXT("/Game/TownDecor/SM_Barrel.SM_Barrel"); const TCHAR* BarrelS = TEXT("/Game/TownDecor/SM_BarrelSmall.SM_BarrelSmall");
+			const TCHAR* Rock = TEXT("/Game/TrollKit/SM_TrollRock.SM_TrollRock"); const TCHAR* Sacks = TEXT("/Game/TownDecor/SM_SackPileOpen.SM_SackPileOpen"); const TCHAR* SackStack = TEXT("/Game/TownDecor/SM_SackStack.SM_SackStack");
+			const TCHAR* Pick = TEXT("/Game/Props/SM_Pickaxe.SM_Pickaxe"); const TCHAR* Cart = TEXT("/Game/SteeleCreek/SM_MineCart.SM_MineCart"); const TCHAR* GClub = TEXT("/Game/Props/SM_GoblinClub.SM_GoblinClub");
+			const TCHAR* Rope = TEXT("/Game/TownDecor/SM_RopeCoil.SM_RopeCoil"); const TCHAR* Logs = TEXT("/Game/TownDecor/SM_LogStackSmall.SM_LogStackSmall"); const TCHAR* Fire = TEXT("/Game/TownDecor/SM_Firewood.SM_Firewood");
+			const TCHAR* Pail = TEXT("/Game/TownDecor/SM_Pail.SM_Pail"); const TCHAR* Bones = TEXT("bones"); const TCHAR* Skull = TEXT("skull"); const TCHAR* Ribs = TEXT("ribs"); const TCHAR* Goblin = TEXT("goblin");
+			auto Corpse = [&](const FVector& At, float Yaw)
+			{
+				Add(Goblin, At, Yaw);
+				Add(GClub, At + FRotator(0.f, Yaw + R.FRandRange(40.f, 120.f), 0.f).Vector() * 90.f + FVector(0.f, 0.f, 4.f), R.FRandRange(0.f, 360.f), 1.f, false, 88.f);
+				Add(Bones, At + FRotator(0.f, Yaw - 60.f, 0.f).Vector() * 80.f, R.FRandRange(0.f, 360.f), R.FRandRange(0.8f, 1.1f));
+			};
+			// along the passage, a little group every 13-22 m (none in the first 18 m, the rooms or the last stretch)
+			for (float A = 1800.f + R.FRandRange(0.f, 600.f); A < Lp - 800.f; A += R.FRandRange(1300.f, 2200.f))
+			{
+				if (InRoom(A)) continue;
+				const int32 Si = StationAt(A);
+				const float Side = R.FRand() < 0.5f ? 1.f : -1.f;
+				const float Wy = WallYaw(Si, Side);
+				switch (R.RandRange(0, 7))
+				{
+				case 0: Add(Crate, Spot(Si, Side, 55.f, 0.f), Wy + R.FRandRange(-12.f, 12.f), 1.f, true); Add(CrateNoLid, Spot(Si, Side, 55.f, 120.f), Wy + R.FRandRange(-25.f, 25.f), 1.f, true); if (R.FRand() < 0.5f) Add(Crate, Spot(Si, Side, 60.f, -115.f), Wy + 30.f, 0.8f, true); break;
+				case 1: Add(Barrel, Spot(Si, Side, 45.f, 0.f), R.FRandRange(0.f, 360.f), 1.f, true); Add(BarrelS, Spot(Si, Side, 45.f, 95.f), R.FRandRange(0.f, 360.f), 1.f, true); if (R.FRand() < 0.5f) Add(BarrelS, Spot(Si, Side, 60.f, -90.f) + FVector(0.f, 0.f, 25.f), Wy + 90.f, 1.f, false, 90.f); break;
+				case 2: Add(Bones, Spot(Si, Side, 80.f, 0.f), R.FRandRange(0.f, 360.f), 1.2f); Add(Skull, Spot(Si, Side, 60.f, 70.f), Wy + R.FRandRange(-40.f, 40.f)); Add(Bones, Spot(Si, Side, 95.f, -80.f), R.FRandRange(0.f, 360.f)); break;
+				case 3: Corpse(Spot(Si, Side, 90.f, 0.f), Wy + R.FRandRange(60.f, 120.f)); break;
+				case 4: for (int32 k = 0; k < 3; ++k) Add(Rock, Spot(Si, Side, 50.f + 30.f * k, R.FRandRange(-160.f, 160.f)), R.FRandRange(0.f, 360.f), R.FRandRange(0.5f, 1.2f), true); break;
+				case 5: Add(SackStack, Spot(Si, Side, 55.f, 0.f), Wy, 1.f, true); Add(Rope, Spot(Si, Side, 70.f, 100.f), R.FRandRange(0.f, 360.f)); Add(Pick, Spot(Si, Side, 40.f, -70.f) + FVector(0.f, 0.f, 70.f), Wy + 90.f, 1.f, false, 0.f, -20.f); break;
+				case 6: Add(Cart, Spot(Si, Side, 75.f, 0.f), FMath::RadiansToDegrees(FMath::Atan2(C.St[Si].Dir.Y, C.St[Si].Dir.X)) + R.FRandRange(-10.f, 10.f), 1.f, true); Add(Pick, Spot(Si, Side, 40.f, 140.f) + FVector(0.f, 0.f, 4.f), R.FRandRange(0.f, 360.f), 1.f, false, 88.f); break;
+				default: Add(Ribs, Spot(Si, Side, 95.f, 0.f), R.FRandRange(0.f, 360.f), 1.1f); Add(Skull, Spot(Si, Side, 70.f, -60.f), R.FRandRange(0.f, 360.f), 1.1f); Add(Rock, Spot(Si, Side, 40.f, 110.f), R.FRandRange(0.f, 360.f), 0.7f, true); break;
+				}
+			}
+			// the side rooms: a goblin camp that went wrong, the troll's larder, a miners' dead end; each with a loot chest at its far wall
+			for (int32 r = 0; r < GPlan.Rooms.Num(); ++r)
+			{
+				const FVector2f& Rm = GPlan.Rooms[r];
+				const float Side = (r % 2 == 0) ? 1.f : -1.f;
+				const int32 S0 = StationAt(Rm.X + 650.f), S1 = StationAt(0.5f * (Rm.X + Rm.Y)), S2 = StationAt(Rm.Y - 650.f);
+				{
+					const FVector At = Spot(S1, Side, 70.f, 0.f);
+					C.Chests.Add(FTransform(FRotator(0.f, WallYaw(S1, Side) + 90.f, 0.f), At - FVector(0.f, 0.f, 2.f)));
+				}
+				switch (r % 3)
+				{
+				case 0:   // the goblins' camp: a dead fire, their stores, two of them dead
+					Add(Fire, FVector(C.St[S1].P.X, C.St[S1].P.Y, C.St[S1].Floor - 2.f), R.FRandRange(0.f, 360.f), 1.f);
+					Add(SackStack, Spot(S0, Side, 55.f, 0.f), WallYaw(S0, Side), 1.f, true); Add(Sacks, Spot(S0, -Side, 60.f, 0.f), WallYaw(S0, -Side), 1.f, true);
+					Add(Crate, Spot(S2, -Side, 55.f, 0.f), WallYaw(S2, -Side), 1.f, true); Add(CrateOpen, Spot(S2, -Side, 55.f, 130.f), WallYaw(S2, -Side) + 15.f, 1.f, true);
+					Corpse(Spot(S1, -Side, 250.f, -120.f), R.FRandRange(0.f, 360.f)); Corpse(Spot(S2, Side, 230.f, 60.f), R.FRandRange(0.f, 360.f));
+					Add(Pail, Spot(S1, Side, 90.f, 160.f), 0.f, 1.f);
+					break;
+				case 1:   // the troll's larder: heaps of bones, rocks, broken barrels
+					for (int32 k = 0; k < 5; ++k) Add(k % 2 ? Bones : Ribs, Spot(k < 3 ? S0 : S2, k % 2 ? Side : -Side, 90.f + 60.f * (k % 3), R.FRandRange(-150.f, 150.f)), R.FRandRange(0.f, 360.f), R.FRandRange(1.f, 1.4f));
+					for (int32 k = 0; k < 3; ++k) Add(Skull, Spot(S1, -Side, 70.f + 50.f * k, R.FRandRange(-200.f, 200.f)), R.FRandRange(0.f, 360.f), 1.1f);
+					Add(Barrel, Spot(S2, Side, 50.f, 0.f), 0.f, 1.f, true); Add(BarrelS, Spot(S2, Side, 70.f, 110.f) + FVector(0.f, 0.f, 25.f), WallYaw(S2, Side) + 90.f, 1.f, false, 90.f);
+					for (int32 k = 0; k < 3; ++k) Add(Rock, Spot(S0, Side, 60.f + 40.f * k, R.FRandRange(-120.f, 120.f)), R.FRandRange(0.f, 360.f), R.FRandRange(0.7f, 1.5f), true);
+					Corpse(Spot(S1, Side, 240.f, 180.f), R.FRandRange(0.f, 360.f));
+					break;
+				default:  // the miners' dead end: a cart, their tools, stores
+					Add(Cart, Spot(S0, -Side, 80.f, 0.f), FMath::RadiansToDegrees(FMath::Atan2(C.St[S0].Dir.Y, C.St[S0].Dir.X)), 1.f, true);
+					Add(Pick, Spot(S1, -Side, 45.f, 0.f) + FVector(0.f, 0.f, 70.f), WallYaw(S1, -Side) + 90.f, 1.f, false, 0.f, -20.f);
+					Add(Pick, Spot(S2, Side, 120.f, 0.f) + FVector(0.f, 0.f, 4.f), R.FRandRange(0.f, 360.f), 1.f, false, 88.f);
+					Add(Crate, Spot(S2, -Side, 55.f, 0.f), WallYaw(S2, -Side), 1.f, true); Add(CrateNoLid, Spot(S2, -Side, 55.f, 120.f), WallYaw(S2, -Side), 1.f, true);
+					Add(Logs, Spot(S0, Side, 60.f, 0.f), WallYaw(S0, Side), 1.f, true); Add(Rope, Spot(S0, Side, 80.f, 140.f), 0.f);
+					Add(Skull, Spot(S1, Side, 220.f, -150.f), R.FRandRange(0.f, 360.f)); Add(Bones, Spot(S1, Side, 250.f, -90.f), R.FRandRange(0.f, 360.f));
+					break;
+				}
+			}
+			// the chamber: his lair's floor strewn with bones round its walls (outside his fighting circle; nothing that blocks)
+			for (int32 k = 0; k < 14; ++k)
+			{
+				const float Ang = 2.f * PI * (k + R.FRandRange(-0.3f, 0.3f)) / 14.f;
+				const FVector2D Off(FMath::Cos(Ang), FMath::Sin(Ang));
+				const float Rr = R.FRandRange(1180.f, 1330.f);
+				const FVector2D Q = FVector2D(C.Arena) + Off * Rr;
+				if (FVector2D::DotProduct(Off, C.ArenaD) < -0.7f) continue;   // (the doorway stays clear)
+				Add(k % 3 == 0 ? Ribs : k % 3 == 1 ? Bones : Skull, FVector(Q.X, Q.Y, C.Arena.Z - 3.f), R.FRandRange(0.f, 360.f), R.FRandRange(1.1f, 1.6f));
+			}
 			return;
 		}
 		FRandomStream R(9100 + Index * 131);
@@ -456,6 +658,117 @@ void JeebCaves::Prepare(UWorld* World)
 			Sp.P.X, Sp.P.Y, Sp.Floor + 190.f, Yaw + 180.f);
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBCAVE all: %d caves (%d in the sea) in %.0f ms; hash=%08x"), GCaves.Num(), GCaves.FilterByPredicate([](const FCave& C) { return C.bSea; }).Num(), (FPlatformTime::Seconds() - T0) * 1000.0, GHash);
+}
+
+namespace
+{
+	// (2026-12-05b) does this long Trollmaw pass? Clear of itself (6 m of rock between two stretches, or one well over the other), of the
+	// other caves, of The Deeps (their field says at least 8-9 m of rock), of water and towns, and with 3.5-4 m of rock over every ring.
+	bool LongOk(const JeebCaves::FCave& C, FString& Why)
+	{
+		const TArray<JeebCaves::FStation>& St = C.St;
+		const int32 N = St.Num();
+		for (int32 i = 0; i < N; i += 2)
+			for (int32 j = i + 2; j < N; j += 2)
+			{
+				const JeebCaves::FStation& A = St[i]; const JeebCaves::FStation& B = St[j];
+				if (B.A - A.A < 2.f * (A.HalfW + B.HalfW) + 1500.f) continue;
+				if (FVector2D::DistSquared(A.P, B.P) > FMath::Square(A.HalfW + B.HalfW + 600.f)) continue;
+				const bool bOver = B.Floor > A.Floor + A.Height + 600.f || A.Floor > B.Floor + B.Height + 600.f;
+				if (!bOver) { Why = FString::Printf(TEXT("crosses itself at %.0f m and %.0f m"), A.A / 100.f, B.A / 100.f); return false; }
+			}
+		for (const JeebCaves::FCave& O : GCaves)
+		{
+			if (O.bBoss) continue;
+			for (int32 i = 0; i < N; i += 3) for (const JeebCaves::FStation& Q : O.St)
+				if (FVector2D::DistSquared(St[i].P, Q.P) < FMath::Square(St[i].HalfW + Q.HalfW + 3000.f)) { Why = FString::Printf(TEXT("near %s"), *O.Name); return false; }
+		}
+		for (int32 i = 0; i < N; ++i)
+		{
+			const JeebCaves::FStation& S = St[i];
+			if ((i & 1) == 0 && (JeebWorld::WaterEdge(S.P.X, S.P.Y) < 2000.f || JeebFoes::InTown(S.P.X, S.P.Y, 3000.f))) { Why = FString::Printf(TEXT("water or a town at %.0f m"), S.A / 100.f); return false; }
+			if (!JeebDeep::Ready()) continue;
+			const FVector2D L = S.Lat() * S.HalfW;
+			const FVector Pts[5] = { FVector(S.P.X, S.P.Y, S.Floor + 0.5f * S.Height), FVector(S.P.X + L.X, S.P.Y + L.Y, S.Floor + 0.4f * S.Height), FVector(S.P.X - L.X, S.P.Y - L.Y, S.Floor + 0.4f * S.Height),
+				FVector(S.P.X, S.P.Y, S.Floor + S.Height), FVector(S.P.X, S.P.Y, S.Floor) };
+			for (int32 k = 0; k < 5; ++k)
+				if (JeebDeep::Field(Pts[k]) < (k == 0 ? 900.f : 800.f)) { Why = FString::Printf(TEXT("too near The Deeps at %.0f m"), S.A / 100.f); return false; }
+		}
+		const float Cv = Cover(C, 300.f);
+		if (Cv < 0.f) { Why = TEXT("too little rock over it"); return false; }
+		return true;
+	}
+	// (the seed and length the search found on 2026-12-05; tried first, alone, with the same tests. Only if the land changes so that it
+	// fails does the whole search run again: it takes a few seconds on every machine at every start.)
+	constexpr int32 GLongPinSeed = -1;
+	constexpr float GLongPinLp = 42000.f;
+}
+
+void JeebCaves::PrepareBoss()
+{
+	int32 Bi = -1;
+	for (int32 i = 0; i < GCaves.Num(); ++i) if (GCaves[i].bBoss) Bi = i;
+	if (Bi < 0) return;
+	const double T0 = FPlatformTime::Seconds();
+	FCave& C = GCaves[Bi];
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("ShortTrollmaw"))) { UE_LOG(LogTemp, Log, TEXT("JEEBCAVE long Trollmaw: off (-ShortTrollmaw)")); return; }
+#endif
+	FString Why; int32 Tried = 0;
+	bool bOk = false;
+	TArray<TPair<int32, float>> Order;
+	if (GLongPinSeed >= 0) Order.Add({ GLongPinSeed, GLongPinLp });
+	for (const float Lp : { 42000.f, 34000.f, 26000.f }) for (int32 Sd = 0; Sd < 160; ++Sd) Order.Add({ Sd, Lp });
+	TMap<FString, int32> Fails;
+	for (const TPair<int32, float>& O : Order)
+	{
+		GPlan = MakePlan(O.Key, O.Value, C.Turn);
+		FCave T = C;
+		BuildStations(T);
+		++Tried;
+		if (LongOk(T, Why)) { C.St = T.St; C.Length = T.Length; bOk = true; break; }
+		FString K = Why; const int32 At = K.Find(TEXT(" at ")); if (At > 0) K = K.Left(At); ++Fails.FindOrAdd(K);
+	}
+	if (!bOk)
+	{
+		GPlan = FBossPlan();
+		FString F; for (const TPair<FString, int32>& P : Fails) F += FString::Printf(TEXT("%s %d; "), *P.Key, P.Value);
+		UE_LOG(LogTemp, Warning, TEXT("JEEBCAVE long Trollmaw: no plan passed in %d tries (%s): the short cave stays"), Tried, *F);
+		return;
+	}
+	C.MinCover = Cover(C, 300.f);
+	PlaceInside(C, Bi);
+	C.Box = FBox2D(ForceInit);
+	for (const FStation& S : C.St) { C.Box += S.P + S.Lat() * (S.HalfW + 200.f); C.Box += S.P - S.Lat() * (S.HalfW + 200.f); }
+	C.Box += C.Mouth - C.D * (HoodEnd + 300.f);
+	C.Box = C.Box.ExpandBy(HoodEnd + 1500.f);
+	GHash = 0;
+	for (const FCave& Cc : GCaves)
+	{
+		for (const FStation& S : Cc.St) { GHash = FCrc::MemCrc32(&S.P, sizeof(FVector2D), GHash); GHash = FCrc::MemCrc32(&S.Floor, sizeof(float), GHash); }
+		const int32 NH = Cc.Holes.Num();
+		GHash = FCrc::MemCrc32(&NH, sizeof(int32), GHash);
+		const int32 ND = Cc.Dress.Num() * 1000 + Cc.Chests.Num();
+		GHash = FCrc::MemCrc32(&ND, sizeof(int32), GHash);
+	}
+	float Lo = 1.0e9f, Hi = -1.0e9f, Deeps = 1.0e9f;
+	for (const FStation& S : C.St) { Lo = FMath::Min(Lo, S.Floor); Hi = FMath::Max(Hi, S.Floor); if (JeebDeep::Ready()) Deeps = FMath::Min(Deeps, JeebDeep::Field(FVector(S.P.X, S.P.Y, S.Floor + 0.5f * S.Height))); }
+	UE_LOG(LogTemp, Log, TEXT("JEEBCAVE long Trollmaw: seed %d, %.0f m long (chamber from %.0f m), %d turns, %d side rooms, floor %.1f..%.1f m, %d stations, %.1f m of rock over the roof at least, The Deeps' field %.0f at least; %d props, %d chests, %d torches; tried %d plans in %.0f ms; caves hash=%08x"),
+		GPlan.Seed, C.Length / 100.f, GPlan.Lp / 100.f, GPlan.Turns.Num(), GPlan.Rooms.Num(), Lo / 100.f, Hi / 100.f, C.St.Num(), C.MinCover / 100.f, Deeps, C.Dress.Num(), C.Chests.Num(), C.Torches.Num(), Tried, (FPlatformTime::Seconds() - T0) * 1000.0, GHash);
+	for (int32 r = 0; r < C.Rooms.Num(); ++r) UE_LOG(LogTemp, Log, TEXT("JEEBCAVE Trollmaw room %d at %.0f %.0f %.0f"), r, C.Rooms[r].X, C.Rooms[r].Y, C.Rooms[r].Z);
+	// (test pictures: -ShotEyes along the passage every 50 m, looking on in)
+	FString Eyes;
+	for (const FStation& S : C.St) if (FMath::Fmod(S.A, 5000.f) < Step && S.A > 100.f)
+		Eyes += FString::Printf(TEXT(" %.0f_%.0f_A%.0f_%.0f_-4_0"), S.P.X - S.Dir.X * 300.f, S.P.Y - S.Dir.Y * 300.f, S.Floor + 200.f, FMath::RadiansToDegrees(FMath::Atan2(S.Dir.Y, S.Dir.X)));
+	UE_LOG(LogTemp, Log, TEXT("JEEBCAVE Trollmaw eyes:%s"), *Eyes);
+	FString REyes;
+	for (const FVector2f& Rm : GPlan.Rooms)
+	{
+		int32 Ri = 0; for (int32 i = 0; i < C.St.Num(); ++i) if (FMath::Abs(C.St[i].A - (Rm.X + 300.f)) < FMath::Abs(C.St[Ri].A - (Rm.X + 300.f))) Ri = i;
+		const FStation& S = C.St[Ri];
+		REyes += FString::Printf(TEXT(" %.0f_%.0f_A%.0f_%.0f_-12_0"), S.P.X, S.P.Y, S.Floor + 260.f, FMath::RadiansToDegrees(FMath::Atan2(S.Dir.Y, S.Dir.X)));
+	}
+	UE_LOG(LogTemp, Log, TEXT("JEEBCAVE Trollmaw room eyes:%s"), *REyes);
 }
 
 const TArray<JeebCaves::FCave>& JeebCaves::All() { return GCaves; }
@@ -716,6 +1029,7 @@ void ACaves::BeginPlay()
 {
 	Super::BeginPlay();
 	CameraInside = 0.f;
+	BuildBossDress(IsNetMode(NM_DedicatedServer));   // (the long Trollmaw's props and chests: on the server too, for their collision and the loot boxes)
 	if (IsNetMode(NM_DedicatedServer)) { SetActorTickEnabled(false); return; }
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_CaveCrystal.M_CaveCrystal"));
 	if (!Base) { UE_LOG(LogTemp, Warning, TEXT("JEEBCAVE M_CaveCrystal is missing: run Tools/BuildWorldMaterial.ps1; the crystals use M_Color")); Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color")); }
@@ -783,7 +1097,7 @@ void ACaves::BeginPlay()
 			L->SetSourceRadius(20.f);
 			L->SetVisibility(false);
 			L->RegisterComponent();
-			Lamps.Add(L); LampCave.Add(c); LampBase.Add(1.f); LampScale.Add(C.bBoss ? 1.7f : 1.f);
+			Lamps.Add(L); LampCave.Add(c); LampBase.Add(1.f); LampScale.Add(C.bBoss ? 1.7f : 1.f); LampAt.Add(At);
 			if (C.bBoss) L->SetLightColor(FLinearColor(1.f, 0.58f, 0.27f));
 		}
 		if (C.Torches.Num() > 0)
@@ -866,8 +1180,10 @@ void ACaves::Tick(float Dt)
 			L->SetCastShadows(bShadow);
 			continue;
 		}
-		if (L->IsVisible() != On[LampCave[i]]) L->SetVisibility(On[LampCave[i]]);
-		if (!On[LampCave[i]]) continue;
+		// (2026-12-05b: the long Trollmaw has about fifty torches: only those within 40 m of the camera are lit)
+		const bool bOn = On[LampCave[i]] && (!All[LampCave[i]].bBoss || All[LampCave[i]].St.Num() < 60 || FVector::DistSquared(Cam, LampAt[i]) < FMath::Square(4000.f));
+		if (L->IsVisible() != bOn) L->SetVisibility(bOn);
+		if (!bOn) continue;
 		const bool bTorch = LampScale.IsValidIndex(i) && LampScale[i] > 1.01f;   // (the boss cave's torches: brighter, and a soft flicker)
 		const float Want = bTorch ? Lm * 2.6f * (1.f + 0.07f * FMath::Sin(Pulse * 7.3f + i * 2.1f) + 0.05f * FMath::Sin(Pulse * 12.7f + i * 0.7f)) : Lm * (1.f + 0.06f * FMath::Sin(Pulse * 0.9f + i * 1.7f));   // (a slow breath, never a flicker)
 		if (FMath::Abs(L->Intensity - Want) > Lm * 0.01f) L->SetIntensity(Want);
@@ -885,4 +1201,190 @@ void ACaves::Tick(float Dt)
 	}
 	const float Glow = CVarCaveGlow.GetValueOnGameThread();
 	for (UMaterialInstanceDynamic* M : GemMats) if (M) { float Now = 0.f; M->GetScalarParameterValue(FName(TEXT("Glow")), Now); if (!FMath::IsNearlyEqual(Now, Glow)) M->SetScalarParameterValue(TEXT("Glow"), Glow); }
+}
+
+// ------------------------------------------------------------------------------------------------ the long Trollmaw's dressing (2026-12-05b)
+// Its props from TownDecor, Props, TrollKit and Steele Creek (one instanced set per mesh; the ones you bump into have collision on the
+// server as on every machine), fallen goblins (the goblin model in its crouch, lying on its side), bones, skulls and ribcages built here,
+// and its loot chests (HouseLoot boxes "Trollmaw#n": the same search, locks and refills as the Deeps' chests).
+namespace
+{
+	struct FBoneMesh
+	{
+		TArray<FVector> V[2], N[2]; TArray<int32> T[2];
+		void Ball(int32 Sec, const FTransform& Xf, const FVector& C, const FVector& R)
+		{
+			constexpr int32 NU = 8, NV = 6;
+			const int32 B = V[Sec].Num();
+			for (int32 j = 0; j <= NV; ++j)
+				for (int32 i = 0; i <= NU; ++i)
+				{
+					const float Th = PI * j / NV, Ph = 2.f * PI * i / NU;
+					const FVector U(FMath::Sin(Th) * FMath::Cos(Ph), FMath::Sin(Th) * FMath::Sin(Ph), FMath::Cos(Th));
+					V[Sec].Add(Xf.TransformPosition(C + U * R)); N[Sec].Add(Xf.TransformVectorNoScale(FVector(U.X / R.X, U.Y / R.Y, U.Z / R.Z).GetSafeNormal()));
+				}
+			for (int32 j = 0; j < NV; ++j)
+				for (int32 i = 0; i < NU; ++i)
+				{
+					const int32 A = B + j * (NU + 1) + i, Bb = A + 1, Cc = A + NU + 1, D = Cc + 1;
+					T[Sec].Append({ A, Bb, Cc, Bb, D, Cc });   // (the cross product into the ball: Unreal's front face)
+				}
+		}
+		void Tube(const FTransform& Xf, const FVector& P0, const FVector& P1, float R)
+		{
+			constexpr int32 NS = 7;
+			const FVector Ax = (P1 - P0).GetSafeNormal();
+			const FVector U = FVector::CrossProduct(Ax, FMath::Abs(Ax.Z) < 0.9f ? FVector::UpVector : FVector::ForwardVector).GetSafeNormal(), W = FVector::CrossProduct(Ax, U);
+			const int32 B = V[0].Num();
+			for (int32 e = 0; e < 2; ++e)
+				for (int32 i = 0; i <= NS; ++i)
+				{
+					const float Ph = 2.f * PI * i / NS;
+					const FVector O = U * FMath::Cos(Ph) + W * FMath::Sin(Ph);
+					V[0].Add(Xf.TransformPosition((e ? P1 : P0) + O * R * (e ? 0.85f : 1.f))); N[0].Add(Xf.TransformVectorNoScale(O));
+				}
+			for (int32 i = 0; i < NS; ++i) { const int32 A = B + i, Bb = A + 1, Cc = A + NS + 1, D = Cc + 1; T[0].Append({ A, Cc, Bb, Bb, Cc, D }); }
+		}
+		void Bone(const FTransform& Xf, const FVector& P0, const FVector& P1, float R)
+		{
+			Tube(Xf, P0, P1, R);
+			Ball(0, Xf, P0, FVector(R * 1.7f)); Ball(0, Xf, P1, FVector(R * 1.5f));
+		}
+		void Build(const FString& Kind, const FTransform& Xf, FRandomStream& Rs)
+		{
+			if (Kind == TEXT("bones"))
+			{
+				const int32 Nb = Rs.RandRange(4, 7);
+				for (int32 b = 0; b < Nb; ++b)
+				{
+					const float Yw = Rs.FRandRange(0.f, 2.f * PI), L = Rs.FRandRange(24.f, 46.f), R = Rs.FRandRange(2.2f, 3.4f);
+					const FVector C(Rs.FRandRange(-35.f, 35.f), Rs.FRandRange(-35.f, 35.f), R * 1.4f + (b > 3 ? 4.f : 0.f));
+					const FVector D(FMath::Cos(Yw) * 0.5f * L, FMath::Sin(Yw) * 0.5f * L, Rs.FRandRange(-2.f, 2.f));
+					Bone(Xf, C - D, C + D, R);
+				}
+			}
+			else if (Kind == TEXT("skull"))
+			{
+				Ball(0, Xf, FVector(0.f, 0.f, 10.f), FVector(11.f, 9.f, 9.5f));
+				Ball(0, Xf, FVector(7.f, 0.f, 4.5f), FVector(6.f, 6.5f, 4.f));
+				Ball(1, Xf, FVector(9.5f, 3.6f, 11.f), FVector(2.4f, 2.6f, 2.6f));
+				Ball(1, Xf, FVector(9.5f, -3.6f, 11.f), FVector(2.4f, 2.6f, 2.6f));
+				Ball(1, Xf, FVector(10.8f, 0.f, 7.f), FVector(1.4f, 1.2f, 1.6f));
+			}
+			else if (Kind == TEXT("ribs"))
+			{
+				Tube(Xf, FVector(-35.f, 0.f, 4.f), FVector(35.f, 0.f, 4.f), 3.f);
+				for (int32 r = 0; r < 6; ++r)
+					for (const float Sd : { -1.f, 1.f })
+					{
+						const float X = -25.f + 10.f * r, Sz = 1.f - 0.07f * FMath::Abs(r - 2.f);
+						FVector Prev(X, 0.f, 4.f);
+						for (int32 k = 1; k <= 4; ++k)
+						{
+							const float Th = 2.3f * k / 4.f;
+							const FVector Q(X + 3.f * k, Sd * 16.f * Sz * FMath::Sin(Th), 4.f + 13.f * Sz * (1.f - FMath::Cos(Th)) * (r == 4 && Sd > 0.f ? 0.4f : 1.f));
+							Tube(Xf, Prev, Q, 1.3f); Prev = Q;
+						}
+					}
+				Ball(0, Xf, FVector(-40.f, 0.f, 5.f), FVector(7.f, 9.f, 4.f));   // (the hips' stump)
+			}
+		}
+	};
+}
+
+void ACaves::BuildBossDress(bool bServer)
+{
+	const JeebCaves::FCave* C = JeebCaves::Boss();
+	if (!C || (C->Dress.Num() == 0 && C->Chests.Num() == 0)) return;
+	TMap<FString, UInstancedStaticMeshComponent*> Sets;
+	int32 Missing = 0, Goblins = 0, Built = 0;
+	auto SetFor = [&](const FString& Path, bool bCollide) -> UInstancedStaticMeshComponent*
+	{
+		const FString K = Path + (bCollide ? TEXT("|c") : TEXT(""));
+		if (UInstancedStaticMeshComponent** F = Sets.Find(K)) return *F;
+		UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Path);
+		if (!M) { ++Missing; UE_LOG(LogTemp, Warning, TEXT("JEEBCAVE Trollmaw: missing mesh %s"), *Path); Sets.Add(K, nullptr); return nullptr; }
+		UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(this);
+		I->SetupAttachment(RootComponent);
+		I->SetStaticMesh(M);
+		I->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+		if (bCollide) I->SetCollisionProfileName(TEXT("BlockAll"));
+		I->SetCastShadow(false);
+		I->SetLightingChannels(true, true, false);   // (the torches' channel)
+		I->SetCachedMaxDrawDistance(6000.f); I->LDMaxDrawDistance = 6000.f;
+		if (bServer) I->SetVisibility(false);
+		I->RegisterComponent();
+		DressParts.Add(I);
+		Sets.Add(K, I);
+		return I;
+	};
+	// the chests: loot boxes on every machine (HouseLoot names them by their spot), with a body you bump into
+	for (int32 i = 0; i < C->Chests.Num(); ++i)
+	{
+		const FTransform& Xf = C->Chests[i];
+		const FVector Room = C->Rooms.IsValidIndex(i) ? C->Rooms[i] : Xf.GetLocation();
+		JeebHouseLoot::AddBox(this, TEXT("Trollmaw"), i, JeebHouseLoot::EBoxKind::Chest, Xf, Room, Xf.GetLocation().Z);
+		if (UInstancedStaticMeshComponent* I = SetFor(TEXT("/Game/Interior/Chest/SM_Int_Chest.SM_Int_Chest"), true)) I->AddInstance(Xf, true);
+	}
+	FBoneMesh Bones;
+	FRandomStream Rs(5150);
+	const JeebPeople::FModel* Gob = bServer ? nullptr : JeebPeople::Model(TEXT("Goblin"));
+	UAnimSequence* Lie = bServer ? nullptr : LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Goblin/A_Goblin_Crouch.A_Goblin_Crouch"));
+	for (const JeebCaves::FDress& D : C->Dress)
+	{
+		if (D.Mesh.StartsWith(TEXT("/Game")))
+		{
+			if (bServer && !D.bCollide) continue;
+			if (UInstancedStaticMeshComponent* I = SetFor(D.Mesh, D.bCollide)) { I->AddInstance(D.Xf, true); ++Built; }
+			continue;
+		}
+		if (bServer) continue;   // (the rest is looks only)
+		if (D.Mesh == TEXT("goblin"))
+		{
+			if (!Gob || !Gob->Mesh) { ++Missing; continue; }
+			USkeletalMeshComponent* S = NewObject<USkeletalMeshComponent>(this);
+			S->SetupAttachment(RootComponent);
+			S->SetSkeletalMesh(Gob->Mesh);
+			S->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			S->SetGenerateOverlapEvents(false);
+			S->SetCastShadow(false);
+			S->SetLightingChannels(true, true, false);
+			S->bEnableUpdateRateOptimizations = true;
+			S->LDMaxDrawDistance = 5000.f; S->CachedMaxDrawDistance = 5000.f;
+			// (his own facing fix, then on his side, curled, a little sunk into the grit; then the spot)
+			const FTransform W = FTransform(FRotator(0.f, Gob->Yaw, 0.f)) * FTransform(FRotator(0.f, 0.f, 82.f), FVector(0.f, 0.f, 14.f)) * FTransform(D.Xf.GetRotation(), D.Xf.GetLocation());
+			S->SetWorldTransform(W);
+			S->RegisterComponent();
+			if (Lie) { S->SetAnimationMode(EAnimationMode::AnimationSingleNode); S->OverrideAnimationData(Lie, false, false, 0.35f, 0.f); }
+			if (UMaterialInstanceDynamic* M = S->CreateDynamicMaterialInstance(0))
+			{
+				M->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.12f, 0.09f, 0.06f));
+				M->SetScalarParameterValue(TEXT("GarmentLum"), Gob->GarmentLum);
+			}
+			DressParts.Add(S);
+			++Goblins;
+			continue;
+		}
+		Bones.Build(D.Mesh, D.Xf, Rs);
+	}
+	if (!bServer && Bones.V[0].Num() > 0)
+	{
+		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
+		PM->SetupAttachment(RootComponent);
+		PM->RegisterComponent();
+		UMaterialInterface* Col = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
+		for (int32 s = 0; s < 2; ++s)
+		{
+			if (Bones.V[s].Num() == 0) continue;
+			PM->CreateMeshSection(s, Bones.V[s], Bones.T[s], Bones.N[s], TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+			if (Col) if (UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Col, this)) { M->SetVectorParameterValue(TEXT("Color"), s == 0 ? FLinearColor(0.58f, 0.52f, 0.41f) : FLinearColor(0.02f, 0.017f, 0.014f)); PM->SetMaterial(s, M); }
+		}
+		PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PM->SetCastShadow(false);
+		PM->SetLightingChannels(true, true, false);
+		PM->SetCachedMaxDrawDistance(6000.f); PM->LDMaxDrawDistance = 6000.f;
+		DressParts.Add(PM);
+	}
+	UE_LOG(LogTemp, Log, TEXT("JEEBCAVE Trollmaw dressing%s: %d props in %d sets, %d fallen goblins, %d bone triangles, %d chests, %d missing"), bServer ? TEXT(" (server: collision and chests)") : TEXT(""),
+		Built, Sets.Num(), Goblins, (Bones.T[0].Num() + Bones.T[1].Num()) / 3, C->Chests.Num(), Missing);
 }

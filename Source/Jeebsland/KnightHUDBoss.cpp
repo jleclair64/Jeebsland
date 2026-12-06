@@ -1,5 +1,7 @@
 // The cave troll's wide health bar across the top of the screen (2026-12-05, TrollBoss.h): shown to a player inside Trollmaw Cave while
 // the boss is awake (and for a few seconds after he falls). Everything shown is the server's replicated word.
+// (2026-12-05b, the owner: "make the boss fight more similar to a boss") his name comes up big across the screen as he wakes and roars,
+// the bar has a notch at each phase and names the phase (ANGERED, ENRAGED) with a call-out as it begins, and his fall gets a banner.
 #include "KnightHUD.h"
 #include "KnightCharacter.h"
 #include "TrollBoss.h"
@@ -14,25 +16,60 @@ void AKnightHUD::DrawBoss(AKnightCharacter* K)
 	const ATrollBoss* B = ATrollBoss::Get(GetWorld());
 	if (!B || !B->Hp) return;
 	const EBossState S = B->StateNow();
-	const bool bFallen = S == EBossState::Dead && B->StateTime() < 6.f;
+	const float St = B->StateTime();
+	const bool bFallen = S == EBossState::Dead && St < 8.f;
 	if (!B->IsAwake() && !bFallen) return;
 	if (!JeebCaves::InBossCave(K->GetActorLocation())) return;
 	const float Sc = FMath::Clamp(Canvas->ClipY / 1080.f, 0.7f, 2.f);
 	const float W = FMath::Min(Canvas->ClipX * 0.5f, 900.f * Sc), H = 20.f * Sc;
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = 84.f * Sc;
 	const float Frac = bFallen ? 0.f : FMath::Clamp(float(B->Hp->Cur) / FMath::Max(1, B->Hp->Max), 0.f, 1.f);
-	const bool bRage = B->IsEnraged() && !bFallen;
+	const int32 Ph = B->PhaseNow();
+	const bool bRage = Ph >= 3 && !bFallen, bAngry = Ph == 2 && !bFallen;
+	const float Now = GetWorld()->GetTimeSeconds();
+	// the intro: his name across the middle of the screen as he wakes and roars, the quest's title under it
+	if (S == EBossState::Wake)
+	{
+		const float A = FMath::Clamp(St / 0.5f, 0.f, 1.f) * FMath::Clamp((3.0f - St) / 0.6f, 0.f, 1.f);
+		const FString Big = B->BossName().ToUpper();
+		float TW, TH; HDTextSize(Big, TW, TH, nullptr, 3.f * Sc);
+		const float Cy = Canvas->ClipY * 0.3f;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f * A), 0.f, Cy - 14.f * Sc, Canvas->ClipX, TH + 62.f * Sc);
+		HDText(Big, FLinearColor(0.97f, 0.86f, 0.62f, A), (Canvas->ClipX - TW) * 0.5f, Cy, nullptr, 3.f * Sc);
+		const FString Sub = TEXT("The Thing in Trollmaw Cave");
+		float SW, SH; HDTextSize(Sub, SW, SH, nullptr, 1.2f * Sc);
+		HDText(Sub, FLinearColor(0.85f, 0.8f, 0.72f, A), (Canvas->ClipX - SW) * 0.5f, Cy + TH + 6.f * Sc, nullptr, 1.2f * Sc);
+	}
+	// a new phase: a call-out under the bar while he roars
+	if (S == EBossState::Enrage)
+	{
+		const float A = FMath::Clamp(St / 0.3f, 0.f, 1.f) * FMath::Clamp((2.6f - St) / 0.6f, 0.f, 1.f);
+		const FString Msg = Ph >= 3 ? FString::Printf(TEXT("%s is ENRAGED!"), *B->BossName()) : FString::Printf(TEXT("%s is angered: watch the roof!"), *B->BossName());
+		float TW, TH; HDTextSize(Msg, TW, TH, nullptr, 1.6f * Sc);
+		HDText(Msg, FLinearColor(1.f, Ph >= 3 ? 0.4f : 0.7f, 0.25f, A), (Canvas->ClipX - TW) * 0.5f, Y + H + 16.f * Sc, nullptr, 1.6f * Sc);
+	}
+	// his fall: a banner
+	if (bFallen)
+	{
+		const float A = FMath::Clamp((St - 0.8f) / 0.6f, 0.f, 1.f) * FMath::Clamp((8.f - St) / 1.f, 0.f, 1.f);
+		const FString Big = FString::Printf(TEXT("%s DEFEATED"), *B->BossName().ToUpper());
+		float TW, TH; HDTextSize(Big, TW, TH, nullptr, 2.6f * Sc);
+		const float Cy = Canvas->ClipY * 0.3f;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f * A), 0.f, Cy - 14.f * Sc, Canvas->ClipX, TH + 28.f * Sc);
+		HDText(Big, FLinearColor(1.f, 0.82f, 0.35f, A), (Canvas->ClipX - TW) * 0.5f, Cy, nullptr, 2.6f * Sc);
+	}
+	if (S == EBossState::Wake && St < 1.2f) return;   // (the bar comes in after his name)
 	// the name over the bar
-	const FString Name = bFallen ? B->BossName() + TEXT(" is beaten") : (bRage ? B->BossName() + TEXT("   -   ENRAGED") : B->BossName());
+	const FString Name = bFallen ? B->BossName() + TEXT(" is beaten") : (bRage ? B->BossName() + TEXT("   -   ENRAGED") : bAngry ? B->BossName() + TEXT("   -   ANGERED") : B->BossName());
 	float TW, TH; HDTextSize(Name, TW, TH, nullptr, 1.25f * Sc);
-	HDText(Name, bRage ? FLinearColor(1.f, 0.45f, 0.3f, 1.f) : FLinearColor(0.96f, 0.92f, 0.82f, 1.f), (Canvas->ClipX - TW) * 0.5f, Y - TH - 4.f * Sc, nullptr, 1.25f * Sc);
+	HDText(Name, bRage ? FLinearColor(1.f, 0.45f, 0.3f, 1.f) : bAngry ? FLinearColor(1.f, 0.7f, 0.45f, 1.f) : FLinearColor(0.96f, 0.92f, 0.82f, 1.f), (Canvas->ClipX - TW) * 0.5f, Y - TH - 4.f * Sc, nullptr, 1.25f * Sc);
 	// frame, back, fill
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.75f), X - 3.f * Sc, Y - 3.f * Sc, W + 6.f * Sc, H + 6.f * Sc);
 	DrawRect(FLinearColor(0.16f, 0.05f, 0.04f, 0.9f), X, Y, W, H);
-	const float Pulse = bRage ? 0.85f + 0.15f * FMath::Sin(GetWorld()->GetTimeSeconds() * 6.f) : 1.f;
+	const float Pulse = bRage ? 0.85f + 0.15f * FMath::Sin(Now * 6.f) : 1.f;
 	DrawRect(bRage ? FLinearColor(0.95f * Pulse, 0.28f, 0.08f, 1.f) : FLinearColor(0.72f, 0.1f, 0.08f, 1.f), X, Y, W * Frac, H);
 	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.14f), X, Y, W * Frac, H * 0.35f);
-	// the notch where he turns angry
-	const float At = FMath::Clamp(JeebTune::V().BossPhase2At, 0.05f, 0.95f);
-	DrawRect(FLinearColor(0.96f, 0.86f, 0.55f, 0.9f), X + W * At - 1.f * Sc, Y - 2.f * Sc, 2.f * Sc, H + 4.f * Sc);
+	// the notches where he turns angry, then enraged
+	const float P2 = FMath::Clamp(JeebTune::V().BossPhase2At, 0.05f, 0.95f), P3 = FMath::Clamp(JeebTune::V().BossPhase3At, 0.02f, P2);
+	for (const float At : { P2, P3 }) DrawRect(FLinearColor(0.96f, 0.86f, 0.55f, 0.9f), X + W * At - 1.f * Sc, Y - 2.f * Sc, 2.f * Sc, H + 4.f * Sc);
 }

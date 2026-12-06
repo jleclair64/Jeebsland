@@ -100,3 +100,36 @@ film of the fight, close-ups of the model for shattering, map_net.sh hashes. At 
 - **Reviews (round 1, fixed in round 2):** online: replicated times are doubles, the shockwave time is cleared when he calms or dies, his random stream is seeded from the clock; visual: the club sits in his fist (palm offset from the forearm's line); motion: slam, sweep and charge passed with notes.
 - **Model:** a new Meshy boss (concept 9, model 30, rig 5, six clips 18 = 62 credits; 306 left), not the scaled NPC troll warrior: scaled up he would read as a big Steele Creek townsman, he has only idle, walk and talk clips, and his rig task had expired so new clips could not be made for him.
 - **Not done:** he has no blocking body (players can walk through him); no sound; the roar is the chest-pound clip; his fingers do not curl round the club (the model has no finger bones); the slam clip brings the empty hand to the floor, not the club.
+
+## 7. The remake (2026-12-05b, agent trollboss2)
+
+Owner: "the red lines on the ground look kind of weird and unnatural. I like the moves and mechanics of getting hit, just not the animations
+of the red hit areas. Also the quest feels dull because there's no loot, and the troll cave is very shallow and there's nothing in it. Can you
+make the cave about 20 times longer with twists and turns and add items like crates/dead goblins/bones/etc? Also let's add some ingots the troll
+drops after he dies. Do arrows work on the troll? ... Can you maybe remake the boss fight to be more similar to a boss."
+
+- **Tells** (TrollBoss.cpp `TickFx`, material `/Game/M_BossFx` from `Tools/build_boss_fx.py`: unlit see-through, vertex colour and alpha,
+  per-instance fade): the same spots, reaches and timings; only the looks. A soft dark shadow grows and darkens where a blow lands (slam
+  circle, sweep fan, charge lane), the floor cracks out from the slam (seeded by its spot and time: the same on every machine), dust lifts
+  and grit falls from the roof; the shockwave is a low ring of dust with puffs kicked up along it. Stones are the troll kit's rock
+  (`SM_TrollRock`, motion vectors on). Live: `jeeb.Boss.Shade`, `jeeb.Boss.Dust`, `jeeb.Boss.DustOpacity`.
+- **Phases** (`Phase` replicated, 1..3; `BossPhase2At` 0.6, `BossPhase3At` 0.3): each begins with the Enrage roar (the shove). Angered:
+  the **rockfall** (new: `RockWind` / `RockHit`; up to 6 spots, one on each fighter and the rest about the room; 1.8 s of shadows and
+  trickling grit, then his blow on the floor and the stones land `RockDrop` 0.55 s later; `BossRockRadius` 230, `BossRockDamage` 26,
+  `BossRockEvery` 11 s) and two shockwave rings. Enraged: as the old phase 2 (wind-ups x0.8, rests x0.7, walk x1.25, red skin), plus a
+  second slam straight after the first more than half the time (a 0.66 s tell). No new animation: the rockfall uses the slam clip.
+- **Intro, bar, death** (KnightHUDBoss.cpp): his name big across the screen during the 3 s wake roar, phase notches and names on the bar, a
+  call-out at each phase roar, a "DEFEATED" banner; roof grit at every roar; gold spills from him and dust bursts as he falls (looks only).
+- **Loot**: Foes.csv `TrollBoss` gains Steel Bar 3-5, Silver Bar 1-3 (60%), Bronze Bar 4-8 (50%), per player into the pack as before;
+  Edda's reward gains 5 Steel and 2 Silver Bars.
+- **Arrows**: they always could hurt him from inside his chamber (credit and `CanBeHurt` go by the shooter's place). Two fixes: the
+  arrow's near-body cut-off (Projectile.cpp) now allows for the body's own height (his head is over 4 m from his feet, so arrows at his
+  head could fly through), and an arrow or swing from the passage now says "out of reach: step into his chamber". Hits show: the damage
+  number pops at his chest (BarHeight), a warm flash on his skin and a small flinch (`OnHitSeen` on players' machines).
+- **The long cave** (Caves.cpp `PrepareBoss`, called after `JeebDeep::Prepare`): the mouth and first 25 m are the old cave's; then a
+  winding passage from a seeded plan (turns of 25-80 degrees over 18-42 m, slopes from -12% to +6%, two or three straight side rooms (the seed taken has two) 22 m long and
+  about 16 m wide, the last 30 m straight), then the old chamber. The first seed whose cave passes every test is taken: never within 6 m of
+  itself, 30 m of another cave, 8-9 m of The Deeps (their field), water or a town, and 3.5-4 m of rock over every ring. Torches every 11 m with
+  dark stretches; only those within 40 m of the camera are lit. Dressing (`FDress`, deterministic): crates, barrels, sacks, mine carts,
+  rubble, pickaxes, rope, bones, skulls and ribcages (built in code), fallen goblins (the goblin model frozen in its crouch on its side), and
+  a loot chest in each room (`JeebHouseLoot` boxes `Trollmaw#0..2`). Props you can bump into have collision on the server too.
