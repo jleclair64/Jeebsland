@@ -91,6 +91,55 @@ void FKnightAnimator::TrollThrow(const FInput& In, FPose& B, float Dt)
 	const float W = FMath::SmoothStep(0.f, 1.f, TrollThrowW);
 	const float Arm = float(RefPos[Bone[RFore]].Size() + RefPos[Bone[RHand]].Size());
 	const float C = FMath::Clamp(TrollThrowC, 0.f, 1.f);
+	// (2026-12-05, owner: "the rock throw motion looks awful too, his elbow and arm bend in totally unnatural ways... redo all the troll
+	// movement with mixamo".) His trunk and throwing arm now play Mixamo's overhand Throw, timed to the game's throw: the wind-up holds the
+	// clip's furthest-back frame (deeper into it with more charge), the release frame (the hand's fastest) lands on the game's release
+	// (RockT 0.12, when the flying rock leaves), then the clip plays out at its own pace. The legs keep whatever he is doing; the sack arm
+	// keeps the sack. The hand-placed keys below stay for jeeb.Troll.Clips 0.
+	if (const FClip* TC = TrollClipsOn() ? Get(TEXT("TrollThrow")) : nullptr)
+	{
+		static const FClip* Measured = nullptr;
+		static float TWind = 0.f, TRel = 0.f;
+		if (Measured != TC)
+		{
+			Measured = TC;
+			FPose P;
+			P.Rot.SetNum(Parents.Num());
+			float Best = -1.f;
+			FVector Prev = FVector::ZeroVector, Way = FVector::ZeroVector;
+			const float Df = TC->Len / FMath::Max(TC->NumFrames - 1, 1);
+			TArray<FVector> Hs;
+			for (int32 f = 0; f < TC->NumFrames; ++f)
+			{
+				Sample(*TC, f * Df, P, false);
+				const FVector H = BonePos(P, RHand) - BonePos(P, RArm);
+				Hs.Add(H);
+				if (f > 0) { const float Sp = float((H - Prev).Size()); if (Sp > Best) { Best = Sp; TRel = f * Df; Way = (H - Prev).GetSafeNormal(); } }
+				Prev = H;
+			}
+			// (the wind-up: the frame before the release where the hand is furthest back against the way it is thrown; first try took the
+			// hand's least +Y, which was a frame with the hand by his face)
+			float MinD = 1e9f;
+			for (int32 f = 0; f < Hs.Num() && f * Df <= TRel; ++f)
+			{
+				const float D = float(FVector::DotProduct(Hs[f], Way));
+				if (D < MinD) { MinD = D; TWind = f * Df; }
+			}
+			UE_LOG(LogTemp, Log, TEXT("JEEBTROLL throw clip: %.2f s, wind-up frame %.2f s, release %.2f s"), TC->Len, TWind, TRel);
+		}
+		float CT;
+		if (Mode != 2) CT = FMath::Lerp(TWind * 0.45f, TWind, FMath::SmoothStep(0.f, 0.3f, RockT) * (0.75f + 0.25f * C));   // (into the wind-up over a third of a second)
+		else CT = RockT < 0.12f ? FMath::Lerp(TWind, TRel, RockT / 0.12f) : FMath::Min(TRel + (RockT - 0.12f), TC->Len);
+		FPose P;
+		P.Rot.SetNum(Parents.Num());
+		Sample(*TC, CT, P, false);
+		for (const int32 i : { Spine, Spine1, Spine2, Neck, Head, RShoulder, RArm, RFore, RHand })
+		{
+			const int32 b = Bone[i];
+			B.Rot[b] = FQuat::Slerp(B.Rot[b], P.Rot[b], W).GetNormalized();
+		}
+		return;
+	}
 	FThrowKey K;
 	float Side = 0.f;       // degrees the chest tips to his right (the throwing shoulder drops in the wind-up, comes up and over in the throw)
 	FVector LeftWant;   // the sack arm, from the left shoulder in arm lengths
@@ -180,13 +229,19 @@ void FKnightAnimator::TrollThrow(const FInput& In, FPose& B, float Dt)
 // (first film: placed from our own bones the sack still hung a hand's length off his drawn fingers. His drawn mesh fits our bind pose only to
 // 13 cm, and that miss is carried out to the hands, so the hole is now read off his own mesh's hand bone as it is drawn: the offset is the
 // same bind-pose vector, turned by as much as that bone has turned. AlongBlade moves it along the line a held haft leaves the fist, cm.)
-static TAutoConsoleVariable<float> CVarTrollRockOut(TEXT("jeeb.Troll.RockOut"), 12.f,
+static TAutoConsoleVariable<int32> CVarTrollFistAt(TEXT("jeeb.Troll.FistAt"), 1,
+	TEXT("Where the troll's rock and sack sit: 1 the shut fist the club grip uses (2026-12-05), 0 the old hole 37 cm off."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTrollRockOut(TEXT("jeeb.Troll.RockOut"), 4.f,
 	TEXT("How far the rock in the troll's throwing fist sits out of the fist's hole, toward the thumb side (cm), so it shows between his fingers."), ECVF_Default);
 
 FTransform FKnightAnimator::TrollFistWorld(bool bLeft, float AlongBlade) const
 {
 	const int32 HandB = Bone[bLeft ? LHand : RHand];
-	FVector Hole(bLeft ? -L.TrollFistR.X : L.TrollFistR.X, L.TrollFistR.Y, L.TrollFistR.Z);   // (mesh space, bind pose, from the wrist joint)
+	// (2026-12-05, owner: "the rock and sack aren't in his hands at rest or while throwing", the sack floating beside him.) The old hole
+	// (TrollFistR) lies 37 cm from the shut fist the club's grip was proved on that day (TrollClubFist); the rock and sack now use that point.
+	// jeeb.Troll.FistAt 0: the old hole (before/after pictures).
+	const FVector& F = CVarTrollFistAt.GetValueOnAnyThread() != 0 ? L.TrollClubFist : L.TrollFistR;
+	FVector Hole(bLeft ? -F.X : F.X, F.Y, F.Z);   // (mesh space, bind pose, from the wrist joint)
 	if (AlongBlade != 0.f)
 	{
 		FVector Blade = L.RestRot[Bone[RHand]].RotateVector(L.BladeInHand).GetSafeNormal();

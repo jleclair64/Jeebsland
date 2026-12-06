@@ -49,7 +49,8 @@ namespace
 		TEXT("WallHang"), TEXT("WallUp"), TEXT("WallDown"), TEXT("ShimmyL"), TEXT("ShimmyR"), TEXT("HopUp"), TEXT("HopDown"), TEXT("HopL"), TEXT("HopR"), TEXT("LedgeUp"), TEXT("VaultOver"), TEXT("ClimbOnto"), TEXT("VaultTwo"),
 		TEXT("Swimming"), TEXT("TreadWater"),
 		TEXT("EmoteWave"), TEXT("EmoteBow"), TEXT("EmoteCheer"), TEXT("EmoteClap"), TEXT("EmoteDance"), TEXT("EmoteSit"), TEXT("EmotePoint"), TEXT("EmoteSalute"),   // (emotes, 2026-11-18: JeebEmotes.h)
-		TEXT("CastWand"), TEXT("CastPush"), TEXT("CastUp") };   // (the wand's and staff's casts, 2026-11-18: KnightAnimatorCast.cpp)
+		TEXT("CastWand"), TEXT("CastPush"), TEXT("CastUp"),
+		TEXT("TrollIdle"), TEXT("TrollWalk"), TEXT("TrollRun"), TEXT("TrollThrow") };   // (the troll's own Mixamo clips, 2026-12-05: Mutant Breathing Idle, Mutant Walking, Mutant Run, Throw)   // (the wand's and staff's casts, 2026-11-18: KnightAnimatorCast.cpp)
 
 	FVector ToRotVec(const FQuat& Q0)
 	{
@@ -472,6 +473,9 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 		bOnGuard = CombatT > 0.f && !bBow && Kind != JeebItems::K_Staff;   // (2026-11-18: the staff has no sword stance; after a cast he stands at rest, the staff upright, the left arm down)
 		if (bOnGuard)
 			if (const FClip* G = Get(TEXT("Idle_SS"))) { Sample(*G, IdleT, Out, true); return; }
+		// (2026-12-05, owner: "redo all the troll movement with mixamo") the troll stands in his own brute's idle (Mixamo Mutant Breathing Idle)
+		if (L.bTroll && TrollClipsOn())
+			if (const FClip* TI = Get(TEXT("TrollIdle"))) { Sample(*TI, IdleT, Out, true); TrollStandTall(Out, 14.f, 0.7f); return; }   // (the mutant stoops far over: most of it taken out, owner 2026-11-27 "remove the hunch")
 		// Standing: the rest pose the owner chose (hands almost at his hips), breathing on top
 		if (const FClip* C = Get(TEXT("Rest"))) Sample(*C, 0.f, Out, false);
 		if (const FClip* I = Get(TEXT("Idle")))
@@ -514,6 +518,8 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 
 	// (ahead he walks upright and runs on WeightedRun: arms bent in at the ribs, feet close but not in one line, owner 2026-11-05; the sword-and-shield clips only for going sideways and backing up)
 	const TCHAR* Names[9] = { TEXT("Walking"), TEXT("WalkR_SS"), TEXT("WalkBack_SS"), TEXT("WalkL_SS"), TEXT("WeightedRun"), TEXT("RunR_SS"), TEXT("RunBack_SS"), TEXT("RunL_SS"), TEXT("Sprint") };
+	if (L.bTroll && TrollClipsOn() && Get(TEXT("TrollRun")) && Get(TEXT("TrollWalk")))   // (2026-12-05: the troll's own Mixamo walk and run, Mutant Walking and Mutant Run; the run is his sprint too)
+	{ Names[0] = TEXT("TrollWalk"); Names[4] = TEXT("TrollRun"); Names[8] = TEXT("TrollRun"); }
 	float W[9];
 	for (int32 i = 0; i < 4; ++i) { W[i] = WD[i] * (1.f - URun) * (1.f - USprint); W[i + 4] = WD[i] * URun * (1.f - USprint); }
 	W[8] = USprint;
@@ -603,7 +609,7 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 			for (const int32 i : { LShoulder, LArm, LFore, LHand }) Out.Rot[Bone[i]] = Nlerp(Out.Rot[Bone[i]], Scratch.Rot[Bone[i]], 0.5f * USprint);
 		}
 	// The troll's run (owner 2026-11-23: "the troll's arms flail too much when he runs"): both arms keep only part of the clip's swing, the rest is the standing pose (Tuning.ini TrollRunArmCalm)
-	if (L.bTroll && JeebTune::V().TrollRunArmCalm > 0.f && Kind != JeebItems::K_Longbow)
+	if (L.bTroll && !TrollClipsOn() && JeebTune::V().TrollRunArmCalm > 0.f && Kind != JeebItems::K_Longbow)   // (not over his own Mixamo run, 2026-12-05: its arms are a brute's already)
 		if (const FClip* Rs = Get(TEXT("Rest")))
 		{
 			Sample(*Rs, 0.f, Scratch, false);
@@ -616,8 +622,8 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 				FPose Raised = Out;
 				// (mesh frame: -X his right, +Y ahead, +Z up; each hand goes in front of the chest, below the shoulder)
 				const FVector RS = L.BonePos(Raised, RArm), LS = L.BonePos(Raised, LArm);
-				L.ReachTo(Raised, RArm, RFore, RHand, RS + FVector(10.f, 26.f, -20.f), FVector(-0.6f, -0.2f, -1.f));
-				L.ReachTo(Raised, LArm, LFore, LHand, LS + FVector(-10.f, 26.f, -20.f), FVector(0.6f, -0.2f, -1.f));
+				L.ReachTo(Raised, RArm, RFore, RHand, RS + FVector(-12.f, 34.f, -26.f), FVector(-0.6f, -0.2f, -1.f));
+				L.ReachTo(Raised, LArm, LFore, LHand, LS + FVector(12.f, 34.f, -26.f), FVector(0.6f, -0.2f, -1.f));
 				for (const int32 i : { LArm, LFore, RArm, RFore }) Out.Rot[Bone[i]] = Nlerp(Out.Rot[Bone[i]], Raised.Rot[Bone[i]], Chest);
 			}
 		}
@@ -844,6 +850,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 	if (CrossW > 0.005f) L.CrossLeftHand(Final, FMath::SmoothStep(0.f, 1.f, CrossW));
 	if (GreatW > 0.005f) L.BothHandsOnGrip(Final, FMath::SmoothStep(0.f, 1.f, GreatW), GreatLeftBelow);
 	if (L.bTroll) TrollThrow(In, Final, Dt);   // (the troll's sack of rocks and his throw: KnightAnimatorTrollThrow.cpp)
+	if (L.bTroll) TrollArmsClear(In, Final);   // (2026-12-05: no arm through his body, no wrist bent back on the club: KnightAnimatorTroll.cpp)
 	SetFists(In, Dt);
 	bHavePrev = true;
 
