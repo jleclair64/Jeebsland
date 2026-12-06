@@ -210,7 +210,7 @@ void AKnightHUD::DrawSettingsScreen(AKnightCharacter* Knight)
 			{ TEXT("C while sprinting"), TEXT("Slide") },
 			{ TEXT("Wheel click or X"), TEXT("Strafe mode on/off (on from the start): keep facing where you look, step sideways and back") },
 			{ TEXT("Tab"),            TEXT("Inventory: click gear to wear or hold it, click worn gear to take it off") },
-			{ TEXT("K"),              TEXT("Skills: your levels, shown as icons") },
+			{ TEXT("K  /  J"),         TEXT("Skills (your levels) / the quest journal: active, available and completed quests; TRACK pins one") },
 			{ TEXT("E at a door"),    TEXT("Open or close it. Locked huts need Lockpicking; shutting one locks it again") },
 			{ TEXT("E at a chest"),   TEXT("Search it, or pick its lock (Lockpicking). Emptied ones refill after ten minutes") },
 			{ TEXT("Click / hold"),   TEXT("Sword: click to swing (chain), hold to charge a smash; sprinting ahead: a dash lunge. Bow: hold left or right to draw, let go to shoot. Crossbow: hold right, click left to shoot") },

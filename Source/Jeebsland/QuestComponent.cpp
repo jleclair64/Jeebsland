@@ -134,7 +134,12 @@ FName UQuestComponent::GetTracked() const
 
 bool UQuestComponent::Objective(FVector2D& OutAt, FString& OutWhat) const
 {
-	const FQuestProgress* P = Find(GetTracked());
+	return ObjectiveFor(GetTracked(), OutAt, OutWhat);
+}
+
+bool UQuestComponent::ObjectiveFor(FName Key, FVector2D& OutAt, FString& OutWhat) const
+{
+	const FQuestProgress* P = Find(Key);
 	const FQuestDef* Q = P ? FindQuest(P->Key) : nullptr;
 	if (!Q || P->bDone || !Q->Steps.IsValidIndex(P->Step)) return false;
 	const FStepDef& S = Q->Steps[P->Step];

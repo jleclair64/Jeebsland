@@ -62,6 +62,7 @@ public:
 	EMark MarkFor(FName Person) const;
 	// Where the tracked quest's map marker goes (world cm) and what it is
 	bool Objective(FVector2D& OutAt, FString& OutWhat) const;
+	bool ObjectiveFor(FName Key, FVector2D& OutAt, FString& OutWhat) const;   // (any started quest's current step: the journal's "where to go")
 
 	// ---- conversations (the player's machine) ----
 	// What this person says now, one entry per click; sends the server what the talk does (a step handed in). Ends with EndTalk.

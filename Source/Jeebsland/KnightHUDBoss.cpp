@@ -21,9 +21,8 @@ void AKnightHUD::DrawBoss(AKnightCharacter* K)
 	if (!B->IsAwake() && !bFallen) return;
 	if (!JeebCaves::InBossCave(K->GetActorLocation())) return;
 	const float Sc = FMath::Clamp(Canvas->ClipY / 1080.f, 0.7f, 2.f);
-	// (the quest tracker hangs 380 px in from the right edge, KnightHUDQuests.cpp: keep the centred bar 16 px clear of it; at 720p the old bar ran under it, playtest 2026-12-05)
-	const float W = FMath::Max(240.f, FMath::Min(FMath::Min(Canvas->ClipX * 0.5f, 900.f * Sc), Canvas->ClipX - 2.f * 396.f)), H = 20.f * Sc;
-	const float X = (Canvas->ClipX - W) * 0.5f, Y = 84.f * Sc;
+	float X, Y, W, H;
+	BossBarBox(X, Y, W, H);
 	const float Frac = bFallen ? 0.f : FMath::Clamp(float(B->Hp->Cur) / FMath::Max(1, B->Hp->Max), 0.f, 1.f);
 	const int32 Ph = B->PhaseNow();
 	const bool bRage = Ph >= 3 && !bFallen, bAngry = Ph == 2 && !bFallen;
@@ -73,4 +72,15 @@ void AKnightHUD::DrawBoss(AKnightCharacter* K)
 	// the notches where he turns angry, then enraged
 	const float P2 = FMath::Clamp(JeebTune::V().BossPhase2At, 0.05f, 0.95f), P3 = FMath::Clamp(JeebTune::V().BossPhase3At, 0.02f, P2);
 	for (const float At : { P2, P3 }) DrawRect(FLinearColor(0.96f, 0.86f, 0.55f, 0.9f), X + W * At - 1.f * Sc, Y - 2.f * Sc, 2.f * Sc, H + 4.f * Sc);
+}
+
+// Where the boss bar sits (also used by the quest tracker's test pictures, KnightHUDQuests.cpp).
+// (the quest tracker hangs 380 px in from the right edge, KnightHUDQuests.cpp: keep the centred bar 16 px clear of it; at 720p the old bar ran under it, playtest 2026-12-05)
+void AKnightHUD::BossBarBox(float& OutX, float& OutY, float& OutW, float& OutH) const
+{
+	const float Sc = FMath::Clamp(Canvas->ClipY / 1080.f, 0.7f, 2.f);
+	OutW = FMath::Max(240.f, FMath::Min(FMath::Min(Canvas->ClipX * 0.5f, 900.f * Sc), Canvas->ClipX - 2.f * 396.f));
+	OutH = 20.f * Sc;
+	OutX = (Canvas->ClipX - OutW) * 0.5f;
+	OutY = 84.f * Sc;
 }
