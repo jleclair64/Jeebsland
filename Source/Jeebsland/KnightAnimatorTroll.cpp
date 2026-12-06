@@ -10,6 +10,7 @@
 // time: a cooked server must have the same pose) and over a Mixamo re-rig (same bones already; nothing to gain).
 #include "KnightAnimator.h"
 #include "JeebTuning.h"
+#include "Inventory.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Components/PoseableMeshComponent.h"
@@ -315,7 +316,7 @@ void FKnightAnimator::TrollClubClear(FPose& B)
 		const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollClubFist));
 		const FVector Dir = HR.RotateVector(L.BladeInHand).GetSafeNormal();
 		const FVector Balls[2] = { BonePos(B, Head) + FVector(0.f, 0.f, 8.f), BonePos(B, RArm) };
-		const float BallR[2] = { 32.f, 24.f };
+		const float BallR[2] = { 40.f, 26.f };   // (2026-12-05 review: 32 let the club cover his face in the wind-up)
 		FVector Push = FVector::ZeroVector;
 		for (float s = 20.f; s <= 125.f; s += 5.f)
 		{
@@ -567,6 +568,47 @@ void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBl
 	const float U = In.MoveU;
 	const float From = b2 ? Tn.Jab2From : Tn.Jab1From, To = b2 ? Tn.Jab2To : Tn.Jab1To;
 	const float UEnd = 1.f + (b2 ? Tn.Jab2Pause : Tn.Jab1Pause) / FMath::Max(b2 ? Tn.Jab2Share : Tn.Jab1Share, 0.05f);
+	// (2026-12-05, owner: "the swing looks awful with his arms going through his body"; the hand-placed keys below could not fix it.) The
+	// blows now play Mixamo's one-handed axe attacks on his trunk and both arms: blow 1 Standing Melee Attack Downward (an overhead smash),
+	// blow 2 Standing Melee Attack Backhand. Each clip's impact (the hand's fastest frame) lands 70% of the way through the hit frames, as
+	// the keys' did, so the server's hit boxes see the club on its line in the same window; the wind-up holds the clip's furthest-back frame.
+	// The legs keep the guard stance; TrollClubClear and TrollArmsClear (with the wrist cap) go on top. jeeb.Troll.Clips 0: the keys below.
+	if (const FClip* SC = TrollClipsOn() ? Get(b2 ? TEXT("TrollBackhand") : TEXT("TrollSmash")) : nullptr)
+	{
+		static const FClip* Measured[2] = { nullptr, nullptr };
+		static float TWind[2] = { 0.f, 0.f }, TImp[2] = { 0.f, 0.f };
+		const int32 k = b2 ? 1 : 0;
+		if (Measured[k] != SC)
+		{
+			Measured[k] = SC;
+			FPose P;
+			P.Rot.SetNum(Parents.Num());
+			const float Df = SC->Len / FMath::Max(SC->NumFrames - 1, 1);
+			TArray<FVector> Hs;
+			float Best = -1.f;
+			FVector Way = FVector::ZeroVector;
+			for (int32 f = 0; f < SC->NumFrames; ++f)
+			{
+				Sample(*SC, f * Df, P, false);
+				Hs.Add(BonePos(P, RHand) - BonePos(P, RArm));
+				if (f > 0) { const float Sp = float((Hs[f] - Hs[f - 1]).Size()); if (Sp > Best) { Best = Sp; TImp[k] = f * Df; Way = (Hs[f] - Hs[f - 1]).GetSafeNormal(); } }
+			}
+			float MinD = 1e9f;
+			for (int32 f = 0; f < Hs.Num() && f * Df <= TImp[k]; ++f) { const float D = float(FVector::DotProduct(Hs[f], Way)); if (D < MinD) { MinD = D; TWind[k] = f * Df; } }
+			UE_LOG(LogTemp, Log, TEXT("JEEBTROLL swing clip %s: %.2f s, wind-up %.2f s, impact %.2f s"), *SC->Name, SC->Len, TWind[k], TImp[k]);
+		}
+		float CT;
+		if (U < From) CT = FMath::Lerp(TWind[k] * 0.35f, TWind[k], FMath::SmoothStep(0.f, From * 0.88f, U));
+		else if (U < To) { const float F = (U - From) / FMath::Max(To - From, 0.01f); CT = F < 0.7f ? FMath::Lerp(TWind[k], TImp[k], F / 0.7f) : TImp[k] + 0.5f * (F - 0.7f); }
+		else CT = TImp[k] + 0.15f + 0.45f * FMath::Clamp((U - To) / FMath::Max(UEnd - To, 0.01f), 0.f, 1.f);
+		FPose P;
+		P.Rot.SetNum(Parents.Num());
+		Sample(*SC, FMath::Min(CT, SC->Len), P, false);
+		for (const int32 i : { Spine, Spine1, Spine2, Neck, Head, LShoulder, LArm, LFore, LHand, RShoulder, RArm, RFore, RHand }) B.Rot[Bone[i]] = P.Rot[Bone[i]];
+		TrollClubClear(B);
+		OutBlend = 0.12f;
+		return;
+	}
 	static const FOneKey Rest  = { FVector(-0.25f, 0.45f, -0.05f), FVector(-0.10f, 0.35f, 0.93f),   0.f,   0.f, FVector(0.10f, 0.35f, -0.50f), 0.f };
 	// (2026-12-02, owner: "I want the swings from left click to be like the knight's swing planes, not vertical.") The knight's combo is a wide
 	// forehand (SlashWide) that sweeps from high on his right, down across his front at about 30 degrees, to low on his left, then a rising
@@ -722,7 +764,7 @@ void FKnightAnimator::TrollStandTall(FPose& B, float LeanDeg, float W)
 // The club at ease (2026-11-29, owner: it hung head-down by his knee). Standing and walking, the right fist comes up in front of his right
 // shoulder and the club lies back over it, head up behind the shoulder: how a troll carries a log. Both clubs (Spiked and Goblin). Off in the
 // block (its own guard), crouched, and whenever the weapon is stowed or he sits; a blow starts from it and takes the arm over at once.
-static TAutoConsoleVariable<FString> CVarTrollCarry(TEXT("jeeb.Troll.Carry"), TEXT("-0.05_0.30_-0.40_-0.10_-0.42_0.90"),
+static TAutoConsoleVariable<FString> CVarTrollCarry(TEXT("jeeb.Troll.Carry"), TEXT("-0.20_0.45_-0.05_0.80_-0.50_0.33"),
 	TEXT("The troll's club at ease: HandX_Y_Z (from the right shoulder, arm lengths; + his left, ahead, up) _DirX_Y_Z (the club's line). Empty: off (as before)."), ECVF_Default);
 
 void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
@@ -730,7 +772,7 @@ void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
 	if (In.Stowed() || In.bSitting || In.bMounted || In.bRockSack) return;   // (2026-12-02: the club is put away while the rocks are out; his right hand holds a rock)
 	const float W = FMath::Clamp((1.f - In.BlockAlpha) * (1.f - In.CrouchAlpha), 0.f, 1.f);
 	if (W < 0.01f) return;
-	FVector Hand(-0.05f, 0.30f, -0.40f), Dir(-0.10f, -0.42f, 0.90f);
+	FVector Hand(-0.20f, 0.45f, -0.05f), Dir(0.80f, -0.50f, 0.33f);   // (2026-12-05, owner, screenshot 8: the fist at the right shoulder, the club diagonal behind his neck, head up past his left shoulder)
 	{
 		const FString S = CVarTrollCarry.GetValueOnAnyThread();
 		if (S.IsEmpty()) return;
@@ -806,3 +848,89 @@ void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, floa
 		TrollSlideT = 0.f; TrollSlideSum = 0.f; TrollSlideN = 0;
 	}
 }
+
+// Both arms kept out of his trunk, and the club's wrist kept from bending back (2026-12-05, owner: "the swing looks awful with his arms going
+// through his body", "the left arm goes inside his body when he's running", "his hand is bending backwards holding the club at a super
+// unnatural angle"). Last over the whole pose (run, swings, throw, carry), so whatever put an arm there, it comes out:
+//   - his trunk is an upright cylinder about his middle (live: jeeb.Troll.ArmClear = Radius_Forward, cm); wherever the elbow, the wrist or
+//     the middle of the fist is inside it, the hand is moved straight out from the middle by the deepest miss and the elbow bent outward, the
+//     hand keeping its turn (so the club keeps its line);
+//   - holding a club, the wrist bends at most jeeb.Troll.WristMax degrees off the forearm's line: past that, the hand is turned back toward
+//     the forearm by the excess (the club's line gives way a little, the joint never folds back).
+// A pure function of the pose: every machine, the server's hit boxes too, see the same.
+static TAutoConsoleVariable<FString> CVarTrollArmClear(TEXT("jeeb.Troll.ArmClear"), TEXT("48_12"),
+	TEXT("The troll's trunk his arms keep out of: Radius_Forward (cm; an upright cylinder about his middle, that far ahead of his spine). 0_0: off."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTrollWristMax(TEXT("jeeb.Troll.WristMax"), 40.f,
+	TEXT("How far (degrees) the troll's wrist may bend off his forearm's line while he holds a club. 0: no limit."), ECVF_Default);
+
+void FKnightAnimator::TrollArmsClear(const FInput& In, FPose& B)
+{
+	float Rad = 48.f, Fwd = 12.f;
+	{
+		TArray<FString> P;
+		if (CVarTrollArmClear.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_")) == 2) { Rad = FCString::Atof(*P[0]); Fwd = FCString::Atof(*P[1]); }
+	}
+	const bool bClub = JeebItems::IsClubKind(In.Kind) && !In.Stowed() && !In.bRockSack;
+	if (Rad > 1.f && !In.bSitting && !In.bMounted && !In.Stowed())
+	{
+		const FVector Mid = BonePos(B, Spine1) + FVector(0.f, Fwd, 0.f);
+		const float Lo = float(BonePos(B, Hips).Z) - 30.f, Hi = float(BonePos(B, Spine2).Z) + 12.f;
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const int32 Up = Side ? RArm : LArm, Md = Side ? RFore : LFore, Hd = Side ? RHand : LHand;
+			const float Out = Side ? -1.f : 1.f;   // (+X his left)
+			for (int32 Pass = 0; Pass < 2; ++Pass)
+			{
+				FQuat HR;
+				const FVector Wrist = BonePos(B, Hd, &HR);
+				FVector Fist = L.TrollClubFist;
+				if (!Side) Fist.X = -Fist.X;
+				const FVector ElbowAt = BonePos(B, Md);
+				const FVector Pts[4] = { ElbowAt, (ElbowAt + Wrist) * 0.5f, Wrist, Wrist + HR.RotateVector(L.RestRot[Bone[Hd]].Inverse().RotateVector(Fist)) };
+				FVector Push = FVector::ZeroVector;
+				bool bElbow = false;
+				for (int32 i = 0; i < 4; ++i)
+				{
+					const FVector& Pt = Pts[i];
+					if (Pt.Z < Lo || Pt.Z > Hi) continue;
+					FVector D(Pt.X - Mid.X, Pt.Y - Mid.Y, 0.f);
+					const float Dist = float(D.Size());
+					if (Dist >= Rad) continue;
+					D = Dist < 1.f ? FVector(Out, 0.f, 0.f) : D / Dist;
+					// (straight back from the middle would go out of his back: an arm comes out at its own side instead)
+					if (D.Y < 0.f && D.X * Out < 0.3f) D = FVector(Out, FMath::Max(D.Y, -0.5f), 0.f).GetSafeNormal();
+					const FVector Need = D * (Rad - Dist);
+					if (Need.SizeSquared() > Push.SizeSquared()) Push = Need;
+					bElbow |= i == 0;
+				}
+				if (Push.IsNearlyZero(0.5f)) break;
+				// (an elbow inside: the hand goes out half as far and the elbow is bent out to his side)
+				L.ReachTo(B, Up, Md, Hd, Wrist + Push * (bElbow ? 0.5f : 1.f), FVector(Out * 1.f, -0.3f, -0.5f).GetSafeNormal());
+				FQuat Now;
+				BonePos(B, Hd, &Now);
+				TurnInMesh(B, Hd, HR * Now.Inverse());
+			}
+		}
+	}
+	const float MaxDeg = CVarTrollWristMax.GetValueOnAnyThread();
+	if ((bClub || In.bRockSack) && MaxDeg > 1.f && In.BlockAlpha < 0.5f)
+	{
+		FQuat HR;
+		const FVector Wrist = BonePos(B, RHand, &HR);
+		const FVector Fore = (Wrist - BonePos(B, RFore)).GetSafeNormal();
+		const FVector Hand = HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollFistR)).GetSafeNormal();   // (wrist to his knuckles' middle)
+		const float Ang = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(FVector::DotProduct(Fore, Hand)), -1.f, 1.f)));
+		if (Ang > MaxDeg && !Fore.IsNearlyZero() && !Hand.IsNearlyZero())
+		{
+			const FVector Axis = FVector::CrossProduct(Hand, Fore).GetSafeNormal();
+			if (!Axis.IsNearlyZero()) TurnInMesh(B, RHand, FQuat(Axis, FMath::DegreesToRadians(Ang - MaxDeg)));
+		}
+	}
+}
+
+// The troll's own Mixamo clips (2026-12-05, owner: "redo all the troll movement with mixamo"): Mutant Breathing Idle (standing), Mutant
+// Walking and Mutant Run (moving ahead; the run is his sprint too, played slower by TrollStride), Throw (the rock throw's arm and trunk).
+// 0: the knight's clips and the old hand-placed throw, as before (before/after pictures).
+static TAutoConsoleVariable<int32> CVarTrollClips(TEXT("jeeb.Troll.Clips"), 1,
+	TEXT("1: the troll plays his own Mixamo clips (idle, walk, run, throw); 0: the knight's clips and the old hand-placed throw."), ECVF_Default);
+bool JeebAnim::TrollClipsOn() { return CVarTrollClips.GetValueOnAnyThread() != 0; }

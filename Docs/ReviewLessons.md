@@ -533,3 +533,9 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON: Set skin brightness by looking at it in noon sun, not in the dim test room.
 - LESSON: Hide body skin under closed boots with its own material slot (SK_Troll "M_Troll_Feet") instead of pushing the boot out of the skin; check every LOD.
 - LESSON: (2026-12-05, troll club grip) Check a grip in moving frames with a close-up of the fist, not only at ease; and a measured fist hole can still be wrong for the held item: prove it with a front and side picture (the troll's handle ran 25 cm beside his shut fist).
+
+## Troll Mixamo overhaul (2026-12-05, agent trollmoves)
+- LESSON: Run the arm-clear pass on every frame of a clip, including the release and follow-through where the hand crosses the middle of the body, and check the middle of the forearm as well as the elbow and fist.
+- LESSON: For a weapon swing, test the whole arc the weapon sweeps against the head and trunk at the in-between frames, not only the elbow and wrist angles.
+- LESSON: A held pose is checked against the owner's reference in a close view of the hand from every side. A fist that is too close to a big shoulder hides inside the deltoid and the club looks slung. Before rebuilding, try a live cvar with -ExecCmds.
+- LESSON: Mixamo end-of-clip poses (crouches, tucks) should not be held: use only the part of the clip you need and ease back to the stance.

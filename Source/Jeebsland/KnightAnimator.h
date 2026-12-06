@@ -208,6 +208,7 @@ namespace JeebAnim
 		uint8 RockMode = 0; float RockU = 0.f, RockT = 0.f; bool bRockSack = false;
 		bool Stowed() const { return bClimbing || (WallMode >= 1 && WallMode <= 5) || SwimMode != 0 || bEmoteStow; }   // (weapon and shield on his back; bEmoteStow lasts through the blend out of an emote)
 	};
+	bool TrollClipsOn();   // the troll plays his own Mixamo clips (jeeb.Troll.Clips, 2026-12-05; KnightAnimatorTroll.cpp)
 }
 
 class FKnightAnimator
@@ -357,6 +358,7 @@ private:
 	float TrollClubSwing(const JeebAnim::FInput& In, FPose& B, float& OutBlend, bool b2);   // the troll's club blows; returns 1 (the left hand holds the haft)
 	void TrollClubCarry(const JeebAnim::FInput& In, FPose& B);   // at ease, the club carried on his right shoulder, head up (2026-11-29)
 	void TrollStandTall(FPose& B, float LeanDeg, float W);       // his trunk measured and turned upright: the swing's base (2026-11-29)
+	void TrollArmsClear(const JeebAnim::FInput& In, FPose& B);   // both arms kept outside his trunk, the club wrist kept from bending back (2026-12-05)
 	void TrollStride(FPose& B, float Mul, const FVector& DirM, float Speed, float Dt);   // his longer strides at a slower step rate (2026-12-02, KnightAnimatorTroll.cpp)
 	void TrollClubClear(FPose& B);   // the troll's right hand pushed out until the held club clears his belly (the knight's cuts on his body)
 	bool bTrollOldSwing = false;     // (test builds, -TrollOldSwing: the 2026-11-21 two-handed club blows)
