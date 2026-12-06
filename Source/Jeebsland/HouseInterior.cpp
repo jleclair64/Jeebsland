@@ -23,13 +23,18 @@
 #include "EngineUtils.h"
 #include "UnrealClient.h"
 #include "Camera/PlayerCameraManager.h"
+#include "ProceduralMeshComponent.h"
 
 static TAutoConsoleVariable<float> CVarIntCam(TEXT("jeeb.Interior.Cam"), 0.5f, TEXT("The open house: the camera arm's share of its usual length while he stands inside (1 = as outside)."));
-static TAutoConsoleVariable<float> CVarIntExposure(TEXT("jeeb.Interior.Exposure"), -1.4f, TEXT("The open house: stops of exposure added while the camera is inside (negative = darker room; 2026-11-22, owner: still too bright)."));
+static TAutoConsoleVariable<float> CVarIntExposure(TEXT("jeeb.Interior.Exposure"), -1.0f, TEXT("The open house: stops of exposure added while the camera is inside (negative = darker room; 2026-11-22 -1.4, owner: still too bright; 2026-12-06 -1.0 with the soft fill and the window light: warm and inviting)."));
 static TAutoConsoleVariable<float> CVarIntReach(TEXT("jeeb.Interior.LightReach"), 400.f, TEXT("The open house: its lights are on only while the camera is within this many cm of the room (inside it, or just outside the door)."));
-static TAutoConsoleVariable<float> CVarIntLight(TEXT("jeeb.Interior.Light"), 0.5f, TEXT("The open house: every light inside times this."));
+static TAutoConsoleVariable<float> CVarIntLight(TEXT("jeeb.Interior.Light"), 0.85f, TEXT("The open house: every light inside times this."));
 // (2026-11-22, owner: "still too bright ... much warmer ... focused on the candle, chandelier, oil lamp and fireplace", "each candle light
 // up", "intermittently blink as if they were real candles". Local visuals only.)
+// (2026-12-06, owner: "warm and inviting"): the soft fill, the window's daylight and the picture outside the window. Local visuals only.
+static TAutoConsoleVariable<float> CVarIntFill(TEXT("jeeb.Interior.Fill"), 0.6f, TEXT("The rooms: strength of the soft shadowless warm fill lights (0 off)."));
+static TAutoConsoleVariable<float> CVarIntWinLight(TEXT("jeeb.Interior.WindowLight"), 0.5f, TEXT("The rooms: strength of the light that comes in at the window (daylight by day, warm at dusk, moonlight by night; 0 off)."));
+static TAutoConsoleVariable<float> CVarIntWinView(TEXT("jeeb.Interior.WindowView"), 1.6f, TEXT("The step-through rooms: brightness of the painted view outside the window (0 hides it)."));
 static TAutoConsoleVariable<float> CVarIntFlame(TEXT("jeeb.Interior.Flame"), 1.f, TEXT("The open house: brightness of the little flames and their halos at every wick (0 hides them)."));
 static TAutoConsoleVariable<float> CVarIntBlink(TEXT("jeeb.Interior.Blink"), 1.f, TEXT("The open house: how strongly the flames now and then gutter and blink (0: only a gentle flicker)."));
 static TAutoConsoleVariable<float> CVarIntReachK(TEXT("jeeb.Interior.LightRadius"), 1.f, TEXT("The open house: every light's reach times this (smaller = pools of light round each flame, darker corners)."));
@@ -510,7 +515,7 @@ void AHouseInterior::LoadRoom()
 			L->SetIntensity(0.f);
 			L->SetAttenuationRadius(R.Rad * FMath::Clamp(CVarIntReachK.GetValueOnGameThread(), 0.2f, 3.f));
 			// (2026-11-22, owner: "much warmer": candle and firelight colours, deep amber; were 1 0.62 0.36 and 1 0.78 0.56)
-			L->SetLightColor(R.bFire ? FLinearColor(1.f, 0.42f, 0.13f) : FLinearColor(1.f, 0.52f, 0.2f));
+			L->SetLightColor(R.bFire ? FLinearColor(1.f, 0.46f, 0.15f) : FLinearColor(1.f, 0.64f, 0.30f));   // (2026-12-06: lamps a golden warm, were deep amber 1 0.52 0.2)
 			// (few shadowed lights for cost: the hearth and the chandelier; the small candles and lamps are shadowless)
 			const bool bChandelier = R.Mesh.Contains(TEXT("SM_Lamp_001"));
 			L->SetCastShadows(!bPortal && (R.bShadow || R.bFire || bChandelier));   // (2026-12-06: the step-through rooms' lights cast none, for cost)
@@ -523,6 +528,7 @@ void AHouseInterior::LoadRoom()
 			AddFlames(R, Lights.Num() - 1);
 		}
 	}
+	BuildWindowView();
 	// A gentle exposure lift inside, so the room reads cosy rather than black (a box over the room, above the land's own volume)
 	if (RoomLocal.IsValid)
 	{
@@ -547,6 +553,11 @@ void AHouseInterior::UnloadRoom()
 	for (UStaticMeshComponent* Sm : Pieces) if (Sm) Sm->DestroyComponent();
 	for (UPointLightComponent* L : Lights) if (L) L->DestroyComponent();
 	Pieces.Empty(); Lights.Empty(); LightBase.Empty(); LightFlicker.Empty(); Flames.Empty();
+	for (UPointLightComponent* L : FillLights) if (L) L->DestroyComponent();
+	FillLights.Empty(); FillBase.Empty();
+	if (WindowLight) { WindowLight->DestroyComponent(); WindowLight = nullptr; }
+	if (WindowCard) { WindowCard->DestroyComponent(); WindowCard = nullptr; }
+	WindowMat = nullptr;
 	if (FlameCones) { FlameCones->DestroyComponent(); FlameCones = nullptr; }
 	if (FlameHalos) { FlameHalos->DestroyComponent(); FlameHalos = nullptr; }
 	if (Post) { Post->Destroy(); Post = nullptr; }
@@ -586,7 +597,7 @@ void AHouseInterior::Tick(float Dt)
 		else if (bLoaded && D > FMath::Max(CVarIntUnload.GetValueOnGameThread(), CVarIntLoad.GetValueOnGameThread() + 200.f) && !bInside) UnloadRoom();
 	}
 	if (Pc) FadeTick(const_cast<APlayerController*>(Pc), const_cast<APawn*>(Me));
-	if (!bLoaded || Lights.Num() == 0) return;
+	if (!bLoaded || (Lights.Num() == 0 && FillLights.Num() == 0)) return;
 	const float Reach = CVarIntReach.GetValueOnGameThread();
 	const FVector EyeL = Xf.InverseTransformPosition(Eye);
 	const bool bNear = FVector::Dist(RoomLocal.GetClosestPointTo(EyeL), EyeL) < Reach;
@@ -607,6 +618,7 @@ void AHouseInterior::Tick(float Dt)
 	bLit = bOn;
 	Flicker += Dt;
 	TickFlames(bOn, LitAlpha);
+	TickWindowView(LitAlpha);
 	const float K = LitAlpha * CVarIntLight.GetValueOnGameThread();
 	for (int32 i = 0; i < Lights.Num(); ++i)
 	{
@@ -942,4 +954,165 @@ void AHouseInterior::PortalNetTest(float Dt, const FVector& Outside)
 	if (NetAskAt > 0.f && !bNetAsked && NetClock > NetAskAt) { bNetAsked = true; PortalAsk(Me, this); UE_LOG(LogTemp, Log, TEXT("JEEBINT net: asked to go in")); }
 	if (bNetAsked && !bNetMoved && NetClock > NetAskAt + (bA ? 16.f : 22.f)) { bNetMoved = true; PortalAsk(Me, this); UE_LOG(LogTemp, Log, TEXT("JEEBINT net: asked to go out (inside now: %d)"), bIn ? 1 : 0); }
 #endif
+}
+
+// (2026-12-06, owner: "warm and inviting ... windows show a believable outside") the rooms' soft fill, the window's daylight and, in the
+// step-through rooms (which float 600 m up where the real window would show only sky), a painted view a few metres behind the window
+// wall. The view is one vertex-coloured mesh (sky gradient, clouds, three hill layers, trees, a meadow) in an unlit material
+// (/Game/Interior/Mats/M_Int_WindowSky, Tools/interior_warm.py) tinted each frame by the time of day. Each plot gets its own hills.
+namespace
+{
+	FLinearColor Mix(const FLinearColor& A, const FLinearColor& B, float T) { return A + (B - A) * FMath::Clamp(T, 0.f, 1.f); }
+}
+
+void AHouseInterior::BuildWindowView()
+{
+	if (!RoomLocal.IsValid || !FillLights.IsEmpty()) return;
+	const FTransform Xf = GetActorTransform();
+	auto AddLight = [&](const FVector& At, float Lm, float Rad, const FLinearColor& Col) -> UPointLightComponent*
+	{
+		UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+		L->SetupAttachment(RootComponent);
+		L->SetWorldLocation(Xf.TransformPosition(At + FVector(0.f, 0.f, FloorZ)));
+		L->SetIntensityUnits(ELightUnits::Lumens);
+		L->SetIntensity(0.f);
+		L->SetAttenuationRadius(Rad);
+		L->SetLightColor(Col);
+		L->SetCastShadows(false);
+		L->SetSourceRadius(40.f);
+		L->SetVisibility(false);
+		L->RegisterComponent();
+		return L;
+	};
+	// the soft fill: three shadowless warm lights along the ceiling, so no corner is black and the plaster reads its colour
+	const FVector Fills[] = { FVector(-200.f, -30.f, 205.f), FVector(130.f, -40.f, 205.f), FVector(360.f, -50.f, 205.f) };
+	for (const FVector& F3 : Fills) { FillLights.Add(AddLight(F3, 800.f, 750.f, FLinearColor(1.f, 0.84f, 0.66f))); FillBase.Add(800.f); }
+	// the daylight at the window (the window wall's piece spans X 115..305 on the back wall, Y -327)
+	WindowLight = AddLight(FVector(210.f, -190.f, 190.f), 2500.f, 800.f, FLinearColor(0.82f, 0.9f, 1.f));
+	if (!bPortal) return;   // (the thatched houses' windows look out on the real street)
+
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Interior/Mats/M_Int_WindowSky.M_Int_WindowSky"));
+	if (!Base) { UE_LOG(LogTemp, Warning, TEXT("JEEBINT %s: M_Int_WindowSky is missing (run Tools/BuildInterior.ps1 -ImportOnly); no view outside the window"), *PlotId); return; }
+	FRandomStream Rnd(int32(GetTypeHash(PlotId) & 0x7fffffff) ^ 0x51ed);
+	TArray<FVector> V, N; TArray<int32> T; TArray<FVector2D> UV; TArray<FLinearColor> C;
+	const float Z0 = FloorZ;
+	auto Vtx = [&](float X, float Y, float Z, const FLinearColor& Col) { V.Add(FVector(X, Y, Z + Z0)); N.Add(FVector(0.f, 1.f, 0.f)); UV.Add(FVector2D(0.f, 0.f)); C.Add(Col); return V.Num() - 1; };
+	auto Tri = [&](int32 A, int32 B, int32 D) { T.Add(A); T.Add(B); T.Add(D); };
+	const float U0 = -2600.f, U1 = 3000.f;
+	// sky: four rows from the horizon haze up to deep blue
+	{
+		const float SkyV[] = { -500.f, 150.f, 650.f, 1600.f };
+		const FLinearColor Cols[] = { FLinearColor(0.78f, 0.90f, 1.f), FLinearColor(0.62f, 0.83f, 1.f), FLinearColor(0.30f, 0.60f, 0.98f), FLinearColor(0.12f, 0.36f, 0.88f) };
+		int32 Prev[2] = { -1, -1 };
+		for (int32 r = 0; r < 4; ++r)
+		{
+			const int32 A = Vtx(U0, -1500.f, SkyV[r], Cols[r]), B = Vtx(U1, -1500.f, SkyV[r], Cols[r]);
+			if (r > 0) { Tri(Prev[0], Prev[1], B); Tri(Prev[0], B, A); }
+			Prev[0] = A; Prev[1] = B;
+		}
+	}
+	// clouds: flat white puffs (a few overlapping ellipses with a soft blue-grey underside), over the sky
+	auto Ellipse = [&](float Cx, float Cz, float Rx, float Rz, float Y, const FLinearColor& Top, const FLinearColor& Bot, int32 Segs)
+	{
+		const int32 Mid = Vtx(Cx, Y, Cz, Mix(Top, Bot, 0.35f));
+		const int32 First = V.Num();
+		for (int32 s = 0; s < Segs; ++s)
+		{
+			const float A = 2.f * PI * s / Segs;
+			Vtx(Cx + Rx * FMath::Cos(A), Y, Cz + Rz * FMath::Sin(A), Mix(Top, Bot, 0.5f - 0.5f * FMath::Sin(A)));
+		}
+		for (int32 s = 0; s < Segs; ++s) Tri(Mid, First + s, First + (s + 1) % Segs);
+	};
+	for (int32 k = 0; k < 9; ++k)
+	{
+		const float Cx = Rnd.FRandRange(-1500.f, 2200.f), Cz = Rnd.FRandRange(250.f, 560.f), S = Rnd.FRandRange(0.8f, 1.5f);
+		for (int32 j = 0; j < 4; ++j)
+			Ellipse(Cx + (j - 1.5f) * 120.f * S + Rnd.FRandRange(-20.f, 20.f), Cz + (j == 1 || j == 2 ? 35.f : 0.f) * S, 105.f * S * (j == 1 || j == 2 ? 1.2f : 0.9f), 55.f * S * (j == 1 || j == 2 ? 1.2f : 0.9f), -1480.f + j, FLinearColor(1.f, 1.f, 1.f), FLinearColor(0.82f, 0.9f, 1.f), 14);
+	}
+	// a hill layer: a ridge of three sines, filled down to well below the horizon
+	auto Hills = [&](float Y, float BaseZ, float A1, float A2, float A3, const FLinearColor& Top, const FLinearColor& Bot)
+	{
+		const float P1 = Rnd.FRandRange(0.f, 6.28f), P2 = Rnd.FRandRange(0.f, 6.28f), P3 = Rnd.FRandRange(0.f, 6.28f);
+		const float F1 = Rnd.FRandRange(0.0017f, 0.0026f), F2 = Rnd.FRandRange(0.005f, 0.007f), F3 = Rnd.FRandRange(0.012f, 0.016f);
+		TArray<FVector2D> Ridge;
+		int32 Prev[2] = { -1, -1 };
+		for (float U = U0; U <= U1; U += 80.f)
+		{
+			const float H = BaseZ + A1 * FMath::Sin(U * F1 + P1) + A2 * FMath::Sin(U * F2 + P2) + A3 * FMath::Sin(U * F3 + P3);
+			Ridge.Add(FVector2D(U, H));
+			const int32 A = Vtx(U, Y, H, Top), B = Vtx(U, Y, -500.f, Bot);
+			if (Prev[0] >= 0) { Tri(Prev[0], A, B); Tri(Prev[0], B, Prev[1]); }
+			Prev[0] = A; Prev[1] = B;
+		}
+		return Ridge;
+	};
+	auto RidgeAt = [](const TArray<FVector2D>& R, float U) { const int32 I = FMath::Clamp(int32((U - R[0].X) / 80.f), 0, R.Num() - 2); return FMath::Lerp(R[I].Y, R[I + 1].Y, FMath::Clamp((U - R[I].X) / 80.f, 0.f, 1.f)); };
+	auto Tree = [&](float U, float Zb, float Y, float Hgt, bool bPine, const FLinearColor& Dark, const FLinearColor& Light)
+	{
+		const FLinearColor Trunk(0.28f, 0.17f, 0.09f);
+		const float W = Hgt * (bPine ? 0.32f : 0.42f);
+		const int32 a = Vtx(U - Hgt * 0.04f, Y, Zb, Trunk), b = Vtx(U + Hgt * 0.04f, Y, Zb, Trunk), c = Vtx(U + Hgt * 0.04f, Y, Zb + Hgt * 0.3f, Trunk), d = Vtx(U - Hgt * 0.04f, Y, Zb + Hgt * 0.3f, Trunk);
+		Tri(a, b, c); Tri(a, c, d);
+		if (bPine)
+			for (int32 t = 0; t < 3; ++t)
+			{
+				const float Zt = Zb + Hgt * (0.2f + 0.25f * t), Wt = W * (1.f - 0.25f * t), Ht = Hgt * (0.42f - 0.04f * t);
+				Tri(Vtx(U - Wt, Y, Zt, Dark), Vtx(U + Wt, Y, Zt, Dark), Vtx(U, Y, Zt + Ht, Light));
+			}
+		else Ellipse(U, Zb + Hgt * 0.62f, W, Hgt * 0.36f, Y, Light, Dark, 12);
+	};
+	const TArray<FVector2D> Far = Hills(-1400.f, 105.f, 45.f, 26.f, 10.f, FLinearColor(0.50f, 0.70f, 0.84f), FLinearColor(0.64f, 0.80f, 0.92f));
+	(void)Far;
+	const TArray<FVector2D> Mid = Hills(-1300.f, 45.f, 30.f, 18.f, 8.f, FLinearColor(0.33f, 0.62f, 0.32f), FLinearColor(0.24f, 0.50f, 0.26f));
+	for (int32 k = 0; k < 34; ++k)
+	{
+		const float U = Rnd.FRandRange(-1700.f, 2300.f);
+		Tree(U, RidgeAt(Mid, U) - 8.f, -1290.f, Rnd.FRandRange(75.f, 150.f), Rnd.FRand() < 0.55f, FLinearColor(0.10f, 0.34f, 0.15f), FLinearColor(0.17f, 0.47f, 0.19f));
+	}
+	const TArray<FVector2D> Near = Hills(-1150.f, -5.f, 18.f, 10.f, 4.f, FLinearColor(0.46f, 0.74f, 0.24f), FLinearColor(0.32f, 0.58f, 0.19f));
+	for (int32 k = 0; k < 5; ++k)
+	{
+		const float U = Rnd.FRandRange(-1400.f, 2000.f);
+		Tree(U, RidgeAt(Near, U) - 6.f, -1140.f, Rnd.FRandRange(150.f, 230.f), false, FLinearColor(0.15f, 0.44f, 0.15f), FLinearColor(0.27f, 0.60f, 0.20f));
+	}
+	WindowCard = NewObject<UProceduralMeshComponent>(this);
+	WindowCard->SetupAttachment(RootComponent);
+	WindowCard->SetWorldTransform(Xf);
+	WindowCard->CreateMeshSection_LinearColor(0, V, T, N, UV, C, TArray<FProcMeshTangent>(), false);
+	WindowCard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WindowCard->SetCastShadow(false);
+	WindowCard->bAffectDistanceFieldLighting = false;
+	WindowCard->RegisterComponent();
+	WindowMat = UMaterialInstanceDynamic::Create(Base, this);
+	WindowCard->SetMaterial(0, WindowMat);
+	WindowCard->SetVisibility(false);
+	UE_LOG(LogTemp, Log, TEXT("JEEBINT %s: window view built, %d vertices"), *PlotId, V.Num());
+}
+
+void AHouseInterior::TickWindowView(float Alpha)
+{
+	const float Dusk = FMath::Clamp(ADayNight::Dusk, 0.f, 1.f), Night = FMath::Clamp(ADayNight::Night, 0.f, 1.f);
+	// colour and strength of the light at the window, and the painted view's tint: broad day, the low sun, the night
+	FLinearColor WinCol = Mix(FLinearColor(0.82f, 0.9f, 1.f), FLinearColor(1.f, 0.62f, 0.34f), Dusk);
+	float WinLm = FMath::Lerp(2500.f, 800.f, Dusk);
+	FLinearColor Tint = Mix(FLinearColor(1.f, 1.f, 1.f), FLinearColor(1.f, 0.56f, 0.34f), Dusk);
+	WinCol = Mix(WinCol, FLinearColor(0.35f, 0.46f, 0.95f), Night); WinLm = FMath::Lerp(WinLm, 120.f, Night);
+	Tint = Mix(Tint, FLinearColor(0.035f, 0.055f, 0.14f), Night);
+	const bool bOn = Alpha > 0.f;
+	const float FillK = Alpha * FMath::Max(0.f, CVarIntFill.GetValueOnGameThread()) * FMath::Lerp(1.f, 0.25f, Night) * (1.f - 0.2f * Dusk);
+	for (int32 i = 0; i < FillLights.Num(); ++i)
+		if (FillLights[i]) { if (FillLights[i]->IsVisible() != bOn) FillLights[i]->SetVisibility(bOn); FillLights[i]->SetIntensity(FillBase[i] * FillK); }
+	if (WindowLight)
+	{
+		if (WindowLight->IsVisible() != bOn) WindowLight->SetVisibility(bOn);
+		WindowLight->SetLightColor(WinCol);
+		WindowLight->SetIntensity(WinLm * Alpha * FMath::Max(0.f, CVarIntWinLight.GetValueOnGameThread()));
+	}
+	if (WindowCard && WindowMat)
+	{
+		const float Bright = FMath::Max(0.f, CVarIntWinView.GetValueOnGameThread());
+		const bool bShow = bOn && Bright > 0.f;
+		if (WindowCard->IsVisible() != bShow) WindowCard->SetVisibility(bShow);
+		if (bShow) WindowMat->SetVectorParameterValue(TEXT("Tint"), Tint * Bright);
+	}
 }
