@@ -1307,7 +1307,6 @@ void ACaves::BuildBossDress(bool bServer)
 		UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(this);
 		I->SetupAttachment(RootComponent);
 		I->SetStaticMesh(M);
-		I->SetMobility(EComponentMobility::Static);
 		I->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 		if (bCollide) I->SetCollisionProfileName(TEXT("BlockAll"));
 		I->SetCastShadow(false);
