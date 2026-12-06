@@ -11,14 +11,14 @@ cd "$W"; mkdir -p Saved/Logs; rm -f Saved/Logs/qhudS.log Saved/Logs/qhudA.log
 for n in S A; do bash Tools/uqueue.sh run qhud-$n >/dev/null; done
 MSYS_NO_PATHCONV=1 "$UE" "$P" -server -log -port=7797 -nullrhi -unattended -Multiprocess -LiveCoding=false -nosound "$TO" -JeebQuestTest "-abslog=$W/Saved/Logs/qhudS.log" >/dev/null 2>&1 &
 S=$!
-for i in $(seq 1 60); do grep -qa "JEEBQUESTTEST" Saved/Logs/qhudS.log 2>/dev/null && break; sleep 3; done
-sleep 20
+for i in $(seq 1 80); do grep -qa "JEEBCAVE crystals and lights" Saved/Logs/qhudS.log 2>/dev/null && break; sleep 3; done; sleep 15
+
 MSYS_NO_PATHCONV=1 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound "$TO" -JeebQuestTest -QuestHudLog -JeebAutoLogin=qhuda:testpw123:1:new -JeebWorldPort=7797 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/qhudA.log" >/dev/null 2>&1 &
 A=$!
-for i in $(seq 1 ${1:-80}); do grep -qa "JEEBQUESTTEST.*\(PASS\|FAIL\|saved\)" Saved/Logs/qhudS.log 2>/dev/null && break; sleep 3; done
+for i in $(seq 1 ${1:-120}); do [ "$(grep -ac JEEBQHUD Saved/Logs/qhudA.log 2>/dev/null)" -ge 10 ] && break; sleep 3; done
 sleep 12
 kill $A $S 2>/dev/null; sleep 2
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name like 'UnrealEditor%'\" | Where-Object { \$_.CommandLine -like ('*' + '$WW' + '\*') } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" 2>/dev/null
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name like 'UnrealEditor%'\" | Where-Object { \$_.CommandLine -like '*qhud[SA].log*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" 2>/dev/null
 for n in S A; do bash Tools/uqueue.sh release qhud-$n >/dev/null; done
 echo "== server"; grep -aE "JEEBQUESTTEST|Error: |Fatal" Saved/Logs/qhudS.log | cut -c30-300 | head -40
 echo "== client"; grep -aE "JEEBQHUD|JEEBQUESTTEST|Error: |Fatal" Saved/Logs/qhudA.log | cut -c30-300 | head -60

@@ -228,6 +228,7 @@ void AKnightHUD::DrawQuestMarker(AKnightCharacter* Knight, APlayerController* PC
 	FVector2D Pp = C + Dir * T;
 	const FBox2D Keep = QuestTrackerBox.ExpandBy(12.f);
 	if (QuestTrackerBox.bIsValid && Keep.IsInside(Pp)) Pp.Y = Keep.Max.Y + 30.f;   // (never under the tracker)
+	Pp.Y = FMath::Min(Pp.Y, Canvas->ClipY * 0.58f);   // (never over the hotbar, the side panel or the health bar at the bottom: 1080p picture 2026-12-06 had it on the panel)
 	const FVector2D Nn(-Dir.Y, Dir.X);
 	Poly({ Pp + Dir * 18.f, Pp - Dir * 8.f + Nn * 13.f, Pp - Dir * 8.f - Nn * 13.f }, FLinearColor(0.f, 0.f, 0.f, 0.75f * A));
 	Poly({ Pp + Dir * 14.f, Pp - Dir * 5.f + Nn * 9.f, Pp - Dir * 5.f - Nn * 9.f }, FLinearColor(QGold.R, QGold.G, QGold.B, A));
