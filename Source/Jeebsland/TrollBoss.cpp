@@ -197,7 +197,7 @@ void ATrollBoss::BeginPlay()
 		HomeYaw = FMath::RadiansToDegrees(FMath::Atan2(-C->ArenaD.Y, -C->ArenaD.X));
 	}
 	const float S = BossScale();
-	if (Block) { Block->SetCapsuleSize(55.f * S, 105.f * S); Block->SetRelativeLocation(FVector(0.f, 0.f, 105.f * S)); }   // (his belly's width; a knight stands just outside his reach of 260)
+	if (Block) { Block->SetCapsuleSize(45.f * S, 105.f * S);   /* (2026-12-06: 55 held a troll 163 cm off, only 39 cm inside his 124 cm hurt boxes; 45 lets the club reach) */ Block->SetRelativeLocation(FVector(0.f, 0.f, 105.f * S)); }   // (his belly's width; a knight stands just outside his reach of 260)
 	Hp->HitHeight = 130.f * S; Hp->HitRadius = 60.f * S; Hp->BarHeight = 170.f * S;   // (BarHeight: where his damage numbers pop, at his chest: there is no small bar over him)
 	Hp->GatherHurt = [this](TArray<JeebHit::FCapsule>& Out) { GatherHurt(Out); };
 	if (HasAuthority())
@@ -331,6 +331,8 @@ void ATrollBoss::GatherHurt(TArray<JeebHit::FCapsule>& Out) const
 	const FVector L = GetActorLocation();
 	const float Low = (St == EBossState::Stunned) ? 0.7f : 1.f;   // (on one knee: everything lower)
 	JeebHit::FCapsule C; C.A = L + FVector(0, 0, 60.f * S); C.B = L + FVector(0, 0, 165.f * S * Low); C.R = 62.f * S; C.Zone = JeebHit::Z_Torso; Out.Add(C);
+	// (2026-12-06, measured) his legs: a blow at a troll's or a knight's waist height (about 1 m) passed under the torso's round bottom by 3-50 cm and never counted
+	JeebHit::FCapsule Lg; Lg.A = L + FVector(0, 0, -40.f); Lg.B = L + FVector(0, 0, 60.f * S); Lg.R = 62.f * S; Lg.Zone = JeebHit::Z_Leg; Out.Add(Lg);
 	JeebHit::FCapsule H; H.A = H.B = L + GetActorForwardVector() * (12.f * S) + FVector(0, 0, 215.f * S * Low); H.R = 30.f * S; H.Zone = JeebHit::Z_Head; Out.Add(H);
 }
 

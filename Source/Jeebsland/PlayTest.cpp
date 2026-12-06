@@ -26,6 +26,7 @@
 #include "Misc/App.h"
 #include "UnrealClient.h"
 #include "Loot.h"
+#include "HitBoxes.h"
 #include "JeebTuning.h"
 
 namespace JeebPlayTest
@@ -63,6 +64,8 @@ namespace JeebPlayTest
 			TWeakObjectPtr<AActor> Sack;
 			// -PlayTestDeaths=N: the respawn crash check, N deaths in the chamber mid-fight (die, respawn, put back in the same frame)
 			int32 DeathLoop = 0; bool bHandinPut = false;
+			// per swing (2026-12-06 hit rate): the nearest any of the club's live hit boxes came to his hurt capsules (cm of gap; <= 0 touches), how many frames the boxes were live, whether he lost health
+			float SwGap = 1e9f, SwGapZ = 0.f, SwDist = 0.f; int32 SwLive = 0, SwHpAt = 0, SwN = 0; uint8 SwState = 0;
 		};
 		FRun R;
 
@@ -310,6 +313,17 @@ namespace JeebPlayTest
 			const uint8 St = uint8(B->StateNow());
 			if (R.BossHpWas >= 0 && Hp < R.BossHpWas) UE_LOG(LogTemp, Display, TEXT("JEEBPLAY boss hurt %d -> %d (-%d) by %s"), R.BossHpWas, Hp, R.BossHpWas - Hp, (R.Rocks > 0 && R.Clock < R.NextRock - 7.f) ? TEXT("rock") : TEXT("club"));
 			R.BossHpWas = Hp;
+			if (R.SwN > 0 && K->LiveHitboxes().Num() > 0)
+			{
+				TArray<JeebHit::FCapsule> Hb; JeebHit::HurtOf(B->Hp, Hb);
+				++R.SwLive;
+				for (const JeebHit::FCapsule& X : K->LiveHitboxes()) for (const JeebHit::FCapsule& Y : Hb)
+				{
+					FVector P1, P2; FMath::SegmentDistToSegmentSafe(X.A, X.B, Y.A, Y.B, P1, P2);
+					const float G = FVector::Dist(P1, P2) - X.R - Y.R;
+					if (G < R.SwGap) { R.SwGap = G; R.SwGapZ = P1.Z - B->GetActorLocation().Z; R.SwDist = FVector::Dist2D(K->GetActorLocation(), B->GetActorLocation()); R.SwState = St; }
+				}
+			}
 			if (St != R.BossStateWas)
 			{
 				UE_LOG(LogTemp, Display, TEXT("JEEBPLAY boss %s -> %s, health %d/%d, phase %d, dist %.0f"), R.BossStateWas == 255 ? TEXT("-") : BossStateName(R.BossStateWas), BossStateName(St), Hp, B->Hp ? B->Hp->Max : 0, B->PhaseNow(), FVector::Dist2D(K->GetActorLocation(), B->GetActorLocation()));
@@ -390,7 +404,8 @@ namespace JeebPlayTest
 			if (D > 200.f) {   /* (2026-12-06: his body now blocks at 110 cm, so 150 was never reached and no swing came; 230 cm landed 17 hits in 3.5 min, balance run 1; 380 cm missed every swing in the first run) */ const FVector Dir = (BL - K->GetActorLocation()).GetSafeNormal2D(); Face(PC, K, BL); K->AddMovementInput(Dir, 1.f); }
 			else if (R.Clock > R.NextSwing)
 			{
-				Face(PC, K, BL); TrollDo(TEXT("jab1")); ++R.Swings; R.NextSwing = R.Clock + 1.1f;
+				if (R.SwN > 0) UE_LOG(LogTemp, Display, TEXT("JEEBPLAY swing %d %s: live %d frames, nearest gap %.0f cm at %.0f cm up, stood %.0f cm off, boss %s"), R.SwN, Hp < R.SwHpAt ? TEXT("HIT") : TEXT("miss"), R.SwLive, R.SwGap > 1e8f ? -1.f : R.SwGap, R.SwGapZ, R.SwDist, BossStateName(R.SwState));
+				Face(PC, K, BL); TrollDo(TEXT("jab1")); ++R.Swings; R.NextSwing = R.Clock + 1.1f; R.SwN = R.Swings; R.SwGap = 1e9f; R.SwLive = 0; R.SwHpAt = Hp;
 				if (R.Swings == 2) Film(TEXT("swing"), 96);
 				if (R.Swings == 1) Still(TEXT("first_swing"));
 			}
