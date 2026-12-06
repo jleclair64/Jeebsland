@@ -726,7 +726,7 @@ namespace
 			const int32 N = Args.Num() ? FCString::Atoi(*Args[0]) - 1 : 0;
 			if (!S.IsValidIndex(N)) return;
 			const FVector2D Out = (S[N].Pos - S[N].House).GetSafeNormal();   // (away from the house, on the far side of the middle)
-			const FVector2D At = S[N].Pos + Out * (S[N].Radius + 1200.f);
+			const FVector2D At = (Args.Num() > 1 && Args[1] == TEXT("in")) ? S[N].Pos + Out * 300.f : S[N].Pos + Out * (S[N].Radius + 1200.f);   // ("in": 3 m from the middle, on its ground; 2026-12-06)
 			UE_LOG(LogTemp, Display, TEXT("JEEBGOTOWN %d: site middle %.0f %.0f, knight at %.0f %.0f"), N + 1, S[N].Pos.X, S[N].Pos.Y, At.X, At.Y);   // (for -ShotEyes coordinates)
 			GoTo(W, At, FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)));
 		}));

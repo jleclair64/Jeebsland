@@ -179,6 +179,11 @@ def troll_reweight(o):
     print("PEOPLE %s reweighted: %d face vertices to the Head, %d belt/cloth vertices toward the Hips" % (NAME, moved_face, moved_belt))
 if NAME == "Troll" and os.environ.get("TROLL_OLD_WEIGHTS") != "1":
     for o in meshes: troll_reweight(o)
+# (2026-12-06, agent trollrig) finger bones: a thumb and the four fingers as one per hand, weighted off the hand (Tools/troll_fingers.py)
+if NAME == "Troll" and os.environ.get("TROLL_NO_FINGERS") != "1":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import troll_fingers
+    troll_fingers.add(arm, meshes)
 # (2026-12-03, owner: hide his foot skin while boots are worn, so nothing can ever show through.) His shins and feet below the boot
 # tops (bind-pose z under TROLL_FEET_Z, 0.42 m; the new boots reach about 0.6 m) go in their own slot "M_Troll_Feet" with the same
 # material; WearTroll (KnightAnimatorTrollThrow.cpp) hides that section whenever troll boots are worn.

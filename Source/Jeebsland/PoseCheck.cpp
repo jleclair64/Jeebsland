@@ -166,7 +166,7 @@ namespace
 			// 1) fists on their grips
 			const bool bRightHolds = !In.Stowed() && !In.bSitting && !In.bDrinking && (IsWeaponKind(Kind) && !(IsDrawnBow(Kind) && In.BowMode != 1)) && Do != DRockWind && Do != DRockThrow;
 			const bool bLeftHolds = Do == DTorch || Do == DSack || IsDrawnBow(Kind) || Do == DBroom || Do == DBroomSprint;
-			auto HoleW = [&](int32 Side, FVector* Ax) { if (bTroll && M) { const FTransform F = Side == 0 ? A.TrollRightFistWorld() : A.TrollLeftFistWorld(); if (Ax) *Ax = F.GetRotation().GetAxisX(); return F.GetLocation(); } FVector a; const FVector H = JeebGrip::HoleInHand(L, Side, &a); const FTransform B = JT(Side == 0 ? RHand : LHand); if (Ax) *Ax = B.TransformVectorNoScale(a).GetSafeNormal(); return B.TransformPosition(H); };
+			auto HoleW = [&](int32 Side, FVector* Ax) { if (bTroll && M) { const FTransform F = Side == 0 ? A.TrollRightHoleWorld() : A.TrollLeftFistWorld(); if (Ax) *Ax = F.GetRotation().GetAxisX(); return F.GetLocation(); } FVector a; const FVector H = JeebGrip::HoleInHand(L, Side, &a); const FTransform B = JT(Side == 0 ? RHand : LHand); if (Ax) *Ax = B.TransformVectorNoScale(a).GetSafeNormal(); return B.TransformPosition(H); };
 			if (Do == DBroom || Do == DBroomSprint)
 			{
 				const float Pr = FMath::DegreesToRadians(In.BroomPitch);
@@ -184,6 +184,19 @@ namespace
 				const FTransform G = A.RightGripWorld();
 				ItemAt = G.TransformPosition(KnightDesign::GripPos(false) - KnightDesign::PivotPos(KnightDesign::P_WristR));
 				ItemDir = G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal();
+				// (2026-12-06, owner: the carried club "goes through his neck", the resting right hand "through his right shoulder") the troll at ease
+				// with a club: the club's line (grip to 105 cm on) against his drawn neck and head joints, and his fist against his right shoulder joint
+				if (bTroll && Do == DIdle && JeebItems::IsClubKind(Kind))
+				{
+					const FVector C0 = ItemAt, C1 = ItemAt + ItemDir * 105.f;
+					const float DNeck = SegDist(J(Neck), C0, C1), DHead = SegDist(J(Head), C0, C1);
+					const float DSh = float(FVector::Dist(HoleW(0, nullptr), J(RArm)));
+					static TSet<FString> Logged;
+					if (!Logged.Contains(Item)) { Logged.Add(Item); UE_LOG(LogTemp, Display, TEXT("JEEBPOSE carry %s: club line to neck %.1f cm, to head %.1f cm; fist to right shoulder joint %.1f cm"), *Item, DNeck, DHead, DSh); }
+					if (DNeck < 28.f) Fail(R, WhoS, Scen, Item, TEXT("club through neck"), Frame, DNeck, TEXT("cm"));
+					if (DHead < 26.f) Fail(R, WhoS, Scen, Item, TEXT("club through head"), Frame, DHead, TEXT("cm"));
+					if (DSh < 30.f) Fail(R, WhoS, Scen, Item, TEXT("fist in shoulder R"), Frame, DSh, TEXT("cm"));
+				}
 				const float Off = LineDist(HoleW(0, nullptr), ItemAt, ItemDir);   // (off the handle's line: a tool may slide in the fist, ToolSlide, and the troll's carried club, CarrySlide)
 				if (Off > V.PalmOff) Fail(R, WhoS, Scen, Item, TEXT("palm off grip R"), Frame, Off, TEXT("cm"));
 				// the second fist on the haft, where a move puts it there
@@ -220,7 +233,10 @@ namespace
 			// 3) standing balance (game frame: +X his forward; he faces +X here)
 			if (Standing(Do))
 			{
-				const FVector Hp = J(Hips), Mid = (J(LFoot) + J(RFoot)) * 0.5f;
+				// (2026-12-06: the troll's long feet stand on their middles, not under the ankle: his bind ankles are 9 cm behind his hips and his toe joints
+				// 9 cm ahead, his mid-feet under the hips to 0.1 cm; so his support point is half way from ankle to toe joint. The knight's stays the ankle.)
+				const FVector Mid = bTroll ? (J(LFoot) + J(RFoot) + J(LToe) + J(RToe)) * 0.25f : (J(LFoot) + J(RFoot)) * 0.5f;
+				const FVector Hp = J(Hips);
 				const float Ahead = float(Mid.X - Hp.X);
 				if (FMath::Abs(Ahead) > V.AnkleAhead) Fail(R, WhoS, Scen, Item, Ahead > 0.f ? TEXT("ankles ahead of hips") : TEXT("ankles behind hips"), Frame, Ahead, TEXT("cm"));
 				const float HeadA = float(J(Head).X - J(Spine2).X);

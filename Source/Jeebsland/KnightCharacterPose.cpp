@@ -3,6 +3,7 @@
 #include "MiningRock.h"
 #include "Terrain.h"
 #include "OpenWorld.h"
+#include "SilverPoint.h"
 #include "Components/DecalComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -337,11 +338,12 @@ void AKnightCharacter::TickSuitTests(float Dt)
 	static FString Walk;
 	{
 		static bool bLabAt = false;   // (-LabAt=<x>_<y>: starts him there, for a look at what stands elsewhere in MoveLab)
-		if (bShotFace && !bLabAt)
+		if ((bShotFace || FParse::Param(FCommandLine::Get(), TEXT("JeebShot"))) && !bLabAt)
 		{
 			bLabAt = true;
 			FString S; TArray<FString> Pr;
-			if (FParse::Value(FCommandLine::Get(), TEXT("LabAt="), S) && S.ParseIntoArray(Pr, TEXT("_")) == 2) { const float LX = FCString::Atof(*Pr[0]), LY = FCString::Atof(*Pr[1]); SetActorLocation(FVector(LX, LY, FMath::Max(GetActorLocation().Z, JeebTerrain::HeightAt(LX, LY) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.f))); }
+			if (FParse::Value(FCommandLine::Get(), TEXT("LabAt="), S) && S.StartsWith(TEXT("silver")) && JeebSilver::Site()) { S = FString::Printf(TEXT("%.0f_%.0f"), JeebSilver::Site()->Pos.X + FCString::Atof(*S.Mid(6)), JeebSilver::Site()->Pos.Y); }   // (2026-12-06: -LabAt=silver[dx], Silver Point's plaza)
+			if (!S.IsEmpty() && S.ParseIntoArray(Pr, TEXT("_")) == 2) { const float LX = FCString::Atof(*Pr[0]), LY = FCString::Atof(*Pr[1]); SetActorLocation(FVector(LX, LY, FMath::Max(GetActorLocation().Z, JeebTerrain::HeightAt(LX, LY) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.f))); }
 		}
 	}
 	static FString Do;
