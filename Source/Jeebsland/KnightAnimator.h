@@ -340,6 +340,8 @@ private:
 	UPoseableMeshComponent* TrollComp = nullptr;
 	TArray<int32> TrollFrom;        // per troll mesh bone: our bone it follows (INDEX_NONE: rides on its parent)
 	TArray<FQuat> TrollRestK;       // per troll mesh bone: its bind turn, in our mesh's space
+	TArray<FVector> TrollCurlAxis;  // per troll mesh bone: a finger or thumb bone's curl axis in its own frame (zero: not one; 2026-12-06, Tools/troll_fingers.py)
+	TArray<int8> TrollCurlHand;     // ... and its hand: 0 right, 1 left; +2 for a thumb (-1 none)
 	FQuat TrollQ = FQuat::Identity; // the troll mesh's space in ours
 	bool bTrollMirror = false;     // ... seen in a mirror (imported mirrored)
 	FTransform TrollRel;           // the troll mesh's place on the knight's (unseen) mesh
@@ -395,6 +397,7 @@ private:
 public:
 	FTransform TrollLeftFistWorld() const;   // the troll's left fist (for the sack), from his own mesh
 	FTransform TrollRightFistWorld() const;  // ... his right fist (the rock in hand)
+	FTransform TrollRightHoleWorld() const { return TrollFistWorld(false, 0.f); }  // ... his right fist's hole with nothing moved for the rock (where a held club goes; 2026-12-06)
 private:
 	class USkeletalMeshComponent* UnderComp = nullptr;  // the mail always under the armour, so plate never looks hollow: follows Comp's bones
 	class USkeletalMeshComponent* BareComp = nullptr;   // the mail body under empty slots: follows Comp's bones (made when a slot is first empty)

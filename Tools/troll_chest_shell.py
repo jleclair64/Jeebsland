@@ -21,6 +21,8 @@ LOW = float(os.environ.get("TC_LOW", "1.24"))      # the lower edge (m): just ov
 TOP = float(os.environ.get("TC_TOP", "1.96"))      # the neckline
 OFF = float(os.environ.get("TC_OFF", "0.024"))     # shell's outer face off the skin
 THICK = float(os.environ.get("TC_THICK", "0.012"))
+ARMX = float(os.environ.get("TC_ARMX", "0.50"))   # (2026-12-06: plate over the arm skin this near his middle, above ARMZ)
+ARMZ = float(os.environ.get("TC_ARMZ", "1.58"))
 def log(s): print("TCHEST " + s)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -73,6 +75,11 @@ for i, (o, e) in enumerate(rows):
         if hit is None: continue
         fg = [bgrp[vi] for vi in body.data.polygons[idx].vertices]
         armish = sum(1 for g in fg if g in ARMS or "Fore" in g or "Hand" in g) * 2 > len(fg)
+        # (2026-12-06, owner: "the chest plate is too small and skin shows through": 9% of his upper body showed, 13% of his back, measured
+        # by Tools/troll_armour_cover.py.) Over the deltoid tops and the upper back, arm skin near his trunk is plated too: TC_ARMX (m) out
+        # from his middle, above TC_ARMZ.
+        hp = o + d * dist
+        if armish and hp.z > ARMZ and abs(hp.x) < ARMX: armish = False
         if any(g == "Head" for g in fg) or armish: continue   # (round 2: no plate over the arm at all; the pauldrons cover the shoulder, a plate over the deltoid read boxy)
         if o.z < 1.40:   # (low down: from outside in on his trunk alone, so the plate goes over the belt, not under it)
             h2 = tbvh.ray_cast(o + d * 1.0, -d, 1.0)

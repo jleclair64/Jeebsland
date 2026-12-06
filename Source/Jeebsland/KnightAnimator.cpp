@@ -1249,9 +1249,9 @@ void FKnightAnimator::SetFists(const FInput& In, float Dt)
 	const bool bStowed = In.Stowed() || In.bSitting;   // (the weapon and shield on his back)
 	const bool bWeapon = !bStowed && JeebItems::IsWeaponKind(In.Kind);
 	// the right hand: round any weapon or tool, but a bow only while drawing its string (at rest it hangs open; the crossbow's grip is always held)
-	const float WantR = bWeapon && (!JeebItems::IsDrawnBow(In.Kind) || In.BowMode == 1) ? 1.f : 0.f;
+	const float WantR = (bWeapon && (!JeebItems::IsDrawnBow(In.Kind) || In.BowMode == 1)) || (L.bTroll && In.bRockSack) ? 1.f : 0.f;   // (the troll: also round his rock, 2026-12-06)
 	// the left: round the shield's grip, the bow, the katana's second blade, or the grip, haft or stock it has moved onto (eased already)
-	const bool bLeftHolds = In.bTorchHold || !bStowed && (In.bShieldArm || JeebItems::IsDrawnBow(In.Kind) || In.Kind == JeebItems::K_Katana);
+	const bool bLeftHolds = In.bTorchHold || (L.bTroll && In.bRockSack) || !bStowed && (In.bShieldArm || JeebItems::IsDrawnBow(In.Kind) || In.Kind == JeebItems::K_Katana);
 	TrollHaftW = FMath::FInterpConstantTo(TrollHaftW, bTrollHaft ? 1.f : 0.f, Dt, 1.f / 0.1f); bTrollHaft = false;
 	const float WantL = FMath::Max(bLeftHolds ? 1.f : 0.f, FMath::Max(FMath::Max3(CrossW, GreatW, TwoHandW), TrollHaftW));
 	FistW[0] = FMath::FInterpConstantTo(FistW[0], WantR, Dt, 1.f / 0.15f);   // (about 0.15 s to close or open)

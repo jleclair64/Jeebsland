@@ -1,5 +1,5 @@
 Bone,KnightX,KnightY,KnightZ,TrollBone,TrollX,TrollY,TrollZ
-# Made by Tools/troll_rig_export.py from the two rigs (Blender metres, +X the model's left, -Y its front, +Z up). Don't edit by hand.
+# Made by Tools/troll_rig_export.py from the two rigs (Blender metres, +X the model's left, -Y its front, +Z up; a mirror of the game's axes, FClipLib fits it with the mirror). Don't edit by hand.
 Hips,0.0035,0.0203,0.9163,Hips,-0.0047,0.0487,1.2215
 Spine,0.0029,0.0206,1.0711,Spine02,-0.0040,0.0473,1.3838
 Spine1,0.0023,0.0209,1.2259,Spine01,-0.0032,0.0458,1.5460

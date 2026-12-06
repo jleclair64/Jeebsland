@@ -250,7 +250,7 @@ namespace JeebGrip
 void FKnightAnimator::GripAuto(const FInput& In, FPose& P, float Dt)
 {
 	if (!JeebGrip::Auto()) return;
-	if (L.bTroll) return;   // (2026-12-05: his rig file's joints (TrollRig.csv) sit up to 11 cm off his drawn ones; a troll grip must solve on TrollAt/TrollReach: not done yet, Docs/PoseCheck.md)
+	// (2026-12-06, agent trollrig: the troll is solved too now: his rig joints sit on his drawn ones since the rig file is laid on us with its mirror)
 	using namespace JeebGrip;
 	// 1) the broom: both fists' holes on the handle's line (the model sits as BroomHands assumes: 6 cm ahead of the hips, BroomSeatUp above, pitched up BroomPitch)
 	if (BroomHandW > 0.001f)
