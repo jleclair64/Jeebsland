@@ -238,6 +238,7 @@ public:
 	// This frame's pose, in the world
 	FTransform BoneWorld(int32 B) const;
 	FVector BoneAt(int32 B) const { return BoneWorld(B).GetLocation(); }
+	const JeebAnim::FPose& PoseNow() const { return Final; }   // (-PoseCheck, PoseCheck.cpp: this frame's pose in the mesh's space)
 	FTransform RightGripWorld() const;   // WristR: the weapon's joint
 	float FistAmount(int32 Side) const { return FMath::SmoothStep(0.f, 1.f, FistW[Side]); }   // how closed a hand is (0 right, 1 left)
 	bool HandFrame(int32 Side, FVector& OutAlong, FVector& OutPalm) const;   // (rings, 2026-11-21) in a hand bone's frame (cm): the way the fingers lead, and toward the palm; Side 0 right, 1 left
@@ -318,6 +319,7 @@ private:
 	void HandsOffThighs(FPose& P, const FInput& In, float Dt);
 	float ThighOut[2] = { 0.f, 0.f };   // HandsOffThighs: each arm's eased outward turn (degrees)
 	float BroomHandW = 0.f, BroomLeanW = 0.f;   // BroomHands: how much the hands are on the broom, and the forward lean (eased)
+	void GripAuto(const FInput& In, FPose& P, float Dt);   // (2026-12-05, GripSolver.cpp) jeeb.Grip.Auto: fists placed on measured grip lines
 	void BroomHands(FPose& P, const FInput& In, float Dt);   // (2026-11-24) both hands on the broom handle; sprinting, leaning forward over it
 	float ThighLogT = 0.f, ThighMin[2] = { 1e4f, 1e4f }, ThighMinRaw[2] = { 1e4f, 1e4f };
 	void BowArmOut(FPose& P, const FInput& In, float Dt);   // the resting bow's arm held a little out from his body, the bow still in the fist

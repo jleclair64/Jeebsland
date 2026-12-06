@@ -4,6 +4,7 @@
 #include "KnightDesign.h"
 #include "KnightShieldRest.h"
 #include "WeaponDesign.h"
+#include "GripSolver.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -852,6 +853,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 	if (GreatW > 0.005f) L.BothHandsOnGrip(Final, FMath::SmoothStep(0.f, 1.f, GreatW), GreatLeftBelow);
 	if (L.bTroll) TrollThrow(In, Final, Dt);   // (the troll's sack of rocks and his throw: KnightAnimatorTrollThrow.cpp)
 	if (L.bTroll) TrollArmsClear(In, Final);   // (2026-12-05: no arm through his body, no wrist bent back on the club: KnightAnimatorTroll.cpp)
+	GripAuto(In, Final, Dt);   // (2026-12-05: jeeb.Grip.Auto, GripSolver.cpp)
 	SetFists(In, Dt);
 	bHavePrev = true;
 
@@ -1334,6 +1336,8 @@ FTransform FKnightAnimator::RightGripWorld() const
 	FTransform G = L.RightGrip * BoneWorld(JeebAnim::RHand);
 	if (L.bTroll && TrollCarryW > 0.005f) G.AddToTranslation(G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal() * (JeebAnim::TrollCarrySlide() * TrollCarryW));   // (carried at ease: the club slid head-ward so his fist holds near its end)
 	if (TwoHandW > 0.005f) PlaceToolInFist(G, ToolRoll, ToolSlide(ToolKind) * FMath::SmoothStep(0.f, 1.f, TwoHandW));
+	if (L.bTroll && TrollComp && JeebGrip::Auto())   // (2026-12-05, jeeb.Grip.Auto: the held item moved from the rig file's fist to his DRAWN fist, which sits up to 40 cm elsewhere: GripSolver.h, Docs/PoseCheck.md)
+		G.AddToTranslation(TrollFistWorld(false, 0.f).GetLocation() - BoneWorld(JeebAnim::RHand).TransformPosition(JeebGrip::HoleInHand(L, 0)));
 	return G;
 }
 
