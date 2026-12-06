@@ -398,7 +398,7 @@ bool ATrollBoss::Step(const FVector2D& To, float Want, float Dt)
 	return false;
 }
 
-void ATrollBoss::Strike(AKnightCharacter* K, float Damage, float Push, bool bDrop, const FVector2D& From, float Stun)
+void ATrollBoss::Strike(AKnightCharacter* K, float Damage, float Push, bool bDrop, const FVector2D& From, float Stun, bool bKnock)
 {
 	if (!Alive(K)) return;
 	const int32 Raw = FMath::Max(1, FMath::RoundToInt(Damage * Rand.FRandRange(0.88f, 1.12f) * (GTestSoft ? 0.2f : 1.f)));
@@ -413,7 +413,17 @@ void ATrollBoss::Strike(AKnightCharacter* K, float Damage, float Push, bool bDro
 	}
 	const FVector Keep = GetActorLocation();
 	SetActorLocation(FVector(Src.X, Src.Y, FloorZ));
+	const bool bGuardUp = K->IsBlockingNow() && !K->IsGuardBroken();
 	K->Hurt(Raw, this);
+	if (bKnock)
+	{
+		// (2026-12-06, owner) the slam and sweep knock him down; a shield that took the whole blow (no health lost, guard whole) staggers instead
+		const bool bShielded = bGuardUp && K->GetHealth() >= Was && !K->IsGuardBroken();
+		const bool bDown = K->BigKnock(this, K->GetActorLocation() - FVector(Src.X, Src.Y, FloorZ), bShielded, Stun, Push);
+		SetActorLocation(Keep);
+		UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS %s strikes %s for %d raw (health %.0f -> %.0f), %s"), StateName(StateNow()), *Who(K), Raw, Was, K->GetHealth(), bDown ? TEXT("knocked down") : bShielded ? TEXT("blocked: staggered") : TEXT("staggered (down already or just up)"));
+		return;
+	}
 	JeebHit::FReact R; R.Stun = bDrop ? 0.f : Stun; R.Push = Push; R.bDrop = bDrop;
 	K->TakeReact(this, R);
 	SetActorLocation(Keep);
@@ -431,7 +441,7 @@ void ATrollBoss::SlamLands()
 		if (FVector::Dist2D(K->GetActorLocation(), FVector(At, 0.f)) < T.BossSlamRadius)
 		{
 			// (playtest 2026-12-05: the club's own blow pushes away from HIM, a big flinch: from the circle's middle a man standing on it had no way out)
-			Strike(K, T.BossSlamDamage, 520.f, false, FVector2D(GetActorLocation()), 0.55f); Struck.Add(K); ++N;
+			Strike(K, T.BossSlamDamage, 520.f, false, FVector2D(GetActorLocation()), 0.55f, true); Struck.Add(K); ++N;
 		}
 	RepWave = FVector(At, FloorZ); RepWaveAt = ServerNow(); RepWaves = Phase >= 2 ? 2 : 1;
 	for (int32 i = 0; i < RepWaves; ++i) { FWave W; W.At = At; W.From = ServerNow() + i * WaveGap; if (i == 0) W.Done = Struck; Waves.Add(W); }   // (the first ring passes those the club itself struck)
@@ -449,7 +459,7 @@ void ATrollBoss::SweepLands()
 	{
 		const FVector2D D = FVector2D(K->GetActorLocation()) - Me;
 		if (D.Size() > T.BossSweepReach || FVector2D::DotProduct(Fwd, D.GetSafeNormal()) < FMath::Cos(FMath::DegreesToRadians(100.f))) continue;
-		Strike(K, T.BossSweepDamage, 900.f, false, Me, 0.55f); ++N;
+		Strike(K, T.BossSweepDamage, 900.f, false, Me, 0.55f, true); ++N;
 	}
 	UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS sweep: %d struck"), N);
 }

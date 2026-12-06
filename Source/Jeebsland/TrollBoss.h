@@ -162,7 +162,7 @@ private:
 	bool Step(const FVector2D& To, float Want, float Dt);
 	void Face(const FVector2D& To, float Rate, float Dt);
 	void SendMove();
-	void Strike(AKnightCharacter* K, float Damage, float Push, bool bDrop, const FVector2D& From, float Stun = 0.35f);   // (Stun 0.5 or more: the big flinch)
+	void Strike(AKnightCharacter* K, float Damage, float Push, bool bDrop, const FVector2D& From, float Stun = 0.35f, bool bKnock = false);   // (bKnock: the slam and sweep knock him down, AKnightCharacter::BigKnock)   // (Stun 0.5 or more: the big flinch)
 	void SlamLands();
 	void SweepLands();
 	void StartFight(int32 Players);

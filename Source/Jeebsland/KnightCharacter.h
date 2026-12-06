@@ -536,6 +536,12 @@ public:
 	void SetGraphicsLevel(int32 Level);
 	float GetRenderScale() const { return RenderScale; }
 	void SetRenderScale(float Value);
+	// (server, 2026-12-06, owner) a big creature's blow (the troll boss's slam and sweep) after Hurt: a clean hit throws him back
+	// along Away, he falls, lies and gets up (the kick's knockdown and get-up); a blow his raised shield took only staggers him, and
+	// so does any blow within BigKnockSafe s of getting up (no chained knockdowns). Returns true when he was knocked down.
+	bool BigKnock(AActor* From, const FVector& Away, bool bShielded, float Stun, float Push);
+	float BigKnockSafeUntil = 0.f;   // (server)
+	bool IsBlockingNow() const { return bBlocking; }
 
 public:
 	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;   // (the camera never goes under the water: KnightMovementSwim.cpp)

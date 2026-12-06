@@ -97,6 +97,11 @@ JEEB_TUNE(Dash, DashSlideBrake, 4500.f)
 JEEB_TUNE(Knockdown, KnockFall, 0.35f)
 JEEB_TUNE(Knockdown, KnockAuto, 1.5f)
 JEEB_TUNE(Knockdown, KnockRise, 0.45f)
+JEEB_TUNE(Knockdown, BigKnockBack, 750.f)
+JEEB_TUNE(Knockdown, BigKnockUp, 380.f)
+JEEB_TUNE(Knockdown, BigKnockSafe, 2.0f)
+JEEB_TUNE(Knockdown, BigKnockBlockStun, 0.5f)
+JEEB_TUNE(Knockdown, BigKnockBlockPush, 650.f)
 
 // [Guard]
 JEEB_TUNE(Guard, ShieldDrainPerSecond, 25.f)

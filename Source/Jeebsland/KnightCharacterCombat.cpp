@@ -1053,6 +1053,29 @@ void AKnightCharacter::TakeReact(AActor* From, const JeebHit::FReact& R)
 	if (GetNetMode() != NM_Standalone) MulticastReact(R.Stun, Away * R.Push, false);
 }
 
+bool AKnightCharacter::BigKnock(AActor* From, const FVector& Away, bool bShielded, float Stun, float Push)
+{
+	if (!HasAuthority() || Health <= 0.f || bMounted || bClimbing || bSitting) return false;
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now < InvulnUntil || bKnockedDown) return false;
+	const auto& T = JeebTune::V();
+	const FVector Dir = Away.GetSafeNormal2D().IsNearlyZero() ? -GetActorForwardVector().GetSafeNormal2D() : Away.GetSafeNormal2D();
+	DropFromWall();
+	if (bShielded || Now < BigKnockSafeUntil)
+	{
+		const float S = bShielded ? T.BigKnockBlockStun : Stun;
+		const FVector V = Dir * (bShielded ? T.BigKnockBlockPush : Push);
+		ApplyReact(S, V, false);
+		if (GetNetMode() != NM_Standalone) MulticastReact(S, V, false);
+		return false;
+	}
+	const FVector Vel = Dir * T.BigKnockBack + FVector(0.f, 0.f, T.BigKnockUp);
+	ApplyReact(0.f, Vel, true);   // (the launch: on his back in the air, lands lying, then gets up as after a kick; TickKnock)
+	if (GetNetMode() != NM_Standalone) MulticastReact(0.f, Vel, true);
+	BigKnockSafeUntil = Now + 6.f;   // (while down; ApplyGetUp sets the real window from the moment he rises)
+	return true;
+}
+
 void AKnightCharacter::MulticastReact_Implementation(float Stun, FVector Vel, bool bLaunch)
 {
 	if (!HasAuthority()) ApplyReact(Stun, Vel, bLaunch);
@@ -1158,6 +1181,7 @@ void AKnightCharacter::ApplyGetUp(uint8 Opt)
 {
 	if (!bKnockedDown || KnockPhase != 0) return;
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (HasAuthority()) BigKnockSafeUntil = Now + (Opt == 0 ? KnockRise : 0.5f) + JeebTune::V().BigKnockSafe;   // (no chained big knockdowns)
 	if (Opt == 0)   // straight up (KnockRise s), safe from blows while he rises
 	{
 		KnockPhase = 1;
