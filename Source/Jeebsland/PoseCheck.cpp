@@ -18,6 +18,10 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
+#include "AnimationRuntime.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
 
 using namespace JeebAnim;
 using namespace JeebItems;
@@ -62,24 +66,56 @@ namespace
 		return float((V - D * FVector::DotProduct(V, D)).Size());
 	}
 
-	// the hinge's turn (elbow or knee) in its parent's frame: axis and degrees
-	void Hinge(const FClipLib& L, const FPose& P, int32 Up, int32 Mid, int32 End, FVector& Axis, float& Deg)
+	// our bones -> the drawn mesh's bones, and each one's bind-pose transform in the world (the mesh's own reference pose, placed where the mesh is)
+	void MapMesh(const FKnightAnimator& A, const FClipLib& L, bool bTroll, UPoseableMeshComponent* M, TArray<int32>& MB, TArray<FTransform>& BindT)
 	{
-		FQuat MR; const FVector A = L.BonePos(P, Up), M = L.BonePos(P, Mid, &MR), E = L.BonePos(P, End);
-		const FVector U = (M - A).GetSafeNormal(), F = (E - M).GetSafeNormal();
-		FQuat UR; L.BonePos(P, Up, &UR);
-		Axis = UR.UnrotateVector(FVector::CrossProduct(U, F)).GetSafeNormal();
-		Deg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(FVector::DotProduct(U, F)), -1.f, 1.f)));
+		MB.Init(INDEX_NONE, B_Count); BindT.SetNum(B_Count);
+		const USkinnedAsset* As = M ? M->GetSkinnedAsset() : nullptr;
+		FPose R0; R0.Rot = L.RefRot; R0.Hip = L.RefPos[L.Bone[Hips]];
+		for (int32 b = 0; b < B_Count; ++b)
+		{
+			const int32 Sk = L.Bone[b];
+			const FString N = bTroll ? (L.TrollBone.IsValidIndex(Sk) ? L.TrollBone[Sk] : FString()) : L.BoneName[Sk];
+			if (As && !N.IsEmpty()) MB[b] = M->GetBoneIndex(FName(*N));
+			BindT[b] = MB[b] != INDEX_NONE ? FAnimationRuntime::GetComponentSpaceTransformRefPose(As->GetRefSkeleton(), MB[b]) * M->GetComponentTransform() : L.BindInGame(R0, b);
+		}
+	}
+	// once per character: how far the rig the animator solves on (FClipLib, TrollRig.csv for the troll) sits from the drawn joints, this frame
+	void RigVsDrawn(FRun& R, const FKnightAnimator& A, const FString& Who, EDo Do, int32 Kind, UPoseableMeshComponent* M, const TArray<int32>& MB)
+	{
+		static TSet<FString> Done;
+		if (!M || Do != DIdle || Done.Contains(Who)) return;
+		Done.Add(Who);
+		for (int32 b = 0; b < B_Count; ++b)
+		{
+			if (MB[b] == INDEX_NONE) { R.Csv += FString::Printf(TEXT("%s,rig vs drawn,%d,no drawn bone,0,0\n"), *Who, b); continue; }
+			const float D = float(FVector::Dist(A.BoneAt(b), M->GetBoneTransform(MB[b]).GetLocation()));
+			UE_LOG(LogTemp, Display, TEXT("JEEBPOSE joints %s %d %s rig %s drawn %s"), *Who, b, *M->GetBoneName(MB[b]).ToString(), *A.BoneAt(b).ToString(), *M->GetBoneTransform(MB[b]).GetLocation().ToString());
+			if (D > 2.f) Fail(R, Who, TEXT("idle (rig)"), FString::Printf(TEXT("joint %d"), b), TEXT("rig joint off drawn joint"), 0, D, TEXT("cm"));
+		}
+	}
+	// the wrist's bend on the drawn bones: Flex > 0 toward the palm, < 0 bent back; Dev sideways
+	void DrawnWrist(const FVector& Fore, const FTransform& Hand, const FVector& ForeB, const FTransform& HandB, const FVector& HoleLocal, float& Flex, float& Dev)
+	{
+		const FVector Al = HandB.InverseTransformVectorNoScale(HandB.GetLocation() - ForeB).GetSafeNormal();
+		const FVector Pm = (HoleLocal - Al * FVector::DotProduct(HoleLocal, Al)).GetSafeNormal();
+		const FVector Sd = FVector::CrossProduct(Al, Pm);
+		const FVector F = Hand.InverseTransformVectorNoScale(Hand.GetLocation() - Fore).GetSafeNormal();
+		Flex = FMath::RadiansToDegrees(FMath::Atan2(-float(FVector::DotProduct(F, Pm)), float(FVector::DotProduct(F, Al))));
+		Dev = FMath::Abs(FMath::RadiansToDegrees(FMath::Atan2(float(FVector::DotProduct(F, Sd)), float(FVector::DotProduct(F, Al)))));
 	}
 
 	struct FScen { EDo Do; int32 Kind; uint8 Who; };
 
-	void RunOne(FRun& R, uint8 Who, EDo Do, int32 Kind, const FVector HingeN[4])
+	void RunOne(FRun& R, uint8 Who, EDo Do, int32 Kind, AActor* Owner)
 	{
 		const bool bTroll = Who == WTroll;
 		FKnightAnimator A(bTroll);
 		if (!A.IsReady()) return;
 		if (Who == WWizard) A.SetWizard();
+		// (the DRAWN mesh: every joint below is read off its component-space bones, never the rig file (TrollRig.csv, which sits up to 11 cm off the troll's drawn joints))
+		if (Owner) A.MakeMesh(Owner, Owner->GetRootComponent());
+		UPoseableMeshComponent* M = A.Mesh();   // (the troll: his own drawn mesh, not the hidden knight mesh carrying the rig pose)
 		const FClipLib& L = bTroll ? FClipLib::GetTroll() : FClipLib::Get();
 		const JeebTune::FValues& V = JeebTune::V();
 		const FString WhoS = WhoName(Who), Scen = DoName[Do];
@@ -93,6 +129,7 @@ namespace
 		TArray<FFr> Frames;
 		const JeebGrip::FGrip* Grip = Do == DBroom || Do == DBroomSprint ? JeebGrip::Find(TEXT("Broom")) : Do == DRockWind || Do == DRockThrow ? JeebGrip::Find(TEXT("TrollRock"))
 			: Do == DSack ? JeebGrip::Find(TEXT("RockSack")) : Do == DTorch ? JeebGrip::Find(TEXT("Torch")) : Kind >= 0 ? JeebGrip::ForKind(Kind, bTroll) : nullptr;
+		TArray<int32> MB; TArray<FTransform> BindT; bool bMap = false; FVector HoleBind[2]; bool bHole[2] = { false, false };
 		int32 Frame = 0;
 		for (float T = 0.f; T < Dur; T += Dt, ++Frame)
 		{
@@ -119,14 +156,17 @@ namespace
 			default: break;
 			}
 			Feet += In.Vel * Dt;
+			In.bShotLog = true;   // (the mesh is posed every frame though nothing renders it)
 			A.Update(Dt, In, Feet, 0.f);
 			if (T < Warm) continue;
 			++R.Frames;
-			const FPose& P = A.PoseNow();
+			if (!bMap) { MapMesh(A, L, bTroll, M, MB, BindT); bMap = true; RigVsDrawn(R, A, WhoS, Do, Kind, M, MB); }
+			auto JT = [&](int32 b) { return M && MB[b] != INDEX_NONE ? M->GetBoneTransform(MB[b]) : A.BoneWorld(b); };
+			auto J = [&](int32 b) { return JT(b).GetLocation(); };
 			// 1) fists on their grips
 			const bool bRightHolds = !In.Stowed() && !In.bSitting && !In.bDrinking && (IsWeaponKind(Kind) && !(IsDrawnBow(Kind) && In.BowMode != 1)) && Do != DRockWind && Do != DRockThrow;
 			const bool bLeftHolds = Do == DTorch || Do == DSack || IsDrawnBow(Kind) || Do == DBroom || Do == DBroomSprint;
-			auto HoleW = [&](int32 Side, FVector* Ax) { FVector a; const FVector H = JeebGrip::HoleInHand(L, Side, &a); const FTransform B = A.BoneWorld(Side == 0 ? RHand : LHand); if (Ax) *Ax = B.TransformVectorNoScale(a).GetSafeNormal(); return B.TransformPosition(H); };
+			auto HoleW = [&](int32 Side, FVector* Ax) { if (bTroll && M) { const FTransform F = Side == 0 ? A.TrollRightFistWorld() : A.TrollLeftFistWorld(); if (Ax) *Ax = F.GetRotation().GetAxisX(); return F.GetLocation(); } FVector a; const FVector H = JeebGrip::HoleInHand(L, Side, &a); const FTransform B = JT(Side == 0 ? RHand : LHand); if (Ax) *Ax = B.TransformVectorNoScale(a).GetSafeNormal(); return B.TransformPosition(H); };
 			if (Do == DBroom || Do == DBroomSprint)
 			{
 				const float Pr = FMath::DegreesToRadians(In.BroomPitch);
@@ -158,7 +198,8 @@ namespace
 			for (int32 s = 0; s < 2; ++s)
 			{
 				if (!(s == 0 ? bRightHolds || Do == DBroom || Do == DBroomSprint || Do == DRockThrow : bLeftHolds)) continue;
-				float Fl, Dv; JeebGrip::WristBend(L, P, s, Fl, Dv);
+				if (!bHole[s]) { HoleBind[s] = JT(s ? LHand : RHand).InverseTransformPosition(HoleW(s, nullptr)); bHole[s] = true; }
+				float Fl, Dv; DrawnWrist(JT(s ? LFore : RFore).GetLocation(), JT(s ? LHand : RHand), BindT[s ? LFore : RFore].GetLocation(), BindT[s ? LHand : RHand], HoleBind[s], Fl, Dv);
 				if (Fl > V.WristFlex) Fail(R, WhoS, Scen, Item, s ? TEXT("wrist flex L") : TEXT("wrist flex R"), Frame, Fl, TEXT("deg"));
 				if (-Fl > V.WristExtend) Fail(R, WhoS, Scen, Item, s ? TEXT("wrist bent back L") : TEXT("wrist bent back R"), Frame, -Fl, TEXT("deg"));
 				if (Dv > V.WristDeviate) Fail(R, WhoS, Scen, Item, s ? TEXT("wrist sideways L") : TEXT("wrist sideways R"), Frame, Dv, TEXT("deg"));
@@ -167,25 +208,22 @@ namespace
 			const TCHAR* HN[4] = { TEXT("elbow backwards L"), TEXT("elbow backwards R"), TEXT("knee backwards L"), TEXT("knee backwards R") };
 			for (int32 j = 0; j < 4; ++j)
 			{
-				FVector Ax; float Deg; Hinge(L, P, HJ[j][0], HJ[j][1], HJ[j][2], Ax, Deg);
-				if (j >= 2)   // (knees by geometry: the knee must sit ahead of the hip-to-ankle line, ahead being the way the toes point)
-				{
-					const FVector Hp = A.BoneAt(HJ[j][0]), Kn = A.BoneAt(HJ[j][1]), Ft = A.BoneAt(HJ[j][2]), Toe = A.BoneAt(j == 2 ? LToe : RToe);
-					const FVector Fwd = FVector::ForwardVector;   // (he faces +X in every scenario; a lifted foot's toes point anywhere)
-					(void)Toe;
-					const FVector Cl = FMath::ClosestPointOnLine(Hp, Ft, Kn);
-					if (Deg > V.HingeBack && FVector::DotProduct(Kn - Cl, Fwd) < 0.f) Fail(R, WhoS, Scen, Item, HN[j], Frame, Deg, TEXT("deg"));
-					continue;
-				}
-				if (!HingeN[j].IsNearlyZero() && Deg > V.HingeBack && FVector::DotProduct(Ax, HingeN[j]) < -0.3f) Fail(R, WhoS, Scen, Item, HN[j], Frame, Deg, TEXT("deg"));
+				// (the middle joint's point off the line from the top joint to the end, in the upper bone's own frame, against the way the front of that bone faced at
+				// the bind pose (his forward): a knee points forward, an elbow back. The other way is bending backwards.)
+				const FTransform Up = JT(HJ[j][0]); const FVector S0 = Up.GetLocation(), Md = J(HJ[j][1]), En = J(HJ[j][2]);
+				const float Deg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(FVector::DotProduct((Md - S0).GetSafeNormal(), (En - Md).GetSafeNormal())), -1.f, 1.f)));
+				const FVector Off = Up.InverseTransformVectorNoScale(Md - FMath::ClosestPointOnLine(S0, En, Md));
+				const FVector Front = BindT[HJ[j][0]].InverseTransformVectorNoScale(FVector::ForwardVector);
+				const float Way = float(FVector::DotProduct(Off, Front)) * (j < 2 ? -1.f : 1.f);
+				if (Deg > V.HingeBack && Way < -0.5f) Fail(R, WhoS, Scen, Item, HN[j], Frame, Deg, TEXT("deg"));
 			}
 			// 3) standing balance (game frame: +X his forward; he faces +X here)
 			if (Standing(Do))
 			{
-				const FVector Hp = A.BoneAt(Hips), Mid = (A.BoneAt(LFoot) + A.BoneAt(RFoot)) * 0.5f;
+				const FVector Hp = J(Hips), Mid = (J(LFoot) + J(RFoot)) * 0.5f;
 				const float Ahead = float(Mid.X - Hp.X);
 				if (FMath::Abs(Ahead) > V.AnkleAhead) Fail(R, WhoS, Scen, Item, Ahead > 0.f ? TEXT("ankles ahead of hips") : TEXT("ankles behind hips"), Frame, Ahead, TEXT("cm"));
-				const float HeadA = float(A.BoneAt(Head).X - A.BoneAt(Spine2).X);
+				const float HeadA = float(J(Head).X - J(Spine2).X);
 				if (HeadA > V.HeadAhead) Fail(R, WhoS, Scen, Item, TEXT("head ahead of chest"), Frame, HeadA, TEXT("cm"));
 			}
 			// 4) fists and the held item inside the body (head, trunk, legs: not the arms' own capsules)
@@ -206,7 +244,7 @@ namespace
 				}
 			}
 			// 5) planted feet (recorded; judged after the scenario, against each foot's own floor)
-			Frames.Add({ { A.BoneAt(LFoot), A.BoneAt(RFoot) } });
+			Frames.Add({ { J(LFoot), J(RFoot) } });
 			for (int32 s = 0; s < 2; ++s) FootMin[s] = FMath::Min(FootMin[s], float(Frames.Last().Foot[s].Z));
 		}
 		if (Do == DBroom || Do == DBroomSprint || Do == DSit) return;   // (no floor under him)
@@ -221,26 +259,9 @@ namespace
 			}
 	}
 
-	// each hinge's natural bending way, learned from every clip's well-bent frames (in the parent bone's frame)
-	void LearnHinges(const FClipLib& L, FVector Out[4])
-	{
-		const int32 HJ[4][3] = { { LArm, LFore, LHand }, { RArm, RFore, RHand }, { LUp, LLeg, LFoot }, { RUp, RLeg, RFoot } };
-		for (int32 j = 0; j < 4; ++j) Out[j] = FVector::ZeroVector;
-		for (const TPair<FString, FClip*>& C : L.Clips)
-			for (int32 f = 0; f < C.Value->NumFrames; f += 2)
-			{
-				FPose P; P.Rot = L.RefRot; P.Hip = L.RefPos[L.Bone[Hips]]; L.Sample(*C.Value, C.Value->Len * f / FMath::Max(1, C.Value->NumFrames - 1), P, false);
-				for (int32 j = 0; j < 4; ++j) { FVector Ax; float Deg; Hinge(L, P, HJ[j][0], HJ[j][1], HJ[j][2], Ax, Deg); if (Deg > 40.f) Out[j] += Ax; }
-			}
-		for (int32 j = 0; j < 4; ++j) Out[j] = Out[j].GetSafeNormal();
-	}
-
-	FString RunAll(const FString& Tag)
+	FString RunAll(const FString& Tag, AActor* Owner)
 	{
 		FRun R;
-		FVector HK[4], HT[4];
-		LearnHinges(FClipLib::Get(), HK);
-		LearnHinges(FClipLib::GetTroll(), HT);
 		TArray<FScen> S;
 		const EDo Loco[] = { DIdle, DWalk, DRun, DSprint, DJab1, DJab2, DBlock };
 		for (int32 K : { int32(K_Sword), int32(K_Axe), int32(K_Pickaxe), int32(K_Spear), int32(K_Broadsword), int32(K_BattleAxe), int32(K_Katana), int32(K_Dagger), int32(K_Crossbow) })
@@ -254,7 +275,7 @@ namespace
 		for (int32 K : { int32(K_Club), int32(K_BoneClub), int32(K_GoblinClub), int32(K_Broadsword) }) for (EDo D : Loco) S.Add({ D, K, WTroll });
 		S.Add({ DIdle, -1, WTroll }); S.Add({ DWalk, -1, WTroll }); S.Add({ DRun, -1, WTroll });
 		S.Add({ DRockWind, K_BoneClub, WTroll }); S.Add({ DRockThrow, K_BoneClub, WTroll }); S.Add({ DSack, K_BoneClub, WTroll }); S.Add({ DTorch, K_BoneClub, WTroll });
-		for (const FScen& Sc : S) RunOne(R, Sc.Who, Sc.Do, Sc.Kind, Sc.Who == WTroll ? HT : HK);
+		for (const FScen& Sc : S) RunOne(R, Sc.Who, Sc.Do, Sc.Kind, Owner);
 		// fingers to the surface: the fist's inner radius against each grip's (no finger bones: knight_fist.py's fixed curl, or the troll's sculpted fist)
 		for (const JeebGrip::FGrip& G : JeebGrip::All())
 		{
@@ -280,17 +301,19 @@ namespace
 	}
 }
 
-void JeebPoseCheck::Run()
+void JeebPoseCheck::Run(UWorld* World)
 {
+	AActor* Owner = World ? World->SpawnActor<AActor>() : nullptr;
+	if (Owner) { USceneComponent* Root = NewObject<USceneComponent>(Owner, TEXT("Root")); Owner->SetRootComponent(Root); Root->RegisterComponent(); }
 #if WITH_EDITOR
 	if (FParse::Param(FCommandLine::Get(), TEXT("GripMeasure"))) JeebGrip::MeasureMeshes();
 #endif
 	IConsoleVariable* Auto = IConsoleManager::Get().FindConsoleVariable(TEXT("jeeb.Grip.Auto"));
 	if (!Auto) return;
 	Auto->Set(0, ECVF_SetByCode);
-	const FString Base = RunAll(TEXT("baseline"));
+	const FString Base = RunAll(TEXT("baseline"), Owner);
 	Auto->Set(1, ECVF_SetByCode);
-	const FString After = RunAll(TEXT("auto"));
+	const FString After = RunAll(TEXT("auto"), Owner);
 	Auto->Set(0, ECVF_SetByCode);
 	FFileHelper::SaveStringToFile(Base + TEXT("\n\n==========\n\n") + After, *(FPaths::ProjectSavedDir() / TEXT("PoseCheck/report.txt")));
 }

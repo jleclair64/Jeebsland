@@ -100,7 +100,7 @@ void AWorldTerrain::BeginPlay()
 	Super::BeginPlay();
 	BuildLand();
 	if (FParse::Param(FCommandLine::Get(), TEXT("JagScan"))) { JeebJagScan::Run(); FPlatformMisc::RequestExit(false); return; }   // (the ground's creases, then quit: JagScan.cpp)
-	if (FParse::Param(FCommandLine::Get(), TEXT("PoseCheck"))) { JeebPoseCheck::Run(); FPlatformMisc::RequestExit(false); return; }   // (every pose measured, then quit: PoseCheck.cpp)
+	if (FParse::Param(FCommandLine::Get(), TEXT("PoseCheck"))) { JeebPoseCheck::Run(GetWorld()); FPlatformMisc::RequestExit(false); return; }   // (every pose measured, then quit: PoseCheck.cpp)
 	if (!IsNetMode(NM_DedicatedServer)) BuildWater();
 	else SetActorTickEnabled(false);
 }
