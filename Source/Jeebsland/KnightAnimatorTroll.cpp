@@ -1114,8 +1114,8 @@ void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
 // him is stretched by the same Mul, it keeps pace with the ground at the slower rate. Where the planted (lower) foot would then be out of
 // the leg's reach, his hips sink a little (at most TrollStrideDrop cm, eased) so it still bears his weight: the bounding run of a heavy
 // body. Looks only. Mesh space: +X his left, +Y ahead, +Z up; DirM the way he goes, flat and unit.
-static TAutoConsoleVariable<float> CVarTrollFootLock(TEXT("jeeb.Troll.FootLock"), 18.f,
-	TEXT("The troll's planted-foot lock: how far (cm) the pinned foot may stray from the clip's own foot before it lets go. 0: off."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTrollFootLock(TEXT("jeeb.Troll.FootLock"), 1.f,
+	TEXT("The troll's planted-foot lock from the clips' contact curves: 1 on, 0 off (or -TrollFootLock=0 on the command line)."), ECVF_Default);
 
 void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, float Speed, float Dt)
 {
@@ -1149,31 +1149,47 @@ void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, floa
 		L.ReachTo(B, RUp, RLeg, RFoot, Want[1], FVector(-0.2f, 1.f, 0.2f));
 		for (int32 i = 0; i < 2; ++i) { FQuat Q; BonePos(B, Feet[i], &Q); TurnInMesh(B, Feet[i], FootQ[i] * Q.Inverse()); }
 	}
-	// The planted-foot lock (2026-12-06, pose check: planted feet slid up to 414 cm/s at touch-down and push-off, where the clip's foot
-	// meets the ground faster or slower than the ground goes by). Each foot, when it comes down as the lower one (clearly below the other),
-	// is pinned where it is (full weight at once, so no jump) and the pin is carried back under him at exactly the ground speed; the leg
-	// reaches for it. When the foot lifts or the pin strays past jeeb.Troll.FootLock cm from the clip's own foot, the pin eases out over
-	// about a tenth of a second (no pop). Looks only, like the stride above.
+	// The planted-foot lock (2026-12-06, pose check: planted feet slid up to 414 cm/s). Contact comes from the clips themselves: each clip's
+	// per-frame foot contact (FClip::ContactL/R, measured once at load), mixed at this phase (TrollContact). While a foot is in contact its
+	// place is pinned where it is shown and carried back under him at exactly the ground speed; the leg reaches for it. At lift-off the pin's
+	// offset from the clip's foot is kept and blended away over the first half of the swing (in the air), so the foot never snaps and is on the
+	// clip's own path again before it lands. jeeb.Troll.FootLock 0 (or -TrollFootLock=0) turns it off. Looks only, like the stride above.
 	{
-		const float MaxOff = CVarTrollFootLock.GetValueOnAnyThread();
+		static float CmdLock = -1.f;
+		static const bool bCmd = FParse::Value(FCommandLine::Get(), TEXT("TrollFootLock="), CmdLock);
+		const bool bOn = (bCmd ? CmdLock : CVarTrollFootLock.GetValueOnAnyThread()) > 0.f;
 		const int32 FB[2] = { LFoot, RFoot }, UB[2] = { LUp, RUp }, MB[2] = { LLeg, RLeg };
-		FQuat FQ[2];
-		const FVector FP[2] = { BonePos(B, LFoot, &FQ[0]), BonePos(B, RFoot, &FQ[1]) };
-		const int32 Lo = FP[0].Z <= FP[1].Z ? 0 : 1;
-		const bool bDown = MaxOff > 0.f && Speed > 30.f && FMath::Abs(float(FP[0].Z - FP[1].Z)) > 3.f;
+		const float SwingT = 0.5f / FMath::Max(TrollCycleRate, 0.2f);
 		for (int32 s = 0; s < 2; ++s)
 		{
-			const bool bPlant = bDown && s == Lo;
-			if (bPlant && !TrollLocked[s]) { TrollLocked[s] = true; TrollLockAt[s] = FP[s]; TrollLockW[s] = 1.f; }
-			else if (TrollLocked[s] || TrollLockW[s] > 0.f) TrollLockAt[s] -= DirM * Speed * Dt;
-			TrollLockAt[s].Z = FP[s].Z;
-			const float Off = float(FVector::Dist2D(TrollLockAt[s], FP[s]));
-			if (!bPlant || Off > MaxOff) { TrollLocked[s] = bPlant; TrollLockW[s] = FMath::Max(TrollLockW[s] - Dt * 10.f, 0.f); }
-			if (TrollLockW[s] > 0.001f)
+			FQuat FQ;
+			const FVector FP = BonePos(B, FB[s], &FQ);
+			const float OtherZ = float(BonePos(B, FB[1 - s]).Z);   // (also down whenever it is clearly the lower foot: the clips' right-foot contact ran short of where the right foot carries him)
+			const bool bContact = bOn && Speed > 30.f && (TrollContact[s] > 0.5f || float(FP.Z) < OtherZ - 3.f);
+			FVector Goal = FP;
+			if (bContact)
 			{
-				const float A = FMath::SmoothStep(0.f, 1.f, TrollLockW[s]);
-				L.ReachTo(B, UB[s], MB[s], FB[s], FMath::Lerp(FP[s], TrollLockAt[s], A), FVector(s ? -0.2f : 0.2f, 1.f, 0.2f));
-				FQuat Q; BonePos(B, FB[s], &Q); TurnInMesh(B, FB[s], FQ[s] * Q.Inverse());
+				if (!TrollLocked[s])   // (touch-down: pinned where it is shown, any lift-off offset still left included, so no jump)
+				{
+					const float A = TrollLiftT[s] < SwingT ? 1.f - FMath::SmoothStep(0.f, 1.f, TrollLiftT[s] / SwingT) : 0.f;
+					TrollLockAt[s] = FP + TrollLiftOff[s] * A;
+					TrollLocked[s] = true;
+				}
+				else TrollLockAt[s] -= DirM * Speed * Dt;
+				TrollLockAt[s].Z = FP.Z;
+				Goal = TrollLockAt[s];
+			}
+			else
+			{
+				if (TrollLocked[s]) { TrollLocked[s] = false; TrollLiftOff[s] = TrollLockAt[s] - FP; TrollLiftOff[s].Z = 0.f; TrollLiftT[s] = 0.f; }
+				if (!bOn || Speed <= 30.f) TrollLiftT[s] = 9.f;
+				TrollLiftT[s] += Dt;
+				if (TrollLiftT[s] < SwingT) Goal = FP + TrollLiftOff[s] * (1.f - FMath::SmoothStep(0.f, 1.f, TrollLiftT[s] / SwingT));
+			}
+			if (FVector::DistSquared(Goal, FP) > 0.01f)
+			{
+				L.ReachTo(B, UB[s], MB[s], FB[s], Goal, FVector(s ? -0.2f : 0.2f, 1.f, 0.2f));
+				FQuat Q; BonePos(B, FB[s], &Q); TurnInMesh(B, FB[s], FQ * Q.Inverse());
 			}
 		}
 	}

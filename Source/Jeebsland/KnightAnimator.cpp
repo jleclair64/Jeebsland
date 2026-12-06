@@ -310,6 +310,8 @@ void FClipLib::Measure(FClip& C)
 		if (R[f].Z < MinR + 3.f && R[f + 1].Z < MinR + 3.f) V.Add(FVector2D(R[f + 1] - R[f]).Size() / Df);
 	}
 	if (V.Num()) { V.Sort(); C.FootSpeed = V[V.Num() / 2]; }
+	C.ContactL.SetNum(C.NumFrames); C.ContactR.SetNum(C.NumFrames);
+	for (int32 f = 0; f < C.NumFrames; ++f) { C.ContactL[f] = L[f].Z < MinL + 5.f ? 1 : 0; C.ContactR[f] = R[f].Z < MinR + 5.f ? 1 : 0; }   // (5 cm: at 3 the touch-down frames slid before the lock caught them)
 }
 
 // Content/Data/KnightMoves.csv: Move,Clip,ClipStart,ClipHit,ClipFollow,ClipEnd,LegsFull,Blend,HipLock,SpineKeep
@@ -460,6 +462,7 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 			const FVector Lv = In.Rot.UnrotateVector(FVector(V.X, V.Y, 0.f));
 			if (Speed > 1.f) { DirF = Lv.X / Speed; DirR = Lv.Y / Speed; }
 			bLocoHand = false;
+			TrollLocked[0] = TrollLocked[1] = false; TrollLiftT[0] = TrollLiftT[1] = 9.f;   // (no stale foot pin from the last time he moved)
 		}
 	}
 	// the arms: what he holds
@@ -574,6 +577,20 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 	// In the air nothing pushes on the ground, so the legs have no stride to keep up with: they carry on at half their pace and settle back on landing (owner, 2026-11-05; 50% more on 2026-11-06)
 	AirLegs = FMath::FInterpTo(AirLegs, In.bFalling ? 0.5f : 1.f, Dt, In.bFalling ? 9.f : 14.f);
 	Phase = FMath::Fmod(Phase + Rate * AirLegs * Dt, 1.f);
+	// (2026-12-06) each foot's ground contact at this phase, from the clips' measured contact curves (FClip::ContactL/R), mixed like the pose:
+	// the troll's planted-foot lock pins a foot while this is over a half (TrollStride)
+	if (L.bTroll)
+	{
+		float CW[2] = { 0.f, 0.f }, Tot = 0.f;
+		for (int32 i = 0; i < 9; ++i)
+			if (Use[i] && W[i] > 0.001f && Use[i]->ContactL.Num() == Use[i]->NumFrames && Use[i]->NumFrames > 1)
+			{
+				const int32 f = FMath::Clamp(FMath::RoundToInt(PhaseTime(*Use[i], Phase) / FMath::Max(Use[i]->Len, 0.01f) * (Use[i]->NumFrames - 1)), 0, Use[i]->NumFrames - 1);
+				CW[0] += W[i] * Use[i]->ContactL[f]; CW[1] += W[i] * Use[i]->ContactR[f]; Tot += W[i];
+			}
+		TrollContact[0] = Tot > 0.f ? CW[0] / Tot : 0.f; TrollContact[1] = Tot > 0.f ? CW[1] / Tot : 0.f;
+		TrollCycleRate = Rate * AirLegs;
+	}
 
 	for (int32 i = 0; i < 9; ++i)
 		if (Use[i] && W[i] > 0.001f)
