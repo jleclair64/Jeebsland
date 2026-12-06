@@ -274,42 +274,58 @@ def build_ground(grass_tex, dirt_tex, rock_tex, patches):
     # colour from 25 to 90 m. Now it fades to the same photo laid 5x larger (no fine repeat to show) half-mixed with RockFar, and at
     # every distance steep faces get large-scale structure: horizontal strata (two band noises stretched along the wall, unrelated
     # sizes), dark vertical gullies, warmer and cooler stretches, lighter upward faces and a little lichen on ledges.
-    wall_u = g.mask(side_uv, True, False)
-    wall_far = g.append(g.mul(g.addn(g.mask(wp, True, False), g.mask(g.mask(wp, False, True), True, False)), 0.7071), wz)   # (one coordinate along the wall for every face, as the beds below)
-    big_pic = rock_picture(g, rock_tex, g.mul(g.add(wall_far, 4409.0), 1.0 / 2300.0))
-    rock = g.lerp(rock, g.lerp(palette.colour(mat, "RockFar"), big_pic, g.c(0.55)), g.ramp(depth, 2500.0, 9000.0))
     # (2026-11-25, the sea cliffs: on a wall 40 m high and hundreds of metres long the old streaks showed their repeat, a dark stripe
     # every 3.8 m and a bed every 7 m. The beds now dip a little along the wall and undulate (their height is bent by a 29 m noise), in
     # three thicknesses at unrelated sizes; the gullies are two samplings 23 m and 8.7 m wide, so neither lines up into a rhythm.)
     # (the beds and gullies are laid by one coordinate along the wall whichever way a face looks, x + y: with the face's own x or y they
     # jumped at every corner of the stepped sea cliffs, and neighbouring faces read as a checkerboard)
-    wall_d = g.mul(g.addn(g.mask(wp, True, False), g.mask(g.mask(wp, False, True), True, False)), 0.7071)
-    bend = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 2713.0), 1.0 / 2900.0), g.mul(wz, 1.0 / 2900.0))), True, False)
     # (second pass, 2026-11-25: the beds still read as ruler-straight stripes. They now roll by up to 4 m over 30 m and by half a metre
     # over 7 m, break at faults (two samplings cut to hard edges along the wall: the beds step up or down by up to 3.5 m and 1.5 m
     # across them), and each bed lenses out within 20 to 50 m instead of running 90 m unchanged.)
-    bend2 = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, -941.0), 1.0 / 730.0), g.mul(g.add(wz, 190.0), 1.0 / 1100.0))), True, False)
-    fault_a = g.ramp(g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 6007.0), 1.0 / 6100.0), g.mul(wz, 1.0 / 23000.0))), True, False), 0.49, 0.51)
-    fault_b = g.ramp(g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, -2203.0), 1.0 / 2700.0), g.mul(g.add(wz, 900.0), 1.0 / 17000.0))), True, False), 0.47, 0.49)
-    bed = g.addn(g.addn(wz, g.mul(wall_d, 0.05)), g.mul(g.add(bend, -0.5), 800.0))
-    bed = g.addn(g.addn(bed, g.mul(g.add(bend2, -0.5), 110.0)), g.addn(g.mul(fault_a, 350.0), g.mul(fault_b, -150.0)))
-    band1 = g.mask(g.tex(patches, g.append(g.mul(wall_d, 1.0 / 5200.0), g.mul(bed, 1.0 / 1700.0))), True, False)
-    band2 = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 3331.0), 1.0 / 2900.0), g.mul(g.add(bed, 77.0), 1.0 / 730.0))), True, False)
-    band3 = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 517.0), 1.0 / 1300.0), g.mul(g.add(bed, 311.0), 1.0 / 290.0))), True, False)
-    gully_a = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 1201.0), 1.0 / 2300.0), g.mul(wz, 1.0 / 9000.0))), True, False)
-    gully_b = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, -777.0), 1.0 / 870.0), g.mul(g.add(wz, 500.0), 1.0 / 6100.0))), True, False)
-    gully = g.addn(g.mul(gully_a, 0.6), g.mul(gully_b, 0.4))
     # (2026-11-28, Silver Point's 170 m cliff: the gullies ran its whole height as long vertical stripes. A third sampling, 11 m along and
     # 14 m up, and a turned one, fill them in here and there, so each gully runs 10 to 30 m and ends)
-    gully_c = g.mask(g.tex(patches, g.append(g.mul(g.add(g.addn(wall_d, g.mul(wz, 0.35)), 4321.0), 1.0 / 1100.0), g.mul(g.add(wz, -2600.0), 1.0 / 1400.0))), True, False)
-    gully = g.lerp(g.c(0.75), gully, g.ramp(gully_c, 0.3, 0.6))
+    # (2026-12-05, owner: "weird lines inside the caves on the walls ... on the sides of the mountains too". The beds, gullies and the
+    # far photo were laid by ONE coordinate along every wall, x + y. On any face running along x = -y (a cave wall, a stretch of the
+    # mountain) that coordinate stands still, so every noise and the photo smeared into long thin stripes across the face. Now each is
+    # read twice, along x and along y, and the two are blended by which way the face looks (triplanar on the walls): a face looking
+    # along x takes the y reading and the reverse, soft in between, so no face sees a stretched reading and corners do not jump.)
+    face_x = g.ramp(g.subn(nx, ny), -0.3, 0.3)   # 1: the face looks along x (read along y); 0: along y (read along x)
+
+    def wall_marks(wall_d, salt):
+        wall_far = g.append(wall_d, wz)
+        big_pic = rock_picture(g, rock_tex, g.mul(g.add(wall_far, 4409.0 + salt), 1.0 / 2300.0))
+        wall_d = g.add(wall_d, salt)
+        bend = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 2713.0), 1.0 / 2900.0), g.mul(wz, 1.0 / 2900.0))), True, False)
+        bend2 = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, -941.0), 1.0 / 730.0), g.mul(g.add(wz, 190.0), 1.0 / 1100.0))), True, False)
+        fault_a = g.ramp(g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 6007.0), 1.0 / 6100.0), g.mul(wz, 1.0 / 23000.0))), True, False), 0.49, 0.51)
+        fault_b = g.ramp(g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, -2203.0), 1.0 / 2700.0), g.mul(g.add(wz, 900.0), 1.0 / 17000.0))), True, False), 0.47, 0.49)
+        bed = g.addn(g.addn(wz, g.mul(wall_d, 0.05)), g.mul(g.add(bend, -0.5), 800.0))
+        bed = g.addn(g.addn(bed, g.mul(g.add(bend2, -0.5), 110.0)), g.addn(g.mul(fault_a, 350.0), g.mul(fault_b, -150.0)))
+        band1 = g.mask(g.tex(patches, g.append(g.mul(wall_d, 1.0 / 5200.0), g.mul(bed, 1.0 / 1700.0))), True, False)
+        band2 = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 3331.0), 1.0 / 2900.0), g.mul(g.add(bed, 77.0), 1.0 / 730.0))), True, False)
+        band3 = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 517.0), 1.0 / 1300.0), g.mul(g.add(bed, 311.0), 1.0 / 290.0))), True, False)
+        gully_a = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, 1201.0), 1.0 / 2300.0), g.mul(wz, 1.0 / 9000.0))), True, False)
+        gully_b = g.mask(g.tex(patches, g.append(g.mul(g.add(wall_d, -777.0), 1.0 / 870.0), g.mul(g.add(wz, 500.0), 1.0 / 6100.0))), True, False)
+        gully = g.addn(g.mul(gully_a, 0.6), g.mul(gully_b, 0.4))
+        gully_c = g.mask(g.tex(patches, g.append(g.mul(g.add(g.addn(wall_d, g.mul(wz, 0.35)), 4321.0), 1.0 / 1100.0), g.mul(g.add(wz, -2600.0), 1.0 / 1400.0))), True, False)
+        gully = g.lerp(g.c(0.75), gully, g.ramp(gully_c, 0.3, 0.6))
+        strata = g.lerpc(0.68, 1.3, g.ramp(g.addn(g.addn(g.mul(band1, 0.45), g.mul(band2, 0.35)), g.mul(band3, 0.2)), 0.36, 0.64))
+        beds = g.lerp(g.c3((1.2, 1.06, 0.86)), g.c3((0.96, 1.0, 1.06)), g.ramp(band2, 0.35, 0.65))
+        gullies = g.lerpc(0.8, 1.0, g.ramp(gully, 0.25, 0.5))
+        return big_pic, g.muln(g.muln(beds, strata), gullies), band2
+
+    wx = g.mask(wp, True, False)
+    wy = g.mask(g.mask(wp, False, True), True, False)
+    pic_a, marks_a, b2_a = wall_marks(wx, 0.0)
+    pic_b, marks_b, b2_b = wall_marks(wy, 1733.0)
+    big_pic = g.lerp(pic_a, pic_b, face_x)
+    marks = g.lerp(marks_a, marks_b, face_x)
+    band2 = g.lerp(b2_a, b2_b, face_x)
+    rock = g.lerp(rock, g.lerp(palette.colour(mat, "RockFar"), big_pic, g.c(0.55)), g.ramp(depth, 2500.0, 9000.0))
     tone = g.mask(g.tex(patches, g.mul(g.add(xy, -6131.0), 1.0 / 6500.0)), True, False)
-    strata = g.lerpc(0.68, 1.3, g.ramp(g.addn(g.addn(g.mul(band1, 0.45), g.mul(band2, 0.35)), g.mul(band3, 0.2)), 0.36, 0.64))
-    beds = g.lerp(g.c3((1.2, 1.06, 0.86)), g.c3((0.96, 1.0, 1.06)), g.ramp(band2, 0.35, 0.65))   # warm ochre beds between cooler grey ones (the Cliffs of Moher)
-    gullies = g.lerpc(0.8, 1.0, g.ramp(gully, 0.25, 0.5))
     warmcool = g.lerp(g.c3((1.08, 1.0, 0.9)), g.c3((0.92, 0.97, 1.05)), tone)
     wall = g.ramp(g.one(unreal.MaterialExpressionOneMinus, nz), 0.35, 0.6)   # only on steep faces, not gentle stony ground
-    shaped = g.muln(g.muln(g.muln(g.muln(rock, strata), gullies), warmcool), beds)
+    shaped = g.muln(g.muln(rock, marks), warmcool)
     shaped = g.muln(shaped, g.lerpc(1.0, 1.18, g.ramp(nz, 0.25, 0.6)))
     rock = g.lerp(rock, shaped, wall)
     lichen = g.muln(g.muln(g.ramp(nz, 0.2, 0.45), g.ramp(band2, 0.55, 0.75)), wall)
