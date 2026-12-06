@@ -68,7 +68,8 @@ bool AKnightCharacter::NearTrader(uint8 InRole) const
 {
 	for (TActorIterator<ANpc> It(GetWorld()); It; ++It)
 	{
-		if (static_cast<uint8>(It->GetRole()) == InRole && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 800.f) return true;
+		if (static_cast<uint8>(It->GetRole()) == InRole && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 800.f
+			&& FMath::Abs(It->GetActorLocation().Z - GetActorLocation().Z) < 400.f) return true;   // (2026-12-06: never a keeper in a step-through room high above, or from it)
 	}
 	// Oak Hill's shop counters (no shopkeepers there yet): the same range from the counter, worked out from the town's fixed plan
 	// on the server itself (OakHill.h), never from anything the player sent
