@@ -60,7 +60,9 @@ struct FQuestTestDriver
 		float& Next = NextAt.FindOrAdd(C);
 		if (C->TestClock < Next) return;
 		auto Wait = [&](float S) { Next = C->TestClock + S; };
-		auto Step = [&](const TCHAR* What) { Log(FString::Printf(TEXT("[%d] %s ->%s"), C->TestStage, What, *State(C))); ++C->TestStage; Wait(1.f); };
+		static float AcceptWait = 40.f, StepGap = 1.f;   // (-QuestTestWait=: how long the accept may take, e.g. while the client builds the world; -QuestTestGap=: seconds between steps, so a client can watch each one: Tools/qhud_net.sh)
+		static bool bArgs = false; if (!bArgs) { bArgs = true; FParse::Value(FCommandLine::Get(), TEXT("QuestTestWait="), AcceptWait); FParse::Value(FCommandLine::Get(), TEXT("QuestTestGap="), StepGap); }
+		auto Step = [&](const TCHAR* What) { Log(FString::Printf(TEXT("[%d] %s ->%s"), C->TestStage, What, *State(C))); ++C->TestStage; Wait(StepGap); };
 		const FName Kindling(TEXT("Kindling"));
 		switch (C->TestStage)
 		{
@@ -70,7 +72,7 @@ struct FQuestTestDriver
 			Log(FString::Printf(TEXT("server start: a new character at %s; waiting for the client's accept"), *C->GetOwner()->GetActorLocation().ToString()));
 			C->TestStage = 1; return;
 		case 1:
-			if (!C->Find(Kindling) && C->TestClock < 40.f) return;
+			if (!C->Find(Kindling) && C->TestClock < AcceptWait) return;
 			if (!C->Find(Kindling)) { Log(TEXT("FAIL: the client's accept never arrived; taking it here")); MoveBeside(C, TEXT("Marta")); C->DoQuest(UQuestComponent::EOp::Accept, Kindling); }
 			else Log(TEXT("PASS: the client's request (ServerQuest Accept Kindling) arrived and was accepted"));
 			Step(TEXT("Kindling accepted")); return;

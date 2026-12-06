@@ -450,7 +450,9 @@ void AKnightHUD::QuestShotSequence(AKnightCharacter* Knight)
 	if (bLog && Qc && GetWorld())   // (online check: what this player's screen would show, every 5 s)
 	{
 		static double Last = 0.0;
-		if (FPlatformTime::Seconds() - Last > 5.0)
+		static double LastTick = -100.0;
+		if (QuestTickAt != LastTick) { LastTick = QuestTickAt; if (QuestTickAt > 0.0) UE_LOG(LogTemp, Log, TEXT("JEEBQHUD tick %s: \"%s\" (the tracker shows it ticked)"), *QuestTickKey.ToString(), *QuestTickText); }
+		if (FPlatformTime::Seconds() - Last > 2.0)
 		{
 			Last = FPlatformTime::Seconds();
 			const FQuestProgress* P = Qc->Find(Qc->GetTracked());
@@ -476,7 +478,11 @@ void AKnightHUD::QuestShotSequence(AKnightCharacter* Knight)
 		{
 			Qc->Quests = { Prog(TEXT("Kindling"), 1, 0, true), Prog(TEXT("Hearth"), 1, 0, false), Prog(TEXT("Sparring"), 0, 1, false), Prog(TEXT("CaveTroll"), 0, 0, false) };
 			Qc->Tracked = TEXT("Hearth");
-			if (USkillComponent* Sk = Knight->GetSkills()) Sk->AddItem(EItemType::TinOre, 3);
+			if (USkillComponent* Sk = Knight->GetSkills())   // (the test kit fills the pack: AddItem then fails and the step reads 0/6, as the first pictures did; take the last slot instead)
+			{
+				if (!Sk->AddItem(EItemType::TinOre, 3) && Sk->Slots.Num() > 0) Sk->Slots.Last() = FInvSlot(JeebItems::MaterialId(EItemType::TinOre), 3);
+				UE_LOG(LogTemp, Log, TEXT("JEEBQHUD tin ore in the pack: %d"), Sk->CountItem(JeebItems::MaterialId(EItemType::TinOre)));
+			}
 		}
 		else if (Want == 1) { for (FQuestProgress& P : Qc->Quests) if (P.Key == TEXT("Hearth")) P.Step = 2; }
 		else if (Want == 2) Qc->Tracked = TEXT("CaveTroll");
