@@ -715,10 +715,10 @@ void ATownLife::Build()
 		if (!Probe.bOk) return false;
 		// (2026-12-06, Docs/InteriorsPlan.md phase 2) a shop with a step-through room: its keeper stands inside it, behind the room's counter
 		// (its KEEPER row), on the room's floor high over the street. Trading still goes by NearTrader's flat distance to the keeper.
-		if (Town == ETown::OakHill)
+		if (Town == ETown::OakHill || Town == ETown::Silver || Town == ETown::Steele)   // (2026-12-06: the wizard and troll shops with rooms too; their rooms are named SP_<Place> and SC_<Place>)
 		{
 			FVector KW; float KY = 0.f;
-			if (AHouseInterior::KeeperSpot(Map.W, Place, KW, KY))
+			if (AHouseInterior::KeeperSpot(Map.W, Town == ETown::Silver ? TEXT("SP_") + Place : Town == ETown::Steele ? TEXT("SC_") + Place : Place, KW, KY))
 			{
 				Out = Probe; Out.At = FVector2D(KW); Out.Yaw = KY; Out.bStall = false; Out.bRoom = true;
 				Out.TopZ = KW.Z - JeebLife::DrawnGround(KW.X, KW.Y);

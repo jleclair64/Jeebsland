@@ -55,6 +55,13 @@ public:
 	bool IsRoomLoaded() const { return bLoaded; }
 	// Set by ATownLabTown before FinishSpawning: which house this is
 	FString PlotId;
+	// (2026-12-06, wizard and troll rooms) the room list to read, Content/Data/Interior_<RoomFile>.csv; empty: the PlotId's own. Buildings share a design this way
+	FString RoomFile;
+	// (2026-12-06) A step-through room for a building drawn outside ATownLabTown (Silver Point, the roadside houses, Steele Creek). Id is the room's
+	// own name (SP_Store, SR3, SC_House1), File its list (a trailing * picks one of File_A, File_B ... that exist, by the Id), Model the building's
+	// JeebOakHill::Models() row (its painted door: PaintedDoorX), Centre and Yaw where it stands, Scale its drawn scale. Null: no list, or the
+	// model's door is not measured. Spawned on every machine, as ATownLabTown spawns the Oak Hill ones.
+	static AHouseInterior* SpawnPortal(AActor* Owner, const FString& Id, const FString& File, const TCHAR* Model, const FVector2D& Centre, float Yaw, float Scale);
 	// (2026-12-06, interiors plan proof, Docs/InteriorsPlan.md option b) a RuneScape-style room: the house in town stays a closed shell,
 	// this room floats PortalLift cm straight above it, out of sight; E at the shell's front door (PortalOuter, on the street) puts
 	// him inside the room's door, E at the room's door puts him back on the street. The server moves him (EInvOp::HouseDoor); the

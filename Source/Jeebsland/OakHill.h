@@ -659,7 +659,10 @@ namespace JeebOakHill
 	{
 		static const struct { const TCHAR* M; float X; } T[] = {
 			{ TEXT("OakHillCornerHouse"), -130.f }, { TEXT("OakHillStore"), -124.f }, { TEXT("OakHillPotionShop"), -62.f },
-			{ TEXT("OakHillBank"), 0.f }, { TEXT("OakHillSmith"), 360.f }, { TEXT("OakHillTownHall"), 18.f }, { TEXT("OakHillChurch"), 6.f } };
+			{ TEXT("OakHillBank"), 0.f }, { TEXT("OakHillSmith"), 360.f }, { TEXT("OakHillTownHall"), 18.f }, { TEXT("OakHillChurch"), 6.f },
+			// (2026-12-06, wizard and troll rooms: Tools/door_front.py, front renders with a ruler in the game X; the smithy has a wide forge arch, the broom shop none measured)
+			{ TEXT("SilverHome"), 0.f }, { TEXT("SilverPetShop"), 5.f }, { TEXT("SilverCrystalShop"), 190.f }, { TEXT("SilverWandShop"), -85.f },
+			{ TEXT("SilverStore"), -5.f }, { TEXT("SilverPotionShop"), 5.f }, { TEXT("SilverSmith"), 40.f }, { TEXT("TrollHut"), 0.f }, { TEXT("TrollBrewHut"), 0.f } };
 		for (const auto& E : T) if (Model && FCString::Strcmp(Model, E.M) == 0) { OutX = E.X; return true; }
 		return false;
 	}

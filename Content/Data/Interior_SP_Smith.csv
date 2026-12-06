@@ -1,0 +1,71 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# SP_Smith: Torvald Emberhand's smithy: the forge in the hearth, enchanted blades and shields on the walls, a workbench of runes, the counter. Written by Tools/interior_rooms.py (edit there and run it again; no build needed). AHouseInterior, HouseInterior.h.
+# X along the house's long side, +Y out of the door, Z from the floor, cm. Room X -455..495, Y -315..230, 270 high; door X -49..103.
+ROOM,-455,-315,0,,,,495,230,270
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-455,230,-7,0,0,0,0.95,0.545,1,1,1
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-455,-315,280,0,0,180,0.95,0.545,1,1,1
+# --- walls: front (door side; the lintel 1 cm in front and 4 cm down over the doorway lining), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-455,242.5,0,0,0,0,1.015,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-252,242.5,0,0,0,0,1.015,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,103,242.5,0,0,0,0,0.98,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,299,242.5,0,0,0,0,0.98,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-53,241.5,222,0,0,0,0.79,0.5,0.16,0,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,495,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_002,305,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,115,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-75,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-265,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-467.5,-315,0,90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-467.5,-133.3,0,90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-467.5,48.3,0,90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,507.5,230,0,-90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,507.5,48.3,0,-90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,507.5,-133.3,0,-90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Slate
+# --- beams across the ceiling and corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-300,-315,258,90,-90,0,1,1,2.725,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-80,-315,258,90,-90,0,1,1,2.725,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,140,-315,258,90,-90,0,1,1,2.725,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,340,-315,258,90,-90,0,1,1,2.725,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-445,-305,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,485,-305,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-445,220,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,485,220,0,0,0,0,1,1,0.9,0,0
+# --- the hearth (west end, under the chimney): stone back, timber jambs and mantle, logs and fire
+/Game/TownDecor/SM_WallStone,-436,-50,0,90,0,0,1,0.5,1.05,1,0
+/Game/TownDecor/SM_WallStone,-445,-50,124,90,0,0,0.75,0.35,1.25,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-385,-130,0,0,0,0,3.5,2,0.42,1,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-385,30,0,0,0,0,3.5,2,0.42,1,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-350,-150,126,90,-90,0,1.3,1.3,1,0,0
+/Game/TownDecor/SM_Firewood,-385,-50,0,90,0,0,0.7,0.7,0.7,0,0
+/Game/TownDecor/SM_TorchBlazingFlame,-385,-50,-22,0,0,0,1,1,1,0,0
+FIRE,-300,-50,88,,,,,,,0,0,420,800
+/Game/Medieval_Tavern/Meshes/Modular/SM_Bar_001,100,-90,3,0,0,0,1,1,0.92,1,0
+/Game/Props/SM_Sword,125,-92,178.1,-6.4,0,0,1,1,1,0,0
+/Game/Props/SM_Axe,207.6,-98.3,167.2,-39.9,0,0,1,1,1,0,0
+/Game/Props/SM_Club,274.9,-92.3,203.7,35.7,0,0,1,1,1,0,0
+KEEPER,200,-262,3,90
+/Game/Props/SM_ShieldKite,-190,-314.5,185.9,90,0,0,1.3,1.3,1.3,0,0
+/Game/Props/SM_Sword,-245,-312.1,204.9,90,0,0,1,1,1,0,0
+/Game/Props/SM_Sword,-135,-312.1,204.9,90,0,0,1,1,1,0,0
+/Game/Props/SM_Axe,-27.2,-309.8,235.3,0,0,0,1.3,1.3,1.3,0,0
+/Game/Props/SM_Pickaxe,19.7,-310.2,236.8,90,0,0,1.2,1.2,1.2,0,0
+/Game/Props/SM_Bow,400,-309.9,176.6,0,0,0,1,1,1,0,0
+/Game/Props/SM_Longbow,400,-311.5,140.8,0,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chest_001,-190,-274.9,3,0,0,0,1,1,1,1,0
+/Game/Props/SM_ShieldTower,465.8,-161.9,193.7,90,0,0,1.3,1.3,1.3,0,0
+/Game/Props/SM_ShieldRound,467.2,-4.8,180.3,90,0,0,1.3,1.3,1.3,0,0
+/Game/Props/SM_ShieldRound,467.2,95.2,180.3,90,0,0,1.3,1.3,1.3,0,0
+/Game/TownDecor/SM_LogStackSmall,-415.3,104.7,3.7,-90,0,0,0.7,0.7,0.7,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Barrel_003,-414.4,190,3,-90,0,0,1,1,1,1,0
+/Game/TownDecor/SM_ButcherBlock,-260,-109.9,3.3,90,0,0,0.85,0.85,0.85,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_008,-267.7,-114.3,80.1,30,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_009,-252.4,-92.9,79.9,-40,0,0,1,1,1,0,0
+/Game/Interior/AlchemyTable/SM_Int_AlchemyTable,445,30,3,90,0,0,1,1,1,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Barrel_001,449.3,160,3,90,0,0,0.7,0.7,0.7,1,0
+/Game/TownDecor/SM_Crate,200.6,194,2.9,180,0,0,0.8,0.8,0.8,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Box_001,300,191.8,3,180,0,0,0.7,0.7,0.7,1,0
+/Game/TownDecor/SM_FirewoodRack,-239.9,204.3,3.1,180,0,0,0.8,0.8,0.8,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,-120,230,191.6,180,0,0,1,1,1,0,0,110,300
+/Game/Interior/Candlesticks/SM_Int_Candlesticks,0,0,218,0,0,0,1,1,1,0,0,90,300
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,40,-20,265,0,0,0,0.45,0.45,0.45,0,0,240,650

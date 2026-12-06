@@ -5,6 +5,7 @@
 #include "SilverPoint.h"
 #include "RoadHouses.h"
 #include "SilverClock.h"
+#include "HouseInterior.h"
 #include "Terrain.h"
 #include "WorldTerrain.h"
 #include "ProceduralMeshComponent.h"
@@ -330,6 +331,8 @@ void AOpenWorld::BuildHouses()
 		FKit* K = SilverKits.Find(P.Kind);
 		if (!K) K = &SilverKits.Add(P.Kind, Load(JeebOakHill::FindModel(P.Model), FString::Printf(TEXT("/Game/TownLab/Silver/SM_TL_SP%s"), P.Kind)));
 		Put(*K, P.Centre, P.Yaw, *FString::Printf(TEXT("Silver Point %s"), P.Id));
+		// (2026-12-06, step-through rooms: Docs/InteriorsPlan.md phases 3 and 4) the homes by their design pool, the shops each their own
+		AHouseInterior::SpawnPortal(this, FString(TEXT("SP_")) + P.Id, FCString::Strcmp(P.Kind, TEXT("Home")) == 0 ? FString(TEXT("WizHome_*")) : FString(TEXT("SP_")) + P.Id, P.Model, P.Centre, P.Yaw, K->Model->Scale);
 		if (!bServer && FCString::Strcmp(P.Kind, TEXT("TownHall")) == 0)   // (its working clock on Central time: SilverClock.h, 2026-11-27)
 			ASilverClock::PlaceOn(GetWorld(), FVector(P.Centre.X, P.Centre.Y, JeebTerrain::HeightAt(P.Centre.X, P.Centre.Y)), P.Yaw);
 	}
@@ -366,6 +369,7 @@ void AOpenWorld::BuildHouses()
 			const JeebOpen::FSilverHouse& Hs = RoadHouses[i];
 			const FKit& K = (Hs.bWizard && Wiz) ? *Wiz : House;
 			Put(K, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), *FString::Printf(TEXT("Silver Point road house %d"), i + 1));
+			if (Hs.bWizard) AHouseInterior::SpawnPortal(this, FString::Printf(TEXT("SPM%d"), i + 1), TEXT("WizHome_*"), K.Model->Name, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), K.Model->Scale);
 		}
 	}
 	// the roadside houses (RoadHouses.h, 2026-11-28): wizard and thatched houses on the Silver road, thatched and troll houses on the Steele
@@ -393,6 +397,8 @@ void AOpenWorld::BuildHouses()
 			for (float G : Gs) { Gap = FMath::Max(Gap, Z - G); Sunk = FMath::Max(Sunk, G - Z); }
 			WorstGap = FMath::Max(WorstGap, Gap); WorstSunk = FMath::Max(WorstSunk, Sunk);
 			Put(*K, H.Centre, H.Yaw, *FString::Printf(TEXT("roadside %s"), *H.Id), H.Scale, Z);
+			if (H.Kind == JeebRoad::Wizard) AHouseInterior::SpawnPortal(this, H.Id, TEXT("WizHome_*"), H.Model, H.Centre, H.Yaw, H.Scale);
+			else if (H.Kind == JeebRoad::Troll) AHouseInterior::SpawnPortal(this, H.Id, FCString::Strcmp(H.Model, TEXT("TrollBrewHut")) == 0 ? TEXT("SC_BrewHut") : TEXT("TrollHut_*"), H.Model, H.Centre, H.Yaw, H.Scale);
 			UE_LOG(LogTemp, Log, TEXT("JEEBROADHOUSE %s seated: walls up to %.0f cm over the drawn ground, up to %.0f cm into it"), *H.Id, Gap, Sunk);
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBROADHOUSE seated %d: worst gap under a wall %.0f cm, worst sunk %.0f cm"), JeebRoad::Houses().Num(), WorstGap, WorstSunk);
