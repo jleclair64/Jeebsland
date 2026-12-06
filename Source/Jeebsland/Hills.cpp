@@ -237,7 +237,8 @@ namespace
 				Allow[k] = FMath::Lerp(1.f, CliffSlope / MaxSlope, M);
 			}
 		{
-			const float S1 = MaxSlope * JeebHills::GridStep, S2 = S1 * 1.41421356f;
+			// (2026-12-05, owner: jagged pyramid ridges) sixteen directions: the knight-move neighbours make each cone near-round, not an eight-sided pyramid
+			const float S1 = MaxSlope * JeebHills::GridStep, S2 = S1 * 1.41421356f, S5 = S1 * 2.23606798f;
 			for (int32 Pass = 0; Pass < 2; ++Pass)
 			{
 				for (int32 i = 0; i < NI; ++i)
@@ -246,6 +247,8 @@ namespace
 						float& Here = T[i * N + j];
 						if (i > 0) { Here = FMath::Min(Here, T[(i - 1) * N + j] + S1 * Allow[i * N + j]); if (j > 0) Here = FMath::Min(Here, T[(i - 1) * N + j - 1] + S2 * Allow[i * N + j]); if (j + 1 < N) Here = FMath::Min(Here, T[(i - 1) * N + j + 1] + S2 * Allow[i * N + j]); }
 						if (j > 0) Here = FMath::Min(Here, T[i * N + j - 1] + S1 * Allow[i * N + j]);
+						if (i > 0) { if (j > 1) Here = FMath::Min(Here, T[(i - 1) * N + j - 2] + S5 * Allow[i * N + j]); if (j + 2 < N) Here = FMath::Min(Here, T[(i - 1) * N + j + 2] + S5 * Allow[i * N + j]); }
+						if (i > 1) { if (j > 0) Here = FMath::Min(Here, T[(i - 2) * N + j - 1] + S5 * Allow[i * N + j]); if (j + 1 < N) Here = FMath::Min(Here, T[(i - 2) * N + j + 1] + S5 * Allow[i * N + j]); }
 					}
 				for (int32 i = NI - 1; i >= 0; --i)
 					for (int32 j = N - 1; j >= 0; --j)
@@ -253,6 +256,8 @@ namespace
 						float& Here = T[i * N + j];
 						if (i + 1 < NI) { Here = FMath::Min(Here, T[(i + 1) * N + j] + S1 * Allow[i * N + j]); if (j + 1 < N) Here = FMath::Min(Here, T[(i + 1) * N + j + 1] + S2 * Allow[i * N + j]); if (j > 0) Here = FMath::Min(Here, T[(i + 1) * N + j - 1] + S2 * Allow[i * N + j]); }
 						if (j + 1 < N) Here = FMath::Min(Here, T[i * N + j + 1] + S1 * Allow[i * N + j]);
+						if (i + 1 < NI) { if (j + 2 < N) Here = FMath::Min(Here, T[(i + 1) * N + j + 2] + S5 * Allow[i * N + j]); if (j > 1) Here = FMath::Min(Here, T[(i + 1) * N + j - 2] + S5 * Allow[i * N + j]); }
+						if (i + 2 < NI) { if (j + 1 < N) Here = FMath::Min(Here, T[(i + 2) * N + j + 1] + S5 * Allow[i * N + j]); if (j > 0) Here = FMath::Min(Here, T[(i + 2) * N + j - 1] + S5 * Allow[i * N + j]); }
 					}
 			}
 		}
