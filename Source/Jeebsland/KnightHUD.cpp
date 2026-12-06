@@ -207,6 +207,7 @@ void AKnightHUD::DrawHUD()
 	// Name tags over villagers, only when you are within a few steps (fading in over the last metre)
 	if (PC && !Knight->IsUIOpen())
 	{
+		TArray<TPair<FString, FVector2D>> TagsDrawn;   // (two people of one name standing together drew their tag twice, a doubled label: draw it once)
 		for (TActorIterator<ANpc> It(GetWorld()); It; ++It)
 		{
 			// (just over the head of the body shown: 15 cm over its top, ANpc::HeadTopZ; it floated 30-45 cm up, review 2026-11-18)
@@ -221,6 +222,10 @@ void AKnightHUD::DrawHUD()
 			const FString Nm = It->GetNpcName();
 			float TW = 0.f, TH = 0.f;
 			HDTextSize(Nm, TW, TH, Font, 2.f);
+			bool bTwin = false;
+			for (const TPair<FString, FVector2D>& T : TagsDrawn) if (T.Key == Nm && FVector2D::Distance(T.Value, SP) < TH * 1.5f) { bTwin = true; break; }
+			if (bTwin) continue;
+			TagsDrawn.Add(TPair<FString, FVector2D>(Nm, SP));
 			TagRects.Add(FBox2D(FVector2D(SP.X - TW * 0.5f, SP.Y - TH), FVector2D(SP.X + TW * 0.5f, SP.Y)));
 			HDText(Nm, FLinearColor(0.f, 0.f, 0.f, 0.8f * A), SP.X - TW * 0.5f + 2.f, SP.Y - TH + 2.f, Font, 2.f);
 			HDText(Nm, FLinearColor(1.f, 0.85f, 0.45f, 0.95f * A), SP.X - TW * 0.5f, SP.Y - TH, Font, 2.f);

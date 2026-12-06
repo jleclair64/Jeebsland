@@ -21,7 +21,8 @@ void AKnightHUD::DrawBoss(AKnightCharacter* K)
 	if (!B->IsAwake() && !bFallen) return;
 	if (!JeebCaves::InBossCave(K->GetActorLocation())) return;
 	const float Sc = FMath::Clamp(Canvas->ClipY / 1080.f, 0.7f, 2.f);
-	const float W = FMath::Min(Canvas->ClipX * 0.5f, 900.f * Sc), H = 20.f * Sc;
+	// (the quest tracker hangs 380 px in from the right edge, KnightHUDQuests.cpp: keep the centred bar 16 px clear of it; at 720p the old bar ran under it, playtest 2026-12-05)
+	const float W = FMath::Max(240.f, FMath::Min(FMath::Min(Canvas->ClipX * 0.5f, 900.f * Sc), Canvas->ClipX - 2.f * 396.f)), H = 20.f * Sc;
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = 84.f * Sc;
 	const float Frac = bFallen ? 0.f : FMath::Clamp(float(B->Hp->Cur) / FMath::Max(1, B->Hp->Max), 0.f, 1.f);
 	const int32 Ph = B->PhaseNow();
