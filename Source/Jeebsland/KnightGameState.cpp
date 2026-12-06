@@ -153,6 +153,7 @@ void AKnightGameState::BuildWorld()
 	JeebDeep::Prepare(World);   // (the Deeps, the cave maze inside Silver Point's mountain, DeepCaves.h: from the finished height, before any ground is built)
 	JeebOpen::SilverLadderPrepare();   // (2026-11-29: the ladders up the mountain's cliff, clear of the Deeps' mouths; before the ground, whose stone is left smooth behind them)
 	JeebRoad::Prepare();   // (2026-11-28: the roadside houses and their pads, RoadHouses.h; after the mountain, before any ground is built)
+	JeebSmooth::Prepare();   // (2026-12-05: the ground's sharp creases relaxed, GroundSmooth.h; after everything placed from the height, before any ground is built)
 	// the caves in the mountains and the sea cliffs (Caves.h, 2026-11-26): placed from the finished height; before anything asks for the ground's 2 m patches
 #if !UE_BUILD_SHIPPING
 	JeebHills::LogStats();   // (about 30 ms of checks: slopes, heights, the finished ground's hash)

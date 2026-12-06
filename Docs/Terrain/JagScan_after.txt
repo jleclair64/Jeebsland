@@ -1,0 +1,66 @@
+JagScan 'final': creases of 20 degrees or more (the slope turning that much across a vertex)
+
+world 8 m            flagged   1526   >=30 deg    673   >=45 deg   155   | steep faces' lips and feet (kept apart) 488
+square 2 m           flagged    739   >=30 deg    253   >=45 deg    26   | steep faces' lips and feet (kept apart) 0
+other 2 m patches    flagged   3403   >=30 deg   1449   >=45 deg   389   | steep faces' lips and feet (kept apart) 5269
+Silver Point 2 m     flagged  18584   >=30 deg  10814   >=45 deg  3512   | steep faces' lips and feet (kept apart) 14339
+TOTAL                flagged  24252   >=30 deg  13189   >=45 deg  4082   | steep 20096
+
+by cause (not steep):
+  open land                            2815   (>=30 deg 1318)
+  by a road (25 m)                     7254   (>=30 deg 4568)
+  by water (15 m)                      3378   (>=30 deg 1248)
+  Silver Point's mountain              9757   (>=30 deg 5620)
+  high range (over 19 m up, north)     1048   (>=30 deg 435)
+
+worst 40 m cells (weighted sum of crease degrees, vertices, worst crease, at x y z, cause, mesh):
+  1  sum   2259  n  216  worst  90.9  at    74200    66400    6962  Silver Point's mountain, Silver Point 2 m
+  2  sum   2056  n  168  worst  98.1  at    21600    74800    3225  Silver Point's mountain, Silver Point 2 m
+  3  sum   1926  n  208  worst  76.7  at    41600    48800   20978  by a road (25 m), Silver Point 2 m
+  4  sum   1838  n  224  worst  82.1  at    77800    41600    5628  by water (15 m), Silver Point 2 m
+  5  sum   1832  n  206  worst  71.4  at    70000    47600   13635  by a road (25 m), Silver Point 2 m
+  6  sum   1784  n  207  worst  91.9  at    31800    61200    8189  Silver Point's mountain, Silver Point 2 m
+  7  sum   1698  n  199  worst  47.5  at    57800    41400   17604  by a road (25 m), Silver Point 2 m
+  8  sum   1667  n  219  worst  72.9  at    47800    71000    2275  Silver Point's mountain, Silver Point 2 m
+  9  sum   1648  n  184  worst  86.4  at    74000    60200    8837  Silver Point's mountain, Silver Point 2 m
+ 10  sum   1644  n  190  worst  49.9  at    34400    39000    9803  by a road (25 m), Silver Point 2 m
+ 11  sum   1644  n  144  worst  91.4  at    32400    63600    9464  Silver Point's mountain, Silver Point 2 m
+ 12  sum   1626  n  187  worst  59.8  at    63000    46800   18754  by a road (25 m), Silver Point 2 m
+ 13  sum   1622  n  149  worst  95.6  at    21400    68000    4879  Silver Point's mountain, Silver Point 2 m
+ 14  sum   1575  n  135  worst  87.7  at    66200    53600   16505  Silver Point's mountain, Silver Point 2 m
+ 15  sum   1513  n  166  worst  76.4  at    37000    45600   16340  by a road (25 m), Silver Point 2 m
+ 16  sum   1449  n  189  worst  69.6  at    59400    51800   22609  by a road (25 m), Silver Point 2 m
+ 17  sum   1441  n  163  worst  67.0  at    42400    47600   20927  by a road (25 m), Silver Point 2 m
+ 18  sum   1438  n  164  worst  49.9  at    46400    39800   16813  by a road (25 m), Silver Point 2 m
+ 19  sum   1418  n  118  worst  97.7  at    60000    58000   21161  Silver Point's mountain, Silver Point 2 m
+ 20  sum   1408  n  147  worst  85.0  at    33600    57400   15126  Silver Point's mountain, Silver Point 2 m
+ 21  sum   1386  n  128  worst  92.7  at    39000    52800   14239  Silver Point's mountain, Silver Point 2 m
+ 22  sum   1371  n  163  worst  78.9  at    26200    44800    8044  Silver Point's mountain, Silver Point 2 m
+ 23  sum   1342  n  119  worst  94.5  at    67600    58400   13485  Silver Point's mountain, Silver Point 2 m
+ 24  sum   1338  n  148  worst  47.9  at    74200    34400    5845  by a road (25 m), Silver Point 2 m
+ 25  sum   1337  n  155  worst  72.7  at    52600    34000   14139  by a road (25 m), Silver Point 2 m
+ 26  sum   1335  n  116  worst  91.7  at    68800    60000   16638  Silver Point's mountain, Silver Point 2 m
+ 27  sum   1320  n  118  worst  96.6  at    24000    67000    4909  Silver Point's mountain, Silver Point 2 m
+ 28  sum   1318  n  102  worst  90.4  at    40200    61400   16870  Silver Point's mountain, Silver Point 2 m
+ 29  sum   1309  n  113  worst  92.9  at    28200    66400    8441  Silver Point's mountain, Silver Point 2 m
+ 30  sum   1292  n  146  worst  51.9  at    66600    38200   12292  by water (15 m), Silver Point 2 m
+ 31  sum   1284  n  107  worst  94.1  at    68600    59000   14267  Silver Point's mountain, Silver Point 2 m
+ 32  sum   1276  n  132  worst  86.6  at    71400    50600    9476  Silver Point's mountain, Silver Point 2 m
+ 33  sum   1241  n   99  worst  90.5  at    77200    82200    1896  Silver Point's mountain, Silver Point 2 m
+ 34  sum   1236  n  147  worst  67.0  at    31000    40800    9726  by a road (25 m), Silver Point 2 m
+ 35  sum   1222  n  113  worst  89.5  at    30200    57200   12356  Silver Point's mountain, Silver Point 2 m
+ 36  sum   1213  n  136  worst  52.1  at    38600    43600   16259  by a road (25 m), Silver Point 2 m
+ 37  sum   1191  n  134  worst  51.6  at    43200    29000    8128  by a road (25 m), Silver Point 2 m
+ 38  sum   1190  n  135  worst  71.8  at    76400    47800    5502  Silver Point's mountain, Silver Point 2 m
+ 39  sum   1178  n  118  worst  74.3  at    38200    59800   18381  Silver Point's mountain, Silver Point 2 m
+ 40  sum   1166  n   96  worst  93.5  at    35000    53600    9404  Silver Point's mountain, Silver Point 2 m
+ 41  sum   1154  n  133  worst  71.1  at    20200    47600    5671  Silver Point's mountain, Silver Point 2 m
+ 42  sum   1148  n   90  worst  91.6  at    39600    63000   15663  Silver Point's mountain, Silver Point 2 m
+ 43  sum   1147  n  101  worst  81.1  at    27200    57000    9877  Silver Point's mountain, Silver Point 2 m
+ 44  sum   1137  n  137  worst  51.0  at    42600    39600   16593  by a road (25 m), Silver Point 2 m
+ 45  sum   1135  n  125  worst  85.7  at    63800    54600   18562  Silver Point's mountain, Silver Point 2 m
+ 46  sum   1134  n  132  worst  57.8  at    45000    45000   21034  by a road (25 m), Silver Point 2 m
+ 47  sum   1126  n  103  worst  88.3  at    28200    54000    7821  Silver Point's mountain, Silver Point 2 m
+ 48  sum   1120  n  141  worst  53.2  at    68400    43800   13262  by a road (25 m), Silver Point 2 m
+ 49  sum   1116  n  121  worst  78.5  at    51800    29800   10798  by a road (25 m), Silver Point 2 m
+ 50  sum   1097  n  131  worst  46.2  at    60800    38200   13904  by a road (25 m), Silver Point 2 m

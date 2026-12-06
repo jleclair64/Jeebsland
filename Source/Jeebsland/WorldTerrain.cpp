@@ -1,6 +1,8 @@
 ﻿#include "WorldTerrain.h"
 namespace JeebRoadSlope { void Report(); }
 #include "Terrain.h"
+#include "JagScan.h"
+#include "Misc/CommandLine.h"
 #include "Caves.h"
 #include "DeepCaves.h"
 #include "WorldMap.h"
@@ -96,6 +98,7 @@ void AWorldTerrain::BeginPlay()
 {
 	Super::BeginPlay();
 	BuildLand();
+	if (FParse::Param(FCommandLine::Get(), TEXT("JagScan"))) { JeebJagScan::Run(); FPlatformMisc::RequestExit(false); return; }   // (the ground's creases, then quit: JagScan.cpp)
 	if (!IsNetMode(NM_DedicatedServer)) BuildWater();
 	else SetActorTickEnabled(false);
 }
