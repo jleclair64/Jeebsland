@@ -243,7 +243,8 @@ void AKnightCharacter::TickTroll(float Dt)
 			else if (Do == TEXT("rockon")) SetRockMode(true);
 			else if (Do == TEXT("rockoff")) SetRockMode(false);
 			else if (Do == TEXT("unblock")) {}
-			else if (Do.StartsWith(TEXT("run"))) { TrollDoRunFor = FMath::Max(FCString::Atof(*Do.Mid(3)), 0.5f); }
+			else if (Do.StartsWith(TEXT("walk"))) { TrollDoRunFor = FMath::Max(FCString::Atof(*Do.Mid(4)), 0.5f); TrollDoShare = 0.4f; }   // (walk<seconds>: idle, walk, idle in one film)
+			else if (Do.StartsWith(TEXT("run"))) { TrollDoRunFor = FMath::Max(FCString::Atof(*Do.Mid(3)), 0.5f); TrollDoShare = 1.f; }
 			else if (Do.StartsWith(TEXT("sprint"))) { TrollDoRunFor = FMath::Max(FCString::Atof(*Do.Mid(6)), 0.5f); StartSprint(); }
 			else if ((Do == TEXT("bigjab") || Do == TEXT("clubsprint")) && Skills)   // (the broadsword in hand, then both swings; the club back in hand, then a sprint)
 			{
@@ -260,7 +261,7 @@ void AKnightCharacter::TickTroll(float Dt)
 			else if (Do.StartsWith(TEXT("kind")) && Skills) { if (bRockMode) SetRockMode(false); Skills->Hotbar[0] = JeebItems::GearId(FCString::Atoi(*Do.Mid(4)), 0); SelectHotbar(0); RebuildHeld(); Skills->OnGearChanged.Broadcast(); }
 			else if (!Do.IsEmpty()) TrollSuitTest(Do);
 		}
-		if (TrollDoRunFor > 0.f) { TrollDoRunFor -= Dt; AddMovementInput(GetActorForwardVector(), 1.f); if (TrollDoRunFor <= 0.f && bSprinting) StopSprint(); }
+		if (TrollDoRunFor > 0.f) { TrollDoRunFor -= Dt; AddMovementInput(GetActorForwardVector(), TrollDoShare); if (TrollDoRunFor <= 0.f) { TrollDoShare = 1.f; if (bSprinting) StopSprint(); } }
 	}
 #endif
 	// the crouch as it charges (this machine only)
