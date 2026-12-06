@@ -770,24 +770,45 @@ static TAutoConsoleVariable<FString> CVarTrollCarry(TEXT("jeeb.Troll.Carry"), TE
 static TAutoConsoleVariable<float> CVarTrollCarrySlide(TEXT("jeeb.Troll.CarrySlide"), 30.f,
 	TEXT("cm the carried club slides along itself toward its head (only at ease), so his fist holds near the handle's end. The swing grip is unchanged."), ECVF_Default);
 float JeebAnim::TrollCarrySlide() { return CVarTrollCarrySlide.GetValueOnAnyThread(); }
-static TAutoConsoleVariable<float> CVarTrollIdleStraight(TEXT("jeeb.Troll.IdleStraight"), 0.96f, TEXT("The troll at rest: how straight his legs may get, as a share of their length (0.8 to 0.99)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTrollIdleStraight(TEXT("jeeb.Troll.IdleStraight"), 0.99f, TEXT("The troll at rest: how straight his legs may get, as a share of their length (0.8 to 0.99)."), ECVF_Default);
 float JeebAnim::TrollIdleStraight() { return CVarTrollIdleStraight.GetValueOnAnyThread(); }
 
 // The mutant idle stood up (2026-12-05, owner: "he crouches deeply"; reference: a man standing tall, club on his shoulder). The clip's
 // breathing is kept: his hips are raised by Raise x (bind-pose hip height - the clip's first-frame hip height), so the bob stays, the feet
 // keep their places and the legs reach for them (knees nearly straight), then the trunk is turned upright to Lean degrees ahead.
-static TAutoConsoleVariable<FString> CVarTrollIdleTall(TEXT("jeeb.Troll.IdleTall"), TEXT("1_6_1"),
+static TAutoConsoleVariable<FString> CVarTrollIdleTall(TEXT("jeeb.Troll.IdleTall"), TEXT("1_-4_1"),
 	TEXT("The troll's idle stood up: Raise (0..1 of the clip's crouch taken out of his hips)_Lean (degrees ahead of upright)_W (trunk upright blend)."), ECVF_Default);
+
+static TAutoConsoleVariable<FString> CVarTrollIdleBind(TEXT("jeeb.Troll.IdleBind"), TEXT("0.85_0.85"),
+	TEXT("The troll at rest: Legs_Trunk, how far (0..1) his legs and hips, and his trunk, neck and head, go toward his upright bind pose; the clip's breathing stays."), ECVF_Default);
 
 void FKnightAnimator::TrollIdleTall(FPose& B, const FClip& Clip)
 {
-	float Raise = 1.f, Lean = 6.f, W = 1.f;
+	float Raise = 1.f, Lean = -4.f, W = 1.f;
 	{
 		TArray<FString> P;
 		if (CVarTrollIdleTall.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_")) == 3) { Raise = FCString::Atof(*P[0]); Lean = FCString::Atof(*P[1]); W = FCString::Atof(*P[2]); }
 	}
 	Sample(Clip, 0.f, Scratch, false);
-	float Up = Raise * float(RefPos[Bone[Hips]].Z - Scratch.Hip.Z);
+	// (round 2, 2026-12-05: the clip's wide sumo stance can't be stood up by raising the hips alone. Legs, hips and trunk go most of the way
+	// to his bind pose (straight legs at hip width, upright spine, head over the chest), keeping only the clip's breathing: each bone's
+	// change from the clip's first frame is laid on top. jeeb.Troll.IdleBind = legs_trunk (0..1).)
+	{
+		float WL = 0.85f, WS = 0.85f;
+		TArray<FString> P;
+		if (CVarTrollIdleBind.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_")) == 2) { WL = FCString::Atof(*P[0]); WS = FCString::Atof(*P[1]); }
+		const int32 Legs[] = { LUp, LLeg, LFoot, LToe, RUp, RLeg, RFoot, RToe }, Trunk[] = { Hips, Spine, Spine1, Spine2, Neck, Head };
+		for (int32 E : Legs) { const int32 i = Bone[E]; B.Rot[i] = FQuat::Slerp(B.Rot[i], RefRot[i], WL).GetNormalized(); }
+		for (int32 E : Trunk)
+		{
+			const int32 i = Bone[E];
+			const FQuat Breath = Scratch.Rot[i].Inverse() * B.Rot[i];
+			B.Rot[i] = FQuat::Slerp(B.Rot[i], (RefRot[i] * Breath).GetNormalized(), WS).GetNormalized();
+		}
+		const FVector Bob = B.Hip - Scratch.Hip;
+		B.Hip = FMath::Lerp(B.Hip, RefPos[Bone[Hips]] + FVector(0.f, 0.f, Bob.Z), WL);
+	}
+	float Up = Raise * float(RefPos[Bone[Hips]].Z - B.Hip.Z);
 	FQuat FQ[2], Q;
 	const FVector F0 = BonePos(B, LFoot, &FQ[0]), F1 = BonePos(B, RFoot, &FQ[1]);
 	{
