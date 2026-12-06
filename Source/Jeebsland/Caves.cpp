@@ -964,8 +964,14 @@ void JeebCaves::BuildShells(AActor* Owner, UMaterialInterface* Mat, bool bServer
 				const int32 Row = NH - j;
 				V[Row * RingN + k] = Q;
 				// (2026-11-26: the frame's outer part takes the slope's own grass and stone, so it reads as the hill folding in, not a stone dome)
-				const float Gb = C.bSea ? 0.f : Sm(FMath::Lerp(60.f, 150.f, W), FMath::Lerp(260.f, HoodEnd * 0.8f, W), T);
-				Col[Row * RingN + k] = Gb > 0.f ? FMath::Lerp(FLinearColor(0.f, 1.f, 0.f, 0.f), JeebGround::At(Q.X, Q.Y, Q.Z, JeebGround::Upness(Q.X, Q.Y)).Color(), Gb) : FLinearColor(0.f, 1.f, 0.f, 0.f);
+				// (2026-12-06 playtest #7, second pass: the apron and the frame's low flanks still read as a pale slab and ramp: they took the
+				// ground's colour late, and JeebGround there is the mouth's cleared, worn apron (pale earth). The low rows (floor and flanks,
+				// W under about 0.6) now go to lightly trodden grass within 1-1.5 m of the rim, so the threshold reads as the meadow running
+				// up to the rock; the upper frame still takes the slope's own grass and stone, as before.)
+				const float Gb = C.bSea ? 0.f : Sm(FMath::Lerp(15.f, 150.f, W), FMath::Lerp(140.f, HoodEnd * 0.8f, W), T);
+				const FLinearColor Trod(0.32f * (1.f - Sm(120.f, HoodEnd, T)) + 0.1f * FMath::PerlinNoise2D(FVector2D(Q.X, Q.Y) / 230.f), 0.f, 0.f, 0.f);
+				const FLinearColor Gc = W < 0.35f ? Trod : FMath::Lerp(Trod, JeebGround::At(Q.X, Q.Y, Q.Z, JeebGround::Upness(Q.X, Q.Y)).Color(), Sm(0.35f, 0.75f, W));
+				Col[Row * RingN + k] = Gb > 0.f ? FMath::Lerp(FLinearColor(0.f, 1.f, 0.f, 0.f), Gc, Gb) : FLinearColor(0.f, 1.f, 0.f, 0.f);
 			}
 		}
 		for (int32 s = 0; s < NS; ++s)
@@ -1014,6 +1020,18 @@ void JeebCaves::BuildShells(AActor* Owner, UMaterialInterface* Mat, bool bServer
 			for (int32 q = 0; q < 3; ++q) N[Tri[t + q]] -= Cr;
 		}
 		for (FVector& Nv : N) Nv = Nv.IsNearlyZero() ? FVector::UpVector : Nv.GetSafeNormal();
+		// (2026-12-06 playtest #7: moss on the frame. Where the frame's rock faces up (its top and the shoulders over the opening), the
+		// rock share drops in ragged patches from two noises at unrelated sizes, so M_Ground's grass shows through as moss and turf on
+		// the ledges; steep and overhanging rock stays bare. Looks only: colours are not built on the server.)
+		if (!C.bSea && !bServer)
+			for (int32 i = 0; i < NH * RingN; ++i)
+			{
+				const float Up = Sm(0.25f, 0.75f, N[i].Z);
+				if (Up <= 0.f) continue;
+				const float Pn = 0.6f * FMath::PerlinNoise3D(V[i] / 260.f + FVector(1.7f, 3.1f, -0.4f)) + 0.4f * FMath::PerlinNoise3D(V[i] / 97.f + FVector(-2.2f, 0.9f, 5.3f));
+				const float Moss = Up * Sm(-0.15f, 0.25f, Pn);
+				Col[i].G *= 1.f - 0.55f * Moss;
+			}
 		UV.SetNum(V.Num()); UV1.SetNum(V.Num());
 		for (int32 i = 0; i < V.Num(); ++i)
 		{
