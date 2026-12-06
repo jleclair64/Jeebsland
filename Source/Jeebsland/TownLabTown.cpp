@@ -457,16 +457,20 @@ void ATownLabTown::BuildBuildings()
 			}
 		// (2026-12-06, Docs/InteriorsPlan.md option b, the proof: a corner house with a room list keeps its closed shell, and its room
 		// floats AHouseInterior::PortalLift above it; E at the front door moves him in and out. -NoOpenHouse leaves it out too)
-		if (!bOpenHouse && bRealSite && !bNoOpen && P.Id && FCString::Strcmp(P.Model, TEXT("OakHillCornerHouse")) == 0 && AHouseInterior::HasRoom(P.Id))
+		// (2026-12-06, phase 2: every corner house, the store, potion shop, bank, smithy, town hall and church with a room list; the street
+		// door is in front of the model's painted door, measured per design (JeebOakHill::PaintedDoorX), not the wall's middle)
+		float DoorX = 0.f;
+		if (!bOpenHouse && bRealSite && !bNoOpen && P.Id && Mdl && JeebOakHill::PaintedDoorX(P.Model, DoorX) && AHouseInterior::HasRoom(P.Id))
 		{
 			const FTransform RoomXf(FRotator(0.f, Yaw, 0.f), At + FVector(0.f, 0.f, AHouseInterior::PortalLift));
 			if (AHouseInterior* Room = GetWorld()->SpawnActorDeferred<AHouseInterior>(AHouseInterior::StaticClass(), RoomXf, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 			{
-				float OutYaw = 0.f;
-				const FVector2D Street = JeebOakHill::DoorAt(P, 80.f, &OutYaw);
+				// (80 cm out from the foundation's front wall; the model's door faces its +Y, DoorYaw 90)
+				const FVector Local(DoorX * Scale, -Mdl->WY0 * Scale + 80.f, 0.f);
+				const FVector2D Street(At + FRotator(0.f, Yaw, 0.f).RotateVector(Local));
 				Room->PlotId = P.Id;
 				Room->bPortal = true;
-				Room->PortalOutYaw = FRotator::NormalizeAxis(OutYaw + 180.f);
+				Room->PortalOutYaw = FRotator::NormalizeAxis(Yaw + Mdl->DoorYaw);
 				Room->PortalOuter = FVector(Street.X, Street.Y, JeebTerrain::HeightAt(Street.X, Street.Y));
 				Room->FinishSpawning(RoomXf);
 				HashIn(Hash, float(Room->Hash % 100000u));

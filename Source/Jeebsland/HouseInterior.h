@@ -68,6 +68,18 @@ public:
 	bool AtOuter(const FVector& At) const { return bPortal && FMath::Abs(At.Z - PortalOuter.Z) < 400.f; }
 	// Server: move this knight through a portal room's door (in from the street, or out again); false if he is at neither door
 	bool PortalMove(APawn* Knight) const;
+	// (2026-12-06, phase 1) His own machine: E at a portal door. The screen fades to black first, then the request goes to the server
+	// (EInvOp::HouseDoor); once the server has moved him and the room is built, it fades back in (the room's Tick). The server decides.
+	static void PortalAsk(class AKnightCharacter* Knight, const AHouseInterior* Room);
+	// Whether this spot is inside a portal room (with a margin): no brooms or horses there (KnightCharacterBroom.cpp IsIndoorsOrCave)
+	static bool InPortalRoom(const UWorld* World, const FVector& At);
+	// A portal room whose street door is within RadiusCm of this ground spot (the shops' old street counters stand down for it)
+	static bool PortalNear(const UWorld* World, const FVector2D& At, float RadiusCm);
+	// (phase 2) The shop keeper's spot in this plot's room (a KEEPER row in its list: X, Y, Z, Yaw in the room's frame), in the world
+	static bool KeeperSpot(const UWorld* World, const FString& PlotId, FVector& OutAt, float& OutYaw);
+	bool bHasKeeper = false;
+	FVector KeeperLocal = FVector::ZeroVector;
+	float KeeperYaw = 0.f;
 	// The house's floor height above its foot, in the house's frame (cm): the props' Z is from here
 	float FloorZ = 0.f;
 	uint32 Hash = 2166136261u;
@@ -101,7 +113,13 @@ private:
 	float NetClock = 0.f, NetAskAt = -1.f;
 	bool bNetMoved = false, bNetAsked = false;
 	TWeakObjectPtr<APawn> NetKnight;
+	TSet<TWeakObjectPtr<AActor>> NetPlaced;
+	TMap<TWeakObjectPtr<AActor>, float> NetSeen;
+	void PortalNetTest(float Dt, const FVector& Outside);
 	float TestClock = 0.f;
+	float GuardT = 0.f;   // (server: the check that nobody is loose up here outside a room)
+	void GuardTick(float Dt);
+	void FadeTick(class APlayerController* Pc, APawn* Me);
 	UPROPERTY() TArray<UPointLightComponent*> Lights;
 	TArray<float> LightBase;
 	// (2026-11-22, owner: "each candle light up"): a small bright flame and a soft halo at every wick (Content/Data/InteriorFlames.csv:

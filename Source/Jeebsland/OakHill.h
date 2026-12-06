@@ -652,6 +652,17 @@ namespace JeebOakHill
 		if (OutYawToDoor) *OutYawToDoor = FRotator::NormalizeAxis(Yaw + Mdl->DoorYaw + 180.f);
 		return C + FVector2D(LX * Cs - LY * Sn, LX * Sn + LY * Cs);
 	}
+	// (2026-12-06, Docs/InteriorsPlan.md phase 1) where each model's painted door is along its front, cm in the model's own frame
+	// before Scale: measured on front views of the Meshy models (Art/Buildings/<Model>_300k.glb, orthographic Cycles renders), not
+	// the middle of the wall. The store has no door: the middle of its open counter front. False: not measured (no room door there).
+	inline bool PaintedDoorX(const TCHAR* Model, float& OutX)
+	{
+		static const struct { const TCHAR* M; float X; } T[] = {
+			{ TEXT("OakHillCornerHouse"), -130.f }, { TEXT("OakHillStore"), -124.f }, { TEXT("OakHillPotionShop"), -62.f },
+			{ TEXT("OakHillBank"), 0.f }, { TEXT("OakHillSmith"), 360.f }, { TEXT("OakHillTownHall"), 18.f }, { TEXT("OakHillChurch"), 6.f } };
+		for (const auto& E : T) if (Model && FCString::Strcmp(Model, E.M) == 0) { OutX = E.X; return true; }
+		return false;
+	}
 	inline bool IsStall(const TCHAR* Model)
 	{
 		return Model && (FCString::Strcmp(Model, TEXT("GeneralStore")) == 0 || FCString::Strcmp(Model, TEXT("PotionStall")) == 0 || FCString::Strcmp(Model, TEXT("BankStall")) == 0);

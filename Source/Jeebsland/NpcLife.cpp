@@ -8,6 +8,7 @@
 #include "TownLab.h"
 #include "JeebWater.h"
 #include "Cottage.h"
+#include "HouseInterior.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -444,7 +445,7 @@ namespace
 	}
 
 	// A building's front for a keeper (Shop: what it sells) or an errand: where, facing out of it
-	struct FPlace { bool bOk = false; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f; bool bStall = false; uint8 Shop = 255; float TopZ = 0.f; };   // (TopZ: a stall counter top over the ground at the spot, cm; 0 none)
+	struct FPlace { bool bOk = false; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f; bool bStall = false; uint8 Shop = 255; float TopZ = 0.f; bool bRoom = false; };   // (TopZ: a stall counter top over the ground at the spot, cm; 0 none)
 	// Out: cm in front of the front wall (negative: inside an open stall)
 	FPlace Front(ETown Town, const FString& Name, float Out)
 	{
@@ -712,6 +713,19 @@ void ATownLife::Build()
 	{
 		const FPlace Probe = Front(Town, Place, 0.f);
 		if (!Probe.bOk) return false;
+		// (2026-12-06, Docs/InteriorsPlan.md phase 2) a shop with a step-through room: its keeper stands inside it, behind the room's counter
+		// (its KEEPER row), on the room's floor high over the street. Trading still goes by NearTrader's flat distance to the keeper.
+		if (Town == ETown::OakHill)
+		{
+			FVector KW; float KY = 0.f;
+			if (AHouseInterior::KeeperSpot(Map.W, Place, KW, KY))
+			{
+				Out = Probe; Out.At = FVector2D(KW); Out.Yaw = KY; Out.bStall = false; Out.bRoom = true;
+				Out.TopZ = KW.Z - JeebLife::DrawnGround(KW.X, KW.Y);
+				UE_LOG(LogTemp, Log, TEXT("JEEBLIFE keeper of %s inside its room at %s facing %.0f (%.0f cm over the street)"), *Place, *KW.ToCompactString(), KY, Out.TopZ);
+				return true;
+			}
+		}
 		static const float StallOuts[] = { -70.f, -45.f, -100.f, -130.f, -20.f, 40.f };
 		static const float DoorOuts[] = { 45.f, 70.f, 95.f, 120.f };
 		const bool bSmithy = Town == ETown::Steele && Squash(Place) == TEXT("smithy");
@@ -826,7 +840,7 @@ void ATownLife::Build()
 				FPlace K;
 				if (!KeeperSpot(Town, Place, K)) { UE_LOG(LogTemp, Warning, TEXT("JEEBLIFE Townsfolk.csv: no place %s for %s"), *Place, *Name); continue; }
 				// (never in someone already standing there: Pell, the quest giver at the smithy's counter; a step along the front, away from them)
-				for (TActorIterator<ANpc> It(W); It; ++It)
+				for (TActorIterator<ANpc> It(W); It && !K.bRoom; ++It)
 				{
 					if (*It == N || It->GetRound().IsValid()) continue;
 					const FVector2D Off = K.At - It->PlacedAt;
@@ -850,7 +864,7 @@ void ATownLife::Build()
 				}
 				else if (!Model.IsEmpty()) { N->SetLookHint(Model, Tint); N->RebuildBody(); }
 				const bool bGoblinBank = Model.Equals(TEXT("Goblin"), ESearchCase::IgnoreCase) && N->GetRole() == ENpcRole::Banker;
-				KeeperRound(N, K.At, K.Yaw, K.bStall, bGoblinBank ? K.TopZ : -1.f);
+				KeeperRound(N, K.At, K.Yaw, K.bStall, K.bRoom || bGoblinBank ? K.TopZ : -1.f);   // (a keeper in a step-through room stands on its floor, high over the street)
 				continue;
 			}
 			if (Kind != TEXT("folk")) continue;
