@@ -1,0 +1,339 @@
+// Bot playtest (2026-12-05, Docs/PlayTest/): -PlayTest=TrollQuest plays the cave troll quest by itself, off-screen, single player,
+// so its pictures and log can be read for anything that looks buggy or unnatural. Run it with Tools/playtest.sh (never a window).
+//  - As a troll (-PlayAs=Troll, -JeebOffline): walks to Edda Marsh on Oak Hill plaza, talks the quest through, is put outside
+//    Trollmaw Cave (jeeb.Test.GoBoss 3), walks the whole passage station by station (stuck -> put on, logged), searches the
+//    passage's chests, fights Grumlok (club jabs, rock throws), then is put back by Edda to hand the quest in.
+//  - Stills from the player's own chase camera, HUD on: Saved/Shots/pt_<nn>_<what>.png. Film strips of moves at a fixed 120 fps
+//    step (only while filming): Saved/Shots/ptf_<what>_<nnn>.png.
+//  - Log lines start JEEBPLAY: stages, quest state, every hit on the boss and on us, loot, stuck spots.
+// Test builds only; called from AKnightGameState::Tick.
+#if !UE_BUILD_SHIPPING
+#include "CoreMinimal.h"
+#include "KnightCharacter.h"
+#include "SkillComponent.h"
+#include "QuestComponent.h"
+#include "HealthComponent.h"
+#include "TrollBoss.h"
+#include "Caves.h"
+#include "HouseLoot.h"
+#include "Npc.h"
+#include "Inventory.h"
+#include "EngineUtils.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
+#include "UnrealClient.h"
+
+namespace JeebPlayTest
+{
+	namespace
+	{
+		const TCHAR* BossStateName(uint8 S)
+		{
+			static const TCHAR* N[] = { TEXT("Sleep"), TEXT("Wake"), TEXT("Chase"), TEXT("SlamWind"), TEXT("SlamHit"), TEXT("SweepWind"), TEXT("SweepHit"), TEXT("ChargeWind"), TEXT("Charging"), TEXT("Stunned"), TEXT("Enrage"), TEXT("Return"), TEXT("Dead"), TEXT("RockWind"), TEXT("RockHit") };
+			return S < UE_ARRAY_COUNT(N) ? N[S] : TEXT("?");
+		}
+
+		struct FRun
+		{
+			int32 Stage = 0;
+			float Clock = 0.f, StageAt = 0.f;
+			int32 StillN = 0;
+			// film
+			FString FilmName; int32 FilmLeft = 0, FilmIdx = 0;
+			TSet<FString> Filmed;
+			// walking
+			FVector Goal = FVector::ZeroVector; float GoalBest = 1e9f, GoalBestAt = 0.f; int32 Stucks = 0;
+			int32 Station = 0; float NextStillA = 0.f;
+			TArray<int32> ChestStation; int32 Chest = -1; FVector ChestBack = FVector::ZeroVector;
+			// fight
+			float NextSwing = 0.f, NextRock = 0.f, LastLog = 0.f; int32 Swings = 0, Rocks = 0, SwingTag = 0;
+			int32 BossHpWas = -1; float MyHpWas = -1.f; uint8 BossStateWas = 255; int32 PhaseWas = 1;
+			int32 HitsTaken = 0, Deaths = 0;
+			TMap<int32, int32> PackAtStart;
+			float StateLogAt = 0.f;
+		};
+		FRun R;
+
+		void Still(const FString& What)
+		{
+			// (75 for the way there and the fight, the boss's tells once per kind and phase; up to 90 with the loot and hand-in)
+			if (R.StillN >= (R.Stage >= 7 ? 90 : 75)) return;
+			const FString P = FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("pt_%02d_%s.png"), R.StillN++, *What);
+			FScreenshotRequest::RequestScreenshot(P, true, false);
+			UE_LOG(LogTemp, Display, TEXT("JEEBPLAY still %s at %.1f s"), *FPaths::GetCleanFilename(P), R.Clock);
+		}
+		void Film(const FString& What, int32 Frames = 48)
+		{
+			if (R.FilmLeft > 0 || R.Filmed.Contains(What)) return;
+			R.Filmed.Add(What); R.FilmName = What; R.FilmLeft = Frames; R.FilmIdx = 0;
+			FApp::SetUseFixedTimeStep(true); FApp::SetFixedDeltaTime(1.0 / 120.0);
+			UE_LOG(LogTemp, Display, TEXT("JEEBPLAY film %s (%d frames at 120 fps) at %.1f s"), *What, Frames, R.Clock);
+		}
+		void TickFilm()
+		{
+			if (R.FilmLeft <= 0) return;
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("ptf_%s_%03d.png"), *R.FilmName, R.FilmIdx++), false, false);
+			if (--R.FilmLeft == 0) FApp::SetUseFixedTimeStep(false);
+		}
+		void SetCVar(const TCHAR* Name, const FString& V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(*V, ECVF_SetByConsole); }
+		void TrollDo(const FString& What) { SetCVar(TEXT("jeeb.Test.TrollDo"), FString::Printf(TEXT("%s!%d"), *What, ++R.SwingTag)); }
+		void Next(int32 S, const TCHAR* What) { R.Stage = S; R.StageAt = R.Clock; UE_LOG(LogTemp, Display, TEXT("JEEBPLAY stage %d: %s at %.1f s"), S, What, R.Clock); }
+
+		void Face(APlayerController* PC, AKnightCharacter* K, const FVector& At, float Pitch = -12.f)
+		{
+			const FVector D = At - K->GetActorLocation();
+			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+			PC->SetControlRotation(FRotator(Pitch, Yaw, 0.f));
+			K->SetActorRotation(FRotator(0.f, Yaw, 0.f));
+		}
+		void Put(AKnightCharacter* K, const FVector& At)
+		{
+			K->SetActorLocation(At + FVector(0, 0, 150.f), false, nullptr, ETeleportType::TeleportPhysics);
+			K->GetCharacterMovement()->StopMovementImmediately();
+		}
+		// Walks at Goal; true when within Reach (2D). Stuck for StuckAfter s (no nearer by 50 cm): put there and logged.
+		bool WalkTo(APlayerController* PC, AKnightCharacter* K, const FVector& Goal, float Reach, float StuckAfter, const TCHAR* Where)
+		{
+			if (!Goal.Equals(R.Goal, 1.f)) { R.Goal = Goal; R.GoalBest = 1e9f; R.GoalBestAt = R.Clock; }
+			const float D = FVector::Dist2D(K->GetActorLocation(), Goal);
+			if (D <= Reach) return true;
+			if (D < R.GoalBest - 50.f) { R.GoalBest = D; R.GoalBestAt = R.Clock; }
+			if (R.Clock - R.GoalBestAt > StuckAfter)
+			{
+				++R.Stucks;
+				UE_LOG(LogTemp, Warning, TEXT("JEEBPLAY STUCK %s at %s, %.0f cm from %s; put there"), Where, *K->GetActorLocation().ToCompactString(), D, *Goal.ToCompactString());
+				Still(FString::Printf(TEXT("stuck_%s"), Where));
+				Put(K, Goal); R.GoalBestAt = R.Clock;
+				return true;
+			}
+			const FVector Dir = (Goal - K->GetActorLocation()).GetSafeNormal2D();
+			PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), FRotator(-12.f, Dir.Rotation().Yaw, 0.f), FApp::GetDeltaTime(), 4.f));
+			K->AddMovementInput(Dir, 1.f);
+			return false;
+		}
+		void Pack(AKnightCharacter* K, TMap<int32, int32>& Out)
+		{
+			Out.Reset();
+			if (USkillComponent* S = K->GetSkills()) { for (const FInvSlot& Sl : S->Slots) if (Sl.Id) Out.FindOrAdd(Sl.Id) += Sl.Count; Out.Add(-1, S->GetIngots()); }
+		}
+		FString PackDiff(const TMap<int32, int32>& A, const TMap<int32, int32>& B)
+		{
+			FString S;
+			for (const TPair<int32, int32>& P : B)
+			{
+				const int32 Was = A.Contains(P.Key) ? A[P.Key] : 0;
+				if (P.Value != Was) S += FString::Printf(TEXT(" %s %+d;"), P.Key < 0 ? TEXT("ingots") : *JeebItems::ItemName(P.Key), P.Value - Was);
+			}
+			return S.IsEmpty() ? FString(TEXT(" nothing")) : S;
+		}
+		ANpc* FindPerson(UWorld* W, FName Key) { for (TActorIterator<ANpc> It(W); It; ++It) if (It->GetPersonKey() == Key) return *It; return nullptr; }
+		FString QuestLine(AKnightCharacter* K)
+		{
+			const FQuestProgress* P = K->GetQuests() ? K->GetQuests()->Find(FName(TEXT("CaveTroll"))) : nullptr;
+			return P ? FString::Printf(TEXT("CaveTroll step %d count %d done %d"), P->Step, P->Count, P->bDone) : FString(TEXT("CaveTroll not taken"));
+		}
+	}
+
+	void Tick(UWorld* W, float Dt)
+	{
+		static FString Which;
+		static const bool bOn = FParse::Value(FCommandLine::Get(), TEXT("PlayTest="), Which) && Which.Equals(TEXT("TrollQuest"), ESearchCase::IgnoreCase);
+		if (!bOn || !W || W->GetNetMode() != NM_Standalone) return;
+		TickFilm();
+		R.Clock += Dt;
+		APlayerController* PC = W->GetFirstPlayerController();
+		AKnightCharacter* K = PC ? Cast<AKnightCharacter>(PC->GetPawn()) : nullptr;
+		if (!K) return;
+		const float InStage = R.Clock - R.StageAt;
+		const JeebCaves::FCave* C = JeebCaves::Boss();
+		ATrollBoss* B = ATrollBoss::Get(W);
+
+		// our own health: every blow taken (and a film of the first ones)
+		if (R.MyHpWas >= 0.f && K->GetHealth() < R.MyHpWas - 0.5f)
+		{
+			++R.HitsTaken;
+			UE_LOG(LogTemp, Display, TEXT("JEEBPLAY hit taken %.0f -> %.0f (boss %s)"), R.MyHpWas, K->GetHealth(), B ? BossStateName(uint8(B->StateNow())) : TEXT("-"));
+			Film(TEXT("hittaken"), 60);
+		}
+		if ((R.MyHpWas > 0.f && K->GetHealth() <= 0.f) || (R.MyHpWas >= 0.f && R.MyHpWas < 40.f && K->GetHealth() > R.MyHpWas + 40.f)) {   /* (dead, or put back at full health by the respawn) */ ++R.Deaths; UE_LOG(LogTemp, Warning, TEXT("JEEBPLAY we died (%d) at %s"), R.Deaths, *K->GetActorLocation().ToCompactString()); Still(TEXT("dead")); }
+		R.MyHpWas = K->GetHealth();
+
+		switch (R.Stage)
+		{
+		case 0:   // the world settles
+			if (R.Clock > 12.f)
+			{
+				Pack(K, R.PackAtStart);
+				UE_LOG(LogTemp, Display, TEXT("JEEBPLAY start: %s, health %.0f, at %s, %s, ingots %d"), *K->GetClass()->GetName(), K->GetHealth(), *K->GetActorLocation().ToCompactString(), *QuestLine(K), K->GetSkills() ? K->GetSkills()->GetIngots() : -1);
+				Still(TEXT("start"));
+				Next(1, TEXT("walk to Edda"));
+			}
+			break;
+		case 1:
+		{
+			ANpc* E = FindPerson(W, FName(TEXT("Edda")));
+			if (!E) { if (InStage > 10.f) { UE_LOG(LogTemp, Error, TEXT("JEEBPLAY no Edda found")); Next(3, TEXT("no Edda: to the cave")); } break; }
+			if (InStage < 0.1f && FVector::Dist2D(K->GetActorLocation(), E->GetActorLocation()) > 4000.f)
+			{ Put(K, E->GetActorLocation() + FVector(1800.f, 600.f, 0.f)); UE_LOG(LogTemp, Display, TEXT("JEEBPLAY put 18 m from Edda")); }
+			if (InStage > 2.f && InStage < 2.1f) { Film(TEXT("run"), 60); Still(TEXT("walk_plaza")); }
+			if (InStage > 0.5f && WalkTo(PC, K, E->GetActorLocation(), 260.f, 8.f, TEXT("plaza")))
+			{
+				K->GetCharacterMovement()->StopMovementImmediately();
+				Face(PC, K, E->GetActorLocation(), -8.f);
+				Still(TEXT("edda_reached"));
+				K->StartDialogue(E);
+				UE_LOG(LogTemp, Display, TEXT("JEEBPLAY talking to Edda: dialogue open %d"), K->IsDialogueOpen());
+				Next(2, TEXT("talk"));
+			}
+			break;
+		}
+		case 2:
+			if (InStage > 1.2f)
+			{
+				if (K->IsDialogueOpen()) { Still(TEXT("edda_talk")); K->AdvanceDialogue(); R.StageAt = R.Clock; }
+				else { UE_LOG(LogTemp, Display, TEXT("JEEBPLAY quest after talk: %s"), *QuestLine(K)); Still(TEXT("quest_taken")); Next(3, TEXT("to the cave")); }
+			}
+			break;
+		case 3:
+			if (!K->GetQuests() || !K->GetQuests()->Find(FName(TEXT("CaveTroll")))) { UE_LOG(LogTemp, Warning, TEXT("JEEBPLAY quest not taken by talking: jeeb.Test.BossQuest 1")); SetCVar(TEXT("jeeb.Test.BossQuest"), TEXT("1")); }
+			if (!C) { UE_LOG(LogTemp, Error, TEXT("JEEBPLAY no boss cave")); Next(9, TEXT("end")); break; }
+			SetCVar(TEXT("jeeb.Test.GoBoss"), TEXT("3"));
+			// which station each chest sits beside
+			for (const FTransform& X : C->Chests)
+			{
+				int32 Bi = 0; for (int32 i = 0; i < C->St.Num(); ++i) if (FVector2D::Distance(C->St[i].P, FVector2D(X.GetLocation())) < FVector2D::Distance(C->St[Bi].P, FVector2D(X.GetLocation()))) Bi = i;
+				R.ChestStation.Add(Bi);
+			}
+			UE_LOG(LogTemp, Display, TEXT("JEEBPLAY cave: %d stations, %.0f m, %d chests, %d rooms"), C->St.Num(), C->Length / 100.f, C->Chests.Num(), C->Rooms.Num());
+			Next(4, TEXT("outside the mouth"));
+			break;
+		case 4:
+			if (InStage > 3.f) { Face(PC, K, FVector(C->Mouth, K->GetActorLocation().Z)); Still(TEXT("cave_mouth")); R.Station = 0; R.NextStillA = 2500.f; Next(5, TEXT("walk the passage")); }
+			break;
+		case 5:   // the passage, station by station, to the chamber's door
+		{
+			// a chest beside this station: walk to it, search it, back
+			if (R.Chest < 0) for (int32 c = 0; c < R.ChestStation.Num(); ++c) if (R.ChestStation[c] == R.Station && R.ChestStation[c] >= 0)
+			{
+				R.Chest = c; R.ChestStation[c] = -1; R.ChestBack = K->GetActorLocation();
+				UE_LOG(LogTemp, Display, TEXT("JEEBPLAY chest %d at %s"), c, *C->Chests[c].GetLocation().ToCompactString());
+				break;
+			}
+			if (R.Chest >= 0)
+			{
+				const FVector At = C->Chests[R.Chest].GetLocation();
+				JeebHouseLoot::FLootBox* Box = JeebHouseLoot::FindAt(W, At);
+				const FVector Stand = Box ? Box->Stand : At;
+				if (WalkTo(PC, K, Stand, 90.f, 8.f, *FString::Printf(TEXT("chest%d"), R.Chest)))
+				{
+					Face(PC, K, At, -25.f);
+					TMap<int32, int32> A, Bm; Pack(K, A);
+					if (Box && Box->Lock > 0) UE_LOG(LogTemp, Display, TEXT("JEEBPLAY chest %d locked (Lockpicking %d)"), R.Chest, Box->Lock);
+					JeebHouseLoot::Search(K, At);
+					Pack(K, Bm);
+					UE_LOG(LogTemp, Display, TEXT("JEEBPLAY chest %d searched (%s): got%s"), R.Chest, Box ? TEXT("found") : TEXT("NOT FOUND at its spot"), *PackDiff(A, Bm));
+					Still(FString::Printf(TEXT("chest%d"), R.Chest));
+					R.Chest = -1;
+				}
+				break;
+			}
+			if (R.Station >= C->St.Num()) { Next(6, TEXT("chamber")); break; }
+			const JeebCaves::FStation& S = C->St[R.Station];
+			if (S.A > R.NextStillA) { R.NextStillA += 2500.f; Still(FString::Printf(TEXT("passage_%03dm"), int32(S.A / 100.f))); }
+			if (FVector::Dist2D(FVector(S.P, 0.f), C->Arena) < C->ArenaR + 400.f) { Still(TEXT("chamber_door")); Next(6, TEXT("chamber")); break; }
+			if (WalkTo(PC, K, FVector(S.P, S.Floor), 220.f, 6.f, *FString::Printf(TEXT("passage%d"), R.Station))) ++R.Station;
+			if (R.Station == 30 && R.FilmLeft == 0) Film(TEXT("cave_run"), 60);
+			break;
+		}
+		case 6:   // the fight
+		{
+			if (!B) { UE_LOG(LogTemp, Error, TEXT("JEEBPLAY no boss")); Next(8, TEXT("hand in")); break; }
+			const int32 Hp = B->Hp ? B->Hp->Cur : 0;
+			const uint8 St = uint8(B->StateNow());
+			if (R.BossHpWas >= 0 && Hp < R.BossHpWas) UE_LOG(LogTemp, Display, TEXT("JEEBPLAY boss hurt %d -> %d (-%d) by %s"), R.BossHpWas, Hp, R.BossHpWas - Hp, (R.Rocks > 0 && R.Clock < R.NextRock - 7.f) ? TEXT("rock") : TEXT("club"));
+			R.BossHpWas = Hp;
+			if (St != R.BossStateWas)
+			{
+				UE_LOG(LogTemp, Display, TEXT("JEEBPLAY boss %s -> %s, health %d/%d, phase %d, dist %.0f"), R.BossStateWas == 255 ? TEXT("-") : BossStateName(R.BossStateWas), BossStateName(St), Hp, B->Hp ? B->Hp->Max : 0, B->PhaseNow(), FVector::Dist2D(K->GetActorLocation(), B->GetActorLocation()));
+				const FString Sn = BossStateName(St);
+				if (Sn.EndsWith(TEXT("Wind")) || St == uint8(EBossState::Wake) || St == uint8(EBossState::Enrage) || St == uint8(EBossState::Charging) || St == uint8(EBossState::Dead))
+				{
+					const FString Tag = FString::Printf(TEXT("boss_%s_p%d"), *Sn.ToLower(), B->PhaseNow());
+					if (!R.Filmed.Contains(Tag) && R.FilmLeft == 0) Still(Tag);
+					Film(Tag, St == uint8(EBossState::Dead) ? 120 : 72);
+				}
+				R.BossStateWas = St;
+			}
+			if (B->PhaseNow() != R.PhaseWas) { UE_LOG(LogTemp, Display, TEXT("JEEBPLAY boss phase %d at health %d"), B->PhaseNow(), Hp); R.PhaseWas = B->PhaseNow(); }
+			if (R.Clock - R.StateLogAt > 5.f) { R.StateLogAt = R.Clock; UE_LOG(LogTemp, Display, TEXT("JEEBPLAY fight %.0f s: boss %d, me %.0f, swings %d, rocks %d, hits taken %d"), InStage, Hp, K->GetHealth(), R.Swings, R.Rocks, R.HitsTaken); }
+			if (St == uint8(EBossState::Dead)) { Next(7, TEXT("loot")); break; }
+			if (K->GetHealth() <= 0.f) break;   // (waits for the respawn)
+			if (InStage > 3.f && FVector::Dist2D(K->GetActorLocation(), C->Arena) > C->ArenaR + 2500.f)
+			{ UE_LOG(LogTemp, Display, TEXT("JEEBPLAY back to the chamber after respawn")); SetCVar(TEXT("jeeb.Test.GoBoss"), TEXT("1")); R.StageAt = R.Clock - 3.f; break; }
+			if (InStage > 360.f) { UE_LOG(LogTemp, Warning, TEXT("JEEBPLAY fight not won in 360 s (boss %d)"), Hp); Still(TEXT("fight_timeout")); Next(8, TEXT("hand in")); break; }
+			const FVector BL = B->GetActorLocation();
+			const float D = FVector::Dist2D(K->GetActorLocation(), BL);
+			// rocks from range every 10 s (first one early, filmed), the club up close
+			if (R.Clock > R.NextRock && D > 500.f && InStage > 4.f)
+			{
+				Face(PC, K, BL, -6.f); TrollDo(TEXT("rockthrow125")); ++R.Rocks; R.NextRock = R.Clock + 10.f; R.NextSwing = R.Clock + 2.f;
+				UE_LOG(LogTemp, Display, TEXT("JEEBPLAY rock throw %d at %.0f cm"), R.Rocks, D); Film(TEXT("rockthrow"), 200);
+				break;
+			}
+			if (R.Rocks > 0 && R.Clock < R.NextRock - 8.f) break;   // (holding and throwing the rock: 2 s)
+			if (D > 230.f) {   /* (380 cm missed every swing in the first run) */ const FVector Dir = (BL - K->GetActorLocation()).GetSafeNormal2D(); Face(PC, K, BL); K->AddMovementInput(Dir, 1.f); }
+			else if (R.Clock > R.NextSwing)
+			{
+				Face(PC, K, BL); TrollDo(TEXT("jab1")); ++R.Swings; R.NextSwing = R.Clock + 1.1f;
+				if (R.Swings == 2) Film(TEXT("swing"), 96);
+				if (R.Swings == 1) Still(TEXT("first_swing"));
+			}
+			break;
+		}
+		case 7:   // his drops
+			if (InStage > 3.f && InStage < 3.05f) Still(TEXT("boss_dead"));
+			if (InStage > 6.f)
+			{
+				TMap<int32, int32> Now; Pack(K, Now);
+				UE_LOG(LogTemp, Display, TEXT("JEEBPLAY loot since the start:%s; %s"), *PackDiff(R.PackAtStart, Now), *QuestLine(K));
+				if (B) { Face(PC, K, B->GetActorLocation(), -20.f); }
+				Still(TEXT("loot_view"));
+				Next(8, TEXT("hand in"));
+			}
+			break;
+		case 8:
+			if (InStage < 0.1f) { if (ANpc* E = FindPerson(W, FName(TEXT("Edda")))) Put(K, E->GetActorLocation() + FVector(900.f, 0.f, 0.f)); R.Chest = 0; }
+			if (InStage > 3.f)
+			{
+				ANpc* E = FindPerson(W, FName(TEXT("Edda")));
+				if (E && R.Chest == 0)   // (walk up to her: the server wants us beside her)
+				{
+					if (!WalkTo(PC, K, E->GetActorLocation(), 200.f, 8.f, TEXT("handin"))) { R.StageAt = R.Clock - 3.05f; break; }
+					R.Chest = -1; K->GetCharacterMovement()->StopMovementImmediately(); Face(PC, K, E->GetActorLocation(), -8.f); K->StartDialogue(E);
+				}
+				if (K->IsDialogueOpen()) { if (FMath::Fmod(InStage, 1.2f) < Dt) { Still(TEXT("handin_talk")); K->AdvanceDialogue(); } }
+				else if (InStage > 4.f)
+				{
+					TMap<int32, int32> Now; Pack(K, Now);
+					UE_LOG(LogTemp, Display, TEXT("JEEBPLAY hand-in: %s; pack since the start:%s"), *QuestLine(K), *PackDiff(R.PackAtStart, Now));
+					Still(TEXT("handed_in"));
+					Next(9, TEXT("end"));
+				}
+			}
+			break;
+		case 9:
+			if (InStage > 2.f && R.FilmLeft == 0)
+			{
+				UE_LOG(LogTemp, Display, TEXT("JEEBPLAY done: %.0f s game time, %d stills, %d films, %d stuck, %d hits taken, %d deaths, %d swings, %d rocks"), R.Clock, R.StillN, R.Filmed.Num(), R.Stucks, R.HitsTaken, R.Deaths, R.Swings, R.Rocks);
+				PC->ConsoleCommand(TEXT("quit"));
+				R.Stage = 10;
+			}
+			break;
+		default: break;
+		}
+	}
+}
+#endif

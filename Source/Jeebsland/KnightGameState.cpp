@@ -111,6 +111,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Caves.h"
 #include "DeepCaves.h"
+#if !UE_BUILD_SHIPPING
+namespace JeebPlayTest { void Tick(UWorld* W, float Dt); }
+#endif
 
 
 AKnightGameState::AKnightGameState()
@@ -932,6 +935,9 @@ static void ShotEyesSet(APlayerController* PC, int32 EyeIdx)
 void AKnightGameState::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+#if !UE_BUILD_SHIPPING
+	JeebPlayTest::Tick(GetWorld(), DeltaSeconds);   // (-PlayTest=TrollQuest: the bot playtest, PlayTest.cpp)
+#endif
 
 	// Test screenshots (launch with -JeebShot): aim the camera, wait for things to settle, save, quit
 	if (bShotMode)
