@@ -310,6 +310,8 @@ void FClipLib::Measure(FClip& C)
 		if (R[f].Z < MinR + 3.f && R[f + 1].Z < MinR + 3.f) V.Add(FVector2D(R[f + 1] - R[f]).Size() / Df);
 	}
 	if (V.Num()) { V.Sort(); C.FootSpeed = V[V.Num() / 2]; }
+	C.ContactL.SetNum(C.NumFrames); C.ContactR.SetNum(C.NumFrames);
+	for (int32 f = 0; f < C.NumFrames; ++f) { C.ContactL[f] = L[f].Z < MinL + 5.f ? 1 : 0; C.ContactR[f] = R[f].Z < MinR + 5.f ? 1 : 0; }   // (5 cm: at 3 the touch-down frames slid before the lock caught them)
 }
 
 // Content/Data/KnightMoves.csv: Move,Clip,ClipStart,ClipHit,ClipFollow,ClipEnd,LegsFull,Blend,HipLock,SpineKeep
@@ -460,6 +462,7 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 			const FVector Lv = In.Rot.UnrotateVector(FVector(V.X, V.Y, 0.f));
 			if (Speed > 1.f) { DirF = Lv.X / Speed; DirR = Lv.Y / Speed; }
 			bLocoHand = false;
+			TrollLocked[0] = TrollLocked[1] = false; TrollLiftT[0] = TrollLiftT[1] = 9.f;   // (no stale foot pin from the last time he moved)
 		}
 	}
 	// the arms: what he holds
@@ -533,13 +536,22 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 		if (Use[i] && Use[i]->FootSpeed > 10.f) { Stride += W[i] * Use[i]->FootSpeed * Use[i]->Len; TotalW += W[i]; }
 	}
 	if (TotalW > 0.f) Stride /= TotalW; else Stride = 200.f;
+	// (2026-12-06) the troll's drawn feet cover a different distance per cycle than the clips' measured stride: each gait's stride is scaled
+	// by its measured fit (Tuning.ini TrollStrideFit*, from the pose check's "footsweep" ratio), so the cycle rate and the long-stride
+	// stretch both come out right and the planted foot keeps pace with the ground
+	if (L.bTroll)
+	{
+		const auto& Tn = JeebTune::V();
+		const float WWalk = W[0] + W[1] + W[2] + W[3], WRun = W[4] + W[5] + W[6] + W[7], WSum = FMath::Max(WWalk + WRun + W[8], 0.001f);
+		Stride *= (WWalk * Tn.TrollStrideFitWalk + WRun * Tn.TrollStrideFitRun + W[8] * Tn.TrollStrideFitSprint) / WSum;
+	}
 	// (never plays faster or slower than looks right)
 	float CycleLen = 0.f;
 	for (int32 i = 0; i < 9; ++i) if (Use[i]) CycleLen += W[i] * Use[i]->Len;
 	CycleLen = FMath::Max(CycleLen / FMath::Max(TotalW, 0.01f), 0.1f);
 	// (the troll's rush is 3x the knight's sprint, 2199 cm/s: at the 1.45x cap his feet slid about half the ground speed, so his cap lets the
 	// cycle keep pace with the ground; 2026-11-27)
-	float Rate = FMath::Clamp(Speed / FMath::Max(Stride, 1.f), 0.45f / CycleLen, (L.bTroll ? 3.2f : 1.45f) / CycleLen);
+	float Rate = FMath::Clamp(Speed / FMath::Max(Stride, 1.f), 0.45f / CycleLen, (L.bTroll ? 4.5f : 1.45f) / CycleLen);   // (troll 4.5 since 2026-12-06: at 3.2 the rush's measured stride fit could not speed the cycle up)
 	// The run plays 10% slower than the distance it covers asks for (owner, 2026-11-15); the run's ground speed is unchanged, so its
 	// feet glide about 10% of the foot speed (log JEEBRUNRATE). The sprint and the walk keep their distance-timed rate.
 	{
@@ -565,6 +577,20 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 	// In the air nothing pushes on the ground, so the legs have no stride to keep up with: they carry on at half their pace and settle back on landing (owner, 2026-11-05; 50% more on 2026-11-06)
 	AirLegs = FMath::FInterpTo(AirLegs, In.bFalling ? 0.5f : 1.f, Dt, In.bFalling ? 9.f : 14.f);
 	Phase = FMath::Fmod(Phase + Rate * AirLegs * Dt, 1.f);
+	// (2026-12-06) each foot's ground contact at this phase, from the clips' measured contact curves (FClip::ContactL/R), mixed like the pose:
+	// the troll's planted-foot lock pins a foot while this is over a half (TrollStride)
+	if (L.bTroll)
+	{
+		float CW[2] = { 0.f, 0.f }, Tot = 0.f;
+		for (int32 i = 0; i < 9; ++i)
+			if (Use[i] && W[i] > 0.001f && Use[i]->ContactL.Num() == Use[i]->NumFrames && Use[i]->NumFrames > 1)
+			{
+				const int32 f = FMath::Clamp(FMath::RoundToInt(PhaseTime(*Use[i], Phase) / FMath::Max(Use[i]->Len, 0.01f) * (Use[i]->NumFrames - 1)), 0, Use[i]->NumFrames - 1);
+				CW[0] += W[i] * Use[i]->ContactL[f]; CW[1] += W[i] * Use[i]->ContactR[f]; Tot += W[i];
+			}
+		TrollContact[0] = Tot > 0.f ? CW[0] / Tot : 0.f; TrollContact[1] = Tot > 0.f ? CW[1] / Tot : 0.f;
+		TrollCycleRate = Rate * AirLegs;
+	}
 
 	for (int32 i = 0; i < 9; ++i)
 		if (Use[i] && W[i] > 0.001f)
@@ -806,6 +832,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 		WallExitBlend = (StateKey == 89 || StateKey == 91 || StateKey >= 92) ? 0.6f : StateKey == 90 ? 0.4f : 0.5f;   // (letting go: the hang eases into the fall over half a second)
 	}
 	if (Key != StateKey && WallExitLeft > 0.f && !(Key >= 80 && Key <= 95)) BlendFor = FMath::Max(BlendFor, WallExitBlend);
+	if (Key != StateKey && L.bTroll && Key == 1 && (StateKey == 0 || StateKey == 2)) BlendFor = FMath::Max(BlendFor, JeebTune::V().TrollStartEase);   // (the troll's stoop-to-stride start was a pop: his first steps ease in, 2026-12-06)
 	if (Key != StateKey && Key >= 92 && Key <= 95) BlendFor = FMath::Max(BlendFor, Key == 95 ? 0.3f : 0.5f);   // (into the water, and between treading and swimming: the body tips slowly)
 	if (Key != StateKey)
 	{
@@ -1017,7 +1044,7 @@ void FKnightAnimator::Overlays(float Dt, const FInput& In, FPose& B)
 					for (const int32 i : { RShoulder, RArm, RFore, RHand }) Over.Rot[Bone[i]] = Scratch.Rot[Bone[i]];
 				}
 				TurnInMesh(Over, LFore, GuardForeTurn());
-				Overlay(B, Over, In.BlockAlpha, In.BlockAlpha * (1.f - MoveW) * (1.f - In.CrouchAlpha));
+				Overlay(B, Over, In.BlockAlpha, In.BlockAlpha * (1.f - MoveW) * (1.f - In.CrouchAlpha) * (L.bTroll && TrollClipsOn() ? 0.f : 1.f));   // (the troll keeps his own idle's feet: the knight's block stance put his front foot 13 cm ahead of his hips, pose check 2026-12-06)
 				// (owner 2026-11-06: a little down into the knees behind it, the chest over them: defensive)
 				if (const FClip* Low = Get(TEXT("CrouchIdle")))
 				{

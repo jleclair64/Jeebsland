@@ -1114,6 +1114,9 @@ void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
 // him is stretched by the same Mul, it keeps pace with the ground at the slower rate. Where the planted (lower) foot would then be out of
 // the leg's reach, his hips sink a little (at most TrollStrideDrop cm, eased) so it still bears his weight: the bounding run of a heavy
 // body. Looks only. Mesh space: +X his left, +Y ahead, +Z up; DirM the way he goes, flat and unit.
+static TAutoConsoleVariable<float> CVarTrollFootLock(TEXT("jeeb.Troll.FootLock"), 1.f,
+	TEXT("The troll's planted-foot lock from the clips' contact curves: 1 on, 0 off (or -TrollFootLock=0 on the command line)."), ECVF_Default);
+
 void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, float Speed, float Dt)
 {
 	const auto& Tn = JeebTune::V();
@@ -1145,6 +1148,50 @@ void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, floa
 		L.ReachTo(B, LUp, LLeg, LFoot, Want[0], FVector(0.2f, 1.f, 0.2f));
 		L.ReachTo(B, RUp, RLeg, RFoot, Want[1], FVector(-0.2f, 1.f, 0.2f));
 		for (int32 i = 0; i < 2; ++i) { FQuat Q; BonePos(B, Feet[i], &Q); TurnInMesh(B, Feet[i], FootQ[i] * Q.Inverse()); }
+	}
+	// The planted-foot lock (2026-12-06, pose check: planted feet slid up to 414 cm/s). Contact comes from the clips themselves: each clip's
+	// per-frame foot contact (FClip::ContactL/R, measured once at load), mixed at this phase (TrollContact). While a foot is in contact its
+	// place is pinned where it is shown and carried back under him at exactly the ground speed; the leg reaches for it. At lift-off the pin's
+	// offset from the clip's foot is kept and blended away over the first half of the swing (in the air), so the foot never snaps and is on the
+	// clip's own path again before it lands. jeeb.Troll.FootLock 0 (or -TrollFootLock=0) turns it off. Looks only, like the stride above.
+	{
+		static float CmdLock = -1.f;
+		static const bool bCmd = FParse::Value(FCommandLine::Get(), TEXT("TrollFootLock="), CmdLock);
+		const bool bOn = (bCmd ? CmdLock : CVarTrollFootLock.GetValueOnAnyThread()) > 0.f;
+		const int32 FB[2] = { LFoot, RFoot }, UB[2] = { LUp, RUp }, MB[2] = { LLeg, RLeg };
+		const float SwingT = 0.5f / FMath::Max(TrollCycleRate, 0.2f);
+		for (int32 s = 0; s < 2; ++s)
+		{
+			FQuat FQ;
+			const FVector FP = BonePos(B, FB[s], &FQ);
+			const float OtherZ = float(BonePos(B, FB[1 - s]).Z);   // (also down whenever it is clearly the lower foot: the clips' right-foot contact ran short of where the right foot carries him)
+			const bool bContact = bOn && Speed > 30.f && (TrollContact[s] > 0.5f || float(FP.Z) < OtherZ - 3.f);
+			FVector Goal = FP;
+			if (bContact)
+			{
+				if (!TrollLocked[s])   // (touch-down: pinned where it is shown, any lift-off offset still left included, so no jump)
+				{
+					const float A = TrollLiftT[s] < SwingT ? 1.f - FMath::SmoothStep(0.f, 1.f, TrollLiftT[s] / SwingT) : 0.f;
+					TrollLockAt[s] = FP + TrollLiftOff[s] * A;
+					TrollLocked[s] = true;
+				}
+				else TrollLockAt[s] -= DirM * Speed * Dt;
+				TrollLockAt[s].Z = FP.Z;
+				Goal = TrollLockAt[s];
+			}
+			else
+			{
+				if (TrollLocked[s]) { TrollLocked[s] = false; TrollLiftOff[s] = TrollLockAt[s] - FP; TrollLiftOff[s].Z = 0.f; TrollLiftT[s] = 0.f; }
+				if (!bOn || Speed <= 30.f) TrollLiftT[s] = 9.f;
+				TrollLiftT[s] += Dt;
+				if (TrollLiftT[s] < SwingT) Goal = FP + TrollLiftOff[s] * (1.f - FMath::SmoothStep(0.f, 1.f, TrollLiftT[s] / SwingT));
+			}
+			if (FVector::DistSquared(Goal, FP) > 0.01f)
+			{
+				L.ReachTo(B, UB[s], MB[s], FB[s], Goal, FVector(s ? -0.2f : 0.2f, 1.f, 0.2f));
+				FQuat Q; BonePos(B, FB[s], &Q); TurnInMesh(B, FB[s], FQ * Q.Inverse());
+			}
+		}
 	}
 	// the foot-slide log (-JeebShot): the planted foot should go back under him at his ground speed; the leftover is the slide (cm/s)
 	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));
@@ -1201,10 +1248,13 @@ void FKnightAnimator::TrollArmsClear(const FInput& In, FPose& B)
 				FVector Fist = L.TrollClubFist;
 				if (!Side) Fist.X = -Fist.X;
 				const FVector ElbowAt = BonePos(B, Md);
-				const FVector Pts[4] = { ElbowAt, (ElbowAt + Wrist) * 0.5f, Wrist, Wrist + HR.RotateVector(L.RestRot[Bone[Hd]].Inverse().RotateVector(Fist)) };
+				const FVector FistAt = Wrist + HR.RotateVector(L.RestRot[Bone[Hd]].Inverse().RotateVector(Fist));
+				// (2026-12-06: and the club itself, 25/50/75 cm up its line from the fist: a few jab frames ran it 13 cm into his trunk, pose check)
+				const FVector ClubDir = Side && bClub ? HR.RotateVector(L.BladeInHand).GetSafeNormal() : FVector::ZeroVector;
+				const FVector Pts[7] = { ElbowAt, (ElbowAt + Wrist) * 0.5f, Wrist, FistAt, FistAt + ClubDir * 25.f, FistAt + ClubDir * 50.f, FistAt + ClubDir * 75.f };
 				FVector Push = FVector::ZeroVector;
 				bool bElbow = false;
-				for (int32 i = 0; i < 4; ++i)
+				for (int32 i = 0; i < (Side && bClub ? 7 : 4); ++i)
 				{
 					const FVector& Pt = Pts[i];
 					if (Pt.Z < Lo || Pt.Z > Hi) continue;

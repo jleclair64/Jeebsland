@@ -396,7 +396,7 @@ public:
 	float GatherSwingSeconds() const { return SwingPeriod; }   // one swing of the tool he is working with
 	bool WorkingOn(const AResourceNode* Node) const;
 	static float SwingSpeedScale();   // testing: sword swings slowed by DefaultGame.ini [Jeebsland.Testing] SwingSpeed (1 = normal)
-	bool bShotFace = false; float ShotFaceYaw = 0.f;
+	bool bShotFace = false; float ShotFaceYaw = 0.f; bool bShotMarksLaid = false;
 	void RefreshEquipment();                     // redraws armour, shield and the weapon in your hand
 	bool GuardActive() const;                    // the guard can be raised: a shield, or a troll's bare arm
 	bool ShieldActive() const;                   // a shield is worn and the weapon in hand allows one

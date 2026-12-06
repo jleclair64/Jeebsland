@@ -311,7 +311,29 @@ void AKnightCharacter::TickSuitTests(float Dt)
 {
 	if (!IsLocallyControlled() || GetNetMode() != NM_Standalone) return;
 #if !UE_BUILD_SHIPPING
-	if (bShotFace)
+	// (2026-12-06) -ShotWalk: jeeb.Test.Walk drives him without a test move first (the troll's walk and start films); -ShotGroundMarks lays two
+	// rows of small white tiles every 50 cm along the way he faces, so a planted foot's slide shows against the ground
+	static const bool bShotWalkSw = FParse::Param(FCommandLine::Get(), TEXT("ShotWalk"));
+	if (FParse::Param(FCommandLine::Get(), TEXT("ShotGroundMarks")) && !bShotMarksLaid && GetWorld()->GetTimeSeconds() > 10.02f)   // (just after the first -ShotEyes eye puts him in place, ShotEyesStart=10)
+	{
+		bShotMarksLaid = true;
+		if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+		{
+			const FVector Fw = GetActorForwardVector().GetSafeNormal2D(), Rt = FVector::CrossProduct(FVector::UpVector, Fw);
+			const FVector Base = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+			for (int32 i = -20; i < 400; ++i)
+				for (const float Side : { -70.f, 70.f })
+				{
+					UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this);
+					M->SetStaticMesh(Cube);
+					M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					M->SetUsingAbsoluteLocation(true); M->SetUsingAbsoluteRotation(true); M->SetUsingAbsoluteScale(true);
+					M->SetWorldTransform(FTransform(Fw.Rotation(), Base + Fw * (i * 50.f) + Rt * Side + FVector(0.f, 0.f, 0.5f), FVector(0.04f, 0.3f, 0.01f)));
+					M->RegisterComponent();
+				}
+		}
+	}
+	if (bShotFace || bShotWalkSw)
 	{
 		static bool bTestSprint = false;
 		const float W = CVarTestWalk.GetValueOnGameThread();

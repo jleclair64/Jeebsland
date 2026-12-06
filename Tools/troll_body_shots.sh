@@ -20,6 +20,11 @@ case "$MODE" in
     EYES="${E}_90_420+${E}_135_420+${E}_0_420+${E}_90_420+${L}_150_300+${L}_90_300+${E}_45_420"
     SET="0:jeeb.Test.TrollDo=run3;1:jeeb.Test.TrollDo=sprint3;2:jeeb.Test.TrollDo=sprint3!2;3:jeeb.Test.TrollDo=jab;4:jeeb.Test.TrollDo=run3!2;5:jeeb.Test.TrollDo=sprint3!3;6:jeeb.Test.Walk=0.4"
     ARGS="-ShotEyesFilm=0.3_10 -ShotEyesFilmEvery=4 -ShotEyesGap=6"; SECS=360 ;;
+  loco)
+    # (2026-12-06) fixed side camera, 120 fps: walk, run, sprint, then standing and the start into the walk (foot slide and smear check)
+    EYES="${E}_90_520+${E}_90_520+${E}_90_900+${E}_90_520+${E}_90_520"
+    SET="0:jeeb.Test.Walk=0.4;1:jeeb.Test.Walk=0;1:jeeb.Test.TrollDo=run3;2:jeeb.Test.TrollDo=sprint3;3:jeeb.Test.Walk=0;4:jeeb.Test.Walk=0.4"
+    ARGS="-ShotWalk -ShotGroundMarks -ShotEyesFilm=0.05_96 -ShotEyesFilmEvery=3 -ShotEyesGap=4 -benchmark -fps=120"; SECS=420 ;;
   film)
     EYES="${E}_120_520"; SET="0:jeeb.Test.TrollDo=jab"
     ARGS="-ShotEyesFilm=0.3_200 -ShotEyesMove=25_80_0 -ShotEyesGap=6 -benchmark -fps=120"; SECS=300 ;;
