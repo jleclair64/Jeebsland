@@ -1502,6 +1502,7 @@ float JeebOpen::SnowSink(const FVector& Feet)
 	// only on the open ground itself (not on a rock, a roof, a bridge, or in the air)
 	const float Above = Feet.Z - Ground;
 	if (Above > 25.f || Above < -25.f) return 0.f;
+	if (JeebTerrain::JeebSilverOnBuilding(Feet.X, Feet.Y)) return 0.f;   // (2026-12-06: none on Silver Point's cobbles and floors: no snow lies there, but every boot sank 12 cm into the stones)
 	return SinkDepth * SnowOnGround(Feet.X, Feet.Y) * FMath::Clamp(1.f - Above / 25.f, 0.f, 1.f);
 }
 

@@ -44,7 +44,7 @@ namespace JeebOpen
 	float SnowOnGround(float X, float Y);
 	// cm a character's drawn body sinks into the snow when its feet stand at Feet on the open ground (0 off the snow, in the air, on
 	// rock or roofs); a pure function of the position, so every machine draws the same (2026-11-22, owner: feet sink into the snow)
-	constexpr float SinkDepth = 13.f;
+	constexpr float SinkDepth = 6.f;   // (13 until 2026-12-06: the owner saw the troll "step through the floor at Silver Point"; measured 12 cm sunk there, his toes 4 cm under the drawn ground)
 	float SnowSink(const FVector& Feet);
 	// 0 .. 1: the weather of a moment of the shared clock (AGameStateBase::GetServerWorldTimeSeconds): 1 a storm day, 0 blue skies; one per game day
 	float Snowing(double ServerSeconds);   // (2026-11-26: one weather per game day, see OpenWorld.cpp)
