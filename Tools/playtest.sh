@@ -11,11 +11,12 @@ if [ "$1" = sheets ]; then
     ffmpeg -loglevel error -y -i "Saved/Shots/ptf_${m}_%03d.png" -vf "select='not(mod(n\,4))',scale=426:240,tile=6x4" -frames:v 1 "Saved/Shots/sheet_${m}.png" && echo "sheet_${m}.png"
   done; exit 0
 fi
+# PLAYTEST_ARGS: extra switches, e.g. "-PlayTestBossOnly" (straight into the chamber), "-PlayTestDeaths=60" (the respawn crash check), "-PlayTier=2" (Silver kit), "-PlayPotions=0"
 T0=$(date +%s)
 # a fresh character every run: -JeebOffline keeps a save, so run 2 would start with run 1's quest step and losses (set aside, put back after)
 SAV=Saved/SaveGames/Jeebsland_0.sav; [ -f "$SAV" ] && mv "$SAV" "$SAV.playtest_keep"
 bash Tools/uqueue.sh run playtest
-MSYS_NO_PATHCONV=1 powershell -NoProfile -ExecutionPolicy Bypass -File Tools/deer_run.ps1 -Name playtest -ArgLine "/Game/Field -game -JeebOffline -PlayAs=Troll -PlayTest=TrollQuest -RenderOffScreen -ResX=1280 -ResY=720" -Seconds ${PLAYTEST_SECONDS:-1500}
+MSYS_NO_PATHCONV=1 powershell -NoProfile -ExecutionPolicy Bypass -File Tools/deer_run.ps1 -Name playtest -ArgLine "/Game/Field -game -JeebOffline -PlayAs=Troll -PlayTest=TrollQuest -RenderOffScreen -ResX=1280 -ResY=720 ${PLAYTEST_ARGS}" -Seconds ${PLAYTEST_SECONDS:-1500}
 bash Tools/uqueue.sh release playtest
 rm -f "$SAV"; [ -f "$SAV.playtest_keep" ] && mv "$SAV.playtest_keep" "$SAV"
 echo "PC time: $(( $(date +%s) - T0 )) s"

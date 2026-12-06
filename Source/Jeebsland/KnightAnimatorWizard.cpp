@@ -28,7 +28,7 @@ void FKnightAnimator::MakeWizardMesh(AActor* Owner)
 		if (R->LODRenderData.Num() > 0)
 		{
 			const TArray<FSkelMeshRenderSection>& Secs = R->LODRenderData[0].RenderSections;
-			for (int32 i = 0; i < Secs.Num(); ++i) Comp->ShowMaterialSection(Secs[i].MaterialIndex, i, false, 0);
+			for (int32 i = 0; i < Secs.Num(); ++i) ShowSection(Comp, Secs[i].MaterialIndex, i, false, 0);
 		}
 	Comp->SetCastShadow(false);
 	WizComp = NewObject<USkeletalMeshComponent>(Owner);

@@ -325,7 +325,7 @@ void FKnightAnimator::WearTroll(int32 Piece, int32 Tier)
 				{
 					const TArray<FSkelMeshRenderSection>& Secs = R->LODRenderData[Lod].RenderSections;
 					for (int32 i = 0; i < Secs.Num(); ++i)
-						if (Secs[i].MaterialIndex == Feet) TrollComp->ShowMaterialSection(Feet, i, Tier < 0, Lod);
+						if (Secs[i].MaterialIndex == Feet) ShowSection(TrollComp, Feet, i, Tier < 0, Lod);
 				}
 		}
 	if (Tier < 0 || TrollArmourMat[Piece] == INDEX_NONE) return;
