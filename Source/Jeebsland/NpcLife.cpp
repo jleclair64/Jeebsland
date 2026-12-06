@@ -444,7 +444,7 @@ namespace
 	}
 
 	// A building's front for a keeper (Shop: what it sells) or an errand: where, facing out of it
-	struct FPlace { bool bOk = false; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f; bool bStall = false; uint8 Shop = 255; };
+	struct FPlace { bool bOk = false; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f; bool bStall = false; uint8 Shop = 255; float TopZ = 0.f; };   // (TopZ: a stall counter top over the ground at the spot, cm; 0 none)
 	// Out: cm in front of the front wall (negative: inside an open stall)
 	FPlace Front(ETown Town, const FString& Name, float Out)
 	{
@@ -685,7 +685,7 @@ void ATownLife::Build()
 
 	// A keeper's round: their spot behind the counter (or in the doorway), facing the customers; now and then a step along the
 	// counter and back (if there is room), never far
-	auto KeeperRound = [&](ANpc* N, const FVector2D& K, float Yaw, bool bStall)
+	auto KeeperRound = [&](ANpc* N, const FVector2D& K, float Yaw, bool bStall, float StandOn = -1.f)   // (StandOn >= 0: a goblin banker: no strolls (a calm idle only), and on a counter top when > 0)
 	{
 		TSharedPtr<FRound> R = MakeShared<FRound>();
 		R->Speed = 70.f; R->Anchor = K; R->Label = N->GetNpcName();
@@ -693,13 +693,14 @@ void ATownLife::Build()
 		const float Step = bStall ? 110.f : 70.f;
 		FVector2D Side = Dir2(Yaw + 90.f) * Step * ((S & 1) ? 1.f : -1.f);
 		if (!Map.SolidFree(K + Side, 26.f)) Side = -Side;
-		const bool bStep = Map.SolidFree(K + Side, 26.f);
+		const bool bStep = StandOn < 0.f && Map.SolidFree(K + Side, 26.f);
 		FBuilder B(*R, K, Yaw);
 		B.Stay(35.f + 25.f * Hash01(S, 1), Yaw);
 		if (bStep) { B.WalkTo(K + Side); B.Stay(14.f + 10.f * Hash01(S, 2), Yaw); B.WalkTo(K); }
 		B.Finish(0.f);
 		R->Roam = bStep ? Step : 0.f;
 		R->Offset = 97.f * Hash01(S, 3);
+		N->SetStandRaise(FMath::Max(StandOn, 0.f));
 		N->SetRound(R);
 		Done.Add(N);
 		HashPt(K);
@@ -771,8 +772,23 @@ void ATownLife::Build()
 			}
 			// (none clear behind it: the bank stall's counter is one deep solid box, the potion stall has shelves right behind its low
 			// table; 70 cm in reads right for both: behind the bank's counter, at the front of the potion table)
-			UE_LOG(LogTemp, Log, TEXT("JEEBLIFE counter %s: none clear behind it, keeper 70 cm in (tops%s)"), *Place, *Prof);
 			Out = Front(Town, Place, -70.f);
+			// (2026-12-06: the counter's top measured at that spot, highest of three traces (the little gold tray at the spot); a goblin banker stands ON it)
+			if (Out.bOk)
+			{
+				float Lo = 1.0e6f;
+				for (int32 k = -1; k <= 1; ++k)
+				{
+					const FVector2D Q2 = Out.At + Dir2(Out.Yaw + 90.f) * (22.f * k);
+					const float G = JeebLife::DrawnGround(Q2.X, Q2.Y);
+					FHitResult H;
+					FCollisionQueryParams Q(SCENE_QUERY_STAT(TownLifeCounterTop), true);
+					if (Map.W->LineTraceSingleByObjectType(H, FVector(Q2.X, Q2.Y, G + 220.f), FVector(Q2.X, Q2.Y, G + 35.f), FCollisionObjectQueryParams(ECC_WorldStatic), Q))
+						Lo = FMath::Max(Lo < 1.0e5f ? Lo : 0.f, float(H.ImpactPoint.Z) - G);
+				}
+				if (Lo < 1.0e5f) Out.TopZ = Lo;
+			}
+			UE_LOG(LogTemp, Log, TEXT("JEEBLIFE counter %s: none clear behind it, keeper 70 cm in, counter top %.0f cm (tops%s)"), *Place, Out.TopZ, *Prof);
 			return Out.bOk;
 		}
 		if (bSmithy) Outs = { 380.f, 340.f, 420.f };   // (Steele Creek's smith at his anvil in the forge yard, as SteeleCreekTown.cpp places it)
@@ -833,7 +849,8 @@ void ATownLife::Build()
 					N->Setup(KRole);
 				}
 				else if (!Model.IsEmpty()) { N->SetLookHint(Model, Tint); N->RebuildBody(); }
-				KeeperRound(N, K.At, K.Yaw, K.bStall);
+				const bool bGoblinBank = Model.Equals(TEXT("Goblin"), ESearchCase::IgnoreCase) && N->GetRole() == ENpcRole::Banker;
+				KeeperRound(N, K.At, K.Yaw, K.bStall, bGoblinBank ? K.TopZ : -1.f);
 				continue;
 			}
 			if (Kind != TEXT("folk")) continue;

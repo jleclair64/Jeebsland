@@ -632,7 +632,7 @@ void ASteeleCreekTown::SpawnPeople()
 	FVector2D At = Door(TEXT("Smithy"), 380.f, Yaw);
 	Spawn(ENpcRole::Blacksmith, 0, 1, TEXT("Grakka Steelhand"), TEXT("Hrrm. The forge of Steele Creek never cools, small one. Best ore in the land comes down that track."), At, Yaw, TArray<FVector2D>());
 	At = Door(TEXT("Bank"), 220.f, Yaw);
-	Spawn(ENpcRole::Banker, 0, 2, TEXT("Master Orrin Vale"), TEXT("Welcome to the Steele Creek vault. The runes on its door keep your things safer than any lock."), At, Yaw, TArray<FVector2D>());
+	Spawn(ENpcRole::Banker, 0, 0, TEXT("Grumblesnout Vault-Keeper"), TEXT("Welcome to the Steele Creek vault. The runes on its door keep your things safer than any lock."), At, Yaw, TArray<FVector2D>());
 	At = Door(TEXT("Store"), 220.f, Yaw);
 	Spawn(ENpcRole::Shopkeeper, 0, 0, TEXT("Sir Dunmore, the Trader"), TEXT("Well met! I hung up my sword for a shop counter. Ore, ingots, bread: Steele Creek's store has it."), At, Yaw, TArray<FVector2D>());
 	// villagers and knights on their beats (metres from the centre)
