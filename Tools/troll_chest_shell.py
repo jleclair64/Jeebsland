@@ -17,9 +17,9 @@ argv = sys.argv[sys.argv.index("--") + 1:]
 RIG, OUT = argv[0], os.path.abspath(argv[1])
 RENDER = "render" in argv[2:]
 TEX = int(os.environ.get("TC_TEX", "2048"))
-LOW = float(os.environ.get("TC_LOW", "1.19"))      # the lower edge (m): just over the belt and the top of the fur
+LOW = float(os.environ.get("TC_LOW", "1.24"))      # the lower edge (m): just over the belt and the top of the fur
 TOP = float(os.environ.get("TC_TOP", "1.96"))      # the neckline
-OFF = float(os.environ.get("TC_OFF", "0.030"))     # shell's outer face off the skin
+OFF = float(os.environ.get("TC_OFF", "0.024"))     # shell's outer face off the skin
 THICK = float(os.environ.get("TC_THICK", "0.012"))
 def log(s): print("TCHEST " + s)
 
@@ -53,13 +53,13 @@ log("torso skin: %d faces" % len(tb_.faces))
 # ---- 2. the plate as a grid round his body: rows up the trunk (level rays), then over the shoulders (rays tilting up from the
 # top of the trunk); each ray comes in from outside and stops at his skin. The distances are smoothed (muscles and folds gone,
 # a plate's broad shape left) and then held at least MINC off the skin everywhere. Rays that find no skin are the arm holes and neck. ----
-NT = 160
+NT = 128
 ZS = float(os.environ.get("TC_ZS", "1.66"))
 def yc_at(z):
     s = TP[np.abs(TP[:, 2] - z) < 0.03]
     return 0.5 * (s[:, 1].min() + s[:, 1].max()) if len(s) else 0.0
 rows = []   # (origin, elevation)
-zr = np.arange(LOW - 0.01, ZS, 0.012)
+zr = np.arange(LOW - 0.01, ZS, 0.016)
 for z in zr: rows.append((Vector((0, yc_at(z), z)), 0.0))
 O = Vector((0, yc_at(ZS), ZS))
 for e in np.linspace(0, math.radians(78), 34)[1:]: rows.append((O, e))
@@ -73,7 +73,7 @@ for i, (o, e) in enumerate(rows):
         if hit is None: continue
         fg = [bgrp[vi] for vi in body.data.polygons[idx].vertices]
         armish = sum(1 for g in fg if g in ARMS or "Fore" in g or "Hand" in g) * 2 > len(fg)
-        if any(g == "Head" for g in fg) or (armish and abs(math.sin(t)) > 0.75 and hit.z < 1.74): continue   # (arm holes at his sides only)
+        if any(g == "Head" for g in fg) or armish: continue   # (round 2: no plate over the arm at all; the pauldrons cover the shoulder, a plate over the deltoid read boxy)
         if o.z < 1.40:   # (low down: from outside in on his trunk alone, so the plate goes over the belt, not under it)
             h2 = tbvh.ray_cast(o + d * 1.0, -d, 1.0)
             if h2[0] is not None: dist = max(dist, 1.0 - h2[3])
@@ -98,7 +98,7 @@ def blur(A, n):
         A = (np.roll(A, 1, 1) + 2 * A + np.roll(A, -1, 1)) / 4
         A = (np.vstack([A[:1], A[:-1]]) + 2 * A + np.vstack([A[1:], A[-1:]])) / 4
     return A
-MINC = float(os.environ.get("TC_MINC", "0.016"))
+MINC = float(os.environ.get("TC_MINC", "0.020"))
 # (low down the belt rope is lumpy: there the skin-distance is first taken as the most over its neighbours, so the plate passes smoothly over it)
 lowr = np.array([o.z < 1.34 for o, e in rows])
 RM = np.nan_to_num(raw, nan=-1)
@@ -106,7 +106,7 @@ for _ in range(5):
     RM[lowr] = np.maximum.reduce([RM[lowr], np.roll(RM, 1, 1)[lowr], np.roll(RM, -1, 1)[lowr], np.vstack([RM[:1], RM[:-1]])[lowr], np.vstack([RM[1:], RM[-1:]])[lowr]])
 RM[lowr] = blur(RM, 3)[lowr]
 raw = np.where(np.isnan(raw), np.nan, np.maximum(np.nan_to_num(raw), RM))
-S = blur(F, 40) + OFF
+S = blur(F, 14) + OFF   # (2026-12-05 round 2: less blur so it follows his chest and back muscles, not a box)
 S = np.where(np.isnan(raw), S, np.maximum(S, np.nan_to_num(raw) + MINC))
 S = blur(S, 4)
 S = np.where(np.isnan(raw), S, np.maximum(S, np.nan_to_num(raw) + MINC))
@@ -267,15 +267,11 @@ col = mix(leather, steel, leath)
 col = mix(fur, col, furc)
 col = mix(mx(rivets, buckle), col, iron)
 # metal/roughness (G rough, B metal)
-rough = fmix(leather, 0.38, 0.62); rough = fmix(fur, rough, 0.9); rough = fmix(mx(rivets, buckle), rough, 0.3)
+rough = fmix(leather, 0.45, 0.65); rough = fmix(fur, rough, 0.9); rough = fmix(mx(rivets, buckle), rough, 0.3)
 metal = M('ROUND', metal_m)
 cc = N.new('ShaderNodeCombineColor'); cc.inputs[0].default_value = 1.0; L.new(rough, cc.inputs[1]); L.new(metal, cc.inputs[2])
 # height for the normal map: grooves in, ridge and rivets out, strap and rim edges, fur strands
-h = M('SUBTRACT', M('ADD', M('MULTIPLY', ridge, 0.6), M('MULTIPLY', rivets, 1.0)), M('MULTIPLY', seams, 1.0))
-h = M('ADD', h, M('MULTIPLY', mx(strap, rim), 0.35))
-h = M('ADD', h, M('MULTIPLY', buckle, 0.6))
-h = M('ADD', h, M('MULTIPLY', fur, M('MULTIPLY', noise(220.0, 8.0, 0.75), 1.4)))
-h = M('ADD', h, M('MULTIPLY', leather, M('MULTIPLY', noise(90.0, 6.0, 0.6), 0.25)))
+h = M('MULTIPLY', noise(90.0, 6.0, 0.6), 0.15)   # (round 2: only a fine hand-worked grain; the plates and straps come from the Meshy picture)
 bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.6; bump.inputs['Distance'].default_value = 0.004
 L.new(h, bump.inputs['Height']); L.new(bump.outputs[0], bsdf.inputs['Normal'])
 emit = N.new('ShaderNodeEmission')
@@ -304,6 +300,41 @@ bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.v
 ib = bake('EMIT', col, "chest_base", True)
 im = bake('EMIT', cc.outputs[0], "chest_mr", False)
 inn = bake('NORMAL', None, "chest_normal", False)
+
+# ---- 5. (round 2) the original Meshy cuirass's own painting, projected onto the shell where it reaches; the painted fallback elsewhere ----
+MESHY = os.environ.get("TC_MESHY", os.path.join(os.path.dirname(OUT), "lo_chest_meshy.glb"))
+if os.path.exists(MESHY):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=MESHY)
+    src = next(o for o in bpy.data.objects if o not in before and o.type == 'MESH')
+    for o in bpy.data.objects:
+        if o not in before and o != src: bpy.data.objects.remove(o)
+    src.parent = None; src.matrix_world = Matrix.Identity(4)
+    pj = bpy.data.images.new("proj", TEX, TEX, alpha=True, float_buffer=False)
+    pj.pixels.foreach_set(np.tile(np.array([1, 0, 1, 0], dtype=np.float32), TEX * TEX))
+    tn = N.new('ShaderNodeTexImage'); tn.image = pj; N.active = tn
+    for l in list(out.inputs[0].links): L.remove(l)
+    L.new(bsdf.outputs[0], out.inputs[0])
+    bk.use_selected_to_active = True; bk.cage_extrusion = 0.05; bk.max_ray_distance = 0.10; bk.margin = 0
+    bk.use_pass_direct = False; bk.use_pass_indirect = False; bk.use_pass_color = True
+    bpy.ops.object.select_all(action='DESELECT'); src.select_set(True); ob.select_set(True); bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.bake(type='DIFFUSE')
+    bk.use_selected_to_active = False
+    N.remove(tn)
+    P_ = np.array(pj.pixels[:], dtype=np.float32).reshape(-1, 4)
+    hitm = ~((P_[:, 0] > 0.99) & (P_[:, 1] < 0.01) & (P_[:, 2] > 0.99))
+    # grow the hit mask's edge softly into the fallback
+    B_ = np.array(ib.pixels[:], dtype=np.float32).reshape(-1, 4)
+    B_[hitm, :3] = P_[hitm, :3]
+    ib.pixels.foreach_set(B_.ravel()); ib.save()
+    # metal/roughness from the painting: grey and dark is steel (0.45), the rest leather and fur (0.65)
+    c = P_[:, :3]; mxc = c.max(1); mnc = c.min(1); sat = (mxc - mnc) / np.maximum(mxc, 1e-4)
+    steel = (sat < 0.30) & (mxc < 0.5)
+    M_ = np.array(im.pixels[:], dtype=np.float32).reshape(-1, 4)
+    M_[hitm, 1] = np.where(steel[hitm], 0.45, 0.65); M_[hitm, 2] = np.where(steel[hitm], 1.0, 0.0)
+    im.pixels.foreach_set(M_.ravel()); im.save()
+    bpy.data.objects.remove(src)
+    log("Meshy painting projected on %.0f%% of the picture" % (100 * hitm.mean()))
 
 # the glTF material: three pictures
 for n in list(N): N.remove(n)
