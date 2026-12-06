@@ -231,7 +231,9 @@ void FKnightAnimator::TrollThrow(const FInput& In, FPose& B, float Dt)
 // same bind-pose vector, turned by as much as that bone has turned. AlongBlade moves it along the line a held haft leaves the fist, cm.)
 static TAutoConsoleVariable<int32> CVarTrollFistAt(TEXT("jeeb.Troll.FistAt"), 1,
 	TEXT("Where the troll's rock and sack sit: 1 the shut fist the club grip uses (2026-12-05), 0 the old hole 37 cm off."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarTrollRockOut(TEXT("jeeb.Troll.RockOut"), 10.f,
+static TAutoConsoleVariable<float> CVarTrollRockPalm(TEXT("jeeb.Troll.RockPalm"), 9.f,
+	TEXT("How far the troll's rock sits out of his fist toward the palm (cm), so his fingers read as closed on it in the throw."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTrollRockOut(TEXT("jeeb.Troll.RockOut"), 2.f,
 	TEXT("How far the rock in the troll's throwing fist sits out of the fist's hole, toward the thumb side (cm), so it shows between his fingers."), ECVF_Default);
 
 FTransform FKnightAnimator::TrollFistWorld(bool bLeft, float AlongBlade) const
@@ -247,6 +249,14 @@ FTransform FKnightAnimator::TrollFistWorld(bool bLeft, float AlongBlade) const
 		FVector Blade = L.RestRot[Bone[RHand]].RotateVector(L.BladeInHand).GetSafeNormal();
 		if (bLeft) Blade.X = -Blade.X;
 		Hole += Blade * AlongBlade;
+	}
+	// (2026-12-05: the Mixamo throw holds his hand flat, palm forward, so the rock is seated on the palm side of the fist, where his fingers close on
+	// it, instead of behind the knuckles: jeeb.Troll.RockPalm cm)
+	if (!bLeft && AlongBlade != 0.f)
+	{
+		const FVector Fing = L.TrollFistR.GetSafeNormal();
+		const FVector Palm = (FVector(0.f, 0.f, -1.f) - Fing * FVector::DotProduct(FVector(0.f, 0.f, -1.f), Fing)).GetSafeNormal();
+		Hole += Palm * CVarTrollRockPalm.GetValueOnAnyThread();
 	}
 	if (TrollComp && !bTrollMirror)
 		for (int32 m = 0; m < TrollFrom.Num(); ++m)

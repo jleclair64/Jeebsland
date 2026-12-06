@@ -568,6 +568,47 @@ void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBl
 	const float U = In.MoveU;
 	const float From = b2 ? Tn.Jab2From : Tn.Jab1From, To = b2 ? Tn.Jab2To : Tn.Jab1To;
 	const float UEnd = 1.f + (b2 ? Tn.Jab2Pause : Tn.Jab1Pause) / FMath::Max(b2 ? Tn.Jab2Share : Tn.Jab1Share, 0.05f);
+	// (2026-12-05, owner: "the swing looks awful with his arms going through his body"; the hand-placed keys below could not fix it.) The
+	// blows now play Mixamo's one-handed axe attacks on his trunk and both arms: blow 1 Standing Melee Attack Downward (an overhead smash),
+	// blow 2 Standing Melee Attack Backhand. Each clip's impact (the hand's fastest frame) lands 70% of the way through the hit frames, as
+	// the keys' did, so the server's hit boxes see the club on its line in the same window; the wind-up holds the clip's furthest-back frame.
+	// The legs keep the guard stance; TrollClubClear and TrollArmsClear (with the wrist cap) go on top. jeeb.Troll.Clips 0: the keys below.
+	if (const FClip* SC = TrollClipsOn() ? Get(b2 ? TEXT("TrollBackhand") : TEXT("TrollSmash")) : nullptr)
+	{
+		static const FClip* Measured[2] = { nullptr, nullptr };
+		static float TWind[2] = { 0.f, 0.f }, TImp[2] = { 0.f, 0.f };
+		const int32 k = b2 ? 1 : 0;
+		if (Measured[k] != SC)
+		{
+			Measured[k] = SC;
+			FPose P;
+			P.Rot.SetNum(Parents.Num());
+			const float Df = SC->Len / FMath::Max(SC->NumFrames - 1, 1);
+			TArray<FVector> Hs;
+			float Best = -1.f;
+			FVector Way = FVector::ZeroVector;
+			for (int32 f = 0; f < SC->NumFrames; ++f)
+			{
+				Sample(*SC, f * Df, P, false);
+				Hs.Add(BonePos(P, RHand) - BonePos(P, RArm));
+				if (f > 0) { const float Sp = float((Hs[f] - Hs[f - 1]).Size()); if (Sp > Best) { Best = Sp; TImp[k] = f * Df; Way = (Hs[f] - Hs[f - 1]).GetSafeNormal(); } }
+			}
+			float MinD = 1e9f;
+			for (int32 f = 0; f < Hs.Num() && f * Df <= TImp[k]; ++f) { const float D = float(FVector::DotProduct(Hs[f], Way)); if (D < MinD) { MinD = D; TWind[k] = f * Df; } }
+			UE_LOG(LogTemp, Log, TEXT("JEEBTROLL swing clip %s: %.2f s, wind-up %.2f s, impact %.2f s"), *SC->Name, SC->Len, TWind[k], TImp[k]);
+		}
+		float CT;
+		if (U < From) CT = FMath::Lerp(TWind[k] * 0.35f, TWind[k], FMath::SmoothStep(0.f, From * 0.88f, U));
+		else if (U < To) { const float F = (U - From) / FMath::Max(To - From, 0.01f); CT = F < 0.7f ? FMath::Lerp(TWind[k], TImp[k], F / 0.7f) : TImp[k] + 0.5f * (F - 0.7f); }
+		else CT = TImp[k] + 0.15f + 0.45f * FMath::Clamp((U - To) / FMath::Max(UEnd - To, 0.01f), 0.f, 1.f);
+		FPose P;
+		P.Rot.SetNum(Parents.Num());
+		Sample(*SC, FMath::Min(CT, SC->Len), P, false);
+		for (const int32 i : { Spine, Spine1, Spine2, Neck, Head, LShoulder, LArm, LFore, LHand, RShoulder, RArm, RFore, RHand }) B.Rot[Bone[i]] = P.Rot[Bone[i]];
+		TrollClubClear(B);
+		OutBlend = 0.12f;
+		return;
+	}
 	static const FOneKey Rest  = { FVector(-0.25f, 0.45f, -0.05f), FVector(-0.10f, 0.35f, 0.93f),   0.f,   0.f, FVector(0.10f, 0.35f, -0.50f), 0.f };
 	// (2026-12-02, owner: "I want the swings from left click to be like the knight's swing planes, not vertical.") The knight's combo is a wide
 	// forehand (SlashWide) that sweeps from high on his right, down across his front at about 30 degrees, to low on his left, then a rising

@@ -50,7 +50,7 @@ namespace
 		TEXT("Swimming"), TEXT("TreadWater"),
 		TEXT("EmoteWave"), TEXT("EmoteBow"), TEXT("EmoteCheer"), TEXT("EmoteClap"), TEXT("EmoteDance"), TEXT("EmoteSit"), TEXT("EmotePoint"), TEXT("EmoteSalute"),   // (emotes, 2026-11-18: JeebEmotes.h)
 		TEXT("CastWand"), TEXT("CastPush"), TEXT("CastUp"),
-		TEXT("TrollIdle"), TEXT("TrollWalk"), TEXT("TrollRun"), TEXT("TrollThrow") };   // (the troll's own Mixamo clips, 2026-12-05: Mutant Breathing Idle, Mutant Walking, Mutant Run, Throw)   // (the wand's and staff's casts, 2026-11-18: KnightAnimatorCast.cpp)
+		TEXT("TrollIdle"), TEXT("TrollWalk"), TEXT("TrollRun"), TEXT("TrollThrow"), TEXT("TrollSmash"), TEXT("TrollBackhand") };   // (the troll's own Mixamo clips, 2026-12-05: Mutant Breathing Idle, Mutant Walking, Mutant Run, Throw)   // (the wand's and staff's casts, 2026-11-18: KnightAnimatorCast.cpp)
 
 	FVector ToRotVec(const FQuat& Q0)
 	{
