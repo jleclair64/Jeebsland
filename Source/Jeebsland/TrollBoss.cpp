@@ -14,6 +14,7 @@
 #include "Inventory.h"
 #include "Animation/AnimSequence.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -43,14 +44,16 @@ namespace
 	// (the clips' own times, seconds, measured in Blender: Tools/trollboss_probe.py)
 	constexpr float SlamTop = 1.60f, SlamEnd = 3.0f, SlamHitT = 1.3f, SlamHitDelay = 0.2f;        // the club is high until 1.6; it meets the floor at 1.82
 	constexpr float SweepFrom = 0.55f, SweepTop = 1.5f, SweepEnd = 2.35f, SweepHitT = 0.8f, SweepHitDelay = 0.25f;
-	constexpr float RoarFrom = 1.2f, RoarTo = 3.7f, WakeT = 2.2f, EnrageT = 2.0f, EnragePushAt = 0.9f;
+	constexpr float RoarFrom = 1.2f, RoarTo = 3.7f, WakeT = 3.0f, EnrageT = 2.0f, EnragePushAt = 0.9f;
 	constexpr float DeadLie = 12.f, WaveGap = 0.55f;
+	constexpr float RockDrop = 0.55f;   // s from his blow on the floor until the stones land (they fall from the roof)
+	constexpr float RoofUp = 950.f;     // cm over the chamber floor the stones fall from
 	constexpr float RunClipSpeed = 631.6f, WalkClipSpeed = 41.5f;   // cm/s the planted foot covers at the rig's own size (people_export.py)
 	constexpr float ArenaEdge = 520.f;   // cm past the boss's own circle that still count as the chamber's floor (players)
 	const TCHAR* StateName(EBossState S)
 	{
-		static const TCHAR* N[] = { TEXT("Sleep"), TEXT("Wake"), TEXT("Chase"), TEXT("SlamWind"), TEXT("SlamHit"), TEXT("SweepWind"), TEXT("SweepHit"), TEXT("ChargeWind"), TEXT("Charging"), TEXT("Stunned"), TEXT("Enrage"), TEXT("Return"), TEXT("Dead") };
-		return N[FMath::Min(int32(S), 12)];
+		static const TCHAR* N[] = { TEXT("Sleep"), TEXT("Wake"), TEXT("Chase"), TEXT("SlamWind"), TEXT("SlamHit"), TEXT("SweepWind"), TEXT("SweepHit"), TEXT("ChargeWind"), TEXT("Charging"), TEXT("Stunned"), TEXT("Enrage"), TEXT("Return"), TEXT("Dead"), TEXT("RockWind"), TEXT("RockHit") };
+		return N[FMath::Min(int32(S), 14)];
 	}
 	FString Who(const AKnightCharacter* K)
 	{
@@ -70,34 +73,6 @@ namespace
 	FVector GClubPalm(36.f, 8.f, 10.f);   // cm at the rig's own size: the palm past the wrist along the forearm, how far the grip sits back along the haft, and how far into the palm's side
 	bool GTestSoft = false;   // (-TrollBossTest: his blows land at a fifth, so the two test players live through the whole script)
 
-	// A flat shape on the floor, both faces: a ring or disc sector between radii R0..R1 (unit cm) over Deg degrees about +X, or a 1 x 1 lane
-	UProceduralMeshComponent* Flat(AActor* Owner, float R0, float R1, float Deg, bool bLane, const FLinearColor& Col, UMaterialInterface* Base)
-	{
-		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(Owner);
-		PM->SetupAttachment(Owner->GetRootComponent());
-		PM->SetUsingAbsoluteLocation(true); PM->SetUsingAbsoluteRotation(true); PM->SetUsingAbsoluteScale(true);
-		PM->RegisterComponent();
-		TArray<FVector> V; TArray<int32> T; TArray<FVector> N;
-		if (bLane) { V = { FVector(0, -0.5f, 0), FVector(1, -0.5f, 0), FVector(1, 0.5f, 0), FVector(0, 0.5f, 0) }; T = { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 }; }
-		else
-		{
-			const int32 Seg = FMath::Max(8, FMath::RoundToInt(Deg / 7.5f));
-			for (int32 i = 0; i <= Seg; ++i)
-			{
-				const float A = FMath::DegreesToRadians(-0.5f * Deg + Deg * i / Seg);
-				V.Add(FVector(FMath::Cos(A) * R0, FMath::Sin(A) * R0, 0.f)); V.Add(FVector(FMath::Cos(A) * R1, FMath::Sin(A) * R1, 0.f));
-			}
-			for (int32 i = 0; i < Seg; ++i) { const int32 a = 2 * i; T.Append({ a, a + 1, a + 3, a, a + 3, a + 2, a, a + 3, a + 1, a, a + 2, a + 3 }); }
-		}
-		N.Init(FVector::UpVector, V.Num());
-		PM->CreateMeshSection_LinearColor(0, V, T, N, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
-		PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		PM->SetCastShadow(false);
-		PM->SetLightingChannels(true, true, false);
-		if (Base) if (UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, Owner)) { D->SetVectorParameterValue(TEXT("Color"), Col); PM->SetMaterial(0, D); }
-		PM->SetVisibility(false);
-		return PM;
-	}
 }
 
 // ------------------------------------------------------------------ set-up
@@ -127,7 +102,8 @@ void ATrollBoss::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(ATrollBoss, RepWave);
 	DOREPLIFETIME(ATrollBoss, RepWaveAt);
 	DOREPLIFETIME(ATrollBoss, RepWaves);
-	DOREPLIFETIME(ATrollBoss, bPhase2);
+	DOREPLIFETIME(ATrollBoss, Phase);
+	DOREPLIFETIME(ATrollBoss, RepRocks);
 }
 
 ATrollBoss* ATrollBoss::Get(const UWorld* World)
@@ -188,7 +164,7 @@ void ATrollBoss::BeginPlay()
 		HomeYaw = FMath::RadiansToDegrees(FMath::Atan2(-C->ArenaD.Y, -C->ArenaD.X));
 	}
 	const float S = BossScale();
-	Hp->HitHeight = 130.f * S; Hp->HitRadius = 60.f * S; Hp->BarHeight = 270.f * S;
+	Hp->HitHeight = 130.f * S; Hp->HitRadius = 60.f * S; Hp->BarHeight = 170.f * S;   // (BarHeight: where his damage numbers pop, at his chest: there is no small bar over him)
 	Hp->GatherHurt = [this](TArray<JeebHit::FCapsule>& Out) { GatherHurt(Out); };
 	if (HasAuthority())
 	{
@@ -202,13 +178,22 @@ void ATrollBoss::BeginPlay()
 		{
 			const EBossState St = StateNow();
 			if (St == EBossState::Dead || St == EBossState::Return) return false;
-			const AKnightCharacter* K = HitterOf(From);
-			return K && InArena(K->GetActorLocation());
+			AKnightCharacter* K = HitterOf(From);
+			if (K && InArena(K->GetActorLocation())) return true;
+			// (2026-12-05b) say so, rather than nothing at all: an arrow from the passage, or a swing through the doorway
+			if (K && K->GetSkills() && JeebCaves::InBossCave(K->GetActorLocation()))
+			{
+				const double Now = GetWorld()->GetTimeSeconds();
+				double& Last = ToldOut.FindOrAdd(K);
+				if (Now - Last > 6.0) { Last = Now; K->GetSkills()->Say(4.f, FColor::Orange, FString::Printf(TEXT("%s is out of reach: step into his chamber to hurt him."), *BossName())); }
+			}
+			return false;
 		};
 		Hp->OnDamaged = [this](AActor* From)
 		{
 			const int32 Took = FMath::Max(0, LastHp - Hp->Cur);
 			LastHp = Hp->Cur;
+			if (Took > 0) { HitFlash = 0.22f; Flinch = 1.f; }   // (a listen server's or single player's own look; players' machines: OnHitSeen)
 			if (AKnightCharacter* K = HitterOf(From))
 			{
 				FCredit& C = Credit.FindOrAdd(KeyOf(K));
@@ -221,6 +206,7 @@ void ATrollBoss::BeginPlay()
 		RepState = uint8(EBossState::Sleep); RepStateAt = ServerNow();
 		SendMove();
 	}
+	Hp->OnHitSeen = [this]() { HitFlash = 0.22f; Flinch = 1.f; };   // (players' machines: the server says he was hit: a flash and a flinch)
 	BuildBody();
 }
 
@@ -286,13 +272,7 @@ void ATrollBoss::BuildBody()
 	FillLight->SetCastShadows(false);
 	FillLight->SetLightingChannels(false, true, false);   // (the cave's own channel: people, the cave's rock)
 	FillLight->RegisterComponent();
-	UMaterialInterface* ColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
-	const FLinearColor Red(0.55f, 0.03f, 0.02f), Rim(0.9f, 0.1f, 0.05f), Dust(0.62f, 0.55f, 0.44f);
-	MarkDisc = Flat(this, 0.f, 1.f, 360.f, false, Red, ColorMat);
-	MarkRing = Flat(this, 0.93f, 1.f, 360.f, false, Rim, ColorMat);
-	MarkFan = Flat(this, 0.25f, 1.f, 200.f, false, Red, ColorMat);
-	MarkLane = Flat(this, 0.f, 1.f, 0.f, true, Red, ColorMat);
-	for (int32 i = 0; i < 2; ++i) Wave[i] = Flat(this, 0.9f, 1.f, 360.f, false, Dust, ColorMat);
+	BuildFx();
 }
 
 void ATrollBoss::GatherHurt(TArray<JeebHit::FCapsule>& Out) const
@@ -310,7 +290,7 @@ void ATrollBoss::GatherHurt(TArray<JeebHit::FCapsule>& Out) const
 
 void ATrollBoss::SetState(EBossState S, const TCHAR* Why)
 {
-	if (RepState != uint8(S)) UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS %s -> %s (%s) health %d/%d%s"), StateName(StateNow()), StateName(S), Why, Hp->Cur, Hp->Max, bPhase2 ? TEXT(" enraged") : TEXT(""));
+	if (RepState != uint8(S)) UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS %s -> %s (%s) health %d/%d%s"), StateName(StateNow()), StateName(S), Why, Hp->Cur, Hp->Max, Phase >= 3 ? TEXT(" enraged") : Phase == 2 ? TEXT(" angered") : TEXT(""));
 	RepState = uint8(S);
 	RepStateAt = ServerNow();
 	bHitDone = false;
@@ -392,7 +372,7 @@ void ATrollBoss::SlamLands()
 	TSet<TWeakObjectPtr<AKnightCharacter>> Struck;
 	for (AKnightCharacter* K : F)
 		if (FVector::Dist2D(K->GetActorLocation(), FVector(At, 0.f)) < T.BossSlamRadius) { Strike(K, T.BossSlamDamage, 420.f, false, At); Struck.Add(K); ++N; }
-	RepWave = FVector(At, FloorZ); RepWaveAt = ServerNow(); RepWaves = bPhase2 ? 2 : 1;
+	RepWave = FVector(At, FloorZ); RepWaveAt = ServerNow(); RepWaves = Phase >= 2 ? 2 : 1;
 	for (int32 i = 0; i < RepWaves; ++i) { FWave W; W.At = At; W.From = ServerNow() + i * WaveGap; if (i == 0) W.Done = Struck; Waves.Add(W); }   // (the first ring passes those the club itself struck)
 	UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS slam lands at %.0f %.0f: %d struck, %d shockwave%s"), At.X, At.Y, N, int32(RepWaves), RepWaves > 1 ? TEXT("s") : TEXT(""));
 }
@@ -411,6 +391,27 @@ void ATrollBoss::SweepLands()
 		Strike(K, T.BossSweepDamage, 900.f, false, Me); ++N;
 	}
 	UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS sweep: %d struck"), N);
+}
+
+// (2026-12-05b) the rockfall lands: anyone under a stone (BossRockRadius of its spot) is struck, once, however many stones reach them
+void ATrollBoss::RocksLand()
+{
+	const JeebTune::FValues& T = JeebTune::V();
+	TArray<AKnightCharacter*> F; Fighters(F);
+	int32 N = 0;
+	for (AKnightCharacter* K : F)
+		for (const FVector_NetQuantize& R : RepRocks)
+			if (FVector::Dist2D(K->GetActorLocation(), R) < T.BossRockRadius) { Strike(K, T.BossRockDamage, 300.f, false, FVector2D(R)); ++N; break; }
+	UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS rockfall lands: %d stones, %d struck"), RepRocks.Num(), N);
+}
+
+// (2026-12-05b) a new phase: he stops, roars and shoves everyone near away (the Enrage state), then fights on harder
+void ATrollBoss::ToPhase(int32 P)
+{
+	Phase = uint8(FMath::Clamp(P, 1, 3));
+	Speed = 0.f; bCombo = false;
+	RockCool = 2.f;   // (the new blow comes soon after the roar)
+	SetState(EBossState::Enrage, Phase >= 3 ? TEXT("enraged") : TEXT("angered"));
 }
 
 // The shockwave rings run out along the floor; each player is judged once per ring, when it passes: on the ground it hurts and pushes
@@ -449,7 +450,7 @@ void ATrollBoss::StartFight(int32 Players)
 	Hp->Max = FMath::Max(1, FMath::RoundToInt(T.BossHealth + T.BossHealthPerExtraPlayer * FMath::Max(0, Players - 1)));
 	Hp->Cur = FMath::Max(1, Hp->Max - Lost);
 	LastHp = Hp->Cur;
-	Cool = 1.f; ChargeCool = 4.f; EmptyT = 0.f;
+	Cool = 1.f; ChargeCool = 4.f; EmptyT = 0.f; RockCool = 3.f; bCombo = false;
 	SetState(EBossState::Wake, *FString::Printf(TEXT("%d in his chamber"), Players));
 }
 
@@ -457,7 +458,7 @@ void ATrollBoss::Calm(const TCHAR* Why)
 {
 	Target = nullptr; Waves.Reset(); Credit.Reset();
 	RepWaveAt = -100.0;   // (no ring left running on players' screens)
-	bPhase2 = false;
+	Phase = 1; RepRocks.Reset(); bCombo = false;
 	Hp->Max = FMath::Max(1, FMath::RoundToInt(JeebTune::V().BossHealth)); Hp->Reset(); LastHp = Hp->Cur;
 	SetState(EBossState::Return, Why);
 }
@@ -489,10 +490,10 @@ void ATrollBoss::Beaten(AActor* From)
 		++Paid;
 		USkillComponent* Sk = K->GetSkills();
 		UQuestComponent::OnFoeBeaten(K, TEXT("TrollBoss"));
-		TArray<FInvSlot> Items; int32 Ingots = 0;
-		if (D) { JeebFoes::RollLoot(*D, Rand, Items, Ingots); if (D->XP > 0) Sk->AddXP(ESkillType::Attack, D->XP); }
-		Sk->AddIngots(Ingots);
-		FString Got = Ingots > 0 ? FString::Printf(TEXT("%d ingots"), Ingots) : FString();
+		TArray<FInvSlot> Items; int32 GotIngots = 0;
+		if (D) { JeebFoes::RollLoot(*D, Rand, Items, GotIngots); if (D->XP > 0) Sk->AddXP(ESkillType::Attack, D->XP); }
+		Sk->AddIngots(GotIngots);
+		FString Got = GotIngots > 0 ? FString::Printf(TEXT("%d ingots"), GotIngots) : FString();
 		TArray<FInvSlot> Left;
 		for (const FInvSlot& I : Items)
 		{
@@ -513,7 +514,7 @@ void ATrollBoss::Beaten(AActor* From)
 void ATrollBoss::Rise()
 {
 	SetActorLocation(FVector(Home, FloorZ));
-	Yaw = HomeYaw; Speed = 0.f; bPhase2 = false;
+	Yaw = HomeYaw; Speed = 0.f; Phase = 1; RepRocks.Reset(); bCombo = false;
 	Hp->Max = FMath::Max(1, FMath::RoundToInt(JeebTune::V().BossHealth)); Hp->Reset(); LastHp = Hp->Cur;
 	Credit.Reset(); Waves.Reset();
 	SetState(EBossState::Sleep, TEXT("stands again"));
@@ -525,7 +526,9 @@ void ATrollBoss::TickMind(float Dt)
 	const float St = StateTime();
 	const EBossState S = StateNow();
 	Cool -= Dt; ChargeCool -= Dt;
-	const float Fast = bPhase2 ? 0.8f : 1.f;
+	const float Fast = Phase >= 3 ? 0.8f : 1.f;
+	const float Rest = Phase >= 3 ? 0.7f : Phase == 2 ? 0.85f : 1.f;   // (the pause between blows)
+	RockCool -= Dt;
 	if (S == EBossState::Dead)
 	{
 		float Respawn = T.BossRespawnSeconds;
@@ -551,9 +554,10 @@ void ATrollBoss::TickMind(float Dt)
 				if (TestLoop == 1) { RepAim = FVector(Me + Fwd * 380.f, FloorZ); RepWind = T.BossSlamWindup; SetState(EBossState::SlamWind, TEXT("test")); }
 				else if (TestLoop == 2) { RepWind = T.BossSweepWindup; SetState(EBossState::SweepWind, TEXT("test")); }
 				else if (TestLoop == 3) { SetActorLocation(FVector(Home, FloorZ)); Yaw = HomeYaw; ChargeDir = FVector2D(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))); RepAim = FVector(ArenaC - (Home - ArenaC), FloorZ); RepWind = T.BossChargeWindup; SetState(EBossState::ChargeWind, TEXT("test")); }
-				else if (TestLoop == 4) { bPhase2 = !bPhase2; SetState(EBossState::Enrage, TEXT("test")); }
+				else if (TestLoop == 4) { Phase = Phase >= 3 ? 1 : 3; SetState(EBossState::Enrage, TEXT("test")); }
 				else if (TestLoop == 5) { Hp->Cur = 0; Beaten(nullptr); }
 				else if (TestLoop == 6) SetState(EBossState::Wake, TEXT("test"));
+				else if (TestLoop == 9) { RepRocks.Reset(); for (int32 k = 0; k < 4; ++k) { const float A = 2.f * PI * k / 4.f + 0.4f; RepRocks.Add(FVector(Me + Fwd * 500.f + FVector2D(FMath::Cos(A), FMath::Sin(A)) * 380.f, FloorZ)); } RepWind = T.BossRockWindup; SetState(EBossState::RockWind, TEXT("test")); }
 			}
 			return;
 		}
@@ -566,8 +570,13 @@ void ATrollBoss::TickMind(float Dt)
 			EmptyT = F.Num() == 0 ? EmptyT + Dt : 0.f;
 			if (EmptyT > T.BossResetSeconds && S != EBossState::Charging) { Calm(TEXT("nobody left in his chamber")); return; }
 		}
-		// half health, once: the roar
-		if (!bPhase2 && S == EBossState::Chase && Hp->Cur <= Hp->Max * FMath::Clamp(T.BossPhase2At, 0.05f, 0.95f)) { bPhase2 = true; Speed = 0.f; SetState(EBossState::Enrage, TEXT("half health")); return; }
+		// (2026-12-05b) three phases by health, each begun with a roar: angered (the rockfall, two shockwaves), then enraged
+		if (S == EBossState::Chase)
+		{
+			const float P2 = FMath::Clamp(T.BossPhase2At, 0.05f, 0.95f), P3 = FMath::Clamp(T.BossPhase3At, 0.02f, P2);
+			if (Phase < 2 && Hp->Cur <= Hp->Max * P2) { ToPhase(2); return; }
+			if (Phase < 3 && Hp->Cur <= Hp->Max * P3) { ToPhase(3); return; }
+		}
 	}
 
 	switch (S)
@@ -594,6 +603,28 @@ void ATrollBoss::TickMind(float Dt)
 		if (Cool <= 0.f)
 		{
 			int32 Near = 0; for (AKnightCharacter* O : F) if (FVector2D::Distance(Me, FVector2D(O->GetActorLocation())) < T.BossSweepReach * 0.85f) ++Near;
+			// (angered and enraged) he hammers the floor and the roof comes down: a shadow grows under each stone before it falls
+			if (Phase >= 2 && RockCool <= 0.f && Rand.FRand() < 0.4f)
+			{
+				RepRocks.Reset();
+				for (AKnightCharacter* O : F)
+				{
+					if (RepRocks.Num() >= 4) break;
+					const FVector2D Off(Rand.FRandRange(-70.f, 70.f), Rand.FRandRange(-70.f, 70.f));
+					RepRocks.Add(FVector(FVector2D(O->GetActorLocation()) + Off, FloorZ));
+				}
+				const int32 Want = FMath::Min(6, RepRocks.Num() + (Phase >= 3 ? 3 : 2));
+				for (int32 Tries = 0; RepRocks.Num() < Want && Tries < 40; ++Tries)
+				{
+					const float Ang = Rand.FRandRange(0.f, 2.f * PI), Rr = FMath::Sqrt(Rand.FRand()) * (ArenaR + 250.f);
+					const FVector2D Q = ArenaC + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * Rr;
+					if (FVector2D::Distance(Q, Me) < 450.f) continue;
+					bool bFar = true; for (const FVector_NetQuantize& O : RepRocks) bFar &= FVector2D::Distance(Q, FVector2D(O)) > 480.f;
+					if (bFar) RepRocks.Add(FVector(Q, FloorZ));
+				}
+				Speed = 0.f; RepWind = T.BossRockWindup * Fast;
+				SetState(EBossState::RockWind, *FString::Printf(TEXT("rockfall, %d stones"), RepRocks.Num())); break;
+			}
 			if (D > T.BossChargeMin && ChargeCool <= 0.f)
 			{
 				Speed = 0.f; RepWind = T.BossChargeWindup * Fast; RepAim = FVector(TP, FloorZ);
@@ -613,7 +644,7 @@ void ATrollBoss::TickMind(float Dt)
 				SetState(EBossState::SlamWind, TEXT("slam")); break;
 			}
 		}
-		if (D > 330.f) Step(TP, T.BossWalkSpeed * (bPhase2 ? T.BossPhase2Speed : 1.f), Dt);
+		if (D > 330.f) Step(TP, T.BossWalkSpeed * (Phase >= 3 ? T.BossPhase2Speed : 1.f), Dt);
 		else { Speed = FMath::FInterpConstantTo(Speed, 0.f, Dt, 900.f); Face(TP, 200.f, Dt); }
 		break;
 	}
@@ -623,7 +654,22 @@ void ATrollBoss::TickMind(float Dt)
 		break;
 	case EBossState::SlamHit:
 		if (!bHitDone && St >= SlamHitDelay) { bHitDone = true; SlamLands(); }
-		if (St >= SlamHitT) { Cool = Rand.FRandRange(T.BossCoolMin, T.BossCoolMax) * (bPhase2 ? 0.7f : 1.f); SetState(EBossState::Chase, TEXT("recovered")); }
+		if (St >= SlamHitT)
+		{
+			// (enraged) often a second slam straight after the first, at wherever his man is now: a shorter tell, still a tell
+			AKnightCharacter* K = Target.Get();
+			if (Phase >= 3 && !bCombo && TestLoop == 0 && Alive(K) && FVector2D::Distance(Me, FVector2D(K->GetActorLocation())) < 560.f && Rand.FRand() < 0.55f)
+			{
+				bCombo = true;
+				const FVector2D TP(K->GetActorLocation()), Dir = (TP - Me).GetSafeNormal();
+				RepAim = FVector(Me + Dir * FMath::Clamp(FVector2D::Distance(Me, TP), 260.f, 470.f), FloorZ);
+				RepWind = FMath::Max(0.55f, T.BossSlamWindup * 0.6f);
+				SetState(EBossState::SlamWind, TEXT("and again"));
+				break;
+			}
+			bCombo = false;
+			Cool = Rand.FRandRange(T.BossCoolMin, T.BossCoolMax) * Rest; SetState(EBossState::Chase, TEXT("recovered"));
+		}
 		break;
 	case EBossState::SweepWind:
 		Speed = 0.f;
@@ -632,7 +678,19 @@ void ATrollBoss::TickMind(float Dt)
 		break;
 	case EBossState::SweepHit:
 		if (!bHitDone && St >= SweepHitDelay) { bHitDone = true; SweepLands(); }
-		if (St >= SweepHitT) { Cool = Rand.FRandRange(T.BossCoolMin, T.BossCoolMax) * (bPhase2 ? 0.7f : 1.f); SetState(EBossState::Chase, TEXT("recovered")); }
+		if (St >= SweepHitT) { Cool = Rand.FRandRange(T.BossCoolMin, T.BossCoolMax) * Rest; SetState(EBossState::Chase, TEXT("recovered")); }
+		break;
+	case EBossState::RockWind:
+		Speed = 0.f; Face(ArenaC, 90.f, Dt);
+		if (St >= RepWind) SetState(EBossState::RockHit, TEXT("he hammers the floor"));
+		break;
+	case EBossState::RockHit:
+		if (!bHitDone && St >= SlamHitDelay + RockDrop) { bHitDone = true; RocksLand(); }
+		if (St >= FMath::Max(SlamHitT, SlamHitDelay + RockDrop + 0.3f))
+		{
+			RockCool = T.BossRockEvery * (Phase >= 3 ? 0.7f : 1.f);
+			Cool = Rand.FRandRange(T.BossCoolMin, T.BossCoolMax) * Rest; SetState(EBossState::Chase, TEXT("recovered"));
+		}
 		break;
 	case EBossState::ChargeWind:
 	{
@@ -667,7 +725,7 @@ void ATrollBoss::TickMind(float Dt)
 		}
 		if (bEnd || St > 3.f)
 		{
-			Speed = 0.f; ChargeCool = T.BossChargeEvery * (bPhase2 ? 0.7f : 1.f);
+			Speed = 0.f; ChargeCool = T.BossChargeEvery * (Phase >= 3 ? 0.7f : 1.f);
 			RepWind = T.BossChargeStun;
 			SetState(EBossState::Stunned, TEXT("into the wall"));
 		}
@@ -742,6 +800,8 @@ void ATrollBoss::TickLook(float Dt)
 	case EBossState::SweepHit:   Act = Clips[4]; At = FMath::Lerp(SweepTop, SweepEnd, FMath::Clamp(St / SweepHitT, 0.f, 1.f)); W = St > SweepHitT - 0.2f ? 0.f : 1.f; break;
 	case EBossState::ChargeWind: Act = Clips[5]; At = 1.1f * FMath::Clamp(St / Wind, 0.f, 1.f); break;
 	case EBossState::Stunned:    Act = Clips[3]; At = 2.1f + 0.12f * FMath::Sin(St * 3.f); W = St > Wind - 0.25f ? 0.f : 1.f; break;   // (down on one hand, heaving)
+	case EBossState::RockWind:   Act = Clips[3]; At = SlamTop * FMath::Clamp(St / Wind, 0.f, 1.f); break;   // (2026-12-05b: the club up, then down on the floor)
+	case EBossState::RockHit:    Act = Clips[3]; At = FMath::Lerp(SlamTop, SlamEnd, FMath::Clamp(St / SlamHitT, 0.f, 1.f)); W = St > SlamHitT - 0.2f ? 0.f : 1.f; break;
 	case EBossState::Dead:       Act = Clips[6]; At = FMath::Min(St, Clips[6] ? Clips[6]->GetPlayLength() - 0.03f : 2.f); break;
 	default: W = 0.f; break;
 	}
@@ -754,52 +814,480 @@ void ATrollBoss::TickLook(float Dt)
 	}
 	if (BodyMat)
 	{
-		// enraged: a flushed, angry skin with a faint pulse
-		const float Flush = bPhase2 && S != EBossState::Dead ? 1.f : 0.f;
-		BodyMat->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor::White, FLinearColor(1.25f, 0.72f, 0.62f), Flush));
-		BodyMat->SetVectorParameterValue(TEXT("Glow"), FLinearColor(0.035f, 0.004f, 0.f) * Flush * (1.f + 0.4f * FMath::Sin(GetWorld()->GetTimeSeconds() * 5.f)));
+		// angered: a little flushed; enraged: a flushed, angry skin with a faint pulse. Hit: a quick warm flash (2026-12-05b: arrows and blows show)
+		const float Flush = Phase >= 3 && S != EBossState::Dead ? 1.f : Phase == 2 && S != EBossState::Dead ? 0.35f : 0.f;
+		const float Fl = FMath::Clamp(HitFlash / 0.22f, 0.f, 1.f);
+		BodyMat->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FMath::Lerp(FLinearColor::White, FLinearColor(1.25f, 0.72f, 0.62f), Flush), FLinearColor(1.6f, 1.45f, 1.3f), 0.6f * Fl));
+		BodyMat->SetVectorParameterValue(TEXT("Glow"), FLinearColor(0.035f, 0.004f, 0.f) * Flush * (1.f + 0.4f * FMath::Sin(GetWorld()->GetTimeSeconds() * 5.f)) + FLinearColor(0.07f, 0.05f, 0.035f) * Fl);
 	}
+	HitFlash = FMath::Max(0.f, HitFlash - Dt);
+	// the flinch: a short jolt back from the blow and a settle (looks only; his place is the server's)
+	if (Flinch > 0.f)
+	{
+		Flinch = FMath::Max(0.f, Flinch - Dt * 4.f);
+		const float J = FMath::Sin(PI * (1.f - Flinch)) * Flinch;
+		Body->SetRelativeLocation(FVector(-18.f * Sc * J, 0.f, -4.f * Sc * J));
+	}
+	else if (!Body->GetRelativeLocation().IsNearlyZero()) Body->SetRelativeLocation(FVector::ZeroVector);
+	TickFx(Dt);
+}
 
-	// the floor marks (the tells) and the shockwave, from the replicated state alone
-	const float Z = FloorZ + 5.f;
-	auto Show = [](UProceduralMeshComponent* M, bool b) { if (M && M->IsVisible() != b) M->SetVisibility(b); };
-	const bool bSlam = S == EBossState::SlamWind || (S == EBossState::SlamHit && St < SlamHitDelay);
-	Show(MarkDisc, bSlam); Show(MarkRing, bSlam);
-	if (bSlam && MarkDisc && MarkRing)
+
+// ------------------------------------------------------------------ the tells, as the cave itself would show them (2026-12-05b)
+// The owner: "the red lines on the ground look kind of weird and unnatural. I like the moves and mechanics of getting hit, just not the
+// animations of the red hit areas." Same spots, sizes and timings as the old marks; only the looks changed: a soft dark shadow grows where
+// a blow will land, the floor cracks under the slam, dust lifts and stones trickle from the roof before the rockfall, the shockwave is a
+// low rolling ring of dust. Every machine draws them from the replicated state alone; nothing here decides anything.
+namespace
+{
+	TAutoConsoleVariable<float> CVarFxDust(TEXT("jeeb.Boss.Dust"), 0.16f, TEXT("The cave troll's dust: brightness (M_BossFx Bright; unlit, so keep it low in the dark chamber)."));
+	TAutoConsoleVariable<float> CVarFxDustOp(TEXT("jeeb.Boss.DustOpacity"), 0.55f, TEXT("The cave troll's dust: opacity."));
+	TAutoConsoleVariable<float> CVarFxShade(TEXT("jeeb.Boss.Shade"), 0.7f, TEXT("The cave troll's tells: how dark the growing shadow gets where a blow will land (0..1)."));
+	constexpr int32 NumPuffs = 80, NumStones = 48;
+	inline float Ease(float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); }
+
+	// A flat soft shape on the floor, its opacity in the vertices (unit size): 0 a round shadow, 1 the sweep's fan (200 degrees about +X),
+	// 2 a lane along +X (0..1) and -0.5..0.5 across, 3 a thin ring (the shockwave's dust)
+	UProceduralMeshComponent* SoftShape(AActor* Owner, int32 Kind, const FLinearColor& Rgb, UMaterialInterface* Mat)
 	{
-		const float Fill = S == EBossState::SlamHit ? 1.f : FMath::Clamp(St / Wind, 0.f, 1.f);
-		MarkRing->SetWorldLocation(FVector(RepAim.X, RepAim.Y, Z + 1.f)); MarkRing->SetWorldScale3D(FVector(T.BossSlamRadius, T.BossSlamRadius, 1.f));
-		MarkDisc->SetWorldLocation(FVector(RepAim.X, RepAim.Y, Z)); MarkDisc->SetWorldScale3D(FVector(T.BossSlamRadius * FMath::Max(Fill, 0.05f), T.BossSlamRadius * FMath::Max(Fill, 0.05f), 1.f));
+		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(Owner);
+		PM->SetupAttachment(Owner->GetRootComponent());
+		PM->SetUsingAbsoluteLocation(true); PM->SetUsingAbsoluteRotation(true); PM->SetUsingAbsoluteScale(true);
+		PM->RegisterComponent();
+		TArray<FVector> V, N; TArray<int32> T; TArray<FLinearColor> C;
+		TArray<float> Us, UA, Vs, VA;   // the two directions' samples and their opacities
+		bool bPolar = true;
+		switch (Kind)
+		{
+		case 0: Us = { 0.f, 0.3f, 0.55f, 0.75f, 0.88f, 1.f }; UA = { 1.f, 1.f, 0.85f, 0.55f, 0.22f, 0.f }; for (int32 j = 0; j <= 40; ++j) { Vs.Add(-PI + 2.f * PI * j / 40.f); VA.Add(1.f); } break;
+		case 1: Us = { 0.12f, 0.3f, 0.6f, 0.85f, 1.f }; UA = { 0.f, 0.75f, 1.f, 0.65f, 0.f }; for (int32 j = 0; j <= 28; ++j) { const float A = FMath::DegreesToRadians(-100.f + 200.f * j / 28.f); Vs.Add(A); VA.Add(1.f - Ease((FMath::Abs(FMath::RadiansToDegrees(A)) - 65.f) / 35.f)); } break;
+		case 2: bPolar = false; for (int32 i = 0; i <= 12; ++i) { Us.Add(i / 12.f); UA.Add(i == 0 ? 0.3f : (i == 12 ? 0.f : 1.f)); } Vs = { -0.5f, -0.36f, -0.18f, 0.f, 0.18f, 0.36f, 0.5f }; VA = { 0.f, 0.55f, 1.f, 1.f, 1.f, 0.55f, 0.f }; break;
+		default: Us = { 0.8f, 0.92f, 1.f, 1.07f }; UA = { 0.f, 1.f, 0.75f, 0.f }; for (int32 j = 0; j <= 48; ++j) { Vs.Add(-PI + 2.f * PI * j / 48.f); VA.Add(1.f); } break;
+		}
+		for (int32 i = 0; i < Us.Num(); ++i)
+			for (int32 j = 0; j < Vs.Num(); ++j)
+			{
+				V.Add(bPolar ? FVector(FMath::Cos(Vs[j]) * Us[i], FMath::Sin(Vs[j]) * Us[i], 0.f) : FVector(Us[i], Vs[j], 0.f));
+				N.Add(FVector::UpVector);
+				FLinearColor Cl = Rgb; Cl.A = UA[i] * VA[j]; C.Add(Cl);
+			}
+		const int32 NV = Vs.Num();
+		for (int32 i = 0; i + 1 < Us.Num(); ++i)
+			for (int32 j = 0; j + 1 < NV; ++j)
+			{
+				const int32 A = i * NV + j, B = A + 1, Cc = A + NV, D = Cc + 1;
+				T.Append({ A, B, Cc, B, D, Cc });
+			}
+		PM->CreateMeshSection_LinearColor(0, V, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
+		PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PM->SetCastShadow(false);
+		PM->SetLightingChannels(true, true, false);
+		if (Mat) if (UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Mat, Owner)) { D->SetScalarParameterValue(TEXT("Opacity"), 0.f); D->SetScalarParameterValue(TEXT("Bright"), 1.f); PM->SetMaterial(0, D); }
+		PM->SetVisibility(false);
+		return PM;
 	}
-	const bool bSweep = S == EBossState::SweepWind || (S == EBossState::SweepHit && St < SweepHitDelay);
-	Show(MarkFan, bSweep);
-	if (bSweep && MarkFan)
+	void SetOpacity(UProceduralMeshComponent* M, float A)
 	{
-		const float Grow = S == EBossState::SweepHit ? 1.f : FMath::Lerp(0.45f, 1.f, FMath::Clamp(St / Wind, 0.f, 1.f));
-		MarkFan->SetWorldLocation(FVector(GetActorLocation().X, GetActorLocation().Y, Z));
-		MarkFan->SetWorldRotation(FRotator(0.f, Yaw, 0.f));
-		MarkFan->SetWorldScale3D(FVector(T.BossSweepReach * Grow, T.BossSweepReach * Grow, 1.f));
-	}
-	const bool bLane = S == EBossState::ChargeWind;
-	Show(MarkLane, bLane);
-	if (bLane && MarkLane)
-	{
-		const FVector2D Me(GetActorLocation()), D = FVector2D(RepAim) - Me;
-		MarkLane->SetWorldLocation(FVector(Me.X, Me.Y, Z));
-		MarkLane->SetWorldRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)), 0.f));
-		MarkLane->SetWorldScale3D(FVector(FMath::Max(D.Size(), 10.f) * FMath::Lerp(0.3f, 1.f, FMath::Clamp(St / Wind, 0.f, 1.f)), 260.f * Sc, 1.f));
-	}
-	const float Wt = float(ServerNow() - RepWaveAt);
-	for (int32 i = 0; i < 2; ++i)
-	{
-		if (!Wave[i]) continue;
-		const float R = (Wt - i * WaveGap) * T.BossWaveSpeed;
-		const bool bOn = i < RepWaves && R > 20.f && R < T.BossWaveReach && S != EBossState::Dead;
-		Show(Wave[i], bOn);
-		if (bOn) { Wave[i]->SetWorldLocation(FVector(RepWave.X, RepWave.Y, Z + 2.f)); Wave[i]->SetWorldScale3D(FVector(R, R, 1.f)); }
+		if (!M) return;
+		const bool bOn = A > 0.005f;
+		if (M->IsVisible() != bOn) M->SetVisibility(bOn);
+		if (bOn) if (UMaterialInstanceDynamic* D = Cast<UMaterialInstanceDynamic>(M->GetMaterial(0))) D->SetScalarParameterValue(TEXT("Opacity"), A);
 	}
 }
 
+void ATrollBoss::BuildFx()
+{
+	UMaterialInterface* Fx = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_BossFx.M_BossFx"));
+	if (!Fx) UE_LOG(LogJeebBoss, Warning, TEXT("JEEBBOSS /Game/M_BossFx is missing (Tools/build_boss_fx.py): no tells drawn"));
+	const FLinearColor Dark(0.012f, 0.009f, 0.007f), DustRgb(0.16f, 0.14f, 0.115f);
+	for (int32 i = 0; i < 7; ++i) Shade[i] = SoftShape(this, 0, Dark, Fx);
+	FanShade = SoftShape(this, 1, Dark, Fx);
+	LaneShade = SoftShape(this, 2, Dark, Fx);
+	for (int32 i = 0; i < 2; ++i) Wave[i] = SoftShape(this, 3, DustRgb, Fx);
+	Cracks = NewObject<UProceduralMeshComponent>(this);
+	Cracks->SetupAttachment(Root);
+	Cracks->SetUsingAbsoluteLocation(true); Cracks->SetUsingAbsoluteRotation(true); Cracks->SetUsingAbsoluteScale(true);
+	Cracks->RegisterComponent();
+	Cracks->SetWorldTransform(FTransform::Identity);
+	Cracks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Cracks->SetCastShadow(false);
+	if (Fx) if (UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Fx, this)) { D->SetScalarParameterValue(TEXT("Opacity"), 1.f); Cracks->SetMaterial(0, D); }
+	Cracks->SetVisibility(false);
+	// dust: soft balls of M_BossFx (Soft 1: no hard rim, fading where they meet the rock), each its own fade in its first custom float
+	Puffs = NewObject<UInstancedStaticMeshComponent>(this);
+	Puffs->SetupAttachment(Root);
+	Puffs->SetUsingAbsoluteLocation(true); Puffs->SetUsingAbsoluteRotation(true); Puffs->SetUsingAbsoluteScale(true);
+	Puffs->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+	Puffs->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Puffs->SetCastShadow(false);
+	Puffs->NumCustomDataFloats = 1;
+	Puffs->SetHasPerInstancePrevTransforms(true);
+	Puffs->RegisterComponent();
+	Puffs->SetWorldTransform(FTransform::Identity);
+	if (Fx) if (UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Fx, this))
+	{
+		D->SetScalarParameterValue(TEXT("Soft"), 1.f);
+		D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.62f, 0.55f, 0.45f));
+		Puffs->SetMaterial(0, D);
+	}
+	PuffList.SetNum(NumPuffs); PuffPrev.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector), NumPuffs);
+	for (int32 i = 0; i < NumPuffs; ++i) { Puffs->AddInstance(PuffPrev[i], true); Puffs->SetCustomDataValue(i, 0, 0.f, false); }
+	// stones from the roof (the troll kit's rock: small ones trickle, big ones in the rockfall), lit by the torches
+	Stones = NewObject<UInstancedStaticMeshComponent>(this);
+	Stones->SetupAttachment(Root);
+	Stones->SetUsingAbsoluteLocation(true); Stones->SetUsingAbsoluteRotation(true); Stones->SetUsingAbsoluteScale(true);
+	if (UStaticMesh* Rk = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/TrollKit/SM_TrollRock.SM_TrollRock"))) { Stones->SetStaticMesh(Rk); StoneR = FMath::Max(5.f, Rk->GetBounds().SphereRadius); }
+	else UE_LOG(LogJeebBoss, Warning, TEXT("JEEBBOSS /Game/TrollKit/SM_TrollRock is missing: no falling stones"));
+	Stones->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Stones->SetCastShadow(false);
+	Stones->SetLightingChannels(true, true, false);
+	Stones->RegisterComponent();
+	Stones->SetWorldTransform(FTransform::Identity);
+	StoneList.SetNum(NumStones); StonePrev.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector), NumStones);
+	for (int32 i = 0; i < NumStones; ++i) Stones->AddInstance(StonePrev[i], true);
+	Stones->SetHasPerInstancePrevTransforms(true);   // (motion vectors for falling stones: no smears under TSR)
+	// the gold that spills out of him when he falls (looks only; each player's share goes straight to the pack, decided by the server)
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* ColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
+	for (int32 i = 0; i < 12 && Cube; ++i)
+	{
+		UStaticMeshComponent* G = NewObject<UStaticMeshComponent>(this);
+		G->SetupAttachment(Root);
+		G->SetUsingAbsoluteLocation(true); G->SetUsingAbsoluteRotation(true); G->SetUsingAbsoluteScale(true);
+		G->SetStaticMesh(Cube);
+		G->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		G->SetCastShadow(false);
+		G->SetLightingChannels(true, true, false);
+		G->RegisterComponent();
+		if (ColorMat) if (UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(ColorMat, this)) { D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.95f, 0.66f, 0.16f)); G->SetMaterial(0, D); }
+		G->SetVisibility(false);
+		Ingots.Add(G);
+	}
+	UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS tells built: shadows, cracks, %d dust, %d stones (rock radius %.0f cm), %d ingots%s"), NumPuffs, NumStones, StoneR, Ingots.Num(), Fx ? TEXT("") : TEXT(" (NO M_BossFx)"));
+}
+
+void ATrollBoss::Puff(const FVector& At, const FVector& Vel, float Life, float S0, float S1)
+{
+	if (PuffList.Num() == 0) return;
+	FPuff& P = PuffList[NextPuff]; NextPuff = (NextPuff + 1) % PuffList.Num();
+	P.P = At; P.V = Vel; P.Born = FxClock; P.Life = FMath::Max(0.1f, Life); P.S0 = S0; P.S1 = S1;
+}
+
+void ATrollBoss::Stone(const FVector& From, const FVector& Vel, float FloorAt, float Size, float Lie)
+{
+	if (StoneList.Num() == 0) return;
+	FStone& S = StoneList[NextStone]; NextStone = (NextStone + 1) % StoneList.Num();
+	S.P0 = From; S.V = Vel; S.Born = FxClock; S.Size = Size; S.Lie = Lie; S.FloorAt = FloorAt + 0.35f * Size;
+	S.R0 = FRotator(FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f)); S.Spin = FMath::FRandRange(-400.f, 400.f);
+	// (when it reaches the floor: Z(t) = Z0 + Vz t - 490 t^2)
+	const float A = 490.f, B = -Vel.Z, C = S.FloorAt - From.Z;   // A t^2 + B t + C = 0
+	const float Disc = B * B - 4.f * A * C;
+	S.Land = Disc > 0.f ? (-B + FMath::Sqrt(Disc)) / (2.f * A) : 0.f;
+}
+
+void ATrollBoss::DustBurst(const FVector& At, int32 N, float Spd, float Size)
+{
+	for (int32 i = 0; i < N; ++i)
+	{
+		const float Ang = 2.f * PI * (i + FMath::FRand()) / N;
+		const FVector Out(FMath::Cos(Ang), FMath::Sin(Ang), 0.f);
+		Puff(At + Out * FMath::FRandRange(10.f, 60.f) + FVector(0.f, 0.f, 25.f), Out * Spd * FMath::FRandRange(0.6f, 1.1f) + FVector(0.f, 0.f, FMath::FRandRange(40.f, 140.f)), FMath::FRandRange(1.1f, 1.8f), Size * 0.5f, Size * FMath::FRandRange(1.4f, 2.2f));
+	}
+}
+
+void ATrollBoss::RoofTrickle(const FVector& Mid, float Spread, int32 N, float Size)
+{
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FVector2D O = FVector2D(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * Spread;
+		const FVector Top(Mid.X + O.X, Mid.Y + O.Y, FloorZ + RoofUp - FMath::FRandRange(0.f, 120.f));
+		Stone(Top, FVector(0.f, 0.f, FMath::FRandRange(-150.f, 0.f)), FloorZ, Size * FMath::FRandRange(0.6f, 1.3f), FMath::FRandRange(2.f, 4.f));
+		Puff(Top - FVector(0.f, 0.f, 40.f), FVector(0.f, 0.f, -FMath::FRandRange(120.f, 260.f)), FMath::FRandRange(2.f, 3.f), 25.f, 90.f);
+	}
+}
+
+// The floor splitting: jagged cracks out from the slam's spot, as far out as Grow (0..1) of the blow's reach; the same shape on every
+// machine for one slam (seeded from its spot and time)
+void ATrollBoss::BuildCracks(float Grow)
+{
+	if (!Cracks) return;
+	if (FMath::Abs(Grow - CrackBuilt) < 0.02f) return;
+	CrackBuilt = Grow;
+	const float R = JeebTune::V().BossSlamRadius * 1.15f;
+	FRandomStream Rs(int32(CrackSeed & 0x7fffffff));
+	TArray<FVector> V, N; TArray<int32> T; TArray<FLinearColor> C;
+	const FLinearColor Dk(0.01f, 0.008f, 0.006f, 1.f), Edge(0.01f, 0.008f, 0.006f, 0.f);
+	const float Z = FloorZ + 2.5f;
+	auto Strip = [&](const TArray<FVector2D>& Pts, float W0)
+	{
+		if (Pts.Num() < 2) return;
+		for (int32 i = 0; i < Pts.Num(); ++i)
+		{
+			const FVector2D D = (Pts[FMath::Min(i + 1, Pts.Num() - 1)] - Pts[FMath::Max(i - 1, 0)]).GetSafeNormal();
+			const FVector2D L(-D.Y, D.X);
+			const float W = W0 * FMath::Lerp(1.f, 0.15f, float(i) / (Pts.Num() - 1));
+			const int32 B = V.Num();
+			V.Add(FVector(Pts[i] - L * W, Z)); V.Add(FVector(Pts[i], Z)); V.Add(FVector(Pts[i] + L * W, Z));
+			N.Append({ FVector::UpVector, FVector::UpVector, FVector::UpVector }); C.Append({ Edge, Dk, Edge });
+			if (i > 0) { const int32 P = B - 3; T.Append({ P, B, P + 1, P + 1, B, B + 1, P + 1, B + 1, P + 2, P + 2, B + 1, B + 2 }); }
+		}
+	};
+	const int32 Nc = 9;
+	const FVector2D O(CrackAt);
+	for (int32 c = 0; c < Nc; ++c)
+	{
+		const float Ang = 2.f * PI * (c + Rs.FRandRange(-0.3f, 0.3f)) / Nc;
+		const float L = R * Rs.FRandRange(0.65f, 1.25f) * Grow;
+		TArray<FVector2D> Pts; Pts.Add(O + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * 25.f);
+		float A = Ang;
+		for (int32 s = 1; s <= 7; ++s)
+		{
+			A += Rs.FRandRange(-0.45f, 0.45f);
+			Pts.Add(Pts.Last() + FVector2D(FMath::Cos(A), FMath::Sin(A)) * (L / 7.f));
+			if (s == 3 && Rs.FRand() < 0.6f)   // (a branch)
+			{
+				TArray<FVector2D> Br; Br.Add(Pts.Last());
+				float Ab = A + (Rs.FRand() < 0.5f ? 0.7f : -0.7f);
+				for (int32 b = 1; b <= 3; ++b) { Ab += Rs.FRandRange(-0.3f, 0.3f); Br.Add(Br.Last() + FVector2D(FMath::Cos(Ab), FMath::Sin(Ab)) * (L / 9.f)); }
+				Strip(Br, 4.f);
+			}
+		}
+		Strip(Pts, Rs.FRandRange(6.f, 10.f));
+	}
+	Cracks->CreateMeshSection_LinearColor(0, V, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
+}
+
+void ATrollBoss::TickFx(float Dt)
+{
+	if (!Puffs) return;
+	const JeebTune::FValues& T = JeebTune::V();
+	FxClock += Dt;
+	const EBossState S = StateNow();
+	const float St = StateTime();
+	const float Wind = FMath::Max(RepWind, 0.1f);
+	const float ShadeOp = FMath::Clamp(CVarFxShade.GetValueOnGameThread(), 0.f, 1.f);
+	const FVector Me = GetActorLocation();
+	const FVector Fwd = FRotator(0.f, Yaw, 0.f).Vector();
+	const float Sc = BossScale();
+	// a new state: its one-off looks
+	const bool bNew = RepStateAt != FxStateAt || RepState != FxState;
+	if (bNew)
+	{
+		FxStateAt = RepStateAt; FxState = RepState;
+		bPushDust = false; bRocksDown = false;
+		if (S == EBossState::SlamWind) { CrackAt = RepAim; CrackSeed = GetTypeHash(FVector(RepAim)) ^ uint32(int64(RepStateAt * 100.0)); CrackBuilt = -1.f; CrackFade = 1.f; }
+		if (S == EBossState::Stunned) { DustBurst(Me + Fwd * 220.f * Sc * 0.5f, 18, 420.f, 90.f); RoofTrickle(Me + Fwd * 250.f, 380.f, 7, 22.f); }
+		if (S == EBossState::Wake || S == EBossState::Enrage) RoofTrickle(FVector(ArenaC, FloorZ), ArenaR * 0.8f, 10, 20.f);
+		if (S == EBossState::Sleep || S == EBossState::Return) { bDeathDust = false; bIngotsOut = false; for (UStaticMeshComponent* G : Ingots) if (G) G->SetVisibility(false); }
+		if (S == EBossState::SweepHit) for (int32 i = 0; i < 14; ++i)
+		{
+			const float A = FMath::DegreesToRadians(Yaw - 100.f + 200.f * i / 13.f);
+			const FVector Out(FMath::Cos(A), FMath::Sin(A), 0.f);
+			Puff(FVector(Me.X, Me.Y, FloorZ) + Out * T.BossSweepReach * FMath::FRandRange(0.55f, 0.85f) + FVector(0.f, 0.f, 30.f), Out * 380.f + FVector(0.f, 0.f, 60.f), 1.3f, 45.f, 140.f);
+		}
+	}
+	// the slam: the shadow under the raised club grows and darkens; the floor starts to split; dust lifts at the cracks; grit falls from the roof
+	{
+		const bool bWind = S == EBossState::SlamWind;
+		const bool bHit = S == EBossState::SlamHit;
+		const float P = bWind ? Ease(St / Wind) : 1.f;
+		const float Fade = bHit ? 1.f - Ease((St - SlamHitDelay) / 0.25f) : 1.f;
+		if ((bWind || (bHit && Fade > 0.f)) && Shade[0])
+		{
+			const float R = T.BossSlamRadius * FMath::Lerp(0.5f, 1.08f, P);
+			Shade[0]->SetWorldLocation(FVector(RepAim.X, RepAim.Y, FloorZ + 4.f)); Shade[0]->SetWorldScale3D(FVector(R, R, 1.f));
+			SetOpacity(Shade[0], ShadeOp * FMath::Lerp(0.2f, 1.f, P) * Fade);
+		}
+		else SetOpacity(Shade[0], 0.f);
+		if (bWind)
+		{
+			BuildCracks(FMath::Lerp(0.08f, 0.5f, P));
+			PuffDebt += Dt * 9.f;
+			while (PuffDebt >= 1.f)
+			{
+				PuffDebt -= 1.f;
+				const float A = FMath::FRandRange(0.f, 2.f * PI), Rr = FMath::FRandRange(0.2f, 0.9f) * T.BossSlamRadius * P;
+				Puff(FVector(RepAim.X + FMath::Cos(A) * Rr, RepAim.Y + FMath::Sin(A) * Rr, FloorZ + 15.f), FVector(0.f, 0.f, FMath::FRandRange(15.f, 45.f)), 1.4f, 20.f, 75.f);
+			}
+			TrickleDebt += Dt * 3.f;
+			while (TrickleDebt >= 1.f) { TrickleDebt -= 1.f; RoofTrickle(RepAim, T.BossSlamRadius * 0.6f, 1, 12.f); }
+		}
+		if (bHit && St >= SlamHitDelay && !bPushDust)
+		{
+			bPushDust = true;
+			BuildCracks(1.f); CrackFade = 1.f;
+			DustBurst(RepAim, 18, 420.f, 85.f);
+			for (int32 i = 0; i < 5; ++i) Stone(RepAim + FVector(FMath::FRandRange(-90.f, 90.f), FMath::FRandRange(-90.f, 90.f), 20.f), FVector(FMath::FRandRange(-250.f, 250.f), FMath::FRandRange(-250.f, 250.f), FMath::FRandRange(250.f, 450.f)), FloorZ, 10.f, 2.5f);
+		}
+		// the cracks stay a while after the blow, then fade
+		const bool bCracks = bWind || CrackFade > 0.f;
+		if (!bWind && CrackFade > 0.f && !(bHit && St < SlamHitDelay)) CrackFade = FMath::Max(0.f, CrackFade - Dt / 3.f);
+		if (Cracks)
+		{
+			if (Cracks->IsVisible() != (bCracks && CrackBuilt > 0.f)) Cracks->SetVisibility(bCracks && CrackBuilt > 0.f);
+			if (UMaterialInstanceDynamic* D = Cast<UMaterialInstanceDynamic>(Cracks->GetMaterial(0))) D->SetScalarParameterValue(TEXT("Opacity"), 0.9f * (bWind ? 1.f : Ease(CrackFade * 1.5f)));
+		}
+	}
+	// the shockwave: a low ring of dust rolling out along the floor, kicking up puffs as it goes (same speed and reach as the blow's ring)
+	{
+		const float Wt = float(ServerNow() - RepWaveAt);
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const float R = (Wt - i * WaveGap) * T.BossWaveSpeed;
+			const bool bOn = i < RepWaves && R > 20.f && R < T.BossWaveReach && S != EBossState::Dead;
+			if (bOn && Wave[i])
+			{
+				Wave[i]->SetWorldLocation(FVector(RepWave.X, RepWave.Y, FloorZ + 6.f)); Wave[i]->SetWorldScale3D(FVector(R, R, 1.f));
+				SetOpacity(Wave[i], 0.85f * (1.f - Ease((R - 0.6f * T.BossWaveReach) / (0.4f * T.BossWaveReach))));
+				WaveDebt += Dt * 30.f * FMath::Clamp(R / 260.f, 1.f, 4.f);
+				const int32 Np = FMath::FloorToInt(WaveDebt); WaveDebt -= Np;
+				for (int32 k = 0; k < Np; ++k)
+				{
+					const float A = FMath::FRandRange(0.f, 2.f * PI);
+					const FVector Out(FMath::Cos(A), FMath::Sin(A), 0.f);
+					Puff(FVector(RepWave.X, RepWave.Y, FloorZ + 20.f) + Out * R, Out * T.BossWaveSpeed * 0.25f + FVector(0.f, 0.f, 70.f), 0.8f, 35.f, 95.f);
+				}
+			}
+			else SetOpacity(Wave[i], 0.f);
+		}
+	}
+	// the sweep: his reach in front darkens as he coils (a scuffed, shadowed arc), dust at his feet
+	{
+		const bool bOn = S == EBossState::SweepWind || (S == EBossState::SweepHit && St < SweepHitDelay + 0.15f);
+		if (bOn && FanShade)
+		{
+			const float P = S == EBossState::SweepHit ? 1.f : Ease(St / Wind);
+			const float R = T.BossSweepReach * FMath::Lerp(0.55f, 1.f, P);
+			FanShade->SetWorldLocation(FVector(Me.X, Me.Y, FloorZ + 4.f)); FanShade->SetWorldRotation(FRotator(0.f, Yaw, 0.f)); FanShade->SetWorldScale3D(FVector(R, R, 1.f));
+			SetOpacity(FanShade, ShadeOp * 0.8f * FMath::Lerp(0.25f, 1.f, P) * (S == EBossState::SweepHit ? 1.f - Ease((St - SweepHitDelay) / 0.15f) : 1.f));
+			if (S == EBossState::SweepWind && FMath::FRand() < Dt * 6.f) Puff(FVector(Me.X, Me.Y, FloorZ + 20.f) + Fwd * FMath::FRandRange(60.f, 160.f) + FVector(FMath::FRandRange(-80.f, 80.f), FMath::FRandRange(-80.f, 80.f), 0.f), FVector(0.f, 0.f, 40.f), 1.1f, 30.f, 90.f);
+		}
+		else SetOpacity(FanShade, 0.f);
+	}
+	// the charge: a dark furrow along the lane as he scrapes the floor, dust kicked from his feet; while he runs a trail of dust
+	{
+		const bool bOn = S == EBossState::ChargeWind;
+		if (bOn && LaneShade)
+		{
+			const FVector2D M2(Me), D = FVector2D(RepAim) - M2;
+			const float P = Ease(St / Wind);
+			LaneShade->SetWorldLocation(FVector(M2.X, M2.Y, FloorZ + 4.f));
+			LaneShade->SetWorldRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)), 0.f));
+			LaneShade->SetWorldScale3D(FVector(FMath::Max(D.Size(), 10.f) * FMath::Lerp(0.35f, 1.f, P), 260.f * Sc, 1.f));
+			SetOpacity(LaneShade, ShadeOp * 0.75f * FMath::Lerp(0.2f, 1.f, P));
+			if (FMath::FRand() < Dt * 8.f) Puff(FVector(Me.X, Me.Y, FloorZ + 15.f) - Fwd * 80.f + FVector(FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(-60.f, 60.f), 0.f), -Fwd * 160.f + FVector(0.f, 0.f, 50.f), 1.0f, 30.f, 100.f);
+		}
+		else SetOpacity(LaneShade, 0.f);
+		if (S == EBossState::Charging && FMath::FRand() < Dt * 22.f)
+			Puff(FVector(Me.X, Me.Y, FloorZ + 25.f) + FVector(FMath::FRandRange(-90.f, 90.f), FMath::FRandRange(-90.f, 90.f), 0.f), -Fwd * 120.f + FVector(0.f, 0.f, 60.f), 1.2f, 50.f, 150.f);
+	}
+	// the roars (waking, a new phase): grit and stones shaken loose across the chamber; the phase roar's shove sends a ring of dust out
+	if (S == EBossState::Wake || S == EBossState::Enrage)
+	{
+		TrickleDebt += Dt * 7.f;
+		while (TrickleDebt >= 1.f) { TrickleDebt -= 1.f; RoofTrickle(FVector(ArenaC, FloorZ), ArenaR * 0.9f, 1, 16.f); }
+		if (S == EBossState::Enrage && St >= EnragePushAt && !bPushDust) { bPushDust = true; DustBurst(FVector(Me.X, Me.Y, FloorZ), 22, 650.f, 100.f); }
+	}
+	// the rockfall: a shadow grows under each stone that will fall, grit and dust trickle from the roof right over it; at his blow on the
+	// floor the stones come down (landing as the server's damage does, RockDrop after)
+	for (int32 i = 0; i < 6; ++i)
+	{
+		UProceduralMeshComponent* Sh = Shade[i + 1];
+		const bool bHave = RepRocks.IsValidIndex(i);
+		const bool bWind = S == EBossState::RockWind, bHit = S == EBossState::RockHit;
+		if (bHave && (bWind || (bHit && St < SlamHitDelay + RockDrop + 0.1f)))
+		{
+			const FVector At = RepRocks[i];
+			const float P = bWind ? Ease(St / Wind) : 1.f;
+			const float R = T.BossRockRadius * FMath::Lerp(0.45f, 1.1f, P);
+			Sh->SetWorldLocation(FVector(At.X, At.Y, FloorZ + 4.f)); Sh->SetWorldScale3D(FVector(R, R, 1.f));
+			SetOpacity(Sh, ShadeOp * FMath::Lerp(0.25f, 1.f, P));
+			if (bWind && FMath::FRand() < Dt * 4.f) RoofTrickle(At, 60.f, 1, 9.f);
+			if (bWind && FMath::FRand() < Dt * 5.f) Puff(FVector(At.X + FMath::FRandRange(-50.f, 50.f), At.Y + FMath::FRandRange(-50.f, 50.f), FloorZ + RoofUp - 60.f), FVector(0.f, 0.f, -200.f), 2.5f, 30.f, 110.f);
+		}
+		else SetOpacity(Sh, 0.f);
+	}
+	if (S == EBossState::RockHit && St >= SlamHitDelay && !bRocksDown)
+	{
+		bRocksDown = true;
+		// (from RoofUp to the floor in RockDrop seconds: they start fast, the roof giving way)
+		const float H = RoofUp - 40.f, Vz = -(H - 490.f * RockDrop * RockDrop) / RockDrop;
+		for (const FVector_NetQuantize& R : RepRocks)
+		{
+			Stone(FVector(R.X, R.Y, FloorZ + H), FVector(0.f, 0.f, Vz), FloorZ, T.BossRockRadius * 0.55f, 3.5f);
+			for (int32 k = 0; k < 2; ++k) Stone(FVector(R.X + FMath::FRandRange(-80.f, 80.f), R.Y + FMath::FRandRange(-80.f, 80.f), FloorZ + H - FMath::FRandRange(0.f, 80.f)), FVector(0.f, 0.f, Vz), FloorZ, 24.f, 2.5f);
+		}
+		DustBurst(FVector(Me.X, Me.Y, FloorZ), 10, 300.f, 70.f);   // (his own blow on the floor)
+	}
+	if (S == EBossState::RockHit && St >= SlamHitDelay + RockDrop && bRocksDown && !bPushDust)
+	{
+		bPushDust = true;
+		for (const FVector_NetQuantize& R : RepRocks) DustBurst(R, 9, 300.f, 80.f);
+	}
+	// his fall: gold spills out of him, then he hits the floor in a cloud of dust and the roof sheds grit
+	if (S == EBossState::Dead)
+	{
+		if (!bIngotsOut && St >= 0.5f && St < DeadLie)
+		{
+			bIngotsOut = true;
+			for (int32 i = 0; i < Ingots.Num(); ++i) if (UStaticMeshComponent* G = Ingots[i])
+			{
+				const float A = 2.f * PI * (i + FMath::FRand()) / Ingots.Num();
+				const FVector2D Off = FVector2D(FMath::Cos(A), FMath::Sin(A)) * FMath::FRandRange(90.f, 260.f);
+				G->SetWorldLocationAndRotation(FVector(Me.X + Off.X, Me.Y + Off.Y, FloorZ + 4.f), FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
+				G->SetWorldScale3D(FVector(0.2f, 0.09f, 0.07f));
+				G->SetVisibility(true);
+				Puff(FVector(Me.X + Off.X, Me.Y + Off.Y, FloorZ + 20.f), FVector(0.f, 0.f, 60.f), 0.8f, 15.f, 50.f);
+			}
+		}
+		if (!bDeathDust && St >= 1.3f) { bDeathDust = true; DustBurst(FVector(Me.X, Me.Y, FloorZ), 26, 480.f, 120.f); RoofTrickle(FVector(Me.X, Me.Y, FloorZ), 500.f, 9, 18.f); }
+		if (St > DeadLie) for (UStaticMeshComponent* G : Ingots) if (G && G->IsVisible()) G->SetVisibility(false);
+	}
+
+	// the dust and the stones move on
+	{
+		if (UMaterialInstanceDynamic* D = Cast<UMaterialInstanceDynamic>(Puffs->GetMaterial(0)))
+		{
+			D->SetScalarParameterValue(TEXT("Bright"), CVarFxDust.GetValueOnGameThread());
+			D->SetScalarParameterValue(TEXT("Opacity"), CVarFxDustOp.GetValueOnGameThread());
+		}
+		TArray<FTransform> Now; Now.SetNum(PuffList.Num());
+		bool bAny = false;
+		for (int32 i = 0; i < PuffList.Num(); ++i)
+		{
+			const FPuff& P = PuffList[i];
+			const float Age = FxClock - P.Born, U = Age / P.Life;
+			if (U < 0.f || U >= 1.f) { Now[i] = FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector); Puffs->SetCustomDataValue(i, 0, 0.f, false); continue; }
+			bAny = true;
+			const FVector At = P.P + P.V * (Age * (1.f - 0.5f * U));   // (slowing as it spreads)
+			const float Size = FMath::Lerp(P.S0, P.S1, 1.f - (1.f - U) * (1.f - U));
+			Now[i] = FTransform(FQuat::Identity, At, FVector(Size / 100.f));
+			Puffs->SetCustomDataValue(i, 0, Ease(U / 0.12f) * (1.f - Ease((U - 0.3f) / 0.7f)), false);
+		}
+		Puffs->BatchUpdateInstancesTransforms(0, Now, PuffPrev, true, false, true);
+		PuffPrev = Now;
+		Puffs->MarkRenderStateDirty();
+		(void)bAny;
+	}
+	if (Stones && Stones->GetStaticMesh())
+	{
+		TArray<FTransform> Now; Now.SetNum(StoneList.Num());
+		for (int32 i = 0; i < StoneList.Num(); ++i)
+		{
+			const FStone& S2 = StoneList[i];
+			const float Age = FxClock - S2.Born;
+			if (Age < 0.f || Age > S2.Land + S2.Lie + 0.6f) { Now[i] = FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector); continue; }
+			const float Tf = FMath::Min(Age, S2.Land);
+			FVector At = S2.P0 + S2.V * Tf + FVector(0.f, 0.f, -490.f * Tf * Tf);
+			At.Z = FMath::Max(At.Z, S2.FloorAt);
+			const FRotator Rot = S2.R0 + FRotator(S2.Spin * Tf, 0.6f * S2.Spin * Tf, 0.f);
+			const float Sink = Ease((Age - S2.Land - S2.Lie) / 0.6f);   // (then it settles into the grit and is gone)
+			Now[i] = FTransform(Rot, At - FVector(0.f, 0.f, Sink * S2.Size), FVector(S2.Size / StoneR * (1.f - 0.6f * Sink)));
+		}
+		Stones->BatchUpdateInstancesTransforms(0, Now, StonePrev, true, false, true);
+		StonePrev = Now;
+	}
+}
 // ------------------------------------------------------------------ tests (single player consoles; the online script: Tools/boss_net.sh)
 #if !UE_BUILD_SHIPPING
 struct FBossTest
@@ -864,7 +1352,7 @@ struct FBossTest
 			return;
 		case 3:
 			if (Since < 7.f) return;
-			Check(B->IsEnraged(), FString::Printf(TEXT("enraged under half health (%d/%d, state %s)"), B->Hp->Cur, B->Hp->Max, StateName(B->StateNow())));
+			Check(B->PhaseNow() >= 2, FString::Printf(TEXT("angered (phase 2) under %.0f%% health (%d/%d, state %s)"), 100.f * JeebTune::V().BossPhase2At, B->Hp->Cur, B->Hp->Max, StateName(B->StateNow())));
 			Ingots0[0] = A->GetSkills()->GetIngots(); Ingots0[1] = Bk->GetSkills()->GetIngots();
 			Put(A, Door + FVector(Side * 250.f, 0.f), In); Put(Bk, Door - FVector(Side * 250.f, 0.f), In);
 			Hit(A, 0.2f); Hit(Bk, 0.3f);
@@ -921,7 +1409,7 @@ void JeebBossTestTick(ATrollBoss* B, float Dt)
 	if (bOn) { if (B->HasAuthority() && B->GetNetMode() != NM_Standalone) GBossTest.Server(B, Dt); else if (!B->HasAuthority()) GBossTest.Client(B, Dt); }
 	// single player consoles (the server's side of a solo game): go to his door, take the quest, make him repeat a blow for pictures
 	static TAutoConsoleVariable<int32> CVarGo(TEXT("jeeb.Test.GoBoss"), 0, TEXT("Test builds, single player: 1 puts you inside the door of the cave troll's chamber (Trollmaw Cave), 2 in the chamber's middle, 3 outside the cave's mouth; then back to 0."));
-	static TAutoConsoleVariable<int32> CVarDo(TEXT("jeeb.Test.BossDo"), 0, TEXT("Test builds, single player: the cave troll repeats one move whoever is there: 1 slam, 2 sweep, 3 charge, 4 enrage roar, 5 dies, 6 wake roar, 7 walks to and fro, 8 stands still at home; 0 his own mind."));
+	static TAutoConsoleVariable<int32> CVarDo(TEXT("jeeb.Test.BossDo"), 0, TEXT("Test builds, single player: the cave troll repeats one move whoever is there: 1 slam, 2 sweep, 3 charge, 4 enrage roar, 5 dies, 6 wake roar, 7 walks to and fro, 8 stands still at home, 9 the rockfall; 0 his own mind."));
 	static TAutoConsoleVariable<int32> CVarQuest(TEXT("jeeb.Test.BossQuest"), 0, TEXT("Test builds, single player: 1 gives you the cave troll quest at its kill step; then back to 0."));
 	if (!B->HasAuthority()) return;
 	if (B->TestLoop != CVarDo.GetValueOnGameThread() && B->StateNow() != EBossState::Dead)   // (a new move for the pictures starts from his own place)

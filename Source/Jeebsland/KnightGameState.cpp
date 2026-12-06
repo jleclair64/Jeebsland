@@ -151,6 +151,7 @@ void AKnightGameState::BuildWorld()
 	JeebOpen::NorthPrepare();   // (2026-11-29: the northern range's ridges, clear of the caves just placed; before any ground is built)
 	JeebOpen::SilverPrepare();
 	JeebDeep::Prepare(World);   // (the Deeps, the cave maze inside Silver Point's mountain, DeepCaves.h: from the finished height, before any ground is built)
+	JeebCaves::PrepareBoss();   // (2026-12-05b: Trollmaw Cave's long winding passage, clear of the Deeps just placed; its mouth was placed with the other caves)
 	JeebOpen::SilverLadderPrepare();   // (2026-11-29: the ladders up the mountain's cliff, clear of the Deeps' mouths; before the ground, whose stone is left smooth behind them)
 	JeebRoad::Prepare();   // (2026-11-28: the roadside houses and their pads, RoadHouses.h; after the mountain, before any ground is built)
 	// the caves in the mountains and the sea cliffs (Caves.h, 2026-11-26): placed from the finished height; before anything asks for the ground's 2 m patches

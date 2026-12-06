@@ -19,6 +19,15 @@ case "$MODE" in
     EYES="$WATCH+$WATCH+$HIGHV+$WATCH+$WIDE+$WATCH+$HIGHV"
     SET="0:jeeb.Test.BossDo=1;1:jeeb.Test.BossDo=2;2:jeeb.Test.BossDo=3;3:jeeb.Test.BossDo=6;4:jeeb.Test.BossDo=7;5:jeeb.Test.BossDo=5;6:jeeb.Test.BossDo=1"
     ARGS="-ShotName=bossmove -ShotEyes=$EYES -ShotEyesSet=$SET -ShotEyesStart=14 -ShotEyesGap=9 -ShotEyesFilm=0.3_70 -ShotEyesFilmEvery=12 -benchmark -fps=120 -ResX=1280 -ResY=720"; SECS=420; NAME=bossmoves ;;
+  cave)   # (2026-12-05b) the long passage every 50 m and its three side rooms, from the log's JEEBCAVE Trollmaw eyes lines
+    PE=$(grep -a "JEEBCAVE Trollmaw eyes:" "$LOG" | tail -1 | sed 's/.*eyes: *//' | tr ' ' '+')
+    RE=$(grep -a "JEEBCAVE Trollmaw room eyes:" "$LOG" | tail -1 | sed 's/.*eyes: *//' | tr ' ' '+')
+    EYES="$PE+$RE"
+    ARGS="-ShotName=bosscave -ShotEyes=$EYES -ShotEyesStart=16 -ShotEyesGap=3 -ResX=1280 -ResY=720"; SECS=200; NAME=bosscave ;;
+  tells)  # (2026-12-05b) the new tells, from above and the side: slam, sweep, charge, rockfall, phase roar, death (frames every 0.5 s)
+    EYES="$HIGHV+$WATCH+$HIGHV+$HIGHV+$HIGHV+$WATCH+$WATCH"
+    SET="0:jeeb.Test.BossDo=1;1:jeeb.Test.BossDo=1;2:jeeb.Test.BossDo=2;3:jeeb.Test.BossDo=3;4:jeeb.Test.BossDo=9;5:jeeb.Test.BossDo=4;6:jeeb.Test.BossDo=5"
+    ARGS="-ShotName=bosstell -ShotEyes=$EYES -ShotEyesSet=$SET -ShotEyesStart=14 -ShotEyesGap=8 -ShotEyesFilm=0.5_12 -ResX=1280 -ResY=720"; SECS=360; NAME=bosstells ;;
   smear)
     EYES="$WATCH+$WATCH+$WATCH"
     SET="0:jeeb.Test.BossDo=7;1:jeeb.Test.BossDo=2;2:jeeb.Test.BossDo=1"

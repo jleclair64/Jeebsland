@@ -26,6 +26,8 @@ namespace JeebCaves
 		FVector2D Lat() const { return FVector2D(-Dir.Y, Dir.X); }
 	};
 	struct FCrystal { FVector At = FVector::ZeroVector; FVector Up = FVector::UpVector; float Size = 1.f; };
+	// (2026-12-05b) the long Trollmaw's dressing: a prop (Mesh a /Game path; "bones", "skull", "ribs" are built in ACaves; "goblin" a fallen goblin)
+	struct FDress { FString Mesh; FTransform Xf; bool bCollide = false; };
 	struct FCave
 	{
 		FString Name;
@@ -49,6 +51,12 @@ namespace JeebCaves
 		FVector Arena = FVector::ZeroVector;  // the chamber's middle, on its floor
 		float ArenaR = 0.f;                   // cm: the flat floor's radius the boss keeps to
 		FVector2D ArenaD = FVector2D(1.f, 0.f);   // the heading at the chamber's middle (further in)
+		// (2026-12-05b, the owner: "make the cave about 20 times longer with twists and turns and add items") the long passage's side rooms,
+		// its props and its loot chests (HouseLoot boxes "Trollmaw#n"); all worked out from the stations, the same on every machine
+		TArray<FVector> Rooms;                // side rooms' middles, on their floors
+		TArray<FDress> Dress;
+		TArray<FTransform> Chests;
+		float Length = 0.f;                   // cm from the mouth to the chamber's far end
 	};
 
 	constexpr int32 RingN = 24, FloorN = 5;   // points round a ring; the first FloorN are the flat floor, left to right
@@ -57,6 +65,8 @@ namespace JeebCaves
 
 	bool On();                         // (-NoCaves, test builds only: none; give every machine of a test the same switch)
 	void Prepare(UWorld* World);       // KnightGameState::BuildWorld, after JeebOpen::Prepare; only the real map (Field) gets caves
+	// (2026-12-05b) after JeebDeep::Prepare: the boss cave's long winding passage (its mouth and first 25 m stay as Prepare made them), clear of The Deeps
+	void PrepareBoss();
 	const TArray<FCave>& All();
 	uint32 Hash();
 	inline int64 CellKey(float X0, float Y0) { return (int64(FMath::FloorToInt(X0 / 200.f + 0.5f)) << 32) ^ int64(uint32(FMath::FloorToInt(Y0 / 200.f + 0.5f))); }
@@ -94,6 +104,9 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
 	UPROPERTY() TArray<TObjectPtr<class UInstancedStaticMeshComponent>> TorchSets;
 	TArray<float> LampScale;
+	TArray<FVector> LampAt;
+	void BuildBossDress(bool bServer);   // (2026-12-05b) the long Trollmaw's props, fallen goblins, bones and loot chests (collision on the server too)
+	UPROPERTY() TArray<TObjectPtr<UActorComponent>> DressParts;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GemMats;
 	TArray<int32> LampCave;
 	TArray<float> LampBase;

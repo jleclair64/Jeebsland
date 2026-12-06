@@ -27,7 +27,7 @@ class UHealthComponent;
 class UAnimSequence;
 class AKnightCharacter;
 
-enum class EBossState : uint8 { Sleep, Wake, Chase, SlamWind, SlamHit, SweepWind, SweepHit, ChargeWind, Charging, Stunned, Enrage, Return, Dead };
+enum class EBossState : uint8 { Sleep, Wake, Chase, SlamWind, SlamHit, SweepWind, SweepHit, ChargeWind, Charging, Stunned, Enrage, Return, Dead, RockWind, RockHit };
 
 USTRUCT()
 struct FBossMove
@@ -53,7 +53,8 @@ public:
 
 	EBossState StateNow() const { return EBossState(RepState); }
 	bool IsAwake() const { return StateNow() != EBossState::Sleep && StateNow() != EBossState::Dead && StateNow() != EBossState::Return; }
-	bool IsEnraged() const { return bPhase2; }
+	bool IsEnraged() const { return Phase >= 3; }
+	int32 PhaseNow() const { return Phase; }    // 1 .. 3 (2026-12-05b: angered at BossPhase2At, enraged at BossPhase3At)
 	float StateTime() const;                     // seconds since the state began, by the server's clock (every machine)
 	FString BossName() const;
 	UPROPERTY() UHealthComponent* Hp = nullptr;
@@ -70,11 +71,35 @@ private:
 	UPROPERTY() class UPointLightComponent* FillLight = nullptr;   // a soft light of his own, so he reads in the dark middle of the chamber
 	UPROPERTY() UMaterialInstanceDynamic* BodyMat = nullptr;
 	UPROPERTY() UAnimSequence* Clips[7] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };   // Idle Walk Run Slam Sweep Roar Death
-	UPROPERTY() UProceduralMeshComponent* MarkDisc = nullptr;   // the slam's filling circle
-	UPROPERTY() UProceduralMeshComponent* MarkRing = nullptr;   // ... and its rim
-	UPROPERTY() UProceduralMeshComponent* MarkFan = nullptr;    // the sweep's fan
-	UPROPERTY() UProceduralMeshComponent* MarkLane = nullptr;   // the charge's lane
-	UPROPERTY() UProceduralMeshComponent* Wave[2] = { nullptr, nullptr };   // the slam's shockwave rings
+	// The tells (2026-12-05b, the owner: "the red lines on the ground look kind of weird and unnatural"): no painted marks. A soft dark
+	// shadow grows where a blow will land, the floor cracks open under the slam, dust rises and stones trickle from the roof; the shockwave
+	// is a rolling ring of dust. Same spots and timings as before. Looks only, from the replicated state (M_BossFx, Tools/build_boss_fx.py).
+	UPROPERTY() UProceduralMeshComponent* Shade[7] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };   // [0] the slam's spot, [1..6] the rockfall's
+	UPROPERTY() UProceduralMeshComponent* FanShade = nullptr;   // the sweep's reach in front of him
+	UPROPERTY() UProceduralMeshComponent* LaneShade = nullptr;  // the charge's lane (a scuffed furrow)
+	UPROPERTY() UProceduralMeshComponent* Wave[2] = { nullptr, nullptr };   // the slam's shockwave rings (low rolling dust)
+	UPROPERTY() UProceduralMeshComponent* Cracks = nullptr;     // the floor splitting under a slam
+	UPROPERTY() class UInstancedStaticMeshComponent* Puffs = nullptr;    // dust (a pool of soft balls)
+	UPROPERTY() class UInstancedStaticMeshComponent* Stones = nullptr;   // falling stones and the rockfall's boulders
+	UPROPERTY() TArray<UStaticMeshComponent*> Ingots;                   // the gold that spills from him when he falls (looks: each share goes to the pack)
+	struct FPuff { FVector P = FVector::ZeroVector, V = FVector::ZeroVector; float Born = -100.f, Life = 1.f, S0 = 50.f, S1 = 150.f; };
+	struct FStone { FVector P0 = FVector::ZeroVector, V = FVector::ZeroVector; float Born = -100.f, Land = 1.f, Size = 20.f, Spin = 0.f, Lie = 3.f; FRotator R0 = FRotator::ZeroRotator; float FloorAt = 0.f; };
+	TArray<FPuff> PuffList; TArray<FStone> StoneList;
+	TArray<FTransform> PuffPrev, StonePrev;
+	int32 NextPuff = 0, NextStone = 0;
+	float StoneR = 50.f;                    // SM_TrollRock's own radius (cm)
+	double FxStateAt = -1.0; uint8 FxState = 255;   // the state the looks last started
+	float FxClock = 0.f, PuffDebt = 0.f, TrickleDebt = 0.f, WaveDebt = 0.f;
+	uint32 CrackSeed = 0; float CrackFade = 0.f; FVector CrackAt = FVector::ZeroVector; float CrackBuilt = -1.f;
+	float HitFlash = 0.f, Flinch = 0.f;
+	bool bDeathDust = false, bIngotsOut = false, bPushDust = false, bRocksDown = false;
+	void BuildFx();
+	void TickFx(float Dt);
+	void Puff(const FVector& At, const FVector& Vel, float Life, float S0, float S1);
+	void Stone(const FVector& From, const FVector& Vel, float FloorAt, float Size, float Lie);
+	void DustBurst(const FVector& At, int32 N, float Speed, float Size);
+	void RoofTrickle(const FVector& Mid, float Spread, int32 N, float Size);
+	void BuildCracks(float Grow);
 
 	UPROPERTY(ReplicatedUsing = OnRep_Move) FBossMove RepMove;
 	UPROPERTY(Replicated) uint8 RepState = 0;
@@ -84,7 +109,8 @@ private:
 	UPROPERTY(Replicated) FVector_NetQuantize RepWave;            // the last slam's spot (the shockwave's middle)
 	UPROPERTY(Replicated) double RepWaveAt = -100.0;             // server world seconds of that slam's hit
 	UPROPERTY(Replicated) uint8 RepWaves = 1;                     // rings that slam sent (2 when enraged)
-	UPROPERTY(Replicated) bool bPhase2 = false;
+	UPROPERTY(Replicated) uint8 Phase = 1;                        // 1 .. 3 (2 angered: the rockfall, two rings; 3 enraged: faster, slams twice)
+	UPROPERTY(Replicated) TArray<FVector_NetQuantize> RepRocks;   // the rockfall's spots (up to 6)
 	UFUNCTION() void OnRep_Move();
 	double MoveAt = 0.0;
 	float Speed = 0.f, Yaw = 0.f;
@@ -100,7 +126,11 @@ private:
 	struct FCredit { int32 Damage = 0; TWeakObjectPtr<AKnightCharacter> Last; double At = 0.0; };
 	TMap<FString, FCredit> Credit;       // by account: who hurt him this fight, how much, and when last
 	FRandomStream Rand;
-	float Cool = 0.f, ChargeCool = 0.f, EmptyT = 0.f;
+	float Cool = 0.f, ChargeCool = 0.f, EmptyT = 0.f, RockCool = 0.f;
+	bool bCombo = false;                 // (enraged) the second slam of a pair is under way
+	TMap<TWeakObjectPtr<AKnightCharacter>, double> ToldOut;   // (told when their blow or arrow from outside his chamber did nothing)
+	void RocksLand();
+	void ToPhase(int32 P);
 	int32 LastHp = 0;
 	bool bHitDone = false, bHitWall = false;
 	FVector2D ChargeDir = FVector2D::ZeroVector;
