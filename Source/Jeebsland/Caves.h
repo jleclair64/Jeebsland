@@ -48,6 +48,7 @@ namespace JeebCaves
 		// (2026-12-05, Docs/TrollBossPlan.md) the boss cave near Oak Hill: a short passage and one big chamber, wall torches instead of crystals
 		bool bBoss = false;
 		TArray<FTransform> Torches;           // SM_TorchWall places (looks; their lights are in Lights)
+		TArray<FVector> Fills;                // (long Trollmaw) dim cool fill lights under the roof between the torches (looks only)
 		FVector Arena = FVector::ZeroVector;  // the chamber's middle, on its floor
 		float ArenaR = 0.f;                   // cm: the flat floor's radius the boss keeps to
 		FVector2D ArenaD = FVector2D(1.f, 0.f);   // the heading at the chamber's middle (further in)
