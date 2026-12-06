@@ -1,4 +1,5 @@
 #include "DeepCaves.h"
+#include "Caves.h"
 #include "Terrain.h"
 #include "WorldMap.h"
 #include "OpenWorld.h"
@@ -8,6 +9,7 @@
 #include "WorldTerrain.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "GameFramework/GameStateBase.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -31,7 +33,7 @@ namespace
 {
 	using namespace JeebDeep;
 
-	TAutoConsoleVariable<float> CVarDeepTorch(TEXT("jeeb.Deep.Torch"), 420.f, TEXT("The Deeps: each wall torch's light (lumens)."));
+	TAutoConsoleVariable<float> CVarDeepTorch(TEXT("jeeb.Deep.Torch"), 210.f, TEXT("The Deeps: each wall torch's mean light (lumens; 420 until 2026-12-06, owner: 50% less)."));
 	TAutoConsoleVariable<float> CVarDeepTorchReach(TEXT("jeeb.Deep.TorchReach"), 950.f, TEXT("The Deeps: each wall torch's reach (cm)."));
 	TAutoConsoleVariable<int32> CVarDeepLights(TEXT("jeeb.Deep.Lights"), 24, TEXT("The Deeps: how many of the nearest torches and glows light the rock at once (a pool of shadowless lights, lighting channel 1 only)."));
 	TAutoConsoleVariable<float> CVarDeepNear(TEXT("jeeb.Deep.LightsNear"), 3600.f, TEXT("The Deeps: torches and glows further than this from the camera (cm) give no light (their flames still burn)."));
@@ -1717,6 +1719,7 @@ void ADeepCaves::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	Clock += Dt;
+	const double FireT = GetWorld()->GetGameState() ? GetWorld()->GetGameState()->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 	const APlayerController* Pc = GetWorld()->GetFirstPlayerController();   // (this machine's own view: looks only)
 	if (!Pc || !Pc->PlayerCameraManager || Pool.Num() == 0) return;
 	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
@@ -1753,7 +1756,8 @@ void ADeepCaves::Tick(float Dt)
 		if (PoolSrc[i] < 0) continue;
 		const FLightSrc& S = Srcs[PoolSrc[i]];
 		const float Ph = PoolSrc[i] * 1.7f;
-		const float Fl = S.bFlicker ? 1.f + 0.16f * (FMath::Sin(Clock * 9.3f + Ph) + 0.6f * FMath::Sin(Clock * 15.1f + Ph * 2.3f) + 0.3f * FMath::Sin(Clock * 23.7f + Ph * 0.7f)) / 1.9f : 1.f + 0.05f * FMath::Sin(Clock * 0.9f + Ph);
+		const float Fire = JeebCaves::FireFlicker(FireT, Ph);
+		const float Fl = S.bFlicker ? Fire : 1.f + 0.5f * (Fire - 1.f);   // (2026-12-06, owner: firelight flicker; the torches fully, the crystal lights half as much)
 		const float Fade = 1.f - Sm(Near * 0.7f, Near, FVector::Dist(S.At, Cam));
 		Pool[i]->SetIntensity(Lm * S.Lumens * Fl * Fade);
 	}

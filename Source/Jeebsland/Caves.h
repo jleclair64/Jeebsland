@@ -86,6 +86,7 @@ namespace JeebCaves
 	// Looks, read by ADayNight and AOpenWorld (cvars jeeb.Cave.*)
 	float SkyKeep();        // the sky light's share kept with the camera all the way inside
 	float ExposureLift();   // stops added to the exposure all the way inside
+	float FireFlicker(double Seconds, float Phase);   // 1 +/- about 0.2: one firelight flicker curve for every cave light (the Deeps too), steps at 24 Hz, the same on every machine for the same time
 }
 
 // The caves' crystals and their lights, and the inside factor for this machine's camera (looks only: a player's machine; nothing here on a

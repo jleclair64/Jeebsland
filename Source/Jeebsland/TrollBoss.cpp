@@ -301,7 +301,7 @@ void ATrollBoss::BuildBody()
 	FillLight->SetupAttachment(Root);
 	FillLight->SetRelativeLocation(FVector(260.f, 0.f, 230.f * BossScale()));   // (ahead of his chest and over his head's height)
 	FillLight->SetIntensityUnits(ELightUnits::Lumens);
-	FillLight->SetIntensity(380.f);
+	FillLight->SetIntensity(190.f);   // (380 until 2026-12-06, owner: cave lights 50% less)
 	FillLight->SetAttenuationRadius(1000.f);
 	FillLight->SetLightColor(FLinearColor(1.f, 0.88f, 0.74f));
 	FillLight->SetCastShadows(false);
