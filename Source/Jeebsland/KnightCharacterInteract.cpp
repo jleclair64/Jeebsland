@@ -51,6 +51,7 @@ static const JeebOakHill::FCounter* CounterInReach(const AActor* Me)
 {
 	const FVector P = Me->GetActorLocation();
 	const JeebOakHill::FCounter* C = JeebOakHill::NearAnyCounter(P.X, P.Y, CounterReach);
+	if (C && AHouseInterior::PortalNear(Me->GetWorld(), C->At, 600.f)) return nullptr;   // (2026-12-06: a shop with a room: its keeper serves inside; E at the street goes in)
 	return C && FMath::Abs(P.Z - 90.f - JeebTerrain::HeightAt(C->At.X, C->At.Y)) < 200.f ? C : nullptr;
 }
 
@@ -188,7 +189,7 @@ AKnightCharacter::EInteract AKnightCharacter::FindInteractable(int32& OutIndex, 
 	float NpcD = 230.f;
 	for (TActorIterator<ANpc> It(GetWorld()); It; ++It)
 	{
-		const float D = FVector2D::Distance(Me, FVector2D(It->GetActorLocation().X, It->GetActorLocation().Y));
+		const float D = FMath::Abs(It->GetActorLocation().Z - GetActorLocation().Z) > 300.f ? 1.0e9f : FVector2D::Distance(Me, FVector2D(It->GetActorLocation().X, It->GetActorLocation().Y));   // (not a keeper in a step-through room straight above)
 		if (D < NpcD) { NpcD = D; OutNpc = *It; }
 	}
 		if (OutNpc) return EInteract::Npc;
@@ -486,7 +487,7 @@ void AKnightCharacter::OnInteractKey()
 		break;
 	default:
 		// An open house's door: the server opens or shuts it, and everyone's copy swings (HouseInterior.h)
-		if (const AHouseInterior* H = AHouseInterior::DoorInReach(this)) { Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, H->DoorKey()); break; }
+		if (const AHouseInterior* H = AHouseInterior::DoorInReach(this)) { if (H->bPortal) AHouseInterior::PortalAsk(this, H); else Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, H->DoorKey()); break; }
 		// An Oak Hill shop's counter: straight to its window (the server checks the range on every trade, NearTrader)
 		if (const JeebOakHill::FCounter* C = CounterInReach(this))
 		{

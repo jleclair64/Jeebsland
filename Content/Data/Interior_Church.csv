@@ -1,0 +1,66 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# Church: the church: pews either side of the aisle facing the altar, candles, a tapestry over the altar, flowers. Written by Tools/interior_rooms.py (edit there and run it again; no build needed). AHouseInterior, HouseInterior.h.
+# X along the house's long side, +Y out of the door, Z from the floor, cm. Room X -455..495, Y -315..230, 270 high; door X -49..103.
+ROOM,-455,-315,0,,,,495,230,270
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-455,230,-7,0,0,0,0.95,0.545,1,1,1
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-455,-315,280,0,0,180,0.95,0.545,1,1,1
+# --- walls: front (door side; the lintel 1 cm in front and 4 cm down over the doorway lining), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-455,242.5,0,0,0,0,1.015,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-252,242.5,0,0,0,0,1.015,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,103,242.5,0,0,0,0,0.98,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,299,242.5,0,0,0,0,0.98,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-53,241.5,222,0,0,0,0.79,0.5,0.16,0,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,495,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_002,305,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,115,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-75,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-265,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-467.5,-315,0,90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-467.5,-133.3,0,90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-467.5,48.3,0,90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,507.5,230,0,-90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,507.5,48.3,0,-90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,507.5,-133.3,0,-90,0,0,0.9083,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream
+# --- beams across the ceiling and corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-300,-315,258,90,-90,0,1,1,2.725,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-80,-315,258,90,-90,0,1,1,2.725,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,140,-315,258,90,-90,0,1,1,2.725,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,340,-315,258,90,-90,0,1,1,2.725,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-445,-305,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,485,-305,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-445,220,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,485,220,0,0,0,0,1,1,0.9,0,0
+# --- the altar at the west end, a tapestry over it, tall candles either side
+/Game/Interior/Trestle/SM_Int_Trestle,-415.4,-50,3,-90,0,0,1,1,1,1,0
+/Game/Interior/Candelabra/SM_Int_Candelabra,-415.4,-105,80.4,0,0,0,1,1,1,0,0,170,360
+/Game/Interior/Candelabra/SM_Int_Candelabra,-415.4,5,80.4,0,0,0,1,1,1,0,0,170,360
+/Game/Interior/BookStack/SM_Int_BookStack,-415.4,-50,80.4,0,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerKnot,-452.4,-50,257.5,-90,0,0,1,1,1,0,0
+/Game/TownDecor/SM_CandleCageTall,-400.1,-190.1,3.1,0,0,0,1,1,1,0,0,120,300
+/Game/TownDecor/SM_CandleCageTall,-400.1,90,3.1,0,0,0,1,1,1,0,0,120,300
+/Game/Interior/FlowerPot/SM_Int_FlowerPot,-420,-250,3,0,0,0,1,1,1,0,0
+/Game/Interior/FlowerPot/SM_Int_FlowerPot,-420,150,3,0,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-250,-50,3.3,90,0,0,0.45,0.45,1,0,0
+# --- the pews: two blocks either side of the aisle, all facing the altar
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,-210,-205,3,90,0,0,0.55,0.55,0.55,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,-210,80,3,90,0,0,0.55,0.55,0.55,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,-120,-205,3,90,0,0,0.55,0.55,0.55,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,-120,80,3,90,0,0,0.55,0.55,0.55,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,160,-205,3,90,0,0,0.55,0.55,0.55,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,160,80,3,90,0,0,0.55,0.55,0.55,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,250,-205,3,90,0,0,0.55,0.55,0.55,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,250,80,3,90,0,0,0.55,0.55,0.55,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,340,-205,3,90,0,0,0.55,0.55,0.55,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,340,80,3,90,0,0,0.55,0.55,0.55,0,0
+# --- banners on the side walls, a carved bench and flowers by the door
+/Game/TownDecor/SM_BannerKnot,-100,-312.4,257.5,0,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerSwordShield,199.9,-301,253,0,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerGriffin,300,224.2,258,180,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BenchCarved,-270.1,197.8,3.3,180,0,0,0.85,0.85,0.85,1,0
+/Game/Interior/FlowerPot/SM_Int_FlowerPot,200,212.8,3,180,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,-120,230,191.6,180,0,0,1,1,1,0,0,110,300
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,270,230,191.6,180,0,0,1,1,1,0,0,110,300
+/Game/TownDecor/SM_PlanterGilded,455.9,-50.2,3.3,90,0,0,0.8,0.8,0.8,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,-150,-50,265,0,0,0,0.45,0.45,0.45,0,0,220,650
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,250,-50,265,0,0,0,0.45,0.45,0.45,0,0,220,650

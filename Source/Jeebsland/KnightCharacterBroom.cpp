@@ -11,6 +11,7 @@
 #include "KnightCharacter.h"
 #include "KnightMovement.h"
 #include "Broom.h"
+#include "HouseInterior.h"
 #include "Camera/CameraActor.h"
 #include "Inventory.h"
 #include "SkillComponent.h"
@@ -547,6 +548,7 @@ bool AKnightCharacter::IsIndoorsOrCave(const TCHAR*& Where) const
 	const auto& T = JeebTune::V();
 	const FVector P = GetActorLocation();
 	if (JeebCaves::InsideAt(P) > T.BroomCaveIn) { Where = TEXT("in caves"); return true; }
+	if (AHouseInterior::InPortalRoom(GetWorld(), P)) { Where = TEXT("indoors"); return true; }   // (2026-12-06: a step-through room, high over its shell)
 	const float X = P.X, Y = P.Y;
 	bool bFoot = false;
 	if (JeebOakHill::Enabled() && JeebOakHill::InBox(X, Y) && JeebOakHill::OnBuilding(X, Y)) bFoot = true;

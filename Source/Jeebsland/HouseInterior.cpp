@@ -71,7 +71,7 @@ void AHouseInterior::BeginPlay()
 	GRooms.Add(this);
 	Build();
 	BuildDoor();
-	if (RoomLocal.IsValid)
+	if (RoomLocal.IsValid && !bPortal)   // (a portal room floats high above its shell: nothing on the ground to clear)
 	{
 		// (no grass, flowers or leaves on the room's floor: JeebOakHill::OnBuilding asks this)
 		const float R = FMath::DegreesToRadians(GetActorRotation().Yaw);
@@ -142,7 +142,7 @@ bool AHouseInterior::PortalMove(APawn* Knight) const
 	if (AtOuter(Me))
 	{
 		if (FVector::Dist2D(Me, PortalOuter) > 400.f) return false;
-		To = Xf.TransformPosition(DoorMid + FVector(0.f, -170.f, FloorZ + 100.f));   // (inside the room's door, facing in)
+		To = Xf.TransformPosition(DoorMid + FVector(0.f, -110.f, FloorZ + 100.f));   // (inside the room's door, facing in: the doorway's path, which the room keeps clear, interior_lib.py)
 		Face = FRotator(0.f, Xf.Rotator().Yaw - 90.f, 0.f);
 	}
 	else
@@ -151,10 +151,119 @@ bool AHouseInterior::PortalMove(APawn* Knight) const
 		Face = FRotator(0.f, PortalOutYaw, 0.f);
 		To = PortalOuter + Face.Vector() * 60.f + FVector(0.f, 0.f, 100.f);   // (on the street, facing away from the door)
 	}
-	Knight->TeleportTo(To, Face);
+	if (!Knight->TeleportTo(To, Face)) { Knight->SetActorLocationAndRotation(To, Face, false, nullptr, ETeleportType::TeleportPhysics); UE_LOG(LogTemp, Warning, TEXT("JEEBINT portal %s: the spot was not clear for a teleport; placed anyway"), *PlotId); }
 	if (AController* C = Knight->GetController()) C->ClientSetRotation(FRotator(-12.f, Face.Yaw, 0.f));
 	UE_LOG(LogTemp, Log, TEXT("JEEBINT portal %s: %s, now at %s"), *PlotId, To.Z > PortalOuter.Z + 1000.f ? TEXT("in") : TEXT("out"), *To.ToCompactString());
 	return true;
+}
+
+namespace
+{
+	// (2026-12-06) the fade round a portal door, on this machine: 1 faded out and waiting for the server's move, 2 moved, waiting a few
+	// frames for the room to be built and the picture to settle, then fade in
+	struct FPortalFade { TWeakObjectPtr<AHouseInterior> Room; int32 Phase = 0; double AskT = 0.0, ArriveT = 0.0; FVector From = FVector::ZeroVector; int32 Frames = 0; };
+	FPortalFade GFade;
+	constexpr float FadeOut = 0.18f, FadeIn = 0.35f;
+}
+
+void AHouseInterior::PortalAsk(AKnightCharacter* Knight, const AHouseInterior* Room)
+{
+	if (!Knight || !Room || GFade.Phase != 0) return;
+	APlayerController* Pc = Cast<APlayerController>(Knight->GetController());
+	const FVector Key = Room->DoorKey();
+	if (!Pc || !Pc->PlayerCameraManager || !Knight->IsLocallyControlled()) { Knight->Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, Key); return; }
+	Pc->PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeOut, FLinearColor::Black, false, true);
+	GFade.Room = const_cast<AHouseInterior*>(Room);
+	GFade.Phase = 1;
+	GFade.AskT = FPlatformTime::Seconds();
+	GFade.From = Knight->GetActorLocation();
+	GFade.Frames = 0;
+	UE_LOG(LogTemp, Log, TEXT("JEEBINT fade out at %s's %s door"), *Room->PlotId, Room->AtOuter(Knight->GetActorLocation()) ? TEXT("street") : TEXT("room"));
+	// (the request once the screen is black: the move happens behind it)
+	FTimerHandle H;
+	TWeakObjectPtr<AKnightCharacter> WeakK(Knight);
+	Knight->GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateLambda([WeakK, Key]() { if (WeakK.IsValid()) WeakK->Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, Key); }), FadeOut, false);
+}
+
+void AHouseInterior::FadeTick(APlayerController* Pc, APawn* Me)
+{
+	if (GFade.Phase == 0 || GFade.Room.Get() != this || !Pc || !Me || !Pc->PlayerCameraManager) return;
+	const double Now = FPlatformTime::Seconds();
+	if (GFade.Phase == 1)
+	{
+		if (FVector::Dist(Me->GetActorLocation(), GFade.From) > 1500.f)
+		{
+			GFade.Phase = 2; GFade.ArriveT = Now; GFade.Frames = 0;
+			// (a cut: no smear from the street's history, and the room's darker exposure and its lights at once, not eased in)
+			Pc->PlayerCameraManager->SetGameCameraCutThisFrame();
+			const bool bIn = !AtOuter(Me->GetActorLocation());
+			if (bIn && !bLoaded) LoadRoom();
+			if (bIn) { LitAlpha = 1.f; if (Post) Post->BlendWeight = 1.f; }
+			else { LitAlpha = 0.f; if (Post) Post->BlendWeight = 0.f; if (GBiasBy.Get() == this) { ADayNight::IndoorBias = 0.f; GBiasBy = nullptr; } }
+		}
+		else if (Now - GFade.AskT > 2.5)
+		{
+			Pc->PlayerCameraManager->StartCameraFade(1.f, 0.f, FadeIn, FLinearColor::Black, false, false);
+			UE_LOG(LogTemp, Warning, TEXT("JEEBINT fade: the server did not move him through %s's door in 2.5 s; faded back in"), *PlotId);
+			GFade.Phase = 0;
+		}
+		return;
+	}
+	++GFade.Frames;
+	if (GFade.Frames >= 4 && Now - GFade.ArriveT > 0.12)
+	{
+		Pc->PlayerCameraManager->StartCameraFade(1.f, 0.f, FadeIn, FLinearColor::Black, false, false);
+		UE_LOG(LogTemp, Log, TEXT("JEEBINT fade in at %s (%s), %.0f ms after asking, room %s"), *PlotId, AtOuter(Me->GetActorLocation()) ? TEXT("street") : TEXT("room"),
+			(Now - GFade.AskT) * 1000.0, bLoaded ? TEXT("built") : TEXT("not built"));
+		GFade.Phase = 0;
+	}
+}
+
+bool AHouseInterior::InPortalRoom(const UWorld* World, const FVector& At)
+{
+	for (const TWeakObjectPtr<AHouseInterior>& R : GRooms)
+		if (R.IsValid() && R->bPortal && R->GetWorld() == World && R->RoomLocal.IsValid)
+			if (R->RoomLocal.ExpandBy(FVector(150.f, 150.f, 300.f)).IsInside(R->GetActorTransform().InverseTransformPosition(At))) return true;
+	return false;
+}
+
+bool AHouseInterior::PortalNear(const UWorld* World, const FVector2D& At, float RadiusCm)
+{
+	for (const TWeakObjectPtr<AHouseInterior>& R : GRooms)
+		if (R.IsValid() && R->bPortal && R->GetWorld() == World && FVector2D::Distance(FVector2D(R->PortalOuter), At) < RadiusCm) return true;
+	return false;
+}
+
+bool AHouseInterior::KeeperSpot(const UWorld* World, const FString& Id, FVector& OutAt, float& OutYaw)
+{
+	for (const TWeakObjectPtr<AHouseInterior>& R : GRooms)
+		if (R.IsValid() && R->bPortal && R->bHasKeeper && R->GetWorld() == World && R->PlotId.Equals(Id, ESearchCase::IgnoreCase))
+		{
+			OutAt = R->GetActorTransform().TransformPosition(R->KeeperLocal);
+			OutYaw = FRotator::NormalizeAxis(R->GetActorRotation().Yaw + R->KeeperYaw);
+			return true;
+		}
+	return false;
+}
+
+// (server) Nobody stays loose up at the rooms' height outside a room (a fall through a gap, a broom, a knock-back through the door):
+// a player within 40 m of this room, more than 100 m above its street door and not inside any portal room goes back out to the street
+void AHouseInterior::GuardTick(float Dt)
+{
+	if (!bPortal || GetNetMode() == NM_Client) return;
+	GuardT -= Dt;
+	if (GuardT > 0.f) return;
+	GuardT = 0.5f;
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		APawn* P = *It;
+		if (!P->IsPlayerControlled()) continue;
+		const FVector L = P->GetActorLocation();
+		if (L.Z < PortalOuter.Z + 10000.f || FVector::Dist2D(L, GetActorLocation()) > 4000.f || InPortalRoom(GetWorld(), L)) continue;
+		const FRotator Face(0.f, PortalOutYaw, 0.f);
+		P->TeleportTo(PortalOuter + Face.Vector() * 60.f + FVector(0.f, 0.f, 100.f), Face);
+		UE_LOG(LogTemp, Warning, TEXT("JEEBINT guard: %s was loose outside %s's room at %s; put back on its street"), *P->GetName(), *PlotId, *L.ToCompactString());
+	}
 }
 
 bool AHouseInterior::SomeoneIn(const FBox& Zone) const
@@ -315,6 +424,7 @@ void AHouseInterior::BuildFrom(const FString& File, int32& NPieces, int32& Solid
 		const bool bSolid = F(C, 10) > 0.5f, bShadow = F(C, 11) > 0.5f;
 		const float Lm = F(C, 12), Rad = F(C, 13, 350.f);
 		if (Mesh == TEXT("ROOM")) { RoomLocal = FBox(P, FVector(S.X, S.Y, S.Z + FloorZ)); continue; }
+		if (Mesh == TEXT("KEEPER")) { bHasKeeper = true; KeeperLocal = P; KeeperYaw = F(C, 4); HashIn(Hash, P.X); HashIn(Hash, P.Y); continue; }   // (the shop keeper's spot, NpcLife.cpp)
 		FRow Row;
 		Row.Mesh = Mesh; Row.bShadow = bShadow; Row.Lm = Lm; Row.Rad = Rad; Row.bFire = Mesh == TEXT("FIRE");
 		Row.bMesh = Mesh != TEXT("LIGHT") && !Row.bFire;
@@ -403,7 +513,7 @@ void AHouseInterior::LoadRoom()
 			L->SetLightColor(R.bFire ? FLinearColor(1.f, 0.42f, 0.13f) : FLinearColor(1.f, 0.52f, 0.2f));
 			// (few shadowed lights for cost: the hearth and the chandelier; the small candles and lamps are shadowless)
 			const bool bChandelier = R.Mesh.Contains(TEXT("SM_Lamp_001"));
-			L->SetCastShadows(R.bShadow || R.bFire || bChandelier);
+			L->SetCastShadows(!bPortal && (R.bShadow || R.bFire || bChandelier));   // (2026-12-06: the step-through rooms' lights cast none, for cost)
 			L->SetSourceRadius(R.bFire ? 25.f : 2.f);
 			L->SetVisibility(false);
 			L->RegisterComponent();
@@ -453,6 +563,7 @@ void AHouseInterior::Tick(float Dt)
 	NetTestTick(Dt);
 	JeebHouseLoot::TestTick(this, Dt);
 	TickDoor(Dt);
+	GuardTick(Dt);
 	if (IsNetMode(NM_DedicatedServer) || !RoomLocal.IsValid) return;
 	// (local visuals only: this machine's own knight and camera; other players' knights never build a room here)
 	const APlayerController* Pc = GetWorld()->GetFirstPlayerController();
@@ -464,6 +575,8 @@ void AHouseInterior::Tick(float Dt)
 		const FVector Door = Xf.TransformPosition(DoorMid);
 		float D = FVector::Dist(Eye, Door);
 		if (Me) D = FMath::Min(D, FVector::Dist(Me->GetActorLocation(), Door));
+		// (a portal room is built while he stands at its street door too, so it is ready before he steps through)
+		if (Me && bPortal) D = FMath::Min(D, FVector::Dist(Me->GetActorLocation(), PortalOuter + FVector(0.f, 0.f, 100.f)));
 		// (inside: his knight, or the camera anywhere in the house up to the roof, e.g. pushed into a wall from the back yard: never an
 		// empty shell seen from within, whatever the distance to the door)
 		const FVector EyeIn = Xf.InverseTransformPosition(Eye);
@@ -472,6 +585,7 @@ void AHouseInterior::Tick(float Dt)
 		if (!bLoaded && (D < CVarIntLoad.GetValueOnGameThread() || bInside)) LoadRoom();
 		else if (bLoaded && D > FMath::Max(CVarIntUnload.GetValueOnGameThread(), CVarIntLoad.GetValueOnGameThread() + 200.f) && !bInside) UnloadRoom();
 	}
+	if (Pc) FadeTick(const_cast<APlayerController*>(Pc), const_cast<APawn*>(Me));
 	if (!bLoaded || Lights.Num() == 0) return;
 	const float Reach = CVarIntReach.GetValueOnGameThread();
 	const FVector EyeL = Xf.InverseTransformPosition(Eye);
@@ -654,9 +768,33 @@ void AHouseInterior::TestTick(float Dt)
 	if (T > -0.5f && !bAsked)
 	{
 		bAsked = true;
-		if (AKnightCharacter* K = Cast<AKnightCharacter>(Me)) K->Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, DoorKey());
+		if (AKnightCharacter* K = Cast<AKnightCharacter>(Me)) { if (bPortal) PortalAsk(K, this); else K->Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, DoorKey()); }
 		UE_LOG(LogTemp, Log, TEXT("JEEBDOOR test: asked to open %s; open %d, room %s"), *PlotId, bDoorOpen ? 1 : 0, bLoaded ? TEXT("loaded") : TEXT("not loaded"));
 	}
+	// (a portal room: after the walk in, back to the room's door and out again through it, 8 s in; the test quits at 11 s)
+	static bool bAskedOut = false;
+	if (bPortal && bWalk && T > 5.f && !bAskedOut)
+	{
+		bAskedOut = true;
+		const FVector AtDoor = Xf.TransformPosition(DoorMid + FVector(0.f, -120.f, FloorZ + 100.f));
+		Me->SetActorLocation(AtDoor, false, nullptr, ETeleportType::TeleportPhysics);
+		Me->SetActorRotation(FRotator(0.f, Xf.Rotator().Yaw + 90.f, 0.f));
+		Pc->SetControlRotation(FRotator(-12.f, Xf.Rotator().Yaw + 90.f, 0.f));
+		UE_LOG(LogTemp, Log, TEXT("JEEBINT test: at %s's room door, facing out; door in reach %d"), *PlotId, DoorInReach(Me, true) == this ? 1 : 0);
+	}
+	static bool bAskedOut2 = false;
+	if (bPortal && bWalk && T > 6.f && !bAskedOut2)
+	{
+		bAskedOut2 = true;
+		if (AKnightCharacter* K = Cast<AKnightCharacter>(Me)) PortalAsk(K, this);
+	}
+	if (bPortal && bWalk && T > 8.5f && T < 9.f)
+	{
+		static bool bOnce = false;
+		if (!bOnce) { bOnce = true; UE_LOG(LogTemp, Log, TEXT("JEEBINT test: after going out he is at %s, %.0f cm from the street door, room %s"), *Me->GetActorLocation().ToCompactString(), FVector::Dist2D(Me->GetActorLocation(), PortalOuter), bLoaded ? TEXT("built") : TEXT("taken down")); }
+	}
+	if (bPortal && bWalk && T > 11.f) { Pc->ConsoleCommand(TEXT("quit")); return; }
+	if (bPortal && bWalk && T > 4.5f) return;
 	if (bDoorFilm)
 	{
 		if (T > 5.5f) { Pc->ConsoleCommand(TEXT("quit")); return; }
@@ -713,7 +851,8 @@ void AHouseInterior::NetTestTick(float Dt)
 	if (PlotId != StartId) return;
 	NetClock += Dt;
 	const FTransform Xf = GetActorTransform();
-	const FVector Outside = Xf.TransformPosition(FVector(27.f, 520.f, 100.f));
+	const FVector Outside = bPortal ? PortalOuter + FRotator(0.f, PortalOutYaw, 0.f).Vector() * 100.f + FVector(0.f, 0.f, 100.f) : Xf.TransformPosition(FVector(27.f, 520.f, 100.f));
+	if (bPortal) { PortalNetTest(Dt, Outside); return; }
 	if (GetNetMode() != NM_Client)
 	{
 		if (!NetKnight.IsValid())
@@ -752,5 +891,55 @@ void AHouseInterior::NetTestTick(float Dt)
 	}
 	if (bNetAsked && NetClock > NetAskAt + 0.6f && NetClock < NetAskAt + 4.1f)
 		Me->AddMovementInput(Xf.TransformVectorNoScale(FVector(0.f, -1.f, 0.f)), 0.5f);
+#endif
+}
+
+// Online portal test (test builds; -HouseDoorNet -OpenHouse=<a portal plot>, e.g. House_CLS3 or Store). The server puts every player's
+// knight in front of the street door (side by side, 8 s after each arrives). The client started with -HouseDoorNetA asks to go in
+// (fade and all, PortalAsk) 2 s after it stands there; -HouseDoorNetB asks 4 s after. Each client logs, every 2 s, where its knight is
+// (street or room) and how many other knights it sees in the room (JEEBINT net); A goes back out 16 s after asking, B 22 s after.
+// Clients quit at 70 s.
+void AHouseInterior::PortalNetTest(float Dt, const FVector& Outside)
+{
+#if !UE_BUILD_SHIPPING
+	const FVector Side = FRotator(0.f, PortalOutYaw + 90.f, 0.f).Vector();
+	if (GetNetMode() != NM_Client)
+	{
+		for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It)
+		{
+			if (!It->GetController() || NetPlaced.Contains(TWeakObjectPtr<AActor>(*It))) continue;
+			float& Since = NetSeen.FindOrAdd(TWeakObjectPtr<AActor>(*It));
+			Since += Dt;
+			if (Since < 8.f) continue;
+			const FVector To = Outside + Side * (90.f * (NetPlaced.Num() % 2 == 0 ? -1.f : 1.f));
+			It->SetActorLocation(To, false, nullptr, ETeleportType::TeleportPhysics);
+			It->SetActorRotation(FRotator(0.f, PortalOutYaw + 180.f, 0.f));
+			if (AController* C = It->GetController()) C->ClientSetRotation(FRotator(-12.f, PortalOutYaw + 180.f, 0.f));
+			NetPlaced.Add(TWeakObjectPtr<AActor>(*It));
+			UE_LOG(LogTemp, Log, TEXT("JEEBINT net: moved %s to %s's street door"), *It->GetName(), *PlotId);
+		}
+		return;
+	}
+	APlayerController* Pc = GetWorld()->GetFirstPlayerController();
+	AKnightCharacter* Me = Pc ? Cast<AKnightCharacter>(Pc->GetPawn()) : nullptr;
+	if (NetClock > 70.f) { if (Pc) Pc->ConsoleCommand(TEXT("quit")); return; }
+	if (!Me) return;
+	static const bool bA = FParse::Param(FCommandLine::Get(), TEXT("HouseDoorNetA")), bB = FParse::Param(FCommandLine::Get(), TEXT("HouseDoorNetB"));
+	const bool bIn = RoomLocal.ExpandBy(60.f).IsInside(GetActorTransform().InverseTransformPosition(Me->GetActorLocation()));
+	static int32 Last = -1;
+	if (FMath::FloorToInt(NetClock / 2.f) > Last)
+	{
+		Last = FMath::FloorToInt(NetClock / 2.f);
+		int32 Others = 0;
+		FString Where;
+		for (TActorIterator<AKnightCharacter> It(GetWorld()); It; ++It)
+			if (*It != Me && RoomLocal.ExpandBy(60.f).IsInside(GetActorTransform().InverseTransformPosition(It->GetActorLocation()))) { ++Others; Where += FString::Printf(TEXT(" %s at %s"), *It->GetName(), *It->GetActorLocation().ToCompactString()); }
+		UE_LOG(LogTemp, Log, TEXT("JEEBINT net %.0f s: my knight %s at %s, room %s, %d other knights in the room:%s"), NetClock, bIn ? TEXT("IN THE ROOM") : TEXT("outside"),
+			*Me->GetActorLocation().ToCompactString(), bLoaded ? TEXT("built") : TEXT("not built"), Others, *Where);
+	}
+	if (!bA && !bB) return;
+	if (NetAskAt < 0.f && FVector::Dist2D(Me->GetActorLocation(), Outside) < 200.f) { NetAskAt = NetClock + (bA ? 2.f : 4.f); UE_LOG(LogTemp, Log, TEXT("JEEBINT net: at the street door")); }
+	if (NetAskAt > 0.f && !bNetAsked && NetClock > NetAskAt) { bNetAsked = true; PortalAsk(Me, this); UE_LOG(LogTemp, Log, TEXT("JEEBINT net: asked to go in")); }
+	if (bNetAsked && !bNetMoved && NetClock > NetAskAt + (bA ? 16.f : 22.f)) { bNetMoved = true; PortalAsk(Me, this); UE_LOG(LogTemp, Log, TEXT("JEEBINT net: asked to go out (inside now: %d)"), bIn ? 1 : 0); }
 #endif
 }
