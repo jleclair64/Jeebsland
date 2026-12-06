@@ -493,6 +493,7 @@ void ANpc::UpdateTickRate(float NearestPlayerCm)
 float ANpc::GroundUnder(const FVector2D& P, bool bTrace, float DeltaSeconds)
 {
 	const float G = JeebLife::DrawnGround(P.X, P.Y);
+	if (StandRaise > 0.f) { TraceOff = 0.f; return G + StandRaise; }   // (on a counter top)
 	if (!bTrace) { TraceOff = 0.f; TraceAt = FVector2D(1.0e9f, 1.0e9f); return G; }
 	TraceAge += DeltaSeconds;
 	if (FVector2D::DistSquared(P, TraceAt) > FMath::Square(35.f) || (bPoseWalk && TraceAge > 0.3f))

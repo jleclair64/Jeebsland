@@ -67,6 +67,8 @@ public:
 	// A body and garment colour when PeopleWho.csv has no row for this person by name (Townsfolk.csv); RebuildBody applies it
 	void SetLookHint(const FString& InModel, const FLinearColor& InTint, float InScale = 1.f) { HintModel = InModel; HintTint = InTint; HintScale = InScale; }
 	void RebuildBody();
+	// Stand this many cm over the ground (a counter top: the goblin bankers, 2026-12-06); 0 = the ground
+	void SetStandRaise(float Cm) { StandRaise = Cm; }
 
 	ENpcRole GetRole() const { return Role; }
 	FString GetNpcName() const;
@@ -139,6 +141,7 @@ private:
 	bool bPoseWalk = false;       // walking this frame (as shown)
 	FVector2D PrevAt = FVector2D::ZeroVector;
 	FString HintModel; FLinearColor HintTint = FLinearColor(-1.f, 0.f, 0.f); float HintScale = 1.f;
+	float StandRaise = 0.f;
 	float FootZ = 0.f; bool bFootSet = false;   // the ground under them as shown (cm), eased
 	float TraceOff = 0.f;         // the last trace's height over the drawn ground (steps, bridges, floors), cm
 	FVector2D TraceAt = FVector2D(1.0e9f, 1.0e9f);

@@ -1,6 +1,7 @@
 Kind,Town,Name,Place,Errands,Model,Tint,Folk,Greeting
 # The townsfolk's homes, errands and counters (2026-11-18; NpcLife.h). Read on every machine when the world is built: change it and restart.
 # Kind: keeper (stands behind a counter or in a shop's doorway, facing the customers) or folk (lives in a house and goes on errands).
+# Bank keepers in every town are goblins (2026-12-06; a Goblin banker at a stall stands on the counter top, measured by trace, NpcLife.cpp KeeperSpot).
 # Town: Oak Hill, Steele Creek or Silver Point (2026-11-26: the wizard village, SilverPoint.h; Place there is a plot Id: BroomShop, Store, Bank,
 # TownHall, Academy, Smith, Tavern, PotionShop, WandShop, CrystalShop, PetShop, Home1..Home8, or "goblin N" for a goblin's nook; Errands: those Ids,
 # plaza or street. Its keepers only talk: what the shops sell is set up with the shops. Model Wizard, Witch or Goblin; goblins scurry).
@@ -19,11 +20,11 @@ keeper,Oak Hill,"Tamsin Reed, Grocer",Store,,Townswoman,0.10 0.22 0.08,,"Morning
 keeper,Oak Hill,"Bertram Hale, Trader",MarketStall,,Elder,0.30 0.18 0.05,,"Step up, step up. Old Bertram buys what you bring and sells what you need."
 keeper,Oak Hill,"Elspeth Moss, Apothecary",PotionShop,,Townswoman,0.18 0.06 0.24,,"Mind the jars, dear. Some of them bite."
 keeper,Oak Hill,"Rook Varley, Potion Seller",PotionStall,,Townsman,0.05 0.16 0.13,,"Potions! Fresh this morning. Well, this week."
-keeper,Oak Hill,"Ada Penny, Banker",Bank,,Banker,,,"Welcome to the Oak Hill bank. Small, but nothing has ever gone missing. Nothing important."
-keeper,Oak Hill,"Cobb Penny, Bank Clerk",BankStall,,Townsman,0.07 0.10 0.18,,"Deposits on the left, withdrawals on the right. Or the other way round. I'm new."
+keeper,Oak Hill,"Grubnik Coinclutch, Banker",Bank,,Goblin,0.34 0.24 0.05,,"Welcome to the Oak Hill bank. Small, but nothing has ever gone missing. Nothing important."
+keeper,Oak Hill,"Snickle Pennypinch, Bank Clerk",BankStall,,Goblin,0.07 0.10 0.30,,"Deposits on the left, withdrawals on the right. Or the other way round. I'm new."
 keeper,Oak Hill,"Dorran Ashby, Smith",Smithy,,Smith,,,"Hobb went off after better coin. The forge stayed. So did I."
 keeper,Steele Creek,Grakka Steelhand,Smithy,,,,,
-keeper,Steele Creek,Master Orrin Vale,Bank,,,,,
+keeper,Steele Creek,Grumblesnout Vault-Keeper,Bank,,Goblin,0.30 0.06 0.06,,
 keeper,Steele Creek,"Sir Dunmore, the Trader",Store,,,,,
 keeper,Steele Creek,"Grenna Oreheart, Ore Trader",Stall,,,,troll,"Ore, ingots, a good rock for the garden. Grenna has it all, small one."
 folk,Oak Hill,Edda Pike,House_SE1,well market,Townswoman,0.30 0.12 0.05,,"Lovely day for it, whatever it is.|The well's sweeter since the Steward had it cleaned.|My hens have stopped laying. I blame the weather."
@@ -38,7 +39,7 @@ folk,Steele Creek,Brug the Miner,house 11,smithy quarry,,,,
 folk,Steele Creek,Hruk,house 6,smithy stall,,,,
 keeper,Silver Point,"Quillon Ashgrove, Broom Maker",BroomShop,,Wizard,0.30 0.16 0.06,,"Every broom balanced by hand. Mind the bristles, they're still settling."
 keeper,Silver Point,"Mirabel Thistle, Grocer",Store,,Witch,0.20 0.30 0.10,,"Newt-free bread, honest scales and the odd talking turnip. Don't feed it."
-keeper,Silver Point,"Barnaby Coinwhistle, Banker",Bank,,Wizard,0.06 0.08 0.30,,"Your gold sleeps under three enchantments and one very grumpy lock."
+keeper,Silver Point,"Gribble Coinwhistle, Banker",Bank,,Goblin,0.06 0.10 0.34,,"Your gold sleeps under three enchantments and one very grumpy lock."
 keeper,Silver Point,"Mayor Oswin Fairweather",TownHall,,Wizard,0.35 0.06 0.08,,"Welcome to Silver Point! Please keep your spells pointed at the sky."
 keeper,Silver Point,"Archmage Elowen Starling",Academy,,Witch,0.10 0.08 0.40,,"The Academy's doors are open to the curious. Mind the moving staircases."
 keeper,Silver Point,"Torvald Emberhand, Smith",Smith,,Wizard,0.20 0.20 0.22,,"Enchanted steel holds an edge forever. Ordinary steel just needs me more."
