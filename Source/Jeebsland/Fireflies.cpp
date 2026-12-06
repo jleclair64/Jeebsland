@@ -1,4 +1,5 @@
 #include "Fireflies.h"
+#include "JeebTuning.h"
 #include "Terrain.h"
 #include "WorldMap.h"
 #include "GroundMask.h"
@@ -40,7 +41,7 @@ void AFireflies::BeginPlay()
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Mat, this);
 		M->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.75f, 1.0f, 0.25f));   // a yellow-green glow
-		M->SetScalarParameterValue(TEXT("Intensity"), 6.f);   // (2026-12-06, owner: 50% dimmer; was 12)
+		M->SetScalarParameterValue(TEXT("Intensity"), JeebTune::V().FireflyGlow);   // (2026-12-06, owner: 50% dimmer; was 12)
 		Bugs->SetMaterial(0, M);
 	}
 	else UE_LOG(LogTemp, Warning, TEXT("M_Flame is missing: run Tools/BuildMaterials.ps1. Fireflies will not glow."));
@@ -85,7 +86,7 @@ void AFireflies::WorkOutCell(int32 I, int32 J)
 	if (!bFound) return;
 	const float Wood = JeebTerrain::WoodsDensity(Cx, Cy);
 	// a clump in about one square in three over open fields, more than one in two in the woods
-	const float Chance = (0.30f + 0.32f * FMath::Clamp((Wood - 0.3f) / 0.5f, 0.f, 1.f)) * Dens;
+	const float Chance = (0.30f + 0.32f * FMath::Clamp((Wood - 0.3f) / 0.5f, 0.f, 1.f)) * Dens * JeebTune::V().FireflyClumpChance;
 	if (Roll >= Chance) return;
 	const float Spread = R.FRandRange(800.f, 1800.f);   // cm: how wide this clump sits
 	const int32 Count = FMath::RoundToInt(R.FRandRange(50.f, 110.f) * FMath::Min(Dens, 3.f));

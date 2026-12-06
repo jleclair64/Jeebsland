@@ -1,4 +1,5 @@
 #include "Caves.h"
+#include "JeebTuning.h"
 #include "DeepCaves.h"
 #include "Terrain.h"
 #include "WorldMap.h"
@@ -1072,7 +1073,7 @@ float JeebCaves::FireFlicker(double Seconds, float Phase)
 	const float Gust = FMath::Lerp(H(G0), H(G0 + 1), S) - 0.5f;   // -0.5 to 0.5
 	const float T = float(Tq);
 	const float Sway = 0.5f * FMath::Sin(T * 5.3f + Phase) + 0.3f * FMath::Sin(T * 11.7f + Phase * 2.3f) + 0.2f * FMath::Sin(T * 19.1f + Phase * 0.7f);
-	return 1.f + 0.12f * Sway + 0.3f * Gust;
+	return 1.f + FMath::Clamp(JeebTune::V().CaveFlicker, 0.f, 3.f) * (0.12f * Sway + 0.3f * Gust);
 }
 
 // ------------------------------------------------------------------------------------------------ the crystals and their lights
