@@ -55,6 +55,19 @@ public:
 	bool IsRoomLoaded() const { return bLoaded; }
 	// Set by ATownLabTown before FinishSpawning: which house this is
 	FString PlotId;
+	// (2026-12-06, interiors plan proof, Docs/InteriorsPlan.md option b) a RuneScape-style room: the house in town stays a closed shell,
+	// this room floats PortalLift cm straight above it, out of sight; E at the shell's front door (PortalOuter, on the street) puts
+	// him inside the room's door, E at the room's door puts him back on the street. The server moves him (EInvOp::HouseDoor); the
+	// room's own door never opens. Set by ATownLabTown before FinishSpawning (corner houses with a room list).
+	bool bPortal = false;
+	FVector PortalOuter = FVector::ZeroVector;   // the street spot in front of the shell's door (ground height)
+	float PortalOutYaw = 0.f;                    // yaw from the shell's door out to the street
+	static constexpr float PortalLift = 60000.f;
+	FVector OuterHandle() const { return PortalOuter + FVector(0.f, 0.f, 105.f); }
+	// Which door this knight is at: true for the street door of a portal room
+	bool AtOuter(const FVector& At) const { return bPortal && FMath::Abs(At.Z - PortalOuter.Z) < 400.f; }
+	// Server: move this knight through a portal room's door (in from the street, or out again); false if he is at neither door
+	bool PortalMove(APawn* Knight) const;
 	// The house's floor height above its foot, in the house's frame (cm): the props' Z is from here
 	float FloorZ = 0.f;
 	uint32 Hash = 2166136261u;

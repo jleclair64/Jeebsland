@@ -468,6 +468,7 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 		for (TActorIterator<AHouseInterior> It(GetWorld()); It; ++It)
 			if (FVector::Dist2D(It->DoorKey(), At) < 5.f)
 			{
+				if (It->bPortal) { It->PortalMove(this); break; }   // (a RuneScape-style room: through the door, never opened; Docs/InteriorsPlan.md)
 				if (FVector::Dist2D(It->DoorHandle(), GetActorLocation()) < 400.f && FMath::Abs(It->DoorHandle().Z - GetActorLocation().Z) < 300.f && It->ToggleDoor())
 					if (AKnightGameState* GS = GetWorld()->GetGameState<AKnightGameState>()) GS->SyncDoor(*It);
 				break;

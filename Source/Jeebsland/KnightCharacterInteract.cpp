@@ -270,7 +270,7 @@ bool AKnightCharacter::GetInteractPrompt(FString& OutText) const
 	int32 Idx = -1;
 	ANpc* Npc = nullptr;
 	AHorse* Horse = nullptr;
-	if (const AHouseInterior* H = AHouseInterior::DoorInReach(this, true)) { OutText = H->IsDoorOpen() ? TEXT("Press E to close the door") : TEXT("Press E to open the door"); return true; }
+	if (const AHouseInterior* H = AHouseInterior::DoorInReach(this, true)) { OutText = H->bPortal ? (H->AtOuter(GetActorLocation()) ? TEXT("Press E to go in") : TEXT("Press E to go out")) : H->IsDoorOpen() ? TEXT("Press E to close the door") : TEXT("Press E to open the door"); return true; }
 	if (const JeebHouseLoot::FLootBox* Box = JeebHouseLoot::InReach(this))   // (2026-11-26, HouseLoot.h)
 	{
 		if (GetWorld()->GetTimeSeconds() < LockPickEnd) return false;   // (the pick bar shows instead)

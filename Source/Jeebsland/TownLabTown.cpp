@@ -455,6 +455,24 @@ void ATownLabTown::BuildBuildings()
 				HashIn(Hash, float(Room->Hash % 100000u));
 				UE_LOG(LogTemp, Log, TEXT("%s OPEN HOUSE %s: walk-in room at %.0f %.0f %.0f yaw %.0f"), Tag(), P.Id, At.X, At.Y, At.Z, Yaw);
 			}
+		// (2026-12-06, Docs/InteriorsPlan.md option b, the proof: a corner house with a room list keeps its closed shell, and its room
+		// floats AHouseInterior::PortalLift above it; E at the front door moves him in and out. -NoOpenHouse leaves it out too)
+		if (!bOpenHouse && bRealSite && !bNoOpen && P.Id && FCString::Strcmp(P.Model, TEXT("OakHillCornerHouse")) == 0 && AHouseInterior::HasRoom(P.Id))
+		{
+			const FTransform RoomXf(FRotator(0.f, Yaw, 0.f), At + FVector(0.f, 0.f, AHouseInterior::PortalLift));
+			if (AHouseInterior* Room = GetWorld()->SpawnActorDeferred<AHouseInterior>(AHouseInterior::StaticClass(), RoomXf, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+			{
+				float OutYaw = 0.f;
+				const FVector2D Street = JeebOakHill::DoorAt(P, 80.f, &OutYaw);
+				Room->PlotId = P.Id;
+				Room->bPortal = true;
+				Room->PortalOutYaw = FRotator::NormalizeAxis(OutYaw + 180.f);
+				Room->PortalOuter = FVector(Street.X, Street.Y, JeebTerrain::HeightAt(Street.X, Street.Y));
+				Room->FinishSpawning(RoomXf);
+				HashIn(Hash, float(Room->Hash % 100000u));
+				UE_LOG(LogTemp, Log, TEXT("%s PORTAL HOUSE %s: room %.0f cm above, street door at %s, out yaw %.0f"), Tag(), P.Id, AHouseInterior::PortalLift, *Room->PortalOuter.ToCompactString(), Room->PortalOutYaw);
+			}
+		}
 #if !UE_BUILD_SHIPPING
 		// (-FortGateTest, 2026-11-18 review: a knight-sized capsule swept in through every half metre of each fort's four walls, a
 		// few seconds after the start; the log names every opening he fits through)

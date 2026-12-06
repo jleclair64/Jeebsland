@@ -125,12 +125,36 @@ AHouseInterior* AHouseInterior::DoorInReach(const AActor* Knight, bool bFacing)
 	for (const TWeakObjectPtr<AHouseInterior>& R : GRooms)
 		if (R.IsValid() && R->GetWorld() == Knight->GetWorld())
 		{
-			const FVector H = R->DoorHandle();
+			const FVector H = R->AtOuter(Me) ? R->OuterHandle() : R->DoorHandle();
 			const float D = FVector::Dist2D(Me, H);
 			if (bFacing && FVector::DotProduct(Knight->GetActorForwardVector().GetSafeNormal2D(), (H - Me).GetSafeNormal2D()) < 0.6f) continue;
 			if (D < BestD && FMath::Abs(Me.Z - H.Z) < 150.f) { BestD = D; Best = R.Get(); }
 		}
 	return Best;
+}
+
+bool AHouseInterior::PortalMove(APawn* Knight) const
+{
+	if (!bPortal || !Knight) return false;
+	const FVector Me = Knight->GetActorLocation();
+	const FTransform Xf = GetActorTransform();
+	FVector To; FRotator Face;
+	if (AtOuter(Me))
+	{
+		if (FVector::Dist2D(Me, PortalOuter) > 400.f) return false;
+		To = Xf.TransformPosition(DoorMid + FVector(0.f, -170.f, FloorZ + 100.f));   // (inside the room's door, facing in)
+		Face = FRotator(0.f, Xf.Rotator().Yaw - 90.f, 0.f);
+	}
+	else
+	{
+		if (FVector::Dist2D(Me, DoorHandle()) > 400.f || FMath::Abs(Me.Z - DoorHandle().Z) > 300.f) return false;
+		Face = FRotator(0.f, PortalOutYaw, 0.f);
+		To = PortalOuter + Face.Vector() * 60.f + FVector(0.f, 0.f, 100.f);   // (on the street, facing away from the door)
+	}
+	Knight->TeleportTo(To, Face);
+	if (AController* C = Knight->GetController()) C->ClientSetRotation(FRotator(-12.f, Face.Yaw, 0.f));
+	UE_LOG(LogTemp, Log, TEXT("JEEBINT portal %s: %s, now at %s"), *PlotId, To.Z > PortalOuter.Z + 1000.f ? TEXT("in") : TEXT("out"), *To.ToCompactString());
+	return true;
 }
 
 bool AHouseInterior::SomeoneIn(const FBox& Zone) const
@@ -608,8 +632,8 @@ void AHouseInterior::TestTick(float Dt)
 	static const FString StartId = []() { FString V = TEXT("House_CLS1"); FParse::Value(FCommandLine::Get(), TEXT("OpenHouse="), V); return V; }();
 	if (!bGoMe && PlotId != StartId) return;
 	const FTransform Xf = GetActorTransform();
-	const FVector Outside = Xf.TransformPosition(FVector(27.f, 520.f, 100.f));
-	const FRotator In(0.f, Xf.Rotator().Yaw - 90.f, 0.f);   // (toward -Y in the house: in through the door)
+	const FVector Outside = bPortal ? PortalOuter + FRotator(0.f, PortalOutYaw, 0.f).Vector() * 150.f + FVector(0.f, 0.f, 100.f) : Xf.TransformPosition(FVector(27.f, 520.f, 100.f));
+	const FRotator In(0.f, bPortal ? PortalOutYaw + 180.f : Xf.Rotator().Yaw - 90.f, 0.f);   // (toward -Y in the house: in through the door)
 	static const bool bDoorFilm = FParse::Param(FCommandLine::Get(), TEXT("OpenHouseDoorFilm"));
 	static const bool bStart = FParse::Param(FCommandLine::Get(), TEXT("StartAtOpenHouse")) || FParse::Param(FCommandLine::Get(), TEXT("OpenHouseWalk")) || bDoorFilm;
 	static bool bStarted = false;
