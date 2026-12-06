@@ -266,10 +266,15 @@ def build_ground(grass_tex, dirt_tex, rock_tex, patches):
     nx = g.one(unreal.MaterialExpressionAbs, g.mask(nrm, True, False))
     ny = g.one(unreal.MaterialExpressionAbs, g.mask(g.mask(nrm, False, True), True, False))
     nz = g.mask(g.mask(nrm, False, False, True), True, False)
+    # (2026-12-05, playtest #3: zig-zag star stripes on Trollmaw's roof. A cave roof looks DOWN (nz near -1), so 1 - nz read 2 and the
+    # roof took the side mapping, whose second coordinate is the height: on a near-level roof that stands still, so the photo and the
+    # beds smeared into stripes round the ring. Faces are now judged by |nz|: a roof takes the top (x, y) projection like a floor and
+    # the wall marks stay off it.)
+    anz = g.one(unreal.MaterialExpressionAbs, nz)
     wz = g.mask(g.mask(wp, False, False, True), True, False)
     side_uv = g.lerp(g.append(g.mask(wp, True, False), wz), g.append(g.mask(g.mask(wp, False, True), True, False), wz), g.ramp(g.subn(nx, ny), -0.05, 0.05))
     side = rock_untiled(g, rock_tex, side_uv, patches, 450.0)
-    rock = g.lerp(top, side, g.ramp(g.addn(g.one(unreal.MaterialExpressionOneMinus, nz), g.mul(rag, 0.1)), 0.42, 0.58))
+    rock = g.lerp(top, side, g.ramp(g.addn(g.one(unreal.MaterialExpressionOneMinus, anz), g.mul(rag, 0.1)), 0.42, 0.58))
     # Far away (2026-11-21, owner: a cliff 50-150 m off was one flat slate colour): the stone used to fade to the flat RockFar
     # colour from 25 to 90 m. Now it fades to the same photo laid 5x larger (no fine repeat to show) half-mixed with RockFar, and at
     # every distance steep faces get large-scale structure: horizontal strata (two band noises stretched along the wall, unrelated
@@ -324,7 +329,7 @@ def build_ground(grass_tex, dirt_tex, rock_tex, patches):
     rock = g.lerp(rock, g.lerp(palette.colour(mat, "RockFar"), big_pic, g.c(0.55)), g.ramp(depth, 2500.0, 9000.0))
     tone = g.mask(g.tex(patches, g.mul(g.add(xy, -6131.0), 1.0 / 6500.0)), True, False)
     warmcool = g.lerp(g.c3((1.08, 1.0, 0.9)), g.c3((0.92, 0.97, 1.05)), tone)
-    wall = g.ramp(g.one(unreal.MaterialExpressionOneMinus, nz), 0.35, 0.6)   # only on steep faces, not gentle stony ground
+    wall = g.ramp(g.one(unreal.MaterialExpressionOneMinus, anz), 0.35, 0.6)   # only on steep faces, not gentle stony ground
     shaped = g.muln(g.muln(rock, marks), warmcool)
     shaped = g.muln(shaped, g.lerpc(1.0, 1.18, g.ramp(nz, 0.25, 0.6)))
     rock = g.lerp(rock, shaped, wall)
