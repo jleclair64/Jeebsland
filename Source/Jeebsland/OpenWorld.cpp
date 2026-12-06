@@ -120,9 +120,10 @@ namespace
 			// (summits where a slow noise says, and always a second massif east of the river, so the range stands on both sides of the valley)
 			const float Summit = FMath::Max(Smooth(-0.35f, 0.45f, Perlin(Q, 34000.f, 6.2f, -1.4f)), Smooth(30000.f, 9000.f, float(FVector2D::Distance(P, FVector2D(90000.f, 64000.f)))));
 			// (ridges: a rounded ridged noise gives the range distinct ridge lines with valleys between, not one dome)
-			const float Ridge = Smooth(0.f, 1.f, 1.f - FMath::Abs(Perlin(Q, 24000.f, 2.4f, 6.6f)));
+			// (2026-12-05, jagged edges: ridge and spur crests use a soft |n| so they round over instead of meeting in a knife edge)
+			const float Ridge = Smooth(0.f, 1.f, 1.f - (FMath::Sqrt(FMath::Square(Perlin(Q, 24000.f, 2.4f, 6.6f)) + 0.0036f) - 0.06f));
 			float H = FMath::Pow(Env, 1.3f) * (RangeBase + RangeSummit * Summit) * (0.86f + 0.14f * Perlin(Q, 15000.f, -3.1f, 8.4f)) * (0.6f + 0.4f * Ridge);
-			const float Spur = FMath::Square(FMath::Max(0.f, 1.f - 1.9f * FMath::Abs(Perlin(Q, 11000.f, -6.4f, 3.3f))));
+			const float Spur = FMath::Square(FMath::Max(0.f, 1.f - 1.9f * (FMath::Sqrt(FMath::Square(Perlin(Q, 11000.f, -6.4f, 3.3f)) + 0.0036f) - 0.06f)));
 			H += SpurH * Spur * Env * (0.4f + 0.6f * Summit);
 			const float Gully = FMath::Max(0.f, 1.f - 3.5f * FMath::Abs(Perlin(P + 0.35f * (Q - P), 6500.f, 2.9f, -7.1f)));
 			H -= GullyH * Gully * Gully * Smooth(0.15f, 0.6f, Env);
@@ -305,7 +306,9 @@ namespace
 	void CutSlopes(const FGrid& G, TArray<float>& T, const TArray<float>& Allow, const TArray<uint8>& Fixed)
 	{
 		const int32 NI = G.NI, N = G.NJ;
-		const float S1 = MaxSlope * Step, S2 = S1 * 1.41421356f;
+		// (2026-12-05, owner: jagged pyramid ridges on ordinary hills) sixteen directions, not eight: the knight-move neighbours (2.24 steps
+		// away) make each cone a near-round 16-sided one, so its faces no longer meet in long straight creases
+		const float S1 = MaxSlope * Step, S2 = S1 * 1.41421356f, S5 = S1 * 2.23606798f;
 		for (int32 Pass = 0; Pass < 2; ++Pass)
 		{
 			for (int32 i = 0; i < NI; ++i)
@@ -316,6 +319,8 @@ namespace
 					float& Here = T[k];
 					if (i > 0) { Here = FMath::Min(Here, T[k - N] + S1 * Allow[k]); if (j > 0) Here = FMath::Min(Here, T[k - N - 1] + S2 * Allow[k]); if (j + 1 < N) Here = FMath::Min(Here, T[k - N + 1] + S2 * Allow[k]); }
 					if (j > 0) Here = FMath::Min(Here, T[k - 1] + S1 * Allow[k]);
+					if (i > 0) { if (j > 1) Here = FMath::Min(Here, T[k - N - 2] + S5 * Allow[k]); if (j + 2 < N) Here = FMath::Min(Here, T[k - N + 2] + S5 * Allow[k]); }
+					if (i > 1) { if (j > 0) Here = FMath::Min(Here, T[k - 2 * N - 1] + S5 * Allow[k]); if (j + 1 < N) Here = FMath::Min(Here, T[k - 2 * N + 1] + S5 * Allow[k]); }
 				}
 			for (int32 i = NI - 1; i >= 0; --i)
 				for (int32 j = N - 1; j >= 0; --j)
@@ -325,6 +330,8 @@ namespace
 					float& Here = T[k];
 					if (i + 1 < NI) { Here = FMath::Min(Here, T[k + N] + S1 * Allow[k]); if (j + 1 < N) Here = FMath::Min(Here, T[k + N + 1] + S2 * Allow[k]); if (j > 0) Here = FMath::Min(Here, T[k + N - 1] + S2 * Allow[k]); }
 					if (j + 1 < N) Here = FMath::Min(Here, T[k + 1] + S1 * Allow[k]);
+					if (i + 1 < NI) { if (j + 2 < N) Here = FMath::Min(Here, T[k + N + 2] + S5 * Allow[k]); if (j > 1) Here = FMath::Min(Here, T[k + N - 2] + S5 * Allow[k]); }
+					if (i + 2 < NI) { if (j + 1 < N) Here = FMath::Min(Here, T[k + 2 * N + 1] + S5 * Allow[k]); if (j > 0) Here = FMath::Min(Here, T[k + 2 * N - 1] + S5 * Allow[k]); }
 				}
 		}
 	}
@@ -991,7 +998,7 @@ namespace
 			{
 				const float Db = FMath::Sqrt(Ch.Box.ComputeSquaredDistanceToPoint(P));
 				if (Db > Bench + BankFar) continue;
-				const float Reach = Bank * FMath::Max(Db - Bench - 400.f, 0.f);
+				const float Reach = 1.1f * FMath::Max(Db - Bench - 1000.f, 0.f);   // (RBank below; the slack covers the rounding)
 				if (H >= Ch.Lo - Reach && H <= Ch.Hi + Reach) continue;   // (no bank of this piece reaches here, nor its rounding)
 				float Best = 1.0e18f, Zr = 0.f;
 				for (int32 i = Ch.A; i < Ch.B; ++i)
@@ -1002,11 +1009,13 @@ namespace
 					if (D2 < Best) { Best = D2; Zr = FMath::Lerp(M.Z[i], M.Z[i + 1], T); }
 				}
 				const float E = FMath::Sqrt(Best) - Bench;
-				const float Ms = E < -50.f ? 0.f : (E > 150.f ? E - 50.f : FMath::Square(E + 50.f) / 400.f);
+				// (2026-12-05, jagged edges: the bench eases into its bank over 4 m, not 2, and the bank is 48 degrees, rounded over up to 5 m where it meets the hill)
+				constexpr float RBank = 1.1f;
+				const float Ms = E < -100.f ? 0.f : (E > 300.f ? E - 100.f : FMath::Square(E + 100.f) / 800.f);
 				// (round 4, 2026-11-29, owner: "sharp lines and the weird rock face on the path side": where the hill was nearly as steep as
 				// the bank, a cut ran 40 m up to the next leg as one flat pale sheet, and two legs' banks met in creases up to 79 degrees. A
 				// bank now reaches 9 m at full strength and has given the hill back by 26 m, and it rounds into the hill where it takes hold)
-				H = FMath::Lerp(H, SoftClamp(H, Zr - Bank * Ms, Zr + Bank * Ms, FMath::Min(200.f, 0.8f * Bank * Ms)), 1.f - Smooth(BankNear, BankFar, E));
+				H = FMath::Lerp(H, SoftClamp(H, Zr - RBank * Ms, Zr + RBank * Ms, FMath::Min(500.f, 1.2f * RBank * Ms)), 1.f - Smooth(BankNear, BankFar, E));
 			}
 			return H;
 		}
@@ -1756,6 +1765,8 @@ float JeebOpen::NorthAlps(float X, float Y, float H)
 	const float Wx = X + 2600.f * Perlin(P, 17000.f, -7.7f, 5.1f);
 	const float N1 = FMath::PerlinNoise2D(FVector2D(Wx / 42000.f + 3.3f, Wy / 12000.f - 6.1f));
 	const float N2 = FMath::PerlinNoise2D(FVector2D(Wx / 15500.f - 8.4f, Wy / 4700.f + 2.2f));
-	const float C1 = FMath::Pow(1.f - FMath::Min(FMath::Abs(N1) * 1.6f, 1.f), 1.4f), C2 = FMath::Pow(1.f - FMath::Min(FMath::Abs(N2) * 1.6f, 1.f), 1.3f);
+	// (2026-12-05, jagged edges: the crests are rounded, a soft |n| (sqrt(n^2 + 0.06^2)) instead of a knife edge)
+	auto SoftAbs = [](float N) { return FMath::Sqrt(N * N + 0.0036f) - 0.06f; };
+	const float C1 = FMath::Pow(1.f - FMath::Min(SoftAbs(N1) * 1.6f, 1.f), 1.4f), C2 = FMath::Pow(1.f - FMath::Min(SoftAbs(N2) * 1.6f, 1.f), 1.3f);
 	return H + W * (4600.f * (C1 - 0.5f) + 1700.f * (C2 - 0.45f) * (0.35f + 0.65f * C1));
 }
