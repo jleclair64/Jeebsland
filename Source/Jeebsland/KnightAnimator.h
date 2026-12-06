@@ -208,6 +208,8 @@ namespace JeebAnim
 		uint8 RockMode = 0; float RockU = 0.f, RockT = 0.f; bool bRockSack = false;
 		bool Stowed() const { return bClimbing || (WallMode >= 1 && WallMode <= 5) || SwimMode != 0 || bEmoteStow; }   // (weapon and shield on his back; bEmoteStow lasts through the blend out of an emote)
 	};
+	float TrollCarrySlide();   // cm the carried club slides head-ward at ease (jeeb.Troll.CarrySlide)
+	float TrollIdleStraight();   // the troll at rest: how straight his legs may get (jeeb.Troll.IdleStraight)
 	bool TrollClipsOn();   // the troll plays his own Mixamo clips (jeeb.Troll.Clips, 2026-12-05; KnightAnimatorTroll.cpp)
 }
 
@@ -371,7 +373,9 @@ private:
 	void TrollSackHand(const JeebAnim::FInput& In, FPose& B);          // the left fist held a little out and forward, round the sack's neck
 	float TrollThrowW = 0.f;   // how far the throw's pose is on (eased)
 	float TrollSackW = 0.f;    // how far the sack's carrying arm is on (eased; 2026-11-24)
-	float TrollStrideDrop = 0.f;   // cm his hips are sunk for the long stride (eased)
+	float TrollStrideDrop = 0.f;
+	float TrollCarryWant = 0.f, TrollCarryW = 0.f;   // the club carried at ease: how far the carry's slide along the club is in (eased, RightGripWorld)
+	void TrollIdleTall(FPose& B, const FClip& Clip);   // the mutant idle stood up: hips raised, knees straightened, chest up (2026-12-05)   // cm his hips are sunk for the long stride (eased)
 	FVector TrollPlantPrev = FVector::ZeroVector; int32 TrollPlantFoot = -1; float TrollSlideSum = 0.f, TrollSlideT = 0.f; int32 TrollSlideN = 0;   // (the foot-slide log)
 	uint8 TrollThrowMode = 0; float TrollThrowT = 0.f, TrollThrowC = 0.f;   // the wind-up or throw being shown, kept while its pose fades out (2026-11-24)
 	FTransform TrollFistWorld(bool bLeft, float AlongBlade) const;   // the hole of his drawn fist, from his own mesh's hand bone

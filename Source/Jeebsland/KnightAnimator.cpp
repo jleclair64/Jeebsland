@@ -475,7 +475,7 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 			if (const FClip* G = Get(TEXT("Idle_SS"))) { Sample(*G, IdleT, Out, true); return; }
 		// (2026-12-05, owner: "redo all the troll movement with mixamo") the troll stands in his own brute's idle (Mixamo Mutant Breathing Idle)
 		if (L.bTroll && TrollClipsOn())
-			if (const FClip* TI = Get(TEXT("TrollIdle"))) { Sample(*TI, IdleT, Out, true); TrollStandTall(Out, 14.f, 0.7f); return; }   // (the mutant stoops far over: most of it taken out, owner 2026-11-27 "remove the hunch")
+			if (const FClip* TI = Get(TEXT("TrollIdle"))) { Sample(*TI, IdleT, Out, true); TrollIdleTall(Out, *TI); return; }   // (the mutant stoops far over: most of it taken out, owner 2026-11-27 "remove the hunch")
 		// Standing: the rest pose the owner chose (hands almost at his hips), breathing on top
 		if (const FClip* C = Get(TEXT("Rest"))) Sample(*C, 0.f, Out, false);
 		if (const FClip* I = Get(TEXT("Idle")))
@@ -761,7 +761,8 @@ static void ApplyPlateLook(UMaterialInstanceDynamic* M, int32 Tier)
 void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, float ActorYaw)
 {
 	if (!L.bReady) return;
-	CurFeet = Feet; CurYaw = ActorYaw;   // (the climb's scripted moves measure the capsule's travel)
+	CurFeet = Feet; CurYaw = ActorYaw;
+	TrollCarryW = FMath::FInterpTo(TrollCarryW, TrollCarryWant, Dt, 10.f); TrollCarryWant = 0.f;   // (last frame's carry; TrollClubCarry sets it again)   // (the climb's scripted moves measure the capsule's travel)
 	for (int32 p = 0; p < JeebAnim::Piece_Count; ++p)
 		if (WornTiers[p] >= 0)
 		{
@@ -1330,6 +1331,7 @@ static void PlaceToolInFist(FTransform& G, float Roll, float Slide)
 FTransform FKnightAnimator::RightGripWorld() const
 {
 	FTransform G = L.RightGrip * BoneWorld(JeebAnim::RHand);
+	if (L.bTroll && TrollCarryW > 0.005f) G.AddToTranslation(G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal() * (JeebAnim::TrollCarrySlide() * TrollCarryW));   // (carried at ease: the club slid head-ward so his fist holds near its end)
 	if (TwoHandW > 0.005f) PlaceToolInFist(G, ToolRoll, ToolSlide(ToolKind) * FMath::SmoothStep(0.f, 1.f, TwoHandW));
 	return G;
 }
