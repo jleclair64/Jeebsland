@@ -259,18 +259,29 @@ void AOpenWorld::BuildHouses()
 			const float Top = Z + 8.f, Bottom = GLo - 40.f;   // (its top just under the walls' own stone base; its foot well into the ground)
 			const FVector2D Mid = (WLo + WHi) * 0.5f, Half = (WHi - WLo) * 0.5f + FVector2D(12.f, 12.f);
 			const FVector2D C = At + Ax * Mid.X + Ay * Mid.Y;
-			const FTransform Fx(FRotator(0.f, Yaw, 0.f), FVector(C.X, C.Y, 0.5f * (Top + Bottom)), FVector(Half.X / 50.f, Half.Y / 50.f, (Top - Bottom) / 100.f));
-			UStaticMeshComponent* F = NewObject<UStaticMeshComponent>(this);
-			F->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-			F->SetupAttachment(GetRootComponent());
-			F->SetMobility(EComponentMobility::Static);
-			F->SetWorldTransform(Fx);
-			F->SetCollisionProfileName(TEXT("BlockAll"));
-			F->SetCanEverAffectNavigation(false);
-			F->ComponentTags.Add(FName(TEXT("JeebFoundation")));
-			if (!bServer) { if (UMaterialInterface* Stone = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Stone.M_Stone"))) F->SetMaterial(0, Stone); }
-			else F->SetVisibility(false);
-			F->RegisterComponent();
+			// (2026-12-06b, coordinator: no plain grey box) stepped rubble courses, 55 cm each, every course down a little wider and turned
+			// and set off by a hand's width (fixed by the course number and the house's place, so every machine builds the same)
+			const int32 Courses = FMath::Max(1, FMath::CeilToInt((Top - Bottom) / 55.f));
+			const float Ch = (Top - Bottom) / Courses;
+			for (int32 k = 0; k < Courses; ++k)
+			{
+				const float Seed = FMath::Frac(FMath::Sin(At.X * 0.0131f + At.Y * 0.0077f + k * 1.7f) * 43758.5f);
+				const FVector2D Hk = Half + FVector2D(16.f, 16.f) * k + FVector2D(6.f, -6.f) * (Seed - 0.5f);
+				const FVector2D Ck = C + (Ax * (Seed - 0.5f) + Ay * (0.5f - FMath::Frac(Seed * 7.3f))) * 10.f * FMath::Min(k, 1);
+				const float Zk = Top - Ch * (k + 0.5f);
+				const FTransform Fx(FRotator(0.f, Yaw + (k ? (Seed - 0.5f) * 3.f : 0.f), 0.f), FVector(Ck.X, Ck.Y, Zk), FVector(Hk.X / 50.f, Hk.Y / 50.f, (Ch + 4.f) / 100.f));
+				UStaticMeshComponent* F = NewObject<UStaticMeshComponent>(this);
+				F->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+				F->SetupAttachment(GetRootComponent());
+				F->SetMobility(EComponentMobility::Static);
+				F->SetWorldTransform(Fx);
+				F->SetCollisionProfileName(TEXT("BlockAll"));
+				F->SetCanEverAffectNavigation(false);
+				F->ComponentTags.Add(FName(TEXT("JeebFoundation")));
+				if (!bServer) { if (UMaterialInterface* Stone = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Stone.M_Stone"))) F->SetMaterial(0, Stone); }
+				else F->SetVisibility(false);
+				F->RegisterComponent();
+			}
 			UE_LOG(LogTemp, Log, TEXT("JEEBHOUSE %s: foundation %.0f cm deep under its low side (ground under its walls %.0f to %.0f, floor %.0f)"), What, Top - Bottom, GLo, GHi, Z);
 		}
 		const FTransform Xf(FRotator(0.f, Yaw, 0.f), FVector(At.X, At.Y, Z), FVector(Sc, Sc, ScaleZ));

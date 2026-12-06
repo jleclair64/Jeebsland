@@ -960,7 +960,11 @@ namespace
 						Pd.Hx = Pd.bWiz ? 470.f : 520.f; Pd.Hy = Pd.bWiz ? 330.f : 680.f;
 						Pd.R = FMath::Sqrt(Pd.Hx * Pd.Hx + Pd.Hy * Pd.Hy);
 						Pd.Face = -Cands[c].Out;
-						Pd.bCrag = !Cands[c].bPin;
+						// (2026-12-06b, owner: "This house isn't sitting on flat ground"; stone shards beside it) no more crags: their 72 degree face
+						// was drawn as stone walls, whose grid points snap onto the drop's line and pulled the pad's edge in under the house
+						// (up to 8 m of fall under house 7) and left loose stone shards. Every pad now has the hairpins' grass banks.
+						// -SilverCragPads: the old crags.
+						Pd.bCrag = !Cands[c].bPin && FParse::Param(FCommandLine::Get(), TEXT("SilverCragPads"));
 						const bool bPin = Cands[c].bPin;
 						const float Off = (bPin ? Hairpin : 0.f) + Bench + Pd.Hx;   // (its front edge on the road's own edge)
 						bool bOk = false;
@@ -1078,6 +1082,16 @@ float JeebOpen::SilverMount(float X, float Y, float H)
 		else Out = SM::SoftClamp(Out, Pd.Z - SM::Bank * Ms, Pd.Z + SM::Bank * Ms, FMath::Min(200.f, 0.8f * SM::Bank * Ms));
 	}
 	if (SM::Road().Chunks.Num()) Out = FMath::Lerp(Out, SM::RoadBanks(P, Out), 1.f - Smooth(SilverReach - 3000.f, SilverReach, FMath::Sqrt(D2)));
+	// (2026-12-06b) a pad stays level after the road's banks: a hairpin house's pad lies just above the next leg, whose cut bank ran on
+	// under the house (house 7's ground fell 8 m under its walls). Level inside the pad, eased back over 2 m outside it.
+	static const bool bCragPads = FParse::Param(FCommandLine::Get(), TEXT("SilverCragPads"));
+	if (!bCragPads)
+		for (const SM::FPad& Pd : SM::Road().Pads)
+		{
+			if (FVector2D::DistSquared(P, Pd.C) > FMath::Square(Pd.R + 400.f)) continue;
+			const float E = Pd.SD(P);
+			if (E < 200.f) Out = FMath::Lerp(Pd.Z, Out, Smooth(0.f, 200.f, E));
+		}
 	return Out;
 }
 

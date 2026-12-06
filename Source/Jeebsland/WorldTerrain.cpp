@@ -52,7 +52,8 @@ namespace JeebWallFacets
 namespace
 {
 	JeebWallFacets::FStat GWallBefore, GWallAfter;
-	int32 GWallFaces = 0, GWallLoneFaces = 0, GWallLoneTris = 0;
+	int32 GWallFaces = 0, GWallLoneFaces = 0, GWallLoneTris = 0, GWallNearHouse = 0;
+	double GStoneEdgeM = 0.0, GStoneHardM = 0.0;
 }
 
 namespace
@@ -356,6 +357,73 @@ void AWorldTerrain::BuildFine()
 			}
 			UE_LOG(LogTemp, Log, TEXT("JEEBREWORK walls in patch X %.0f..%.0f: %d grid points moved onto a drop's line, %d cells eased back"), P.X0, P.X1, Snapped, Eased);
 		}
+		// (2026-12-06b, coordinator: stone decided per point, not per triangle) every grid point gets a stone weight from the steep cells
+		// round it: full on a face's own points, easing out over 2-5 m (the reach wanders by noise, so the edge is a natural line, not a
+		// band), then softened once over its neighbours. It goes into the vertex colour's rock channel, which M_Ground blends, so the
+		// stone and grass edge is soft and no 2 m triangle's sawtooth shows; a lone steep cell (under 3 in its 3x3) adds nothing.
+		// Visual only (clients); -OldWallFacets: the old hard edge.
+		TArray<float> StoneW;
+		const bool bPointStone = !FParse::Param(FCommandLine::Get(), TEXT("OldWallFacets"));
+		if (P.bWalls)
+		{
+			auto V3 = [&](int32 i, int32 j) { const FVector2D Q = FVector2D(P.X0 + i * S, P.Y0 + j * S) + Mv[i * VW + j]; return FVector(Q.X, Q.Y, At(i, j)); };
+			auto Flat = [](const FVector& A, const FVector& B, const FVector& C) { return FMath::Abs(float(FVector::CrossProduct(B - A, C - A).GetSafeNormal().Z)); };
+			TArray<uint8> Cs; Cs.SetNumZeroed(NX * NY);
+			for (int32 i = 0; i < NX; ++i)
+				for (int32 j = 0; j < NY; ++j)
+				{
+					const FVector A = V3(i, j), B = V3(i + 1, j), C = V3(i, j + 1), D = V3(i + 1, j + 1);
+					Cs[i * NY + j] = FMath::Min(Flat(A, C, B), Flat(B, C, D)) < 0.5f && JeebOpen::SilverWallsAt(P.X0 + (i + 0.5f) * S, P.Y0 + (j + 0.5f) * S);
+				}
+			StoneW.SetNumZeroed((NX + 1) * VW);
+			for (int32 i = 0; i < NX; ++i)
+				for (int32 j = 0; j < NY; ++j)
+				{
+					if (!Cs[i * NY + j]) continue;
+					int32 Near = 0;
+					for (int32 a = -1; a <= 1; ++a) for (int32 b = -1; b <= 1; ++b) { const int32 x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < NX && y < NY) Near += Cs[x * NY + y]; }
+					if (Near < 3) continue;
+					const float Cx = P.X0 + (i + 0.5f) * S, Cy = P.Y0 + (j + 0.5f) * S;
+					const float Reach = S * (1.f + 1.5f * FMath::Clamp(0.5f + FMath::PerlinNoise2D(FVector2D(Cx / 1300.f + 3.1f, Cy / 1300.f - 7.4f)) + 0.5f * FMath::PerlinNoise2D(FVector2D(Cx / 470.f - 1.3f, Cy / 470.f + 2.9f)), 0.f, 1.f));
+					const int32 Rr = FMath::CeilToInt(Reach / S) + 1;
+					for (int32 a = -Rr + 1; a <= Rr; ++a) for (int32 b = -Rr + 1; b <= Rr; ++b)
+					{
+						const int32 x = i + a, y = j + b;
+						if (x < 0 || y < 0 || x > NX || y > NY) continue;
+						const float Dd = FMath::Max(0.f, float(FVector2D(P.X0 + x * S - Cx, P.Y0 + y * S - Cy).Size()) - 0.71f * S);
+						float& Wv = StoneW[x * VW + y];
+						Wv = FMath::Max(Wv, 1.f - JeebWorld::Smooth(0.f, Reach, Dd));
+					}
+				}
+			TArray<float> Soft = StoneW;
+			for (int32 i = 1; i < NX; ++i)
+				for (int32 j = 1; j < NY; ++j)
+				{
+					float Sum = 0.f;
+					for (int32 a = -1; a <= 1; ++a) for (int32 b = -1; b <= 1; ++b) Sum += StoneW[(i + a) * VW + j + b];
+					Soft[i * VW + j] = FMath::Max(StoneW[i * VW + j] > 0.99f ? 1.f : 0.f, Sum / 9.f);
+				}
+			StoneW = MoveTemp(Soft);
+			if (!bPointStone) for (float& Wv : StoneW) Wv = 0.f;
+			// the measure: metres of stone edge (a steep cell beside a gentle one) where the grass side's stone weight is under 0.8: a hard
+			// line along a triangle's edge, the sawtooth
+			for (int32 i = 0; i < NX; ++i)
+				for (int32 j = 0; j < NY; ++j)
+				{
+					if (!Cs[i * NY + j]) continue;
+					const int32 Nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+					for (const auto& Q : Nb)
+					{
+						const int32 x = i + Q[0], y = j + Q[1];
+						if (x < 0 || y < 0 || x >= NX || y >= NY || Cs[x * NY + y]) continue;
+						// (the shared edge's two points)
+						const int32 Ea = Q[0] ? (i + (Q[0] > 0)) * VW + j : i * VW + j + (Q[1] > 0), Eb = Q[0] ? Ea + 1 : Ea + VW;
+						GStoneEdgeM += S / 100.f;
+						if (FMath::Min(StoneW[Ea], StoneW[Eb]) < 0.8f) GStoneHardM += S / 100.f;
+					}
+				}
+			if (bServer) StoneW.Reset();
+		}
 		constexpr int32 Chunk = 60;
 		for (int32 CI = 0; CI < NX; CI += Chunk)
 			for (int32 CJ = 0; CJ < NY; CJ += Chunk)
@@ -373,7 +441,9 @@ void AWorldTerrain::BuildFine()
 						if (bServer) { Col.Add(FLinearColor::White); UV1.Add(FVector2D::ZeroVector); continue; }
 						// (the slope over 16 m, as the 8 m mesh measures it, so the two paint alike)
 						const float Up = JeebGround::Upness(JeebTerrain::HeightAt(X + 800.f, Y), JeebTerrain::HeightAt(X - 800.f, Y), JeebTerrain::HeightAt(X, Y + 800.f), JeebTerrain::HeightAt(X, Y - 800.f));
-						Col.Add(JeebGround::At(X, Y, Z, Up).Color());
+						FLinearColor Cv = JeebGround::At(X, Y, Z, Up).Color();
+						if (StoneW.Num()) Cv.G = FMath::Max(Cv.G, StoneW[i * VW + j]);   // (the stone weight per point, above)
+						Col.Add(Cv);
 						UV1.Add(FVector2D(JeebOpen::SnowRaw(X, Y, Z, Up) + 1.f, JeebRework::MoorTint(X, Y)));   // (V, 2026-11-25: the moor's heather and tawny grass, MapRework.h)   // (2026-11-25: the snow, as the 8 m mesh gives it: the sea cliffs' patches reach into the north)
 					}
 				for (int32 i = CI; i < I1; ++i)
@@ -496,6 +566,12 @@ void AWorldTerrain::BuildFine()
 								}
 							}
 							++GWallFaces;
+							{
+								static TArray<JeebOpen::FSilverHouse> Hs; static bool bHs = false;
+								if (!bHs) { JeebOpen::SilverRoadHouses(Hs); bHs = true; }
+								for (int32 c : Members) for (const JeebOpen::FSilverHouse& Hh : Hs)
+									if (FVector2D::Distance(FVector2D(V[Tri[c * 3]]), Hh.Pos) < 1500.f) { ++GWallNearHouse; break; }
+							}
 							if (Members.Num() < MinWall && !bEdge) { GWallLoneTris += Members.Num(); ++GWallLoneFaces; if (bNewFacets) for (int32 c : Members) Demote[c] = 1; }
 						}
 					}
@@ -629,6 +705,7 @@ void AWorldTerrain::BuildFine()
 	}
 	for (const JeebTerrain::FFinePatch& Fp : JeebTerrain::FinePatches()) UE_LOG(LogTemp, Log, TEXT("JEEBWATER fine patch X %.0f..%.0f Y %.0f..%.0f"), Fp.X0, Fp.X1, Fp.Y0, Fp.Y1);
 	UE_LOG(LogTemp, Log, TEXT("JEEBROCK stone faces: %d, of them %d lone (%d steep triangles, under 10 joined: %s)"), GWallFaces, GWallLoneFaces, GWallLoneTris, GWallAfter.Tris ? TEXT("drawn as grass") : TEXT("drawn as stone, -OldWallFacets"));
+	UE_LOG(LogTemp, Log, TEXT("JEEBROCK stone edge %.0f m, hard (grass side's stone weight under 0.8) %.0f m (%.1f%%); stone triangles within 15 m of a mountain road house %d"), GStoneEdgeM, GStoneHardM, 100.0 * GStoneHardM / FMath::Max(1.0, GStoneEdgeM), GWallNearHouse);
 	UE_LOG(LogTemp, Log, TEXT("JEEBROCK facets as banded: %s"), *JeebWallFacets::Line(GWallBefore));
 	if (GWallAfter.Tris) UE_LOG(LogTemp, Log, TEXT("JEEBROCK facets rounded:  %s"), *JeebWallFacets::Line(GWallAfter));
 	UE_LOG(LogTemp, Log, TEXT("JEEBWATER fine ground: %d patches, %d cells of 2 m (%d points on the sea cliffs' walls), built in %.0f ms; %d cells left out at cave mouths"), JeebTerrain::FinePatches().Num(), Cells, WallPoints, (FPlatformTime::Seconds() - T0) * 1000.0, CaveCut);
