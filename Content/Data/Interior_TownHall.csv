@@ -45,7 +45,7 @@ ROOM,-455,-315,0,,,,495,230,270
 /Game/TownDecor/SM_TorchBlazingFlame,-385,-50,-22,0,0,0,1,1,1,0,0
 FIRE,-300,-50,88,,,,,,,0,0,320,800
 # --- the council table under two chandeliers
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_002,60,-60,3.3,0,0,0,0.9,0.9,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug2_Blue
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_002,60,-60,3.3,0,0,0,0.9,0.9,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug2_Navy
 /Game/Medieval_Tavern/Meshes/Props/SM_Table_001,60,-59.8,3,0,0,0,0.9,0.9,0.9,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-60,27,3,-180,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-60,-147,3,0,0,0,1,1,1,1,0
@@ -66,7 +66,7 @@ FIRE,-300,-50,88,,,,,,,0,0,320,800
 /Game/Interior/Bookshelf/SM_Int_Bookshelf,-250,-282.9,3,0,0,0,1,1,1,1,0
 /Game/Interior/Bookshelf/SM_Int_Bookshelf,-120,-282.9,3,0,0,0,1,1,1,1,0
 /Game/TownDecor/SM_BannerLion,19.4,-308.3,258.6,0,0,0,1,1,1,0,0
-/Game/TownDecor/SM_BannerGriffin,210,-309.2,258,0,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerGriffin,-120,-309.2,258,0,0,0,1,1,1,0,0
 /Game/TownDecor/SM_BannerSwordShield,399.9,-301,253,0,0,0,1,1,1,0,0
 # --- east end: the town's map and the records chest
 /Game/Interior/WallMap/SM_Int_WallMap,488.6,-60,132.7,90,0,0,1,1,1,0,0

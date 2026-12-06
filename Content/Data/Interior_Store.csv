@@ -77,7 +77,7 @@ KEEPER,200,-262,3,90
 /Game/TownDecor/SM_CabbageCrate,-70.2,-120,3,4,0,0,1,1,1,1,0
 /Game/TownDecor/SM_Basket,-200.1,-60,3,0,0,0,1,1,1,1,0
 /Game/TownDecor/SM_SackPileOpen,329.7,60,3.1,-8.9,0,0,0.6,0.6,0.6,1,0
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_002,30,20,3.3,0,0,0,0.5,0.5,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug2_Green
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_002,30,20,3.3,0,0,0,0.5,0.5,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug2_Forest
 /Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,40,-20,265,0,0,0,0.45,0.45,0.45,0,0,260,650
 # --- front wall
 /Game/TownDecor/SM_Crate,200.6,194,2.9,180,0,0,0.8,0.8,0.8,1,0

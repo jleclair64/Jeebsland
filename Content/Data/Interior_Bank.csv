@@ -56,9 +56,9 @@ KEEPER,150,-258,27,90
 /Game/Interior/Chest/SM_Int_Chest,330,-275.6,3,0,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Box_001,420,-271.4,3,0,0,0,0.8,0.8,0.8,1,0
 /Game/TownDecor/SM_BannerLion,-60.6,-308.3,258.6,0,0,0,1,1,1,0,0
-/Game/TownDecor/SM_BannerGriffin,330,-309.2,258,0,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerGriffin,395,-309.2,258,0,0,0,1,1,1,0,0
 # --- by the fire: two high-backed chairs; the waiting bench along the front
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-235,-50,3.3,0,0,0,0.6,0.6,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_Blue
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-235,-50,3.3,0,0,0,0.6,0.6,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_Navy
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-232.4,63.2,3,-233.4,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-232.4,-163.2,3,53.4,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Box_001,-416.8,150,3,-90,0,0,0.7,0.7,0.7,1,0
