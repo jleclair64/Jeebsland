@@ -10,6 +10,8 @@ class UStaticMesh;
 class UStaticMeshComponent;
 class UBoxComponent;
 class UInstancedStaticMeshComponent;
+class UProceduralMeshComponent;
+class UMaterialInstanceDynamic;
 class APawn;
 
 // The walk-in thatched house (2026-11-21, owner: House_CLS1 behind the church; Docs/TownLab/InteriorPlan.md). ATownLabTown draws that
@@ -131,6 +133,16 @@ private:
 	TArray<float> LightFlicker;   // (each light's flames' average this frame; 1 with none)
 	void AddFlames(const FRow& R, int32 LightIndex);
 	void TickFlames(bool bOn, float K);
+	// (2026-12-06, warm rooms) a soft shadowless fill so the room reads as lit by day and by lamplight, a daylight light at the window that
+	// follows the sun, and in the step-through rooms a painted view outside the window (sky, hills, trees, clouds: vertex-coloured, unlit,
+	// tinted by the time of day) a few metres behind the window wall
+	UPROPERTY() TArray<UPointLightComponent*> FillLights;
+	TArray<float> FillBase;
+	UPROPERTY() UPointLightComponent* WindowLight = nullptr;
+	UPROPERTY() UProceduralMeshComponent* WindowCard = nullptr;
+	UPROPERTY() UMaterialInstanceDynamic* WindowMat = nullptr;
+	void BuildWindowView();
+	void TickWindowView(float Alpha);
 	UPROPERTY() APostProcessVolume* Post = nullptr;
 	FBox RoomLocal = FBox(ForceInit);   // the room inside the walls, in the house's frame
 	float Flicker = 0.f;

@@ -11,20 +11,35 @@ from interior_lib import *
 MATS = "/Game/Interior/Mats/"
 WINDOW = True   # the back wall's piece from X 115 to 305 is the tavern pack's window wall (keep tall furniture off it)
 
-def shell(R, plaster="", fire=320, hearth=True):
+SEEDING = False   # (set while the step-through rooms are made: they get door jambs and a wood each)
+def shell(R, plaster="", fire=320, hearth=True, wood=""):
+    """wood (2026-12-06): the wainscot's and the floor's wood, one of interior_fix.py's WOODS (Birch Oak Honey Walnut Cherry); "" the shared brown"""
     m = (",,,0=%sMI_Int_Plaster_%s" % (MATS, plaster)) if plaster else ""
+    m2 = m
+    mf = ""
+    if wood:
+        pl = ("0=%sMI_Int_Plaster_%s" % (MATS, plaster)) if plaster else "0=/Game/Medieval_Tavern/Materials/Material_Instance/MI_Plaster_Wall_001"
+        m = ",,,%s|1=%sMI_Int_Wood_%s" % (pl, MATS, wood)
+        m2 = ",,,%s|1=%sMI_Int_Wood2_%s" % (pl, MATS, wood)
+        mf = ",,,0=%sMI_Int_Floor_%s" % (MATS, wood)
     W = TM + "Wall_001"
     R.raw("ROOM,-455,-315,0,,,,495,230,270")
     R.note("--- floor, ceiling")
-    R.raw(TM + "Floor_002,-455,230,-7,0,0,0,0.95,0.545,1,1,1")
-    R.raw(TM + "Floor_002,-455,-315,280,0,0,180,0.95,0.545,1,1,1")
+    R.raw(TM + "Floor_002,-455,230,-7,0,0,0,0.95,0.545,1,1,1" + mf)
+    R.raw(TM + "Floor_002,-455,-315,280,0,0,180,0.95,0.545,1,1,1" + mf)
     R.note("--- walls: front (door side; the lintel 1 cm in front and 4 cm down over the doorway lining), back, west, east")
     for x, sx in ((-455, 1.015), (-252, 1.015), (103, 0.98), (299, 0.98)): R.raw("%s,%g,242.5,0,0,0,0,%g,0.5,0.9,1,1%s" % (W, x, sx, m))
     R.raw("%s,-53,241.5,222,0,0,0,0.79,0.5,0.16,0,1%s" % (W, m))
     for x in (495, 305, 115, -75, -265):
-        R.raw("%s,%g,-327.5,0,180,0,0,0.95,0.5,0.9,1,1%s" % (TM + "Wall_002" if WINDOW and x == 305 else W, x, m))
+        win = WINDOW and x == 305
+        R.raw("%s,%g,-327.5,0,180,0,0,0.95,0.5,0.9,1,1%s" % (TM + "Wall_002" if win else W, x, m2 if win else m))
     for y in (-315, -133.3, 48.3): R.raw("%s,-467.5,%g,0,90,0,0,0.9083,0.5,0.9,1,1%s" % (W, y, m))
     for y in (230, 48.3, -133.3): R.raw("%s,507.5,%g,0,-90,0,0,0.9083,0.5,0.9,1,1%s" % (W, y, m))
+    if SEEDING:
+        R.note("--- the doorway is 7 cm wider each side than the door (the shell's cut was for the thatched houses): timber jambs, or the sky shows through")
+        R.raw(TM + "Beam_001,-45.5,237,0,0,0,0,0.35,0.75,0.74,0,0")
+        R.raw(TM + "Beam_001,99.5,237,0,0,0,0,0.35,0.75,0.74,0,0")
+        R.raw(TM + "Floor_002,-49,245,-7,0,0,0,0.152,0.015,1,0,0")   # (the threshold: the floor stops at the wall's inner face, and below the doorway was open sky)
     R.note("--- beams across the ceiling and corner posts")
     for x in (-300, -80, 140, 340): R.raw(TM + "Beam_002,%g,-315,258,90,-90,0,1,1,2.725,0,0" % x)
     for x, y in ((-445, -305), (485, -305), (-445, 220), (485, 220)): R.raw(TM + "Beam_001,%g,%g,0,0,0,0,1,1,0.9,0,0" % (x, y))
@@ -42,7 +57,8 @@ def shell(R, plaster="", fire=320, hearth=True):
 def face(x, y, tx, ty): return math.degrees(math.atan2(ty - y, tx - x)) - 90.0   # (a chair's front is its +Y)
 def seat(R, mesh, x, y, tx, ty, **k):
     p = R.put(mesh, x, y, 0, face(x, y, tx, ty), **k); p.ok = True; return p
-def rug(R, n, x, y, sc, yaw=0): return R.put(T + "Carpet_00%d" % n, x, y, 0.3, yaw, (sc, sc, 1), kind="flat", solid=False)
+RUGCOL = {1: ("Terracotta", "Plum", "Mustard", "Rose"), 2: ("Teal", "Green", "Blue", "Plum"), 3: ("Red", "Gold", "Blue", "Green")}   # (2026-12-06: instances made by interior_fix.py)
+def rug(R, n, x, y, sc, yaw=0, col=None): return R.put(T + "Carpet_00%d" % n, x, y, 0.3, yaw, (sc, sc, 1), kind="flat", solid=False, mat=("%sMI_Int_Rug%d_%s" % (MATS, n, col)) if col else "")
 def chandelier(R, x, y, lm=300): return R.put(T + "Lamp_001", x, y, H - 8 - 44.2 * 0.45, 0, 0.45, kind="free", light=lm, radius=650)
 def on(R, base, mesh, dx=0, dy=0, yaw=0, **k): return R.put(mesh, dx, dy, 0, yaw, on=base, **k)
 def shelf(R, side, along, z, items=(), **k):
@@ -55,8 +71,8 @@ def shelf(R, side, along, z, items=(), **k):
 def wall_lamp(R, side, along, z=175, lm=110): return R.wall(side, T + "Lamp_002", along, z, gap=0, light=lm, radius=300)
 def hang(R, side, mesh, along, z, turn=0, **k): return R.wall(side, mesh, along, z, gap=0.5, turn=turn, **k)
 def bed(R, x, y, yaw=0, sc=1.0): return R.put(I("Bed"), x, y, 0, yaw, sc)
-def fireside(R, chairs=(T + "Chair_001", T + "Chair_001"), carpet=1):
-    rug(R, carpet, -235, -50, 0.6)
+def fireside(R, chairs=(T + "Chair_001", T + "Chair_001"), carpet=1, col=None):
+    rug(R, carpet, -235, -50, 0.6, 0, col)
     if chairs[0]: seat(R, chairs[0], -230, 65, -385, -50)
     if len(chairs) > 1 and chairs[1]: seat(R, chairs[1], -230, -165, -385, -50)
 
@@ -374,8 +390,8 @@ def seeded(plots, title):
         for p in plots: SEEDED.append((p, title, fn))
         return fn
     return deco
-def keeper(R, x, y, yaw=90):
-    R.raw("KEEPER,%g,%g,%g,%g" % (x, y, FLOOR, yaw)); R.keeper = (x, y)
+def keeper(R, x, y, yaw=90, z=0.0):
+    R.raw("KEEPER,%g,%g,%g,%g" % (x, y, FLOOR + z, yaw)); R.keeper = (x, y)
 def pick(rng, *opts): return opts[rng.randrange(len(opts))]
 def jit(rng, a=15): return rng.uniform(-a, a)
 POTIONS = (P + "Potion", P + "PotionGreen", P + "PotionPurple", P + "PotionRed")
@@ -388,9 +404,10 @@ def counter(R, x, y, items, rng):
 
 @seeded(("House_CLS3", "House_CLN1", "House_FL0", "House_CLN3", "House_WS1", "House_SW1"), "a corner-house home (seeded: every copy laid out differently from the same kit)")
 def corner_home(R, rng):
-    shell(R, pick(rng, "", "Cream", "Straw", "Rose", "Grey", "Sage"))
+    shell(R, pick(rng, "", "Cream", "Straw", "Rose", "Grey", "Sage", "Sky", "Peach"), wood=pick(rng, "Birch", "Oak", "Honey", "Walnut", "Cherry"))
     R.note("--- by the fire")
-    fireside(R, pick(rng, (T + "Chair_001", T + "Chair_001"), (T + "Chair_001", T + "Chair_002"), (T + "Chair_002", T + "Chair_002"), (T + "Chair_001", "")), pick(rng, 1, 3))
+    fc = pick(rng, 1, 3)
+    fireside(R, pick(rng, (T + "Chair_001", T + "Chair_001"), (T + "Chair_001", T + "Chair_002"), (T + "Chair_002", T + "Chair_002"), (T + "Chair_001", "")), fc, pick(rng, *RUGCOL[fc]))
     w = rng.randrange(4)
     if w == 0: R.wall("W", I("Cauldron"), 110, sc=0.9); R.wall("W", T + "Barrel_003", 185); R.put(D + "PotRound", -420, -215); R.put(D + "PotVase", -345, -285)
     elif w == 1: R.wall("W", D + "LogStackSmall", 150, sc=0.8); R.put(D + "ChoppingBlock", -330, -255, 0, jit(rng, 40), 0.7); R.put(D + "PotRound", -415, -200)
@@ -420,7 +437,8 @@ def corner_home(R, rng):
     R.note("--- the middle: the table under the chandelier")
     cx, cy = rng.uniform(70, 140), rng.uniform(-50, -20)
     m = rng.randrange(3)
-    rug(R, pick(rng, 1, 2, 3), cx, cy, 0.62, pick(rng, 0, 90))
+    mc = pick(rng, 1, 2, 3)
+    rug(R, mc, cx, cy, 0.62, pick(rng, 0, 90), pick(rng, *RUGCOL[mc]))
     if m == 0:
         t = R.put(T + "Table_002", cx, cy)
         a0 = rng.uniform(0, 120)
@@ -442,12 +460,12 @@ def corner_home(R, rng):
     e = rng.randrange(4)
     bed(R, 436, -211)
     if e == 0:
-        c = R.wall("E", I("Chest"), -60, turn=-90); on(R, c, D + "LanternOil", 0, 25, light=110, radius=320); rug(R, 1, 330, -190, 0.45); hang(R, "E", I("WallMap"), 120, 130)
+        c = R.wall("E", I("Chest"), -60, turn=-90); on(R, c, D + "LanternOil", 0, 25, light=110, radius=320); rug(R, 1, 330, -190, 0.45, 0, pick(rng, *RUGCOL[1])); hang(R, "E", I("WallMap"), 120, 130)
     elif e == 1:
         bed(R, 312, -211); bed(R, 448, 150, 180, 0.75)
         c = R.wall("E", I("Chest"), 10, turn=-90, sc=0.8); on(R, c, D + "LanternOil", 0, 0, light=110, radius=320)
     elif e == 2:
-        bed(R, 436, 125, 180); c = R.wall("E", I("Chest"), -42, turn=-90, sc=0.85); on(R, c, D + "LanternOil", 0, 0, light=110, radius=320); rug(R, 1, 325, -40, 0.45)
+        bed(R, 436, 125, 180); c = R.wall("E", I("Chest"), -42, turn=-90, sc=0.85); on(R, c, D + "LanternOil", 0, 0, light=110, radius=320); rug(R, 1, 325, -40, 0.45, 0, pick(rng, *RUGCOL[1]))
     else:
         c = R.wall("E", T + "Chest_001", -40, sc=0.8); on(R, c, D + "CandleCageShort", 0, 0, light=110, radius=320); hang(R, "E", D + "BannerSwords", 60, 75)
     R.note("--- front wall: right of the door, then left of it")
@@ -469,7 +487,7 @@ def shop_back(R, rng, left, right):
 
 @seeded(("Store",), "Tamsin Reed's grocery: a long counter with the keeper behind it, sacks, crates, barrels and shelves of jars")
 def store(R, rng):
-    shell(R, "Straw")
+    shell(R, "Straw", wood="Honey")
     R.note("--- the counter across the back, the keeper behind it under the window")
     counter(R, 200, -140, (BOWL, D + "ClayJug", P3, MUG, D + "PotSmall"), rng)
     keeper(R, 200, -262)
@@ -482,7 +500,7 @@ def store(R, rng):
     R.note("--- the floor: produce for sale in crates and baskets either side of the way in")
     R.put(D + "CrateOpen", -190, 40, 0, 90 + jit(rng, 8), 0.7); R.put(D + "CabbageCrate", -70, -120, 0, jit(rng)); R.put(D + "Basket", -200, -60)
     R.put(D + "SackPileOpen", 330, 60, 0, jit(rng, 30), 0.6)
-    rug(R, 2, 30, 20, 0.5)
+    rug(R, 2, 30, 20, 0.5, 0, "Green")
     chandelier(R, 40, -20, 260)
     R.note("--- front wall")
     R.wall("S", D + "Crate", 200, sc=0.8); R.wall("S", D + "WheatSack", 315, sc=0.8, turn=jit(rng))
@@ -490,7 +508,7 @@ def store(R, rng):
 
 @seeded(("PotionShop",), "Elspeth Moss's apothecary: potions on the counter, bottles on every shelf, the cauldron by the fire, books and herbs")
 def potion_shop(R, rng):
-    shell(R, "Sage")
+    shell(R, "Sage", wood="Oak")
     R.note("--- the counter, the keeper behind it")
     counter(R, 200, -140, POTIONS + (I("Bottle"),), rng)
     keeper(R, 200, -262)
@@ -506,35 +524,37 @@ def potion_shop(R, rng):
     R.note("--- herbs in pots along the front, a rug, the chandelier")
     R.wall("S", I("FlowerPot"), -270); R.wall("S", I("FlowerPot"), -200); R.wall("S", I("FlowerPot"), 200); R.wall("S", D + "Basket", 280)
     wall_lamp(R, "S", -120)
-    rug(R, 3, 40, -10, 0.6, 90)
+    rug(R, 3, 40, -10, 0.6, 90, "Gold")
     t2 = R.put(T + "Table_002", -150, -10, sc=0.85)
     on(R, t2, I("Bottles"), 0, 0, jit(rng)); on(R, t2, P + "PotionGreen", 25, 25)
     chandelier(R, 60, -40, 260)
 
 @seeded(("Bank",), "the Oak Hill bank: a long counter with the goblin banker behind it, strongboxes and chests, banners, a bench to wait on")
 def bank(R, rng):
-    shell(R, "Grey")
+    shell(R, "Grey", wood="Walnut")
     R.note("--- the counter, the banker behind it, the strongboxes along the back")
     k = R.put(TM + "Bar_001", 150, -140, 0, 0, (1.3, 1, 0.92))
     fy = k.hi[1] - 15 - k.cy
     on(R, k, I("BookStack"), -100, fy, 20); on(R, k, T + "Box_002", -30, fy); on(R, k, T + "Bag_002", 40, fy, 40); on(R, k, I("Candlesticks"), 100, fy, light=130, radius=300)
-    keeper(R, 150, -262)
+    BANK_STEP = 24.0   # (2026-12-06, owner: the goblin banker must show over the counter: a timber step behind it, his feet on its top)
+    R.put(TM + "Floor_002", 150, -258, 0, 0, (0.27, 0.115, BANK_STEP / 10.0), kind="flat", solid=False)
+    keeper(R, 150, -258, 90, BANK_STEP)
     R.wall("N", T + "Chest_001", -60); R.wall("N", I("Chest"), 330); R.wall("N", T + "Box_001", 420, sc=0.8)
     hang(R, "N", D + "BannerLion", -60, 70); hang(R, "N", D + "BannerGriffin", 330, 75)
     R.note("--- by the fire: two high-backed chairs; the waiting bench along the front")
-    fireside(R, carpet=3)
+    fireside(R, carpet=3, col="Blue")
     R.wall("W", T + "Box_001", 150, sc=0.7); R.put(D + "PotVase", -415, -200)
     R.wall("S", D + "BenchCarved", -270, sc=0.85); R.wall("S", I("FlowerPot"), -110); wall_lamp(R, "S", -120)
     R.wall("S", D + "BenchCarved", 270, sc=0.85)
     R.note("--- east end: the vault's chests and the ledger shelf")
     R.wall("E", I("Chest"), 40, turn=-90); R.wall("E", T + "Chest_001", 140, sc=0.8)
     shelf(R, "E", 90, 165, ((I("BookStack"), -30, 0), (I("BooksRow"), 20, 90)))
-    rug(R, 2, 80, 60, 0.45)
+    rug(R, 2, 80, 60, 0.45, 0, "Teal")
     chandelier(R, 80, -40, 280)
 
 @seeded(("Smithy",), "Dorran Ashby's smithy: the forge in the hearth, weapons and shields on the walls, a workbench, barrels and a counter")
 def smithy(R, rng):
-    shell(R, "Grey", fire=420)
+    shell(R, "Grey", fire=420, wood="Cherry")
     R.note("--- the counter, the smith behind it")
     counter(R, 200, -140, (P + "Sword", P + "Axe", P + "Club"), rng)
     keeper(R, 200, -262)
@@ -559,9 +579,9 @@ def smithy(R, rng):
 
 @seeded(("TownHall",), "the town hall's council room: a long table with high-backed chairs, banners, the town's map, books and records")
 def town_hall(R, rng):
-    shell(R, "Cream")
+    shell(R, "Cream", wood="Oak")
     R.note("--- the council table under two chandeliers")
-    rug(R, 2, 60, -60, 0.9)
+    rug(R, 2, 60, -60, 0.9, 0, "Blue")
     t = R.put(T + "Table_001", 60, -60, 0, 0, 0.9)
     for x in (-60, 20, 100, 180):
         seat(R, T + "Chair_001", x, -60 + 90, x, -60); seat(R, T + "Chair_001", x, -60 - 90, x, -60)
@@ -581,14 +601,14 @@ def town_hall(R, rng):
 
 @seeded(("Church",), "the church: pews either side of the aisle facing the altar, candles, a tapestry over the altar, flowers")
 def church(R, rng):
-    shell(R, "Cream", hearth=False)
+    shell(R, "Cream", hearth=False, wood="Birch")
     R.note("--- the altar at the west end, a tapestry over it, tall candles either side")
     a = R.wall("W", I("Trestle"), -50, turn=0)
     on(R, a, I("Candelabra"), 0, -55, light=170, radius=360); on(R, a, I("Candelabra"), 0, 55, light=170, radius=360); on(R, a, I("BookStack"), 0, 0)
     hang(R, "W", D + "BannerKnot", -50, 62)
     R.put(D + "CandleCageTall", -400, -190, light=120, radius=300); R.put(D + "CandleCageTall", -400, 90, light=120, radius=300)
     R.put(I("FlowerPot"), -420, -250); R.put(I("FlowerPot"), -420, 150)
-    rug(R, 3, -250, -50, 0.45, 90)
+    rug(R, 3, -250, -50, 0.45, 90, "Red")
     R.note("--- the pews: two blocks either side of the aisle, all facing the altar")
     for x in (-210, -120, 160, 250, 340):
         for y in (-205, 80):
@@ -608,14 +628,33 @@ def keeper_clear(R):
     if y - 30 < Y0: return ["the keeper's spot is in the back wall"]
     return []
 
+def gap(p, q):
+    dx = max(p.lo[0] - q.hi[0], q.lo[0] - p.hi[0], 0.0); dy = max(p.lo[1] - q.hi[1], q.lo[1] - p.hi[1], 0.0)
+    return math.hypot(dx, dy)
+
+def clearance(R):
+    """(2026-12-06, owner: beds too close behind the tables, a crate touching a bed's foot) room round every bed: 110 cm to a table, chair
+    or bench, 30 cm to crates, sacks, barrels and the like, 10 cm to chests and cupboards."""
+    bad = []
+    beds = [p for p in R.pieces if p.mesh.endswith("SM_Int_Bed")]
+    for b in beds:
+        for q in R.pieces:
+            if q is b or q.kind not in ("floor",) or (q.hi[2] - q.lo[2]) < 6 or q.mesh.endswith("SM_Int_Bed"): continue
+            n = q.mesh.split("/")[-1]
+            need = 110 if any(w in n for w in ("Table", "Chair", "Bench", "Trestle", "Stool")) else 10 if any(w in n for w in ("Chest", "Closet", "Shelf", "Bar_")) else 30
+            if gap(b, q) < need: bad.append("%s is %.0f cm from the bed (needs %d)" % (n, gap(b, q), need))
+    return bad
+
 def build_seeded():
+    global SEEDING
+    SEEDING = True
     out = []
     for plot, title, fn in SEEDED:
         base = zlib.crc32(plot.encode()) & 0xffffff
         for k in range(80):
             R = Room(plot, title)
             fn(R, random.Random(base * 131 + k))
-            probs = R.check() + keeper_clear(R)
+            probs = R.check() + keeper_clear(R) + clearance(R)
             if not probs: break
         R.seed_try = k
         out.append(R)
@@ -623,6 +662,7 @@ def build_seeded():
 
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Content", "Data")
+    if "--out" in sys.argv: out = sys.argv[sys.argv.index("--out") + 1]   # (2026-12-06: write somewhere else to look first)
     bad = 0
     for R in (ROOMS if "--all" in sys.argv else []) + build_seeded():   # (the thatched rooms were hand-fixed after, Tools/interior_fix.py: rewrite them only with --all)
         probs = R.check()

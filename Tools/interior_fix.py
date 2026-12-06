@@ -39,7 +39,9 @@ def tint(path, name, rgb):
     MEL.set_material_instance_vector_parameter_value(a, name, unreal.LinearColor(rgb[0], rgb[1], rgb[2], 1.0))
     MEL.update_material_instance(a)
     lib.save_asset(path)
-PLASTER = {"": (0.85, 1.05, 2.6), "Cream": (0.90, 1.08, 2.4), "Straw": (0.94, 1.04, 2.15), "Rose": (1.00, 0.98, 2.4), "Grey": (0.72, 0.95, 2.6), "Sage": (0.70, 1.08, 2.1)}
+# (2026-12-06, owner: "warm and inviting, lighter plaster": every plaster a step lighter and warmer, and two more colours, Sky and Peach)
+PLASTER = {"": (1.05, 1.18, 2.7), "Cream": (1.15, 1.26, 2.6), "Straw": (1.25, 1.24, 2.0), "Rose": (1.30, 1.08, 2.4), "Grey": (0.98, 1.12, 2.7), "Sage": (0.98, 1.26, 2.3),
+           "Sky": (0.90, 1.18, 3.2), "Peach": (1.38, 1.14, 2.2)}
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 for nm, rgb in PLASTER.items():
     if not nm: tint(pl, "ZL - Tint", rgb); continue
@@ -48,12 +50,66 @@ for nm, rgb in PLASTER.items():
         a = tools.create_asset("MI_Int_Plaster_" + nm, "/Game/Interior/Mats", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
         MEL.set_material_instance_parent(a, lib.load_asset(pl))
     tint(path, "ZL - Tint", rgb)
-WOOD = (0.50, 0.68, 1.00)
+WOOD = (0.66, 0.78, 1.25)   # (2026-12-06: lighter, warmer brown; was 0.50 0.68 1.00)
 for nm in ("MI_Wood_001_Wall_001", "MI_Wood_001_Wall_002", "MI_Wood_001_Wall_003", "MI_Wood_001_Wall_004", "MI_Wood_002_Beam_002"): tint(MI + nm, "ZL - Tint", WOOD)
-tint(MI + "MI_Floor_002", "ZL - Tint", (0.52, 0.64, 0.80))   # (the planks: a little warmer than the wainscot, or they lean purple)
+tint(MI + "MI_Floor_002", "ZL - Tint", (0.62, 0.76, 0.98))   # (the planks: a little warmer than the wainscot, or they lean purple)
 for nm in ("Chair_001", "Chair_002", "Table_001", "Table_002", "Beanch_001", "Closet_001", "Chest_001", "Shelf_002", "Stand_001", "Box_001", "Box_002", "Barrel_001", "Barrel_002", "Barrel_003", "Barrel_004", "Door_001"):
-    tint(MI + "MI_" + nm, "PL - Tint", (0.60, 0.75, 1.05))
-tint(MI + "MI_Carpet_002", "ZL - Tint", (0.16, 0.30, 0.33))   # (the round carpet: was a yellow olive)
-tint(MI + "MI_Carpet_001", "ZL - Tint", (0.50, 0.36, 0.30))   # (the oval rug: was a loud yellow; now a soft straw)
+    tint(MI + "MI_" + nm, "PL - Tint", (0.78, 0.88, 1.25))   # (2026-12-06: lighter, was 0.60 0.75 1.05)
+tint(MI + "MI_Carpet_002", "ZL - Tint", (0.12, 0.42, 0.55))   # (the round carpet: was a yellow olive)
+tint(MI + "MI_Carpet_001", "ZL - Tint", (0.85, 0.40, 0.30))   # (the oval rug: was a loud yellow; now a soft straw)
 print("INTFIX tints done")
+
+# --- 2026-12-06 (owner: "warm and inviting ... lighter plaster and wood variety, a little colour in rugs and cloth", windows)
+# the walls' wood and the floor in several woods, the rugs in several colours (instances per colour; the room list's Mat column picks
+# one per piece: Tools/interior_rooms.py), and the window's view material.
+def instance(name, parent, **params):
+    path = "/Game/Interior/Mats/" + name
+    if not lib.does_asset_exist(path):
+        a = tools.create_asset(name, "/Game/Interior/Mats", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(a, lib.load_asset(parent))
+    a = lib.load_asset(path)
+    for k, v in params.items(): MEL.set_material_instance_vector_parameter_value(a, k.replace("_", " - "), unreal.LinearColor(v[0], v[1], v[2], 1.0))
+    MEL.update_material_instance(a)
+    lib.save_asset(path)
+# (the floor's texture is blue-grey: its tints keep blue to red near 1.5 or the planks go purple)
+FLOORS = {"Birch": (0.95, 1.15, 1.35), "Oak": (0.75, 0.92, 1.10), "Honey": (0.95, 0.95, 1.00), "Walnut": (0.55, 0.68, 0.82), "Cherry": (0.85, 0.70, 0.85)}
+WOODS = {"Birch": (0.95, 1.30, 3.2), "Oak": (0.82, 1.04, 2.3), "Honey": (0.95, 0.90, 1.8), "Walnut": (0.66, 0.78, 1.25), "Cherry": (0.82, 0.62, 1.15)}
+for nm, rgb in WOODS.items():
+    instance("MI_Int_Wood_" + nm, MI + "MI_Wood_001_Wall_001", ZL_Tint=rgb)
+    instance("MI_Int_Wood2_" + nm, MI + "MI_Wood_001_Wall_002", ZL_Tint=rgb)
+    instance("MI_Int_Floor_" + nm, MI + "MI_Floor_002", ZL_Tint=FLOORS[nm])
+# (the carpets' weave texture is olive-yellow, so a tint can only make browns and greens: the rugs take the plain default texture under their
+# tint and keep the weave from the normal map; tints are what a plain grey weave needs to read as these colours)
+RUGS = {1: {"Terracotta": (0.14, 0.035, 0.015), "Plum": (0.06, 0.012, 0.055), "Mustard": (0.20, 0.10, 0.008), "Rose": (0.20, 0.035, 0.05)},
+        2: {"Teal": (0.005, 0.07, 0.085), "Green": (0.015, 0.08, 0.02), "Blue": (0.012, 0.03, 0.14), "Plum": (0.06, 0.012, 0.055)},
+        3: {"Red": (0.16, 0.008, 0.008), "Gold": (0.20, 0.13, 0.015), "Blue": (0.012, 0.03, 0.14), "Green": (0.015, 0.08, 0.02)}}
+DEFAULT_BC = lib.load_asset("/Game/Medieval_Tavern/Textures/Default/T_Default_BC")
+for n, cols in RUGS.items():
+    for nm, rgb in cols.items():
+        instance("MI_Int_Rug%d_%s" % (n, nm), MI + "MI_Carpet_00%d" % n, ZL_Tint=rgb)
+        r = lib.load_asset("/Game/Interior/Mats/MI_Int_Rug%d_%s" % (n, nm))
+        MEL.set_material_instance_texture_parameter_value(r, "ZL - BC", DEFAULT_BC)
+        MEL.update_material_instance(r)
+        lib.save_asset("/Game/Interior/Mats/MI_Int_Rug%d_%s" % (n, nm))
+# the window's view: unlit, the vertex colours times a Tint (AHouseInterior::BuildWindowView ties the tint to the time of day)
+mpath = "/Game/Interior/Mats/M_Int_WindowSky"
+if lib.does_asset_exist(mpath): lib.delete_asset(mpath)
+mat = tools.create_asset("M_Int_WindowSky", "/Game/Interior/Mats", unreal.Material, unreal.MaterialFactoryNew())
+mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+mat.set_editor_property("two_sided", True)
+vc = MEL.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -600, 0)
+tn = MEL.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -600, 200)
+tn.set_editor_property("parameter_name", "Tint"); tn.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+mul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, 100)
+MEL.connect_material_expressions(vc, "", mul, "A"); MEL.connect_material_expressions(tn, "", mul, "B")
+MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+MEL.recompile_material(mat)
+lib.save_asset(mpath)
+print("INTFIX window sky material built")
+# slots of the shell pieces, for the room lists' Mat column
+for mp in ("Wall_001", "Wall_002", "Floor_002", "Bar_001"):
+    m = lib.load_asset("/Game/Medieval_Tavern/Meshes/Modular/SM_" + mp)
+    try:
+        print("INTFIX slots", mp, [(str(sm.material_slot_name), sm.material_interface.get_name() if sm.material_interface else None) for sm in m.static_materials])
+    except Exception as e: print("INTFIX slots failed", mp, e)
 print("INTFIX done")
