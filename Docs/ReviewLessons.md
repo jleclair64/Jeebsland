@@ -546,3 +546,9 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 
 - Rooms (2026-12-06): rug colours from a fixed jewel palette tested against the wood; anything in the air needs a visible support; reserve window and door rectangles before wall decor; re-shoot old room types when the style changes; clip what's seen through windows to the glass.
 - Capture harness (2026-12-06): prove the subject moves and stays in frame; put a ground marker in foot-slide films.
+
+## Rooms round 2 (2026-12-06, banker)
+- Palette limits apply to the final rendered colour, not the albedo: thatched rooms are brighter, so they take darker twin rugs (`...Dk`).
+- Every glass pane of every building family must use the one pale-glass material (`M_Int_Glass`); look out of every window from inside once.
+- Put the test camera in free floor space, not inside a chimney or furniture volume (the thatched views at the chimney side checked nothing).
+- Wall decor on the back wall must stay clear of X 85..335 (the window); `hang()` now asserts it.

@@ -12,7 +12,7 @@ ROOM,-455,-315,0,,,,495,230,270
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,299,242.5,0,0,0,0,0.98,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sage
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-53,241.5,222,0,0,0,0.79,0.5,0.16,0,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sage
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,495,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sage
-/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_002,305,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sage
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_002,305,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sage|2=/Game/Interior/Mats/M_Int_Glass
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,115,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sage
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-75,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sage
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-265,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sage
@@ -41,7 +41,7 @@ ROOM,-455,-315,0,,,,495,230,270
 /Game/TownDecor/SM_TorchBlazingFlame,-385,-50,-22,0,0,0,1,1,1,0,0
 FIRE,-300,-50,88,,,,,,,0,0,320,800
 # --- by the fire: two high-backed chairs on the red carpet, a keg, a strongbox
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-235,-50,3.3,0,0,0,0.6,0.6,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-235,-50,3.3,0,0,0,0.6,0.6,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_OchreDk
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-232.4,63.2,3,-233.4,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-232.4,-163.2,3,53.4,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Barrel_003,-414.4,110,3,-90,0,0,1,1,1,1,0
@@ -65,7 +65,7 @@ FIRE,-300,-50,88,,,,,,,0,0,320,800
 /Game/Interior/BookStack/SM_Int_BookStack,165,-275.4,80.4,20,0,0,1,1,1,0,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Props_013,215,-290.4,80.4,0,0,0,1,1,1,0,0
 # --- the middle: the big carpet, a round table with two chairs, wine and plates
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_002,150,-20,3.3,0,0,0,0.7,0.7,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_002,150,-20,3.3,0,0,0,0.7,0.7,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug2_WineDk
 /Game/Medieval_Tavern/Meshes/Props/SM_Table_002,149.9,-19.9,3,0,0,0,0.9,0.9,0.9,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,150,82,3,-180,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,48,-20,3,-90,0,0,1,1,1,1,0

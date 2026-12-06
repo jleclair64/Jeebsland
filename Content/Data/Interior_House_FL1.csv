@@ -12,7 +12,7 @@ ROOM,-455,-315,0,,,,495,230,270
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,299,242.5,0,0,0,0,0.98,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Grey
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-53,241.5,222,0,0,0,0.79,0.5,0.16,0,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Grey
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,495,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Grey
-/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_002,305,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Grey
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_002,305,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Grey|2=/Game/Interior/Mats/M_Int_Glass
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,115,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Grey
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-75,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Grey
 /Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-265,-327.5,0,180,0,0,0.95,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Grey
@@ -41,7 +41,7 @@ ROOM,-455,-315,0,,,,495,230,270
 /Game/TownDecor/SM_TorchBlazingFlame,-385,-50,-22,0,0,0,1,1,1,0,0
 FIRE,-300,-50,88,,,,,,,0,0,320,800
 # --- by the fire: a chair and a stool, his club in the corner, a keg
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-235,-50,3.3,0,0,0,0.6,0.6,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-235,-50,3.3,0,0,0,0.6,0.6,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_WineDk
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-232.4,63.2,3,-233.4,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_002,-230.6,-164.9,3,53.4,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Barrel_004,-415.4,141.9,3,0,0,0,1,1,1,1,0
@@ -57,7 +57,7 @@ FIRE,-300,-50,88,,,,,,,0,0,320,800
 /Game/Medieval_Tavern/Meshes/Props/SM_Box_001,-30,-276.8,3,0,0,0,0.7,0.7,0.7,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,210,-300.2,3,0,0,0,0.5,0.5,0.5,0,0
 # --- the middle: a round table, three stools, tankards and a bottle
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_001,100,-30,3.3,0,0,0,0.7,0.7,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_001,100,-30,3.3,0,0,0,0.7,0.7,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug1_NavyDk
 /Game/Medieval_Tavern/Meshes/Props/SM_Table_002,99.9,-29.9,3,0,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_002,180.2,37,3,-230,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_002,1.9,6,3,-110,0,0,1,1,1,1,0

@@ -80,9 +80,10 @@ for nm, rgb in WOODS.items():
     instance("MI_Int_Floor_" + nm, MI + "MI_Floor_002", ZL_Tint=FLOORS[nm])
 # (the carpets' weave texture is olive-yellow, so a tint can only make browns and greens: the rugs take the plain default texture under their
 # tint and keep the weave from the normal map; tints are what a plain grey weave needs to read as these colours)
-RUGS = {1: {"Terracotta": (0.14, 0.035, 0.015), "Plum": (0.06, 0.012, 0.055), "Mustard": (0.20, 0.10, 0.008), "Rose": (0.20, 0.035, 0.05)},
-        2: {"Teal": (0.005, 0.07, 0.085), "Green": (0.015, 0.08, 0.02), "Blue": (0.012, 0.03, 0.14), "Plum": (0.06, 0.012, 0.055)},
-        3: {"Red": (0.16, 0.008, 0.008), "Gold": (0.20, 0.13, 0.015), "Blue": (0.012, 0.03, 0.14), "Green": (0.015, 0.08, 0.02)}}
+JEWEL = {"Teal": (0.003, 0.034, 0.042), "Wine": (0.040, 0.004, 0.011), "Forest": (0.008, 0.040, 0.014), "Navy": (0.005, 0.010, 0.050), "Ochre": (0.070, 0.036, 0.006)}
+RUGS = {1: dict(JEWEL), 2: dict(JEWEL), 3: dict(JEWEL)}
+for _n in RUGS:   # darker twins for the thatched rooms (brighter light there: the same tint reads garish)
+    for _k, _v in list(JEWEL.items()): RUGS[_n][_k + "Dk"] = tuple(c * 0.5 for c in _v)
 DEFAULT_BC = lib.load_asset("/Game/Medieval_Tavern/Textures/Default/T_Default_BC")
 for n, cols in RUGS.items():
     for nm, rgb in cols.items():
@@ -106,6 +107,23 @@ MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR
 MEL.recompile_material(mat)
 lib.save_asset(mpath)
 print("INTFIX window sky material built")
+# clear window glass for the thatched rooms (their window looks out on the real street; the pack's glass reads as a black pane)
+gpath = "/Game/Interior/Mats/M_Int_Glass"
+if lib.does_asset_exist(gpath): lib.delete_asset(gpath)
+g = tools.create_asset("M_Int_Glass", "/Game/Interior/Mats", unreal.Material, unreal.MaterialFactoryNew())
+g.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+g.set_editor_property("two_sided", True)
+gc = MEL.create_material_expression(g, unreal.MaterialExpressionConstant3Vector, -500, -100); gc.set_editor_property("constant", unreal.LinearColor(0.75, 0.88, 1.0, 1.0))
+go = MEL.create_material_expression(g, unreal.MaterialExpressionConstant, -500, 100); go.set_editor_property("r", 0.55)
+gr = MEL.create_material_expression(g, unreal.MaterialExpressionConstant, -500, 200); gr.set_editor_property("r", 0.05)
+ge = MEL.create_material_expression(g, unreal.MaterialExpressionConstant3Vector, -500, -300); ge.set_editor_property("constant", unreal.LinearColor(0.50, 0.68, 0.95, 1.0))
+MEL.connect_material_property(ge, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)   # (a pale daylight glow: the pane never reads black)
+MEL.connect_material_property(gc, "", unreal.MaterialProperty.MP_BASE_COLOR)
+MEL.connect_material_property(go, "", unreal.MaterialProperty.MP_OPACITY)
+MEL.connect_material_property(gr, "", unreal.MaterialProperty.MP_ROUGHNESS)
+MEL.recompile_material(g)
+lib.save_asset(gpath)
+print("INTFIX glass built")
 # slots of the shell pieces, for the room lists' Mat column
 for mp in ("Wall_001", "Wall_002", "Floor_002", "Bar_001"):
     m = lib.load_asset("/Game/Medieval_Tavern/Meshes/Modular/SM_" + mp)

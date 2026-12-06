@@ -45,7 +45,7 @@ ROOM,-455,-315,0,,,,495,230,270
 /Game/TownDecor/SM_TorchBlazingFlame,-385,-50,-22,0,0,0,1,1,1,0,0
 FIRE,-300,-50,88,,,,,,,0,0,320,800
 # --- by the fire
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-235,-50,3.3,0,0,0,0.6,0.6,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_Green
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-235,-50,3.3,0,0,0,0.6,0.6,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_Navy
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-232.4,63.2,3,-233.4,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-232.4,-163.2,3,53.4,0,0,1,1,1,1,0
 /Game/TownDecor/SM_LogStackSmall,-409.8,149.6,3.8,-90,0,0,0.8,0.8,0.8,1,0
@@ -58,7 +58,7 @@ FIRE,-300,-50,88,,,,,,,0,0,320,800
 /Game/Medieval_Tavern/Meshes/Props/SM_Box_001,50,-271.4,3,0,0,0,0.8,0.8,0.8,1,0
 /Game/TownDecor/SM_SpiceSacks,209.5,-291.8,3.1,0,0,0,0.8,0.8,0.8,1,0
 # --- the middle: the table under the chandelier
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,119.8,-35.8,3.3,90,0,0,0.62,0.62,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_Green
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,119.8,-35.8,3.3,90,0,0,0.62,0.62,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_Navy
 /Game/Medieval_Tavern/Meshes/Props/SM_Table_002,119.7,-35.7,3,0,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_002,211.2,14.9,3,-240.8,0,0,1,1,1,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_002,30.2,17.9,3,-120.8,0,0,1,1,1,1,0
@@ -72,7 +72,7 @@ FIRE,-300,-50,88,,,,,,,0,0,320,800
 /Game/Interior/Bed/SM_Int_Bed,436,-211,3,0,0,0,1,1,1,1,0
 /Game/Interior/Chest/SM_Int_Chest,446.5,-60,3,0,0,0,1,1,1,1,0
 /Game/TownDecor/SM_LanternOil,446.5,-35,57.8,0,0,0,1,1,1,0,0,110,320
-/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_001,330,-190,3.3,0,0,0,0.45,0.45,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug1_Mustard
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_001,330,-190,3.3,0,0,0,0.45,0.45,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug1_Forest
 /Game/Interior/WallMap/SM_Int_WallMap,488.6,120,132.7,90,0,0,1,1,1,0,0
 # --- front wall: right of the door, then left of it
 /Game/TownDecor/SM_CrateNoLid,189.9,194.1,3,180,0,0,0.8,0.8,0.8,1,0
