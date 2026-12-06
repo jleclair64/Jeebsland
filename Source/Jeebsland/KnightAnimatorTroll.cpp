@@ -776,18 +776,33 @@ float JeebAnim::TrollIdleStraight() { return CVarTrollIdleStraight.GetValueOnAny
 // The mutant idle stood up (2026-12-05, owner: "he crouches deeply"; reference: a man standing tall, club on his shoulder). The clip's
 // breathing is kept: his hips are raised by Raise x (bind-pose hip height - the clip's first-frame hip height), so the bob stays, the feet
 // keep their places and the legs reach for them (knees nearly straight), then the trunk is turned upright to Lean degrees ahead.
-static TAutoConsoleVariable<FString> CVarTrollIdleTall(TEXT("jeeb.Troll.IdleTall"), TEXT("1_-4_1"),
+static TAutoConsoleVariable<FString> CVarTrollIdleTall(TEXT("jeeb.Troll.IdleTall"), TEXT("1_0_1"),
 	TEXT("The troll's idle stood up: Raise (0..1 of the clip's crouch taken out of his hips)_Lean (degrees ahead of upright)_W (trunk upright blend)."), ECVF_Default);
 
 static TAutoConsoleVariable<FString> CVarTrollIdleBind(TEXT("jeeb.Troll.IdleBind"), TEXT("0.85_0.85"),
-	TEXT("The troll at rest: Legs_Trunk, how far (0..1) his legs and hips, and his trunk, neck and head, go toward his upright bind pose; the clip's breathing stays."), ECVF_Default);
+	TEXT("The troll at rest: Legs_Trunk, how far (0..1) his legs and hips, and his trunk, neck, head and shoulders, go toward his upright bind pose; the clip's breathing stays."), ECVF_Default);
+
+// (round 3, 2026-12-05, owner: "why are his feet sticking out in front of him like that from the side view?") Seen from the side he is one
+// upright line: each foot is put under its own hip joint (as far ahead of it as in his bind pose, + FeetCm), his head over his chest (as in
+// the bind pose, + HeadCm), and the free left arm hangs at his side instead of the mutant's raised fist.
+static TAutoConsoleVariable<FString> CVarTrollIdleLine(TEXT("jeeb.Troll.IdleLine"), TEXT("1_0_1_0"),
+	TEXT("The troll at rest from the side: FeetW (0..1 each foot under its hip)_FeetCm (+ ahead)_HeadW (0..1 head over the chest)_HeadCm (+ ahead)."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarTrollIdleArm(TEXT("jeeb.Troll.IdleArm"), TEXT("1_22_2_0.96"),
+	TEXT("The troll at rest, his free left arm hanging: W (0..1)_Out cm_Ahead cm (the wrist from under the shoulder)_Reach (share of the arm's length)."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarTrollLog(TEXT("jeeb.Test.TrollLog"), 0, TEXT("Test: 1 logs the troll's joints once a second (JEEBTROLLLINE: pose and drawn mesh, cm, ahead/up)."), ECVF_Default);
+bool JeebAnim::TrollLogOn() { return CVarTrollLog.GetValueOnAnyThread() != 0; }
 
 void FKnightAnimator::TrollIdleTall(FPose& B, const FClip& Clip)
 {
-	float Raise = 1.f, Lean = -4.f, W = 1.f;
+	float Raise = 1.f, Lean = 0.f, W = 1.f;
 	{
 		TArray<FString> P;
 		if (CVarTrollIdleTall.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_")) == 3) { Raise = FCString::Atof(*P[0]); Lean = FCString::Atof(*P[1]); W = FCString::Atof(*P[2]); }
+	}
+	float FeetW = 1.f, FeetCm = 0.f, HeadW = 1.f, HeadCm = 0.f;
+	{
+		TArray<FString> P;
+		if (CVarTrollIdleLine.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_")) == 4) { FeetW = FCString::Atof(*P[0]); FeetCm = FCString::Atof(*P[1]); HeadW = FCString::Atof(*P[2]); HeadCm = FCString::Atof(*P[3]); }
 	}
 	Sample(Clip, 0.f, Scratch, false);
 	// (round 2, 2026-12-05: the clip's wide sumo stance can't be stood up by raising the hips alone. Legs, hips and trunk go most of the way
@@ -797,7 +812,7 @@ void FKnightAnimator::TrollIdleTall(FPose& B, const FClip& Clip)
 		float WL = 0.85f, WS = 0.85f;
 		TArray<FString> P;
 		if (CVarTrollIdleBind.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_")) == 2) { WL = FCString::Atof(*P[0]); WS = FCString::Atof(*P[1]); }
-		const int32 Legs[] = { LUp, LLeg, LFoot, LToe, RUp, RLeg, RFoot, RToe }, Trunk[] = { Hips, Spine, Spine1, Spine2, Neck, Head };
+		const int32 Legs[] = { LUp, LLeg, LFoot, LToe, RUp, RLeg, RFoot, RToe }, Trunk[] = { Hips, Spine, Spine1, Spine2, Neck, Head, LShoulder, RShoulder };
 		for (int32 E : Legs) { const int32 i = Bone[E]; B.Rot[i] = FQuat::Slerp(B.Rot[i], RefRot[i], WL).GetNormalized(); }
 		for (int32 E : Trunk)
 		{
@@ -810,28 +825,181 @@ void FKnightAnimator::TrollIdleTall(FPose& B, const FClip& Clip)
 	}
 	float Up = Raise * float(RefPos[Bone[Hips]].Z - B.Hip.Z);
 	FQuat FQ[2], Q;
-	const FVector F0 = BonePos(B, LFoot, &FQ[0]), F1 = BonePos(B, RFoot, &FQ[1]);
+	FVector F0 = TrollAt(B, LFoot), F1 = TrollAt(B, RFoot);
+	BonePos(B, LFoot, &FQ[0]); BonePos(B, RFoot, &FQ[1]);
+	// (round 3: the legs are measured on his own mesh's joints (TrollAt), not on the rig file's, which sit up to 30 cm from them at the
+	// knees and ankles: reaching with the rig file's legs is what left his drawn feet 26 cm ahead of his hips. Each ankle goes where it is
+	// in his bind pose from its own hip joint, on the bind pose's floor, the sole flat.)
+	if (!bTrollBind)
+	{
+		FPose R0;
+		R0.Rot = RefRot; R0.Hip = RefPos[Bone[Hips]];
+		for (int32 i = 0; i < B_Count; ++i) TrollBind[i] = TrollAt(R0, i);
+		bTrollBind = TrollComp != nullptr;
+	}
+	const float FW = FMath::Clamp(FeetW, 0.f, 1.f);
+	if (FW > 0.01f)
+	{
+		const int32 Us[2] = { LUp, RUp }, Fs[2] = { LFoot, RFoot };
+		FVector* F[2] = { &F0, &F1 };
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const FVector Want = TrollAt(B, Us[i]) + (TrollBind[Fs[i]] - TrollBind[Us[i]]) + FVector(0.f, FeetCm, 0.f);
+			F[i]->X = FMath::Lerp(F[i]->X, Want.X, FW);
+			F[i]->Y = FMath::Lerp(F[i]->Y, Want.Y, FW);
+			F[i]->Z = FMath::Lerp(F[i]->Z, TrollBind[Fs[i]].Z, FW);
+			FQ[i] = FQuat::Slerp(FQ[i], L.RestRot[Bone[Fs[i]]], FW).GetNormalized();
+		}
+	}
 	{
 		// (never past the legs' reach: a leg pulled straight past it kicks its foot out; MaxStraight of the leg's length at most)
-		const float Leg = float(RefPos[Bone[LLeg]].Size() + RefPos[Bone[LFoot]].Size()) * FMath::Clamp(JeebAnim::TrollIdleStraight(), 0.8f, 0.99f);
-		const FVector Ups[2] = { BonePos(B, LUp), BonePos(B, RUp) }, Fs[2] = { F0, F1 };
+		const float Leg = float(FVector::Dist(TrollBind[LUp], TrollBind[LLeg]) + FVector::Dist(TrollBind[LLeg], TrollBind[LFoot])) * FMath::Clamp(JeebAnim::TrollIdleStraight(), 0.8f, 0.99f);
+		const FVector Ups[2] = { TrollAt(B, LUp), TrollAt(B, RUp) }, Fs[2] = { F0, F1 };
+		float Most = 1000.f;
 		for (int32 i = 0; i < 2; ++i)
 		{
 			const FVector D = Ups[i] - Fs[i];
 			const float H2 = float(D.X * D.X + D.Y * D.Y);
 			const float Room = H2 < Leg * Leg ? FMath::Sqrt(Leg * Leg - H2) - float(D.Z) : 0.f;
-			Up = FMath::Min(Up, FMath::Max(Room, 0.f));
+			Most = FMath::Min(Most, Room);
 		}
+		Up = FW > 0.01f ? FMath::Min(Up, Most) : FMath::Min(Up, FMath::Max(Most, 0.f));   // (with the feet placed, the hips also come down where a leg would not reach)
 	}
-	if (Up > 0.5f)
+	if (Up > 0.5f || FW > 0.01f)
 	{
 		B.Hip.Z += Up;
-		L.ReachTo(B, LUp, LLeg, LFoot, F0, FVector(0.2f, 1.f, 0.f));
-		L.ReachTo(B, RUp, RLeg, RFoot, F1, FVector(-0.2f, 1.f, 0.f));
+		// (the knees bend the way they do in his bind pose)
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const int32 U = i ? RUp : LUp, K = i ? RLeg : LLeg, F = i ? RFoot : LFoot;
+			const FVector Line = (TrollBind[F] - TrollBind[U]).GetSafeNormal(), ToK = TrollBind[K] - TrollBind[U];
+			FVector Hint = ToK - Line * FVector::DotProduct(ToK, Line);
+			if (Hint.SizeSquared() < 1.f) Hint = FVector(0.f, 1.f, 0.f);
+			TrollReach(B, U, K, F, i ? F1 : F0, Hint);
+		}
 		BonePos(B, LFoot, &Q); TurnInMesh(B, LFoot, FQ[0] * Q.Inverse());
 		BonePos(B, RFoot, &Q); TurnInMesh(B, RFoot, FQ[1] * Q.Inverse());
 	}
 	TrollStandTall(B, Lean, W);
+	// (the head over the chest: the neck is turned until the head's joint is as far ahead of the chest's as in the bind pose; the face keeps its way)
+	if (HeadW > 0.01f)
+	{
+		FQuat H0, H1;
+		const FVector Nk = BonePos(B, Neck), Hd = BonePos(B, Head, &H0);
+		const FVector D = Hd - Nk;
+		const float Len = float(D.Size());
+		const float WantY = float(BonePos(B, Spine2).Y + (L.RestPos[Bone[Head]].Y - L.RestPos[Bone[Spine2]].Y) + HeadCm - Nk.Y);
+		FVector Want(D.X, FMath::Clamp(WantY, -0.8f * Len, 0.8f * Len), 0.f);
+		Want.Z = FMath::Sqrt(FMath::Max(Len * Len - float(Want.X * Want.X + Want.Y * Want.Y), 1.f));
+		if (Len > 1.f)
+		{
+			TurnInMesh(B, Neck, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(D / Len, Want.GetSafeNormal()), FMath::Min(HeadW, 1.f)));
+			BonePos(B, Head, &H1);
+			TurnInMesh(B, Head, (H0 * H1.Inverse()).GetNormalized());
+		}
+	}
+	// (the free arm hangs at his side: the wrist a little out from and ahead of the point under the shoulder, the elbow slightly bent and
+	// pointing back, the hand in line with the forearm; it rides the shoulder, so it breathes with him)
+	{
+		float AW = 1.f, Out = 22.f, Fwd = 2.f, Reach = 0.96f;
+		TArray<FString> P;
+		if (CVarTrollIdleArm.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_")) == 4) { AW = FCString::Atof(*P[0]); Out = FCString::Atof(*P[1]); Fwd = FCString::Atof(*P[2]); Reach = FCString::Atof(*P[3]); }
+		AW = FMath::Clamp(AW, 0.f, 1.f);
+		TrollRestArmWant = AW;
+		if (AW > 0.01f)
+		{
+			const float Arm = float(FVector::Dist(TrollBind[LArm], TrollBind[LFore]) + FVector::Dist(TrollBind[LFore], TrollBind[LHand])) * FMath::Clamp(Reach, 0.7f, 0.995f);
+			const FVector Sh = TrollAt(B, LArm), Now = TrollAt(B, LHand);
+			const float Drop = FMath::Sqrt(FMath::Max(Arm * Arm - Out * Out - Fwd * Fwd, 1.f));
+			TrollReach(B, LArm, LFore, LHand, FMath::Lerp(Now, Sh + FVector(Out, Fwd, -Drop), AW), FVector(0.35f, -1.f, 0.f));
+			const int32 h = Bone[LHand];
+			B.Rot[h] = FQuat::Slerp(B.Rot[h], RefRot[h], AW).GetNormalized();
+		}
+	}
+}
+
+// Where one of his joints really is (2026-12-05, round 3): on the troll's own mesh, in our mesh space (+X his left, +Y ahead, +Z up), for
+// a pose that has not been drawn yet. The clip library's troll (FClipLib) has the rig file's joints, which sit up to 30 cm from the drawn
+// mesh's at the knees, ankles and wrists (TrollPose hands the mesh only turns, so each bone keeps the mesh's own length and bend); a foot
+// or hand placed by BonePos lands somewhere else on the troll that is seen. The same sums as TrollPose. No troll mesh: BonePos.
+FVector FKnightAnimator::TrollAt(const FPose& P, int32 E) const
+{
+	const USkinnedAsset* Asset = TrollComp ? TrollComp->GetSkinnedAsset() : nullptr;
+	if (!Asset) return BonePos(P, E);
+	const FReferenceSkeleton& R = Asset->GetRefSkeleton();
+	const int32 M = R.GetNum(), N = Parents.Num();
+	if (TrollFrom.Num() != M || P.Rot.Num() != N) return BonePos(P, E);
+	TArray<FQuat, TInlineAllocator<96>> W;
+	W.SetNum(N);
+	for (int32 b = 0; b < N; ++b) W[b] = Parents[b] >= 0 ? W[Parents[b]] * P.Rot[b] : P.Rot[b];
+	const FQuat QInv = TrollQ.Inverse();
+	TArray<FTransform, TInlineAllocator<64>> CT;
+	CT.SetNum(M);
+	for (int32 m = 0; m < M; ++m)
+	{
+		const int32 p = R.GetParentIndex(m);
+		const FTransform& Ref = R.GetRefBonePose()[m];
+		const int32 b = TrollFrom[m];
+		FQuat Rot = b != INDEX_NONE ? (QInv * (W[b] * L.RestRot[b].Inverse() * TrollRestK[m])).GetNormalized() : (p >= 0 ? CT[p].GetRotation() * Ref.GetRotation() : Ref.GetRotation());
+		if (b != INDEX_NONE && bTrollMirror) Rot = MirQ(Rot);
+		const FVector Pos = (b != INDEX_NONE && b == Bone[Hips]) ? TrollRel.InverseTransformPosition(P.Hip) : (p >= 0 ? CT[p].TransformPosition(Ref.GetLocation()) : Ref.GetLocation());
+		CT[m] = FTransform(Rot, Pos);
+		if (b != INDEX_NONE && b == Bone[E]) return TrollRel.TransformPosition(Pos);
+	}
+	return BonePos(P, E);
+}
+
+// FClipLib::ReachTo on his own mesh's joints (TrollAt): the end joint (ankle, wrist) goes to Target, the middle one bends toward Hint.
+void FKnightAnimator::TrollReach(FPose& P, int32 Upper, int32 Mid, int32 End, const FVector& Target, const FVector& Hint)
+{
+	const FVector S = TrollAt(P, Upper), E = TrollAt(P, Mid), H = TrollAt(P, End);
+	const float A = float(FVector::Dist(S, E)), C = float(FVector::Dist(E, H));
+	if (A < 1.f || C < 1.f) return;
+	const float D = FMath::Clamp(float(FVector::Dist(S, Target)), FMath::Abs(A - C) + 1.f, A + C - 0.5f);
+	const float Now = FMath::Acos(FMath::Clamp(float(FVector::DotProduct((S - E).GetSafeNormal(), (H - E).GetSafeNormal())), -1.f, 1.f));
+	const float Then = FMath::Acos(FMath::Clamp((A * A + C * C - D * D) / (2.f * A * C), -1.f, 1.f));
+	FVector Axis = FVector::CrossProduct(S - E, H - E);
+	if (Axis.Normalize()) TurnInMesh(P, Mid, FQuat(Axis, Then - Now));
+	TurnInMesh(P, Upper, FQuat::FindBetweenNormals((TrollAt(P, End) - S).GetSafeNormal(), (Target - S).GetSafeNormal()));
+	const FVector Line = (Target - S).GetSafeNormal();
+	const FVector ToElbow = TrollAt(P, Mid) - S;
+	const FVector Cur = (ToElbow - Line * FVector::DotProduct(ToElbow, Line)).GetSafeNormal();
+	const FVector Want = (Hint - Line * FVector::DotProduct(Hint, Line)).GetSafeNormal();
+	if (!Cur.IsNearlyZero() && !Want.IsNearlyZero())
+		TurnInMesh(P, Upper, FQuat(Line, FMath::Atan2(float(FVector::DotProduct(FVector::CrossProduct(Cur, Want), Line)), float(FVector::DotProduct(Cur, Want)))));
+}
+
+// (test, jeeb.Test.TrollLog 1) Where his joints are once a second: the pose's (mesh space: ahead Y, up Z) and the drawn troll mesh's own
+// bones (his actor's space: ahead X, up Z), so a pose that looks wrong from the side can be measured instead of guessed at.
+void FKnightAnimator::TrollLogLine(const FInput& In)
+{
+	static double Last = 0.0;
+	const double T = FPlatformTime::Seconds();
+	if (T - Last < 1.0) return;
+	Last = T;
+	const int32 Es[] = { Hips, LUp, LLeg, LFoot, LToe, RUp, RLeg, RFoot, RToe, Spine2, Neck, Head, LArm, LFore, LHand, RArm, RHand };
+	const TCHAR* Ns[] = { TEXT("Hips"), TEXT("LUp"), TEXT("LKnee"), TEXT("LFoot"), TEXT("LToe"), TEXT("RUp"), TEXT("RKnee"), TEXT("RFoot"), TEXT("RToe"), TEXT("Chest"), TEXT("Neck"), TEXT("Head"), TEXT("LSh"), TEXT("LElb"), TEXT("LHand"), TEXT("RSh"), TEXT("RHand") };
+	FString A, M, R, Tr, TrB;
+	const AActor* Owner = TrollComp ? TrollComp->GetOwner() : nullptr;
+	for (int32 i = 0; i < UE_ARRAY_COUNT(Es); ++i)
+	{
+		const FVector P = BonePos(Final, Es[i]);
+		A += FString::Printf(TEXT(" %s %.0f/%.0f/%.0f"), Ns[i], P.X, P.Y, P.Z);
+		const FVector Rp = L.RestPos[Bone[Es[i]]], Tp = TrollAt(Final, Es[i]), Tb = TrollBind[Es[i]];
+		R += FString::Printf(TEXT(" %s %.0f/%.0f/%.0f"), Ns[i], Rp.X, Rp.Y, Rp.Z);
+		Tr += FString::Printf(TEXT(" %s %.0f/%.0f/%.0f"), Ns[i], Tp.X, Tp.Y, Tp.Z);
+		TrB += FString::Printf(TEXT(" %s %.0f/%.0f/%.0f"), Ns[i], Tb.X, Tb.Y, Tb.Z);
+		if (Owner && L.TrollBone.IsValidIndex(Bone[Es[i]]) && !L.TrollBone[Bone[Es[i]]].IsEmpty())
+		{
+			const FVector Wp = Owner->GetActorTransform().InverseTransformPosition(TrollComp->GetBoneLocation(FName(*L.TrollBone[Bone[Es[i]]]), EBoneSpaces::WorldSpace));
+			M += FString::Printf(TEXT(" %s %.0f/%.0f/%.0f"), Ns[i], Wp.X, Wp.Y, Wp.Z);
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("JEEBTROLLLINE pose (left/ahead/up):%s"), *A);
+	UE_LOG(LogTemp, Display, TEXT("JEEBTROLLLINE mesh (ahead/right/up, actor):%s"), *M);
+	UE_LOG(LogTemp, Display, TEXT("JEEBTROLLLINE rigbind (left/ahead/up):%s"), *R);
+	UE_LOG(LogTemp, Display, TEXT("JEEBTROLLLINE true (left/ahead/up):%s"), *Tr);
+	UE_LOG(LogTemp, Display, TEXT("JEEBTROLLLINE truebind (left/ahead/up):%s"), *TrB);
 }
 
 void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
@@ -971,6 +1139,7 @@ void FKnightAnimator::TrollArmsClear(const FInput& In, FPose& B)
 					if (Need.SizeSquared() > Push.SizeSquared()) Push = Need;
 					bElbow |= i == 0;
 				}
+				if (!Side) Push *= 1.f - FMath::Clamp(TrollRestArmW, 0.f, 1.f);   // (at rest his free arm hangs where TrollIdleTall measured it on his own mesh; this pass measures the rig file's arm, which pushed it out and back)
 				if (Push.IsNearlyZero(0.5f)) break;
 				// (an elbow inside: the hand goes out half as far and the elbow is bent out to his side)
 				L.ReachTo(B, Up, Md, Hd, Wrist + Push * (bElbow ? 0.5f : 1.f), FVector(Out * 1.f, -0.3f, -0.5f).GetSafeNormal());

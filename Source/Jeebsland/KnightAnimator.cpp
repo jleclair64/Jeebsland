@@ -762,7 +762,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 {
 	if (!L.bReady) return;
 	CurFeet = Feet; CurYaw = ActorYaw;
-	TrollCarryW = FMath::FInterpTo(TrollCarryW, TrollCarryWant, Dt, 10.f); TrollCarryWant = 0.f;   // (last frame's carry; TrollClubCarry sets it again)   // (the climb's scripted moves measure the capsule's travel)
+	TrollCarryW = FMath::FInterpTo(TrollCarryW, TrollCarryWant, Dt, 10.f); TrollCarryWant = 0.f; TrollRestArmW = FMath::FInterpTo(TrollRestArmW, TrollRestArmWant, Dt, 10.f); TrollRestArmWant = 0.f;   // (last frame's carry; TrollClubCarry sets it again)   // (the climb's scripted moves measure the capsule's travel)
 	for (int32 p = 0; p < JeebAnim::Piece_Count; ++p)
 		if (WornTiers[p] >= 0)
 		{
@@ -881,6 +881,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 			if (Comp->bCastInsetShadow != bInset) { Comp->SetCastInsetShadow(bInset); Comp->bLightAttachmentsAsGroup = bInset; Comp->MarkRenderStateDirty(); }
 		}
 		if (TrollComp && (TrollComp->WasRecentlyRendered(0.25f) || In.bShotLog)) TrollPose();
+		if (TrollComp && L.bTroll && JeebAnim::TrollLogOn()) TrollLogLine(In);
 	}
 
 	// A check for the logs (test pictures only): the biggest jump of any bone between two frames: pops show here before they show in a picture

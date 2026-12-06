@@ -393,7 +393,7 @@ namespace
 
 	void PlaceInside(JeebCaves::FCave& C, int32 Index)
 	{
-		C.Crystals.Reset(); C.Lights.Reset(); C.Torches.Reset();
+		C.Crystals.Reset(); C.Lights.Reset(); C.Torches.Reset(); C.Fills.Reset();
 		if (C.bBoss)
 		{
 			// wall torches (SM_TorchWall: its back plate at its origin, standing out along +Y, the flame about 1 m up), 2.3 m over the floor:
@@ -440,7 +440,11 @@ namespace
 			{
 				const float A = C.St[i].A;
 				const bool bDark = A > 3000.f && FMath::Sin(A / 5300.f + GPlan.Seed * 0.7f) > 0.5f;
-				if (A >= 600.f && A < Lp && !InRoom(A) && !bDark && FMath::Fmod(A, 1100.f) < JeebCaves::Step) { Torch(i, bLeft); bLeft = !bLeft; }
+				// (2026-12-05 playtest #4: the dark stretches went near-black at 51, 325 and 376 m. They keep a torch every 22 m instead of
+				// none, and a dim cool fill hangs under the roof halfway between every two torch spots, so no stretch is black and the torches'
+				// orange has a cool side to it. The fills cast no shadows and reach 9 m; only those within 40 m of the camera are lit.)
+				if (A >= 600.f && A < Lp && !InRoom(A) && FMath::Fmod(A, bDark ? 2200.f : 1100.f) < JeebCaves::Step) { Torch(i, bLeft); bLeft = !bLeft; }
+				if (A >= 1100.f && A < Lp - 300.f && FMath::Fmod(A + 550.f, 1100.f) < JeebCaves::Step) C.Fills.Add(FVector(C.St[i].P.X, C.St[i].P.Y, C.St[i].Floor + 0.72f * C.St[i].Height));
 				if (A >= Lp + 550.f && A <= Lp + 2950.f && FMath::Fmod(A - Lp - 550.f, 600.f) < JeebCaves::Step) { Torch(i, true); Torch(i, false); }
 			}
 			auto StationAt = [&](float A) { int32 Bi = 0; for (int32 i = 0; i < C.St.Num(); ++i) if (FMath::Abs(C.St[i].A - A) < FMath::Abs(C.St[Bi].A - A)) Bi = i; return Bi; };
@@ -544,6 +548,24 @@ namespace
 				const FVector2D Q = FVector2D(C.Arena) + Off * Rr;
 				if (FVector2D::DotProduct(Off, C.ArenaD) < -0.7f) continue;   // (the doorway stays clear)
 				Add(k % 3 == 0 ? Ribs : k % 3 == 1 ? Bones : Skull, FVector(Q.X, Q.Y, C.Arena.Z - 3.f), R.FRandRange(0.f, 360.f), R.FRandRange(1.1f, 1.6f));
+			}
+			// (2026-12-05 playtest #7: the mouth stood on the grass as a bare slab. Mossy boulders, half sunk, gather at its feet on both
+			// sides, biggest against the frame, smaller ones out where the apron ends, so the opening grows out of a rocky bank. Their own
+			// stream: the props above stay where they were. The middle 2 x HalfW stays clear for the troll-sized way in.)
+			{
+				FRandomStream RB(9700 + GPlan.Seed);
+				const TCHAR* Boulder = TEXT("/Game/TownDecor/SM_BoulderMossy.SM_BoulderMossy");
+				const JeebCaves::FStation& S0 = C.St[0];
+				const FVector2D L0 = S0.Lat();
+				for (int32 Sd = -1; Sd <= 1; Sd += 2)
+					for (int32 n = 0; n < 4; ++n)
+					{
+						const float Lat = Sd * (S0.HalfW + (n == 3 ? 40.f : 170.f + 150.f * n) + RB.FRandRange(-40.f, 40.f));
+						const float Out = n == 3 ? RB.FRandRange(380.f, 450.f) : 60.f + 160.f * n + RB.FRandRange(0.f, 90.f);
+						const float Sc = n == 3 ? RB.FRandRange(0.55f, 0.8f) : RB.FRandRange(1.5f, 1.9f) - 0.35f * n;
+						const FVector2D Q = C.Mouth + L0 * Lat - C.D * Out;
+						Add(Boulder, FVector(Q.X, Q.Y, H(Q) - 35.f * Sc), RB.FRandRange(0.f, 360.f), Sc, true, RB.FRandRange(-8.f, 8.f), RB.FRandRange(-8.f, 8.f));
+					}
 			}
 			return;
 		}
@@ -929,9 +951,12 @@ void JeebCaves::BuildShells(AActor* Owner, UMaterialInterface* Mat, bool bServer
 				const float Sc = Cross(Pp, Pz);
 				const FVector Su(Pp.X + C.D.X * (Sc - Lu), Pp.Y + C.D.Y * (Sc - Lu), Pz);
 				// the floor's rim: forward over the ground in front, just over it, then down into it
-				const FVector2D Dir2 = -C.D + L0 * (FMath::Sign(Xk) * 0.25f * FMath::Abs(Xk) / FMath::Max(S0.HalfW, 1.f));
+				const FVector2D Dir2 = -C.D + L0 * (FMath::Sign(Xk) * 0.15f * FMath::Abs(Xk) / FMath::Max(S0.HalfW, 1.f));
 				const FVector2D Fxy = Rxy + Dir2 * T;
-				const float Lf = T <= 100.f ? FMath::Lerp(Lf0, 4.f, Sm(0.f, 100.f, T)) : (T <= HoodCover ? 4.f : FMath::Lerp(4.f, -60.f, Sm(HoodCover, HoodEnd, T)));
+				// (2026-12-05 playtest #7: the floor's apron ran 5 m out as a long pale triangle ending hard on the grass. It now spreads less to the
+				// sides and sinks from 3 m out (it must still cover the cut ground cells, up to about 2.8 m out), and takes the ground's own colour
+				// from 0.6 m out, so it reads as trodden ground running into the mouth, not a slab)
+				const float Lf = T <= 100.f ? FMath::Lerp(Lf0, 4.f, Sm(0.f, 100.f, T)) : (T <= 300.f ? 4.f : FMath::Lerp(4.f, -70.f, Sm(300.f, 430.f, T)));
 				const FVector Sf(Fxy.X, Fxy.Y, H(Fxy) + Lf);
 				FVector Q = FMath::Lerp(Sf, Su, W);
 				// (a little lumpiness on the frame's face, none at its rim)
@@ -939,7 +964,7 @@ void JeebCaves::BuildShells(AActor* Owner, UMaterialInterface* Mat, bool bServer
 				const int32 Row = NH - j;
 				V[Row * RingN + k] = Q;
 				// (2026-11-26: the frame's outer part takes the slope's own grass and stone, so it reads as the hill folding in, not a stone dome)
-				const float Gb = C.bSea ? 0.f : Sm(150.f, HoodEnd * 0.8f, T);
+				const float Gb = C.bSea ? 0.f : Sm(FMath::Lerp(60.f, 150.f, W), FMath::Lerp(260.f, HoodEnd * 0.8f, W), T);
 				Col[Row * RingN + k] = Gb > 0.f ? FMath::Lerp(FLinearColor(0.f, 1.f, 0.f, 0.f), JeebGround::At(Q.X, Q.Y, Q.Z, JeebGround::Upness(Q.X, Q.Y)).Color(), Gb) : FLinearColor(0.f, 1.f, 0.f, 0.f);
 			}
 		}
@@ -1097,8 +1122,27 @@ void ACaves::BeginPlay()
 			L->SetSourceRadius(20.f);
 			L->SetVisibility(false);
 			L->RegisterComponent();
-			Lamps.Add(L); LampCave.Add(c); LampBase.Add(1.f); LampScale.Add(C.bBoss ? 1.7f : 1.f); LampAt.Add(At);
-			if (C.bBoss) L->SetLightColor(FLinearColor(1.f, 0.58f, 0.27f));
+			Lamps.Add(L); LampCave.Add(c); LampBase.Add(1.f); LampScale.Add(C.bBoss ? 1.5f : 1.f); LampAt.Add(At);
+			// (2026-12-05 playtest #4: next to the torches the walls blew out white and flat orange: a warmer-white flame colour, a softer,
+			// larger source and less light (Tick), reach 16.5 m instead of 18.7)
+			if (C.bBoss) { L->SetLightColor(FLinearColor(1.f, 0.7f, 0.45f)); L->SetSourceRadius(45.f); L->SetSoftSourceRadius(30.f); }
+		}
+		// (the long Trollmaw's cool fills: scale 0.9 marks them in Tick, about a third of a crystal light's strength)
+		for (const FVector& At : C.Fills)
+		{
+			UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+			L->SetupAttachment(RootComponent);
+			L->SetWorldLocation(At);
+			L->SetIntensityUnits(ELightUnits::Lumens);
+			L->SetIntensity(CVarCaveLight.GetValueOnGameThread() * 0.35f);
+			L->SetAttenuationRadius(CVarCaveReach.GetValueOnGameThread() * 0.9f);
+			L->SetLightColor(FLinearColor(0.62f, 0.74f, 1.f));
+			L->SetCastShadows(false);
+			L->SetLightingChannels(false, true, false);
+			L->SetSourceRadius(80.f);
+			L->SetVisibility(false);
+			L->RegisterComponent();
+			Lamps.Add(L); LampCave.Add(c); LampBase.Add(1.f); LampScale.Add(0.9f); LampAt.Add(At);
 		}
 		if (C.Torches.Num() > 0)
 		{
@@ -1185,7 +1229,8 @@ void ACaves::Tick(float Dt)
 		if (L->IsVisible() != bOn) L->SetVisibility(bOn);
 		if (!bOn) continue;
 		const bool bTorch = LampScale.IsValidIndex(i) && LampScale[i] > 1.01f;   // (the boss cave's torches: brighter, and a soft flicker)
-		const float Want = bTorch ? Lm * 2.6f * (1.f + 0.07f * FMath::Sin(Pulse * 7.3f + i * 2.1f) + 0.05f * FMath::Sin(Pulse * 12.7f + i * 0.7f)) : Lm * (1.f + 0.06f * FMath::Sin(Pulse * 0.9f + i * 1.7f));   // (a slow breath, never a flicker)
+		const bool bFill = LampScale.IsValidIndex(i) && LampScale[i] < 0.99f;   // (the long Trollmaw's cool fills: dim and steady)
+		const float Want = bFill ? Lm * 0.35f : bTorch ? Lm * 1.75f * (1.f + 0.07f * FMath::Sin(Pulse * 7.3f + i * 2.1f) + 0.05f * FMath::Sin(Pulse * 12.7f + i * 0.7f)) : Lm * (1.f + 0.06f * FMath::Sin(Pulse * 0.9f + i * 1.7f));   // (a slow breath, never a flicker)
 		if (FMath::Abs(L->Intensity - Want) > Lm * 0.01f) L->SetIntensity(Want);
 	}
 	// (people take the cave lights too: every pawn's parts on channel 1 as well, looked over once a second; outside no light uses it)

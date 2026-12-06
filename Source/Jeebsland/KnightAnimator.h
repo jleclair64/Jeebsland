@@ -210,6 +210,7 @@ namespace JeebAnim
 	};
 	float TrollCarrySlide();   // cm the carried club slides head-ward at ease (jeeb.Troll.CarrySlide)
 	float TrollIdleStraight();   // the troll at rest: how straight his legs may get (jeeb.Troll.IdleStraight)
+	bool TrollLogOn();          // test: jeeb.Test.TrollLog
 	bool TrollClipsOn();   // the troll plays his own Mixamo clips (jeeb.Troll.Clips, 2026-12-05; KnightAnimatorTroll.cpp)
 }
 
@@ -377,6 +378,11 @@ private:
 	float TrollSackW = 0.f;    // how far the sack's carrying arm is on (eased; 2026-11-24)
 	float TrollStrideDrop = 0.f;
 	float TrollCarryWant = 0.f, TrollCarryW = 0.f;   // the club carried at ease: how far the carry's slide along the club is in (eased, RightGripWorld)
+	void TrollLogLine(const FInput& In);   // test: jeeb.Test.TrollLog
+	FVector TrollAt(const FPose& P, int32 E) const;   // where joint E is on the troll's own drawn mesh for pose P (our mesh space); the rig file's joints (BonePos) sit elsewhere
+	void TrollReach(FPose& P, int32 Upper, int32 Mid, int32 End, const FVector& Target, const FVector& Hint);   // ReachTo on the mesh's own joints
+	float TrollRestArmWant = 0.f, TrollRestArmW = 0.f;   // the free arm hung at rest (eased): TrollArmsClear leaves it where the rest pose put it
+	FVector TrollBind[JeebAnim::B_Count]; bool bTrollBind = false;   // his mesh's joints at the bind pose (TrollAt), measured once
 	void TrollIdleTall(FPose& B, const FClip& Clip);   // the mutant idle stood up: hips raised, knees straightened, chest up (2026-12-05)   // cm his hips are sunk for the long stride (eased)
 	FVector TrollPlantPrev = FVector::ZeroVector; int32 TrollPlantFoot = -1; float TrollSlideSum = 0.f, TrollSlideT = 0.f; int32 TrollSlideN = 0;   // (the foot-slide log)
 	uint8 TrollThrowMode = 0; float TrollThrowT = 0.f, TrollThrowC = 0.f;   // the wind-up or throw being shown, kept while its pose fades out (2026-11-24)
