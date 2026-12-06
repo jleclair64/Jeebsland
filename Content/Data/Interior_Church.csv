@@ -35,8 +35,8 @@ ROOM,-455,-315,0,,,,495,230,270
 /Game/Interior/Trestle/SM_Int_Trestle,-415.4,-50,3,-90,0,0,1,1,1,1,0
 /Game/Interior/Candelabra/SM_Int_Candelabra,-415.4,-105,80.4,0,0,0,1,1,1,0,0,170,360
 /Game/Interior/Candelabra/SM_Int_Candelabra,-415.4,5,80.4,0,0,0,1,1,1,0,0,170,360
-/Game/Interior/Scroll/SM_Int_Scroll,-415.4,-50,80.1,0,0,0,1,1,1,0,0
-/Game/Interior/Tapestry/SM_Int_Tapestry,-446.1,-50,108,-90,0,0,1,1,1,0,0
+/Game/Interior/BookStack/SM_Int_BookStack,-415.4,-50,80.4,0,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerKnot,-452.4,-50,257.5,-90,0,0,1,1,1,0,0
 /Game/TownDecor/SM_CandleCageTall,-400.1,-190.1,3.1,0,0,0,1,1,1,0,0,120,300
 /Game/TownDecor/SM_CandleCageTall,-400.1,90,3.1,0,0,0,1,1,1,0,0,120,300
 /Game/Interior/FlowerPot/SM_Int_FlowerPot,-420,-250,3,0,0,0,1,1,1,0,0

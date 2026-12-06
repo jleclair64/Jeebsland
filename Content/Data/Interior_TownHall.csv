@@ -54,7 +54,6 @@ FIRE,-300,-50,88,,,,,,,0,0,320,800
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-162,-60,3,-90,0,0,1,1,1,1,0
 /Game/Interior/Candelabra/SM_Int_Candelabra,0,-60,86.3,0,0,0,1,1,1,0,0,150,330
 /Game/Interior/Candelabra/SM_Int_Candelabra,200,-60,86.3,0,0,0,1,1,1,0,0,150,330
-/Game/Interior/Scroll/SM_Int_Scroll,60,-50,86,80,0,0,1,1,1,0,0
 /Game/Interior/BookStack/SM_Int_BookStack,120,-75,86.3,0,0,0,1,1,1,0,0
 /Game/Interior/Tankard/SM_Int_Tankard,160,-40,86.3,0,0,0,1,1,1,0,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,-20,-60,265,0,0,0,0.45,0.45,0.45,0,0,240,650
