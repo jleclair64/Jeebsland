@@ -543,3 +543,6 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON (online, 2026-12-05): a blocking collision on a replicated, server-moved actor must not sit in clients' predicted movement paths unless it uses the server's position; keep it server-only or test for zero corrections. Never share one test copy between agents that kill Unreal by copy path.
 
 - Knockdowns and falls (2026-12-06): film them from a fixed side camera covering fall, landing and get-up, never the chase camera.
+
+- Rooms (2026-12-06): rug colours from a fixed jewel palette tested against the wood; anything in the air needs a visible support; reserve window and door rectangles before wall decor; re-shoot old room types when the style changes; clip what's seen through windows to the glass.
+- Capture harness (2026-12-06): prove the subject moves and stays in frame; put a ground marker in foot-slide films.
