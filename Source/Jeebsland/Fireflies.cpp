@@ -1,4 +1,5 @@
 #include "Fireflies.h"
+#include "JeebTuning.h"
 #include "Terrain.h"
 #include "WorldMap.h"
 #include "GroundMask.h"
@@ -40,7 +41,7 @@ void AFireflies::BeginPlay()
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Mat, this);
 		M->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.75f, 1.0f, 0.25f));   // a yellow-green glow
-		M->SetScalarParameterValue(TEXT("Intensity"), 12.f);
+		M->SetScalarParameterValue(TEXT("Intensity"), JeebTune::V().FireflyGlow);   // (2026-12-06, owner: 50% dimmer; was 12)
 		Bugs->SetMaterial(0, M);
 	}
 	else UE_LOG(LogTemp, Warning, TEXT("M_Flame is missing: run Tools/BuildMaterials.ps1. Fireflies will not glow."));
@@ -73,26 +74,37 @@ void AFireflies::WorkOutCell(int32 I, int32 J)
 	FRandomStream R(int32(HashCombine(GetTypeHash(I * 7919 + 13), GetTypeHash(J * 104729 + 5))) ^ 0x1F1E);
 	const float Dens = CVarFireflyDensity.GetValueOnGameThread();
 	const float X0 = I * CellSize, Y0 = J * CellSize;
-	const float Wood = JeebTerrain::WoodsDensity(X0 + CellSize * 0.5f, Y0 + CellSize * 0.5f);
-	// open meadow holds about one in two squares, the woods more (up to about three in four, and sometimes two)
-	const float Chance = (0.42f + 0.40f * FMath::Clamp((Wood - 0.4f) / 0.4f, 0.f, 1.f)) * Dens;
-	const int32 Want = (R.FRand() < Chance ? 1 : 0) + (R.FRand() < Chance * 0.25f ? 1 : 0);
-	for (int32 n = 0; n < Want; ++n)
-		for (int32 Try = 0; Try < 4; ++Try)
-		{
-			const float X = X0 + R.FRand() * CellSize, Y = Y0 + R.FRand() * CellSize;
-			float Z;
-			if (!GoodGround(X, Y, Z)) continue;
-			FBug B;
-			B.Rise = R.FRandRange(70.f, 240.f);
-			B.Home = FVector(X, Y, Z);
-			B.Phase = R.FRandRange(0.f, 2.f * PI);
-			B.Rate = R.FRandRange(0.18f, 0.42f);
-			B.Blink = R.FRandRange(1.f, 4.f);   // (seconds dark between flashes)
-			B.Radius = R.FRandRange(60.f, 170.f);
-			List.Add(B);
-			break;
-		}
+	// the clump's heart: anywhere in the middle 70% of the square (so it never spills into a neighbour), from the fixed hash, on good ground
+	float Cx = 0.f, Cy = 0.f, Cz = 0.f;
+	const float Roll = R.FRand();
+	bool bFound = false;
+	for (int32 Try = 0; Try < 6 && !bFound; ++Try)
+	{
+		Cx = X0 + CellSize * R.FRandRange(0.15f, 0.85f); Cy = Y0 + CellSize * R.FRandRange(0.15f, 0.85f);
+		bFound = GoodGround(Cx, Cy, Cz);
+	}
+	if (!bFound) return;
+	const float Wood = JeebTerrain::WoodsDensity(Cx, Cy);
+	// a clump in about one square in three over open fields, more than one in two in the woods
+	const float Chance = (0.30f + 0.32f * FMath::Clamp((Wood - 0.3f) / 0.5f, 0.f, 1.f)) * Dens * JeebTune::V().FireflyClumpChance;
+	if (Roll >= Chance) return;
+	const float Spread = R.FRandRange(800.f, 1800.f);   // cm: how wide this clump sits
+	const int32 Count = FMath::RoundToInt(R.FRandRange(50.f, 110.f) * FMath::Min(Dens, 3.f));
+	for (int32 n = 0; n < Count; ++n)
+	{
+		const float Ang = R.FRandRange(0.f, 2.f * PI), Rad = Spread * FMath::Sqrt(R.FRand());
+		const float X = Cx + FMath::Cos(Ang) * Rad, Y = Cy + FMath::Sin(Ang) * Rad;
+		float Z;
+		if (!GoodGround(X, Y, Z)) continue;
+		FBug B;
+		B.Rise = R.FRandRange(70.f, 260.f);
+		B.Home = FVector(X, Y, Z);
+		B.Phase = R.FRandRange(0.f, 2.f * PI);
+		B.Rate = R.FRandRange(0.18f, 0.42f);
+		B.Blink = R.FRandRange(0.8f, 4.f);   // (seconds dark between flashes)
+		B.Radius = R.FRandRange(40.f, 130.f);
+		List.Add(B);
+	}
 }
 
 void AFireflies::Tick(float DeltaSeconds)
@@ -115,7 +127,7 @@ void AFireflies::Tick(float DeltaSeconds)
 	// the squares round the player (a few new ones a frame at most), and forget the far ones
 	const int32 I0 = FMath::FloorToInt((Pl.X - Reach) / CellSize), I1 = FMath::FloorToInt((Pl.X + Reach) / CellSize);
 	const int32 J0 = FMath::FloorToInt((Pl.Y - Reach) / CellSize), J1 = FMath::FloorToInt((Pl.Y + Reach) / CellSize);
-	int32 Budget = Cells.Num() == 0 ? 400 : 6;
+	int32 Budget = 2;   // (a clump is up to 110 ground checks: two squares a frame at most)
 	for (int32 i = I0; i <= I1 && Budget > 0; ++i)
 		for (int32 j = J0; j <= J1 && Budget > 0; ++j)
 			if (!Cells.Contains((int64(i) << 32) ^ int64(uint32(j)))) { WorkOutCell(i, j); --Budget; }
@@ -130,7 +142,7 @@ void AFireflies::Tick(float DeltaSeconds)
 		}
 	}
 
-	// draw the fireflies within reach; the ones near its edge fade out with distance
+	// draw the lit fireflies within reach (a dark one takes no instance); the ones near its edge fade out with distance
 	const float T = GetWorld()->GetTimeSeconds();
 	const float Size0 = 0.11f * CVarFireflySize.GetValueOnGameThread();
 	int32 Used = 0;
@@ -143,18 +155,18 @@ void AFireflies::Tick(float DeltaSeconds)
 			for (const FBug& B : *L)
 			{
 				const uint32 Id = HashCombine(GetTypeHash(i * 7919 + j), GetTypeHash(Idx++)) | 1u;
+				// (2026-12-05, owner: "flicker on and off like actual lightning bugs") a glow of half a second, then dark for a while, each bug on its own beat
+				const float Glow = 0.5f, Cycle = Glow + B.Blink;
+				const float Tc = FMath::Fmod(T + B.Phase * Cycle, Cycle);
+				if (Tc >= Glow) continue;
 				if (Used >= MaxBugs) break;
 				const float D = FVector2D::Distance(FVector2D(B.Home), FVector2D(Pl));
 				if (D > Reach) continue;
 				const float Near = 1.f - FMath::Clamp((D - Reach * 0.6f) / (Reach * 0.4f), 0.f, 1.f);
 				const float A = T * B.Rate + B.Phase;
-				const float Px = B.Home.X + FMath::Cos(A) * B.Radius, Py = B.Home.Y + FMath::Sin(A * 1.3f) * B.Radius;
-				const FVector Pos(Px, Py, FMath::Max(JeebTerrain::DrawnHeight(Px, Py), B.Home.Z) + B.Rise + 30.f * FMath::Sin(A * 0.9f + B.Phase));
-				// (2026-12-05, owner: "flicker on and off like actual lightning bugs, not lit constantly") a glow of half a second, then dark for 1 to 4 s, each bug on its own beat
-				const float Glow = 0.5f, Cycle = Glow + B.Blink;
-				const float Tc = FMath::Fmod(T + B.Phase * Cycle, Cycle);
-				const float Pulse = Tc < Glow ? FMath::Square(FMath::Sin(PI * Tc / Glow)) : 0.f;
-				const float Size = Size0 * (1.f + D / 1000.f) * Fade * Near * Pulse;   // (bigger with distance, so far ones still read as a glow; dark = gone)
+				const FVector Pos(B.Home.X + FMath::Cos(A) * B.Radius, B.Home.Y + FMath::Sin(A * 1.3f) * B.Radius, B.Home.Z + B.Rise + 30.f * FMath::Sin(A * 0.9f + B.Phase));
+				const float Pulse = FMath::Square(FMath::Sin(PI * Tc / Glow));
+				const float Size = Size0 * (1.f + D / 1000.f) * Fade * Near * Pulse;   // (bigger with distance, so far ones still read as a glow)
 				const FTransform Cur = FTransform(FQuat::Identity, Pos, FVector(FMath::Max(Size, 0.001f)));
 				PrevT[Used] = (SlotId[Used] == Id) ? NowT[Used] : Cur;
 				SlotId[Used] = Id;
@@ -164,6 +176,18 @@ void AFireflies::Tick(float DeltaSeconds)
 	for (int32 k = Used; k < MaxBugs; ++k) { PrevT[k] = NowT[k] = FTransform(FQuat::Identity, FVector(0, 0, -9000.f), FVector(0.001f)); SlotId[k] = 0; }
 	Bugs->BatchUpdateInstancesTransforms(0, NowT, PrevT, true, false, true);
 #if !UE_BUILD_SHIPPING
-	static float LogT = 0.f; LogT += DeltaSeconds; if (LogT > 4.f && FParse::Param(FCommandLine::Get(), TEXT("JeebShot"))) { LogT = 0.f; UE_LOG(LogTemp, Log, TEXT("JEEBFIREFLY %d drawn, fade %.2f, %d squares worked out, player %.0f %.0f"), Used, Fade, Cells.Num(), Pl.X, Pl.Y); }
+	static float LogT = 0.f; LogT += DeltaSeconds;
+	if (LogT > 4.f && FParse::Param(FCommandLine::Get(), TEXT("JeebShot")))
+	{
+		LogT = 0.f; int32 Total = 0, Clumps = 0; float BestD = 1e12f; FVector2D Best(0, 0);
+		for (const TPair<int64, TArray<FBug>>& KV : Cells)
+		{
+			if (KV.Value.Num() == 0) continue;
+			FVector2D C(0, 0); for (const FBug& B : KV.Value) C += FVector2D(B.Home); C /= KV.Value.Num();
+			Total += KV.Value.Num(); ++Clumps;
+			const float D = FVector2D::DistSquared(C, FVector2D(Pl)); if (D < BestD) { BestD = D; Best = C; }
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBFIREFLY %d drawn, fade %.2f, %d squares worked out, %d clumps holding %d bugs, nearest clump heart %.0f %.0f, player %.0f %.0f"), Used, Fade, Cells.Num(), Clumps, Total, Best.X, Best.Y, Pl.X, Pl.Y);
+	}
 #endif
 }

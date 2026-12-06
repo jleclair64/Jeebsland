@@ -1,4 +1,5 @@
 #include "Caves.h"
+#include "JeebTuning.h"
 #include "DeepCaves.h"
 #include "Terrain.h"
 #include "WorldMap.h"
@@ -12,6 +13,7 @@
 #include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "GameFramework/GameStateBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
@@ -37,7 +39,7 @@ namespace
 	TAutoConsoleVariable<float> CVarCaveSky(TEXT("jeeb.Cave.Sky"), 0.08f, TEXT("Caves: the share of the sky light kept with the camera all the way inside (1 none taken; the rock has no sky light of its own inside either way)."));
 	TAutoConsoleVariable<float> CVarCaveExposure(TEXT("jeeb.Cave.Exposure"), 0.4f, TEXT("Caves: stops of exposure added with the camera all the way inside (0: as dark as it really is)."));
 	TAutoConsoleVariable<float> CVarCaveGlow(TEXT("jeeb.Cave.Glow"), 2.5f, TEXT("Caves: the crystals' own glow (M_CaveCrystal Glow)."));
-	TAutoConsoleVariable<float> CVarCaveLight(TEXT("jeeb.Cave.Light"), 450.f, TEXT("Caves: each crystal light's strength (lumens)."));
+	TAutoConsoleVariable<float> CVarCaveLight(TEXT("jeeb.Cave.Light"), 225.f, TEXT("Caves: each light's mean strength (lumens; 450 until 2026-12-06, owner: 50% less)."));
 	TAutoConsoleVariable<float> CVarCaveReach(TEXT("jeeb.Cave.Reach"), 1100.f, TEXT("Caves: each crystal light's reach (cm)."));
 	TAutoConsoleVariable<int32> CVarCaveChannel(TEXT("jeeb.Cave.Channel"), 1, TEXT("Caves: 1 the crystal lights light only the cave shells, crystals, ore rocks and people (lighting channel 1), so they cannot shine through the rock onto the hillside; 0 everything."));
 	TAutoConsoleVariable<int32> CVarCaveShadows(TEXT("jeeb.Cave.Shadows"), 0, TEXT("Caves: crystal lights casting shadows: 0 none, 1 one per cave, 2 all (each costs the scene drawn six times)."));
@@ -1059,6 +1061,21 @@ void JeebCaves::BuildShells(AActor* Owner, UMaterialInterface* Mat, bool bServer
 float JeebCaves::SkyKeep() { return FMath::Clamp(CVarCaveSky.GetValueOnGameThread(), 0.f, 1.f); }
 float JeebCaves::ExposureLift() { return CVarCaveExposure.GetValueOnGameThread(); }
 
+// (2026-12-06, owner: "make the lights flicker as if it was firelight from the torch") one shared curve, no per-light Tick: the caves' and the Deeps' existing Tick steps it at 24 Hz
+// and sets each lit light from it. Slow sways, quicker flutters and a random gust at 9 Hz, each light on its own phase. The time is the server's clock, so it matches on every machine.
+float JeebCaves::FireFlicker(double Seconds, float Phase)
+{
+	const double Tq = FMath::FloorToDouble(Seconds * 24.0) / 24.0;
+	auto H = [](int32 N) { uint32 X = uint32(N) * 747796405u + 2891336453u; X = ((X >> ((X >> 28u) + 4u)) ^ X) * 277803737u; return float((X >> 22u) ^ X) / 4294967295.f; };
+	const double G = Tq * 9.0 + Phase * 3.1;
+	const int32 G0 = int32(FMath::FloorToDouble(G));
+	const float F = float(G - G0), S = F * F * (3.f - 2.f * F);
+	const float Gust = FMath::Lerp(H(G0), H(G0 + 1), S) - 0.5f;   // -0.5 to 0.5
+	const float T = float(Tq);
+	const float Sway = 0.5f * FMath::Sin(T * 5.3f + Phase) + 0.3f * FMath::Sin(T * 11.7f + Phase * 2.3f) + 0.2f * FMath::Sin(T * 19.1f + Phase * 0.7f);
+	return 1.f + FMath::Clamp(JeebTune::V().CaveFlicker, 0.f, 3.f) * (0.12f * Sway + 0.3f * Gust);
+}
+
 // ------------------------------------------------------------------------------------------------ the crystals and their lights
 float ACaves::CameraInside = 0.f;
 
@@ -1215,6 +1232,7 @@ void ACaves::Tick(float Dt)
 	const TArray<JeebCaves::FCave>& All = JeebCaves::All();
 	const float Near = CVarCaveNear.GetValueOnGameThread();
 	Pulse += Dt;
+	const double FireT = GetWorld()->GetGameState() ? GetWorld()->GetGameState()->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 	TArray<bool> On; On.Init(false, All.Num());
 	for (int32 c = 0; c < All.Num(); ++c)
 	{
@@ -1248,10 +1266,22 @@ void ACaves::Tick(float Dt)
 		if (!bOn) continue;
 		const bool bTorch = LampScale.IsValidIndex(i) && LampScale[i] > 1.01f;   // (the boss cave's torches: brighter, and a soft flicker)
 		const bool bFill = LampScale.IsValidIndex(i) && LampScale[i] < 0.99f;   // (the long Trollmaw's cool fills: dim and steady)
-		const float Want = bFill ? Lm * 0.35f : bTorch ? Lm * 1.75f * (1.f + 0.07f * FMath::Sin(Pulse * 7.3f + i * 2.1f) + 0.05f * FMath::Sin(Pulse * 12.7f + i * 0.7f)) : Lm * (1.f + 0.06f * FMath::Sin(Pulse * 0.9f + i * 1.7f));   // (a slow breath, never a flicker)
-		if (FMath::Abs(L->Intensity - Want) > Lm * 0.01f) L->SetIntensity(Want);
+		const float Fire = JeebCaves::FireFlicker(FireT, i * 2.1f);   // (2026-12-06, owner: all cave lights flicker like torchlight; the cool fills of the long Trollmaw too, a little less)
+		const float Want = bFill ? Lm * 0.35f * (1.f + 0.5f * (Fire - 1.f)) : bTorch ? Lm * 1.75f * Fire : Lm * Fire;
+		if (FMath::Abs(L->Intensity - Want) > Lm * 0.004f) L->SetIntensity(Want);
 	}
 	// (people take the cave lights too: every pawn's parts on channel 1 as well, looked over once a second; outside no light uses it)
+#if !UE_BUILD_SHIPPING
+	{
+		static float LogT = 0.f; LogT += Dt;
+		if (LogT > 1.f && FParse::Param(FCommandLine::Get(), TEXT("JeebShot")))
+		{
+			LogT = 0.f; int32 Lit = 0; double Sum = 0.0; float Mx = 0.f;
+			for (UPointLightComponent* L : Lamps) if (L && L->IsVisible()) { ++Lit; Sum += L->Intensity; Mx = FMath::Max(Mx, L->Intensity); }
+			UE_LOG(LogTemp, Log, TEXT("JEEBCAVELIGHT %d lit, mean %.0f lm, max %.0f, inside %.2f, exposure bias %.2f"), Lit, Lit ? Sum / Lit : 0.0, Mx, CameraInside, Pc->PlayerCameraManager->GetCameraCacheView().PostProcessSettings.AutoExposureBias);
+		}
+	}
+#endif
 	PawnCheck -= Dt;
 	if (PawnCheck <= 0.f)
 	{
