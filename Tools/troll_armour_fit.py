@@ -69,7 +69,8 @@ PIECES = [
 if os.environ.get("TK_V2") == "1":
     os.environ.setdefault("TK_UNDER_TOP", "1.97"); _T = ["Spine", "Spine01", "Spine02", "neck", "RightShoulder"]
     PIECES = [PIECES[0],
-        dict(name="Chest", file="chest", keep=True, clear=0.010, poseclear=(0.010, 0.05, ["Hips"] + _T), poseonly=(lambda co: co.y > -0.05), allow=["Hips"] + _T, hug=(0.06, _T, 0.06), undershirt=0.006),
+        # (2026-12-05: the chest is a closed shell built on his own torso by troll_chest_shell.py: no hug, no undershirt; pose clearance over all of it)
+        dict(name="Chest", file="chest", keep=True, weld=0.001, clear=0.012, poseclear=(0.012, 0.05, ["Hips"] + _T), allow=["Hips"] + _T),
         dict(name="Shoulders", file="shoulder", keep=True, mirror=True, clear=0.012, allow=["RightShoulder", "RightArm", "Spine02"], settle=["RightShoulder", "RightArm"], hug=(0.06, ["RightShoulder", "RightArm", "Spine02"], 0.06)),
         dict(name="Arms", file="gauntlet", **({"keep": True} if os.environ.get("TK_ARMKEEP") else {"rigid_limb": ("RightForeArm", "RightHand", ["RightForeArm"]), "inflate": float(os.environ.get("TK_INF", "1.08"))}), hug=(0.02, ["RightForeArm"], 0.04), clear=0.018, mirror=True, rigid=(None if os.environ.get("TK_NORIGID") else ("RightForeArm", "LeftForeArm")), allow=["RightForeArm", "RightHand"]),
         dict(name="Legs", file="boot", keep=True, paint_skin=True, hug=(0.08, ["RightLeg", "RightFoot", "RightToeBase"], 0.05), clear=0.012, poseclear=(0.008, 0.03, ["RightLeg", "RightFoot", "RightToeBase"]), mirror=True, allow=["RightLeg", "RightFoot"]),
