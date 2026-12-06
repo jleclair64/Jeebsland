@@ -167,7 +167,7 @@ namespace JeebHouseLoot
 
 	const TCHAR* KindName(EBoxKind K) { return K == EBoxKind::Chest ? TEXT("chest") : K == EBoxKind::Cupboard ? TEXT("cupboard") : TEXT("crate"); }
 
-	void AddBox(AActor* House, const FString& PlotId, int32 N, EBoxKind Kind, const FTransform& Xf, const FVector& RoomMid, float FloorWorldZ)
+	void AddBox(AActor* House, const FString& PlotId, int32 N, EBoxKind Kind, const FTransform& Xf, const FVector& RoomMid, float FloorWorldZ, int32 LockOverride)
 	{
 		FLootBox B;
 		B.House = House;
@@ -185,6 +185,7 @@ namespace JeebHouseLoot
 			static const int32 Levels[] = { 1, 1, 1, 5, 5, 10, 10, 15, 20, 20, 25, 29 };   // (the low ones commoner; the skill cap is 29 since 2026-11-26)
 			B.Lock = Levels[(H / 100u) % UE_ARRAY_COUNT(Levels)];
 		}
+		if (LockOverride >= 0) B.Lock = LockOverride;   // (the caller's own lock, 0 open: playtest 2026-12-05, one Trollmaw chest)
 		B.Tier = B.Lock == 0 ? 0 : B.Lock < 10 ? 1 : B.Lock < 20 ? 2 : 3;
 		Boxes().Add(B);
 		UE_LOG(LogJeebLoot, Log, TEXT("JEEBLOOT box %s %s at %.0f %.0f %.0f: lock %d, tier %d"), *B.Key, KindName(Kind), B.At.X, B.At.Y, B.At.Z, B.Lock, B.Tier);
@@ -233,7 +234,7 @@ namespace JeebHouseLoot
 	{
 		FLootBox* B = Checked(K, At, TEXT("search"));
 		if (!B) return;
-		if (B->Lock > 0) { K->GetSkills()->Say(2.f, FColor::Orange, TEXT("It's locked.")); return; }
+		if (B->Lock > 0) { K->GetSkills()->Say(3.f, FColor::Orange, FString::Printf(TEXT("It's locked. Lockpicking level %d needed."), B->Lock)); return; }
 		Give(K, *B);
 	}
 
