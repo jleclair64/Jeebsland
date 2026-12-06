@@ -5,6 +5,7 @@
 #include "Palette.h"
 #include "Terrain.h"
 #include "GroundMask.h"
+#include "StoneWeight.h"
 #include "Canopy.h"
 #include "DayNight.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -872,6 +873,8 @@ void AMeadow::StepJob(double BudgetSeconds)
 		const float Yaw = JobRand.FRandRange(0.f, 360.f), Sz = JobRand.FRandRange(0.75f, 1.3f);
 		float Amount, Wear;
 		SampleJob(X, Y, Amount, Wear);
+		static const bool bOldStoneGrass = FParse::Param(FCommandLine::Get(), TEXT("OldStoneGrass"));   // (test pictures: grass as before the stone weight kept it off)
+		if (!bOldStoneGrass) Amount *= 1.f - JeebWorld::Smooth(0.25f, 0.65f, JeebStone::At(X, Y));   // (no tufts on ground blended to stone: the weight the ground is painted with, StoneWeight.h)
 		const float Keep = JobRand.FRand();
 		if (Keep >= Amount || !GrowsHere(X, Y)) continue;   // thinning out over rock, mud and sand
 		if (JeebFill::Covered(X, Y) || JeebStones::UnderCentre(X, Y)) continue;   // (under a filler wagon, stall or well: Fill.h)

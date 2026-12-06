@@ -110,6 +110,7 @@ static void JeebCheckBuildings(UWorld* World)
 	TArray<FTransform> Founds;
 	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
 		if (It->GetWorld() == World && It->ComponentHasTag(FName(TEXT("JeebFoundation")))) Founds.Add(It->GetComponentTransform());
+	if (FParse::Param(FCommandLine::Get(), TEXT("JeebShot"))) for (const FTransform& F : Founds) UE_LOG(LogTemp, Log, TEXT("JEEBFOUND foundation at %.0f %.0f %.0f"), F.GetLocation().X, F.GetLocation().Y, F.GetLocation().Z);   // (test pictures: where the stepped rubble stands)
 	int32 Count = 0, Bad = 0; float WorstUp = 0.f, WorstDown = 0.f;
 	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
 	{

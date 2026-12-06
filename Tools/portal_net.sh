@@ -12,14 +12,14 @@ UE="C:/Program Files/Epic Games/UE_5.8/Engine/Binaries/Win64/UnrealEditor.exe"
 P="$WW\\Jeebsland.uproject"
 cd "$W"; rm -f Saved/Logs/portalS.log Saved/Logs/portalA.log Saved/Logs/portalB.log
 for n in S A B; do bash Tools/uqueue.sh run portal-$n >/dev/null; done
-MSYS_NO_PATHCONV=1 "$UE" "$P" -server -log -port=7797 -nullrhi -unattended -Multiprocess -LiveCoding=false -nosound "-ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:InitialConnectTimeout=300,ConnectionTimeout=300" -HouseDoorNet -OpenHouse=$PLOT "-abslog=$W/Saved/Logs/portalS.log" >/dev/null 2>&1 &
+MSYS_NO_PATHCONV=1 "$UE" "$P" -server -log -port=7797 -nullrhi -unattended -Multiprocess -LiveCoding=false -nosound "-ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:InitialConnectTimeout=300,[/Script/OnlineSubsystemUtils.IpNetDriver]:ConnectionTimeout=300" -HouseDoorNet -OpenHouse=$PLOT "-abslog=$W/Saved/Logs/portalS.log" >/dev/null 2>&1 &
 S=$!
 for i in $(seq 1 150); do grep -q "JEEBLIFE keeper of" Saved/Logs/portalS.log 2>/dev/null && break; sleep 3; done   # (the world built, not just the level up: 3 min on a busy PC)
 sleep 10
-MSYS_NO_PATHCONV=1 timeout 240 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound "-ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:InitialConnectTimeout=300,ConnectionTimeout=300" -HouseDoorNet -HouseDoorNetA -OpenHouse=$PLOT -JeebAutoLogin=portalreva:testpw123:1:new -JeebWorldPort=7797 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/portalA.log" >/dev/null 2>&1 &
+MSYS_NO_PATHCONV=1 timeout 240 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound "-ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:InitialConnectTimeout=300,[/Script/OnlineSubsystemUtils.IpNetDriver]:ConnectionTimeout=300" -HouseDoorNet -HouseDoorNetA -OpenHouse=$PLOT -JeebAutoLogin=portalreva:testpw123:1:new -JeebWorldPort=7797 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/portalA.log" >/dev/null 2>&1 &
 A=$!
 sleep 3
-MSYS_NO_PATHCONV=1 timeout 240 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound "-ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:InitialConnectTimeout=300,ConnectionTimeout=300" -HouseDoorNet -HouseDoorNetB -OpenHouse=$PLOT -JeebAutoLogin=portalrevb:testpw123:1:new -JeebWorldPort=7797 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/portalB.log" >/dev/null 2>&1 &
+MSYS_NO_PATHCONV=1 timeout 240 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound "-ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:InitialConnectTimeout=300,[/Script/OnlineSubsystemUtils.IpNetDriver]:ConnectionTimeout=300" -HouseDoorNet -HouseDoorNetB -OpenHouse=$PLOT -JeebAutoLogin=portalrevb:testpw123:1:new -JeebWorldPort=7797 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/portalB.log" >/dev/null 2>&1 &
 B=$!
 wait $A $B
 kill $S 2>/dev/null; sleep 3

@@ -1,6 +1,7 @@
 ﻿#include "WorldTerrain.h"
 namespace JeebRoadSlope { void Report(); }
 #include "Terrain.h"
+#include "StoneWeight.h"
 #include "JagScan.h"
 #include "PoseCheck.h"
 #include "Misc/CommandLine.h"
@@ -423,6 +424,15 @@ void AWorldTerrain::BuildFine()
 					}
 				}
 			if (bServer) StoneW.Reset();
+			else JeebStone::Register(P.X0, P.Y0, S, NX, NY, StoneW);   // (the meadow keeps its tufts off it, StoneWeight.h)
+#if !UE_BUILD_SHIPPING
+			if (!bServer && FParse::Param(FCommandLine::Get(), TEXT("JeebShot")))   // (test pictures: spots where the stone weight is half, on gentle ground, for the grass check)
+			{
+				int32 Logged = 0, Seen = 0;
+				for (int32 i = 2; i < NX - 2 && Logged < 6; ++i) for (int32 j = 2; j < NY - 2 && Logged < 6; ++j)
+					if (FMath::Abs(StoneW[i * VW + j] - 0.5f) < 0.04f && (++Seen % 97) == 0 && At(i, j) < 9000.f && At(i, j) > 300.f) { ++Logged; UE_LOG(LogTemp, Log, TEXT("JEEBSTONESPOT %.0f %.0f %.0f"), P.X0 + i * S, P.Y0 + j * S, At(i, j)); }
+			}
+#endif
 		}
 		constexpr int32 Chunk = 60;
 		for (int32 CI = 0; CI < NX; CI += Chunk)
