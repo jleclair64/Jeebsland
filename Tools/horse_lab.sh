@@ -14,7 +14,7 @@ e() { echo "$(($X + $1))_$(($Y + $2))_$3_$4_$5"; }   # an eye: offsets from the 
 case "$MODE" in
   stills)
     EYES="$(e 0 520 170 -90 -6)+$(e 0 -520 170 90 -6)+$(e -560 0 170 0 -6)+$(e 560 0 170 180 -6)+$(e 330 330 380 -135 -32)+$(e 150 260 230 -120 -14)+$(e -200 -250 150 50 -2)+$(e 0 2100 220 -90 -8)+$(e -150 2700 220 -90 -6)_0_1024${EXTRA_EYES:++$EXTRA_EYES}"
-    ARGS="-ShotName=horsestills -ShotEyes=$EYES -ShotEyesStart=9 -ShotEyesGap=3.4 -ResX=1280 -ResY=720"; SECS=150; NAME=horsestills ;;
+    ARGS="-ShotName=horsestills -ShotEyes=$EYES -ShotEyesStart=9 -ShotEyesGap=3.4 -ResX=1280 -ResY=720"; SECS=${HSECS:-150}; NAME=horsestills ;;
   film)
     EYES="$(e -300 2200 170 -90 -4)"
     ARGS="-ShotName=horsefilm -ShotEyes=$EYES -ShotEyesStart=9 -ShotEyesGap=12 -ShotEyesMove=12_120_0 -ShotEyesFilm=2.2_260 -HorseLabRide -ShotEyesNoPics -benchmark -fps=120 -ResX=1280 -ResY=720"; SECS=240; NAME=horsefilm ;;

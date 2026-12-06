@@ -13,6 +13,7 @@
 #include "WorldMap.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "DrawDebugHelpers.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -387,10 +388,12 @@ void AHorse::SetState(EHorseState S)
 	ForceNetUpdate();
 }
 
-// Hurt boxes (only inside a PvP zone; outside one a horse can't be struck at all): body, neck and head, two pairs of legs
+// Hurt boxes, measured from the model's bones (-HorseBones lab dump, horse frame: X forward, Y right, Z up, cm before the 1.25 scale):
+// a horizontal barrel, the rump, a neck and a head, four legs (the graze and idle clips keep the same bone positions). They exist
+// everywhere, so a swing or arrow meets the real body; outside a PvP zone the damage is stopped in BeginPlay (CanBeHurt), not here.
 void AHorse::GatherHurt(TArray<JeebHit::FCapsule>& Out) const
 {
-	if (IsDown() || !IsInPvpZone(GetActorLocation())) return;
+	if (IsDown()) return;
 	const float S = JeebHorse::Scale;
 	const FTransform Xf(FRotator(0.f, GetActorRotation().Yaw, 0.f), GetActorLocation());
 	auto Cap = [&](const FVector& A, const FVector& B, float R, uint8 Zone)
@@ -398,11 +401,24 @@ void AHorse::GatherHurt(TArray<JeebHit::FCapsule>& Out) const
 		JeebHit::FCapsule C; C.A = Xf.TransformPosition(A * S); C.B = Xf.TransformPosition(B * S); C.R = R * S; C.Zone = Zone;
 		Out.Add(C);
 	};
-	Cap(FVector(45.f, 0.f, 105.f), FVector(-50.f, 0.f, 105.f), 30.f, JeebHit::Z_Torso);
-	Cap(FVector(55.f, 0.f, 120.f), FVector(80.f, 0.f, 150.f), 15.f, JeebHit::Z_Torso);
-	Cap(FVector(92.f, 0.f, 145.f), FVector(92.f, 0.f, 145.f), 16.f, JeebHit::Z_Head);
-	Cap(FVector(40.f, 0.f, 75.f), FVector(40.f, 0.f, 8.f), 12.f, JeebHit::Z_Leg);
-	Cap(FVector(-48.f, 0.f, 75.f), FVector(-48.f, 0.f, 8.f), 12.f, JeebHit::Z_Leg);
+	// (idle pose, JEEBHORSEBONE: the model sits 6 cm to the right of the actor's middle, so every box is centred on Y 6)
+	Cap(FVector(-48.f, 6.f, 92.f), FVector(12.f, 6.f, 96.f), 29.f, JeebHit::Z_Torso);     // barrel and chest
+	Cap(FVector(-84.f, 6.f, 93.f), FVector(-52.f, 6.f, 93.f), 25.f, JeebHit::Z_Torso);    // rump
+	Cap(FVector(6.f, 6.f, 112.f), FVector(24.f, 7.f, 142.f), 15.f, JeebHit::Z_Torso);     // neck
+	Cap(FVector(28.f, 8.f, 152.f), FVector(52.f, 7.f, 146.f), 14.f, JeebHit::Z_Head);     // head to the muzzle (a little roomy: the look-up clip lifts it)
+	Cap(FVector(16.f, -7.f, 86.f), FVector(21.f, -9.f, 4.f), 9.f, JeebHit::Z_Leg);        // front left
+	Cap(FVector(16.f, 16.f, 86.f), FVector(24.f, 9.f, 4.f), 9.f, JeebHit::Z_Leg);         // front right
+	Cap(FVector(-78.f, 20.f, 82.f), FVector(-74.f, 9.f, 4.f), 10.f, JeebHit::Z_Leg);      // rear right
+	Cap(FVector(-78.f, -10.f, 82.f), FVector(-52.f, -15.f, 4.f), 10.f, JeebHit::Z_Leg);   // rear left
+}
+
+// How far a spot is from the horse's body line (2D, cm): the prompt and the mount check measure from the barrel, not from the middle
+float AHorse::BodyDist2D(const FVector& P) const
+{
+	const float S = JeebHorse::Scale;
+	const FVector2D C(GetActorLocation()), Fw(FMath::Cos(FMath::DegreesToRadians(GetActorRotation().Yaw)), FMath::Sin(FMath::DegreesToRadians(GetActorRotation().Yaw)));
+	const float T = FMath::Clamp(FVector2D::DotProduct(FVector2D(P) - C, Fw), -70.f * S, 50.f * S);
+	return FVector2D::Distance(FVector2D(P), C + Fw * T);
 }
 
 void AHorse::OnHurt(AActor* From)
@@ -754,7 +770,7 @@ void AHorse::Tick(float DeltaSeconds)
 		{
 			StateT += Dt;
 			Speed = 0.f;
-			const int32 Part = int32(StateT / 6.f) % 3;
+			const int32 Part = int32(GetWorld()->GetTimeSeconds() / 6.0) % 3;   // (not StateT: SetState zeroes it)
 			SetState(Part == 1 ? EHorseState::Graze : EHorseState::Idle);
 			if (StateT > 6.f * 3.f) StateT = 0.f;
 		}
@@ -878,6 +894,33 @@ void AHorse::TickLook(float Dt, float MoveSpeed, bool bBack)
 		}
 		HoofPrevT = Now;
 		UE_LOG(LogTemp, Log, TEXT("JEEBHOOF %d %.2f st=%d spd=%.0f rate=%.2f pitch=%.1f roll=%.1f body=%.1f |%s | local%s"), LabRole, Now, int32(St), MoveSpeed, Rate, SlopePitch, SlopeRoll, Anim->DebugBody, *Line, *LocLine);
+	}
+	// (-ShotBoxes in the horse lab, test only: the lab pictures have no player knight to draw the H view, so the hurt boxes are drawn here)
+	if (LabRole >= 0 && FParse::Param(FCommandLine::Get(), TEXT("ShotBoxes")))
+	{
+		TArray<JeebHit::FCapsule> Cs; GatherHurt(Cs);
+		for (const JeebHit::FCapsule& C : Cs) DrawDebugCapsule(GetWorld(), (C.A + C.B) * 0.5f, FVector::Dist(C.A, C.B) * 0.5f + C.R, C.R, FQuat::FindBetweenNormals(FVector::UpVector, (C.B - C.A).GetSafeNormal().IsNearlyZero() ? FVector::UpVector : (C.B - C.A).GetSafeNormal()), C.Zone == JeebHit::Z_Head ? FColor::Red : C.Zone == JeebHit::Z_Leg ? FColor::Cyan : FColor::Yellow, false, 0.f, 0, 1.5f);
+	}
+	// (-HorseBones, test only) every bone of the standing lab horse in the horse's own frame (cm, unscaled: forward, right, up), once per
+	// pose (idle, graze), for measuring its hurt boxes
+	static const bool bBones = FParse::Param(FCommandLine::Get(), TEXT("HorseBones"));
+	if (bBones && LabRole == 0 && StateT > 2.f && (St == EHorseState::Idle || St == EHorseState::Graze))
+	{
+		static bool bDone[2] = { false, false };
+		const int32 K = St == EHorseState::Graze ? 1 : 0;
+		if (!bDone[K])
+		{
+			bDone[K] = true;
+			const FTransform Xf(FRotator(0.f, GetActorRotation().Yaw, 0.f), GetActorLocation());
+			const FReferenceSkeleton& RS = Body->GetSkeletalMeshAsset()->GetRefSkeleton();
+			for (int32 b = 0; b < RS.GetNum(); ++b)
+			{
+				const FVector P = Xf.InverseTransformPosition(Body->GetBoneLocation(RS.GetBoneName(b))) / S;
+				UE_LOG(LogTemp, Log, TEXT("JEEBHORSEBONE %s %d %s %.0f %.0f %.0f"), K ? TEXT("graze") : TEXT("idle"), b, *RS.GetBoneName(b).ToString(), P.X, P.Y, P.Z);
+			}
+			const FVector O = Xf.InverseTransformPosition(Body->Bounds.Origin) / S;
+			UE_LOG(LogTemp, Log, TEXT("JEEBHORSEBONE %s bounds centre %.0f %.0f %.0f radius %.0f"), K ? TEXT("graze") : TEXT("idle"), O.X, O.Y, O.Z, Body->Bounds.SphereRadius / S);
+		}
 	}
 #endif
 }
