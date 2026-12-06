@@ -129,14 +129,14 @@ void FKnightAnimator::TrollThrow(const FInput& In, FPose& B, float Dt)
 		}
 		float CT;
 		if (Mode != 2) CT = FMath::Lerp(TWind * 0.45f, TWind, FMath::SmoothStep(0.f, 0.3f, RockT) * (0.75f + 0.25f * C));   // (into the wind-up over a third of a second)
-		else CT = RockT < 0.12f ? FMath::Lerp(TWind, TRel, RockT / 0.12f) : FMath::Min(TRel + (RockT - 0.12f), TC->Len);
+		else CT = RockT < 0.12f ? FMath::Lerp(TWind, TRel, RockT / 0.12f) : FMath::Min(TRel + 0.8f * (RockT - 0.12f), FMath::Min(TRel + 0.45f, TC->Len));   // (review 2026-12-05: the clip ends folded in a crouch; only its first follow-through is used, then the pose eases back below)
 		FPose P;
 		P.Rot.SetNum(Parents.Num());
 		Sample(*TC, CT, P, false);
 		for (const int32 i : { Spine, Spine1, Spine2, Neck, Head, RShoulder, RArm, RFore, RHand })
 		{
 			const int32 b = Bone[i];
-			B.Rot[b] = FQuat::Slerp(B.Rot[b], P.Rot[b], W).GetNormalized();
+			B.Rot[b] = FQuat::Slerp(B.Rot[b], P.Rot[b], W * (Mode == 2 ? 1.f - FMath::SmoothStep(0.45f, 0.95f, RockT) : 1.f)).GetNormalized();   // (eased back to his stance after the follow-through)
 		}
 		return;
 	}
@@ -231,7 +231,7 @@ void FKnightAnimator::TrollThrow(const FInput& In, FPose& B, float Dt)
 // same bind-pose vector, turned by as much as that bone has turned. AlongBlade moves it along the line a held haft leaves the fist, cm.)
 static TAutoConsoleVariable<int32> CVarTrollFistAt(TEXT("jeeb.Troll.FistAt"), 1,
 	TEXT("Where the troll's rock and sack sit: 1 the shut fist the club grip uses (2026-12-05), 0 the old hole 37 cm off."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarTrollRockOut(TEXT("jeeb.Troll.RockOut"), 4.f,
+static TAutoConsoleVariable<float> CVarTrollRockOut(TEXT("jeeb.Troll.RockOut"), 10.f,
 	TEXT("How far the rock in the troll's throwing fist sits out of the fist's hole, toward the thumb side (cm), so it shows between his fingers."), ECVF_Default);
 
 FTransform FKnightAnimator::TrollFistWorld(bool bLeft, float AlongBlade) const

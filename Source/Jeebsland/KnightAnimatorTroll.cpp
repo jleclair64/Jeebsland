@@ -316,7 +316,7 @@ void FKnightAnimator::TrollClubClear(FPose& B)
 		const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollClubFist));
 		const FVector Dir = HR.RotateVector(L.BladeInHand).GetSafeNormal();
 		const FVector Balls[2] = { BonePos(B, Head) + FVector(0.f, 0.f, 8.f), BonePos(B, RArm) };
-		const float BallR[2] = { 32.f, 24.f };
+		const float BallR[2] = { 40.f, 26.f };   // (2026-12-05 review: 32 let the club cover his face in the wind-up)
 		FVector Push = FVector::ZeroVector;
 		for (float s = 20.f; s <= 125.f; s += 5.f)
 		{
@@ -723,7 +723,7 @@ void FKnightAnimator::TrollStandTall(FPose& B, float LeanDeg, float W)
 // The club at ease (2026-11-29, owner: it hung head-down by his knee). Standing and walking, the right fist comes up in front of his right
 // shoulder and the club lies back over it, head up behind the shoulder: how a troll carries a log. Both clubs (Spiked and Goblin). Off in the
 // block (its own guard), crouched, and whenever the weapon is stowed or he sits; a blow starts from it and takes the arm over at once.
-static TAutoConsoleVariable<FString> CVarTrollCarry(TEXT("jeeb.Troll.Carry"), TEXT("-0.10_0.22_-0.32_0.72_-0.40_0.57"),
+static TAutoConsoleVariable<FString> CVarTrollCarry(TEXT("jeeb.Troll.Carry"), TEXT("-0.20_0.45_-0.05_0.80_-0.50_0.33"),
 	TEXT("The troll's club at ease: HandX_Y_Z (from the right shoulder, arm lengths; + his left, ahead, up) _DirX_Y_Z (the club's line). Empty: off (as before)."), ECVF_Default);
 
 void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
@@ -731,7 +731,7 @@ void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
 	if (In.Stowed() || In.bSitting || In.bMounted || In.bRockSack) return;   // (2026-12-02: the club is put away while the rocks are out; his right hand holds a rock)
 	const float W = FMath::Clamp((1.f - In.BlockAlpha) * (1.f - In.CrouchAlpha), 0.f, 1.f);
 	if (W < 0.01f) return;
-	FVector Hand(-0.10f, 0.22f, -0.32f), Dir(0.72f, -0.40f, 0.57f);   // (2026-12-05, owner, screenshot 8: the fist at the right shoulder, the club diagonal behind his neck, head up past his left shoulder)
+	FVector Hand(-0.20f, 0.45f, -0.05f), Dir(0.80f, -0.50f, 0.33f);   // (2026-12-05, owner, screenshot 8: the fist at the right shoulder, the club diagonal behind his neck, head up past his left shoulder)
 	{
 		const FString S = CVarTrollCarry.GetValueOnAnyThread();
 		if (S.IsEmpty()) return;
@@ -817,14 +817,14 @@ void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, floa
 //   - holding a club, the wrist bends at most jeeb.Troll.WristMax degrees off the forearm's line: past that, the hand is turned back toward
 //     the forearm by the excess (the club's line gives way a little, the joint never folds back).
 // A pure function of the pose: every machine, the server's hit boxes too, see the same.
-static TAutoConsoleVariable<FString> CVarTrollArmClear(TEXT("jeeb.Troll.ArmClear"), TEXT("44_12"),
+static TAutoConsoleVariable<FString> CVarTrollArmClear(TEXT("jeeb.Troll.ArmClear"), TEXT("48_12"),
 	TEXT("The troll's trunk his arms keep out of: Radius_Forward (cm; an upright cylinder about his middle, that far ahead of his spine). 0_0: off."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTrollWristMax(TEXT("jeeb.Troll.WristMax"), 40.f,
 	TEXT("How far (degrees) the troll's wrist may bend off his forearm's line while he holds a club. 0: no limit."), ECVF_Default);
 
 void FKnightAnimator::TrollArmsClear(const FInput& In, FPose& B)
 {
-	float Rad = 44.f, Fwd = 12.f;
+	float Rad = 48.f, Fwd = 12.f;
 	{
 		TArray<FString> P;
 		if (CVarTrollArmClear.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_")) == 2) { Rad = FCString::Atof(*P[0]); Fwd = FCString::Atof(*P[1]); }
@@ -844,10 +844,11 @@ void FKnightAnimator::TrollArmsClear(const FInput& In, FPose& B)
 				const FVector Wrist = BonePos(B, Hd, &HR);
 				FVector Fist = L.TrollClubFist;
 				if (!Side) Fist.X = -Fist.X;
-				const FVector Pts[3] = { BonePos(B, Md), Wrist, Wrist + HR.RotateVector(L.RestRot[Bone[Hd]].Inverse().RotateVector(Fist)) };
+				const FVector ElbowAt = BonePos(B, Md);
+				const FVector Pts[4] = { ElbowAt, (ElbowAt + Wrist) * 0.5f, Wrist, Wrist + HR.RotateVector(L.RestRot[Bone[Hd]].Inverse().RotateVector(Fist)) };
 				FVector Push = FVector::ZeroVector;
 				bool bElbow = false;
-				for (int32 i = 0; i < 3; ++i)
+				for (int32 i = 0; i < 4; ++i)
 				{
 					const FVector& Pt = Pts[i];
 					if (Pt.Z < Lo || Pt.Z > Hi) continue;
@@ -871,7 +872,7 @@ void FKnightAnimator::TrollArmsClear(const FInput& In, FPose& B)
 		}
 	}
 	const float MaxDeg = CVarTrollWristMax.GetValueOnAnyThread();
-	if (bClub && MaxDeg > 1.f && In.BlockAlpha < 0.5f)
+	if ((bClub || In.bRockSack) && MaxDeg > 1.f && In.BlockAlpha < 0.5f)
 	{
 		FQuat HR;
 		const FVector Wrist = BonePos(B, RHand, &HR);
