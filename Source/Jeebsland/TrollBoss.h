@@ -93,6 +93,17 @@ private:
 	uint32 CrackSeed = 0; float CrackFade = 0.f; FVector CrackAt = FVector::ZeroVector; float CrackBuilt = -1.f;
 	float HitFlash = 0.f, Flinch = 0.f;
 	bool bDeathDust = false, bIngotsOut = false, bPushDust = false, bRocksDown = false;
+	// (playtest 2026-12-05) a body you can't walk into: blocks pawns only, on every machine (off while he lies dead)
+	UPROPERTY() class UCapsuleComponent* Block = nullptr;
+	// (playtest 2026-12-05) the club drops from his hand when he dies and settles on the floor (looks only, every machine)
+	FTransform ClubRel = FTransform::Identity;
+	bool bClubDropped = false;
+	FVector ClubP = FVector::ZeroVector, ClubV = FVector::ZeroVector, ClubLast = FVector::ZeroVector;
+	FQuat ClubQ0 = FQuat::Identity, ClubQ1 = FQuat::Identity;
+	float ClubT = 0.f;
+	void TickClubDrop(float Dt, EBossState S, float St);
+	// (playtest 2026-12-05) the roar: the local player's camera turns a little toward his head so it reads (looks only)
+	void TickRoarCam(float Dt, EBossState S, float St);
 	void BuildFx();
 	void TickFx(float Dt);
 	void Puff(const FVector& At, const FVector& Vel, float Life, float S0, float S1);
@@ -147,7 +158,7 @@ private:
 	bool Step(const FVector2D& To, float Want, float Dt);
 	void Face(const FVector2D& To, float Rate, float Dt);
 	void SendMove();
-	void Strike(AKnightCharacter* K, float Damage, float Push, bool bDrop, const FVector2D& From);
+	void Strike(AKnightCharacter* K, float Damage, float Push, bool bDrop, const FVector2D& From, float Stun = 0.35f);   // (Stun 0.5 or more: the big flinch)
 	void SlamLands();
 	void SweepLands();
 	void StartFight(int32 Players);

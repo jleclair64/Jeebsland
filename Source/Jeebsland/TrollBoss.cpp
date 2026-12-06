@@ -20,6 +20,8 @@
 #include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -46,6 +48,24 @@ namespace
 	constexpr float SweepFrom = 0.55f, SweepTop = 1.5f, SweepEnd = 2.35f, SweepHitT = 0.8f, SweepHitDelay = 0.25f;
 	constexpr float RoarFrom = 1.2f, RoarTo = 3.7f, WakeT = 3.0f, EnrageT = 2.0f, EnragePushAt = 0.9f;
 	constexpr float DeadLie = 12.f, WaveGap = 0.55f;
+	constexpr float DeathStretch = 1.4f;   // (playtest 2026-12-05) the death clip's fall over this many times its own length, eased at the end
+	constexpr float ClubLetGo = 0.55f;     // (playtest 2026-12-05) s into the death when his hand opens and the club falls free
+	constexpr float FlashT = 0.09f;        // (playtest 2026-12-05) the hit flash: under 0.1 s, and capped so he never goes white
+	// (playtest 2026-12-05: the club sat on the floor 0.6 s, then popped) after the blow the clip runs on through the hold quickly and the
+	// club lifts back up as the clip hands back to his stance over a longer, eased blend
+	float SlamRecover(float St)
+	{
+		constexpr float Impact = 1.82f, Hold = 2.45f;
+		if (St < SlamHitDelay) return FMath::Lerp(SlamTop, Impact, St / SlamHitDelay);
+		if (St < 0.5f) return FMath::Lerp(Impact, Hold, (St - SlamHitDelay) / (0.5f - SlamHitDelay));
+		const float U = FMath::Clamp((St - 0.5f) / (SlamHitT - 0.5f), 0.f, 1.f);
+		return FMath::Lerp(Hold, SlamEnd, 1.f - FMath::Square(1.f - U));
+	}
+	float SlamRecoverW(float St)
+	{
+		const float U = FMath::Clamp((St - 0.75f) / (SlamHitT - 0.1f - 0.75f), 0.f, 1.f);
+		return 1.f - U * U * (3.f - 2.f * U);
+	}
 	constexpr float RockDrop = 0.55f;   // s from his blow on the floor until the stones land (they fall from the roof)
 	constexpr float RoofUp = 950.f;     // cm over the chamber floor the stones fall from
 	constexpr float RunClipSpeed = 631.6f, WalkClipSpeed = 41.5f;   // cm/s the planted foot covers at the rig's own size (people_export.py)
@@ -86,6 +106,18 @@ ATrollBoss::ATrollBoss()
 	SetNetUpdateFrequency(20.f);
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
+	// (playtest 2026-12-05) his body blocks players: a capsule that only pawns bump into (no camera, arrows or traces), sized in BeginPlay
+	Block = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Block"));
+	Block->SetupAttachment(Root);
+	Block->InitCapsuleSize(110.f, 210.f);
+	Block->SetCollisionObjectType(ECC_WorldDynamic);
+	Block->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Block->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Block->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	Block->SetGenerateOverlapEvents(false);
+	Block->SetCanEverAffectNavigation(false);
+	Block->CanCharacterStepUpOn = ECB_No;
+	Block->SetHiddenInGame(true);
 	Hp = CreateDefaultSubobject<UHealthComponent>(TEXT("Hp"));
 	Hp->Max = Hp->Cur = 1200;
 	Tags.Add(FName(TEXT("JeebBossBar")));   // (no small bar over his head: KnightHUD.cpp; the wide one is KnightHUDBoss.cpp)
@@ -164,6 +196,7 @@ void ATrollBoss::BeginPlay()
 		HomeYaw = FMath::RadiansToDegrees(FMath::Atan2(-C->ArenaD.Y, -C->ArenaD.X));
 	}
 	const float S = BossScale();
+	if (Block) { Block->SetCapsuleSize(55.f * S, 105.f * S); Block->SetRelativeLocation(FVector(0.f, 0.f, 105.f * S)); }   // (his belly's width; a knight stands just outside his reach of 260)
 	Hp->HitHeight = 130.f * S; Hp->HitRadius = 60.f * S; Hp->BarHeight = 170.f * S;   // (BarHeight: where his damage numbers pop, at his chest: there is no small bar over him)
 	Hp->GatherHurt = [this](TArray<JeebHit::FCapsule>& Out) { GatherHurt(Out); };
 	if (HasAuthority())
@@ -193,7 +226,7 @@ void ATrollBoss::BeginPlay()
 		{
 			const int32 Took = FMath::Max(0, LastHp - Hp->Cur);
 			LastHp = Hp->Cur;
-			if (Took > 0) { HitFlash = 0.22f; Flinch = 1.f; }   // (a listen server's or single player's own look; players' machines: OnHitSeen)
+			if (Took > 0) { HitFlash = FlashT; Flinch = 1.f; }   // (a listen server's or single player's own look; players' machines: OnHitSeen)
 			if (AKnightCharacter* K = HitterOf(From))
 			{
 				FCredit& C = Credit.FindOrAdd(KeyOf(K));
@@ -206,7 +239,7 @@ void ATrollBoss::BeginPlay()
 		RepState = uint8(EBossState::Sleep); RepStateAt = ServerNow();
 		SendMove();
 	}
-	Hp->OnHitSeen = [this]() { HitFlash = 0.22f; Flinch = 1.f; };   // (players' machines: the server says he was hit: a flash and a flinch)
+	Hp->OnHitSeen = [this]() { HitFlash = FlashT; Flinch = 1.f; };   // (players' machines: the server says he was hit: a flash and a flinch)
 	BuildBody();
 }
 
@@ -256,6 +289,7 @@ void ATrollBoss::BuildBody()
 				Club->SetRelativeRotation(FQuat::FindBetweenNormals(FVector(0.f, 0.f, -1.f), HeadDir.GetSafeNormal()));
 				Club->SetRelativeLocation(HandRef.Inverse().RotateVector(Arm * GClubPalm.X + Ahead * GClubPalm.Y + FVector::CrossProduct(Arm, Ahead) * GClubPalm.Z));   // (the grip in the palm, past the wrist)
 				Club->SetRelativeScale3D(FVector(1.7f));
+				ClubRel = Club->GetRelativeTransform();
 				Club->SetCastShadow(true);
 				Club->SetLightingChannels(true, true, false);
 			}
@@ -348,16 +382,23 @@ bool ATrollBoss::Step(const FVector2D& To, float Want, float Dt)
 	return false;
 }
 
-void ATrollBoss::Strike(AKnightCharacter* K, float Damage, float Push, bool bDrop, const FVector2D& From)
+void ATrollBoss::Strike(AKnightCharacter* K, float Damage, float Push, bool bDrop, const FVector2D& From, float Stun)
 {
 	if (!Alive(K)) return;
 	const int32 Raw = FMath::Max(1, FMath::RoundToInt(Damage * Rand.FRandRange(0.88f, 1.12f) * (GTestSoft ? 0.2f : 1.f)));
 	const float Was = K->GetHealth();
 	// (the blow comes from From: for the shockwave that is the slam's spot, not his feet; he stands there for the moment the push is worked out)
+	// (playtest 2026-12-05: a man standing right on From would get no direction at all: nudge From back along the line from his body)
+	FVector2D Src = From;
+	if (FVector2D::Distance(Src, FVector2D(K->GetActorLocation())) < 40.f)
+	{
+		const FVector2D Away = (FVector2D(K->GetActorLocation()) - FVector2D(GetActorLocation())).GetSafeNormal();
+		Src = FVector2D(K->GetActorLocation()) - (Away.IsNearlyZero() ? FVector2D(FRotator(0.f, Yaw, 0.f).Vector()) : Away) * 100.f;
+	}
 	const FVector Keep = GetActorLocation();
-	SetActorLocation(FVector(From.X, From.Y, FloorZ));
+	SetActorLocation(FVector(Src.X, Src.Y, FloorZ));
 	K->Hurt(Raw, this);
-	JeebHit::FReact R; R.Stun = bDrop ? 0.f : 0.35f; R.Push = Push; R.bDrop = bDrop;
+	JeebHit::FReact R; R.Stun = bDrop ? 0.f : Stun; R.Push = Push; R.bDrop = bDrop;
 	K->TakeReact(this, R);
 	SetActorLocation(Keep);
 	UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS %s strikes %s for %d raw (health %.0f -> %.0f)%s"), StateName(StateNow()), *Who(K), Raw, Was, K->GetHealth(), bDrop ? TEXT(", knocked down") : TEXT(""));
@@ -371,7 +412,11 @@ void ATrollBoss::SlamLands()
 	int32 N = 0;
 	TSet<TWeakObjectPtr<AKnightCharacter>> Struck;
 	for (AKnightCharacter* K : F)
-		if (FVector::Dist2D(K->GetActorLocation(), FVector(At, 0.f)) < T.BossSlamRadius) { Strike(K, T.BossSlamDamage, 420.f, false, At); Struck.Add(K); ++N; }
+		if (FVector::Dist2D(K->GetActorLocation(), FVector(At, 0.f)) < T.BossSlamRadius)
+		{
+			// (playtest 2026-12-05: the club's own blow pushes away from HIM, a big flinch: from the circle's middle a man standing on it had no way out)
+			Strike(K, T.BossSlamDamage, 520.f, false, FVector2D(GetActorLocation()), 0.55f); Struck.Add(K); ++N;
+		}
 	RepWave = FVector(At, FloorZ); RepWaveAt = ServerNow(); RepWaves = Phase >= 2 ? 2 : 1;
 	for (int32 i = 0; i < RepWaves; ++i) { FWave W; W.At = At; W.From = ServerNow() + i * WaveGap; if (i == 0) W.Done = Struck; Waves.Add(W); }   // (the first ring passes those the club itself struck)
 	UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS slam lands at %.0f %.0f: %d struck, %d shockwave%s"), At.X, At.Y, N, int32(RepWaves), RepWaves > 1 ? TEXT("s") : TEXT(""));
@@ -388,7 +433,7 @@ void ATrollBoss::SweepLands()
 	{
 		const FVector2D D = FVector2D(K->GetActorLocation()) - Me;
 		if (D.Size() > T.BossSweepReach || FVector2D::DotProduct(Fwd, D.GetSafeNormal()) < FMath::Cos(FMath::DegreesToRadians(100.f))) continue;
-		Strike(K, T.BossSweepDamage, 900.f, false, Me); ++N;
+		Strike(K, T.BossSweepDamage, 900.f, false, Me, 0.55f); ++N;
 	}
 	UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS sweep: %d struck"), N);
 }
@@ -649,7 +694,15 @@ void ATrollBoss::TickMind(float Dt)
 		break;
 	}
 	case EBossState::SlamWind:
-		Speed = 0.f; Face(FVector2D(RepAim), 140.f, Dt);
+		Speed = 0.f;
+		// (playtest 2026-12-05: the slam landed beside its man) the spot follows him for the first two thirds of the wind-up, and he turns
+		// to face it quickly; the last third the spot is fixed, so the tell still gives a fair moment to step out of the circle
+		if (AKnightCharacter* K = Target.Get(); Alive(K) && St < RepWind * 0.65f)
+		{
+			const FVector2D TP(K->GetActorLocation()), Dir = (TP - Me).GetSafeNormal();
+			if (!Dir.IsNearlyZero()) RepAim = FVector(Me + Dir * FMath::Clamp(FVector2D::Distance(Me, TP), 260.f, 470.f), FloorZ);
+		}
+		Face(FVector2D(RepAim), 300.f, Dt);
 		if (St >= RepWind) SetState(EBossState::SlamHit, TEXT("the club comes down"));
 		break;
 	case EBossState::SlamHit:
@@ -775,7 +828,15 @@ void ATrollBoss::Tick(float DeltaSeconds)
 		Yaw = FMath::FixedTurn(GetActorRotation().Yaw, RYaw, 500.f * Dt);
 		SetActorLocationAndRotation(FVector(Cur.X, Cur.Y, FloorZ), FRotator(0.f, Yaw, 0.f));   // (the chamber's own flat floor: the hill is over him, no ground lookup)
 	}
+	// (playtest 2026-12-05) his body blocks players while he stands; lying dead (and gone) it doesn't. Every machine, from the replicated state
+	if (Block)
+	{
+		const ECollisionEnabled::Type Want = StateNow() == EBossState::Dead ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics;
+		if (Block->GetCollisionEnabled() != Want) Block->SetCollisionEnabled(Want);
+	}
 	TickLook(Dt);
+	TickClubDrop(Dt, StateNow(), StateTime());
+	TickRoarCam(Dt, StateNow(), StateTime());
 }
 
 void ATrollBoss::TickLook(float Dt)
@@ -795,14 +856,20 @@ void ATrollBoss::TickLook(float Dt)
 	case EBossState::Wake:       Act = Clips[5]; At = FMath::Lerp(RoarFrom, RoarTo, FMath::Clamp(St / WakeT, 0.f, 1.f)); W = St > WakeT - 0.2f ? 0.f : 1.f; break;
 	case EBossState::Enrage:     Act = Clips[5]; At = FMath::Lerp(RoarFrom, RoarTo, FMath::Clamp(St / EnrageT, 0.f, 1.f)); W = St > EnrageT - 0.2f ? 0.f : 1.f; break;
 	case EBossState::SlamWind:   Act = Clips[3]; At = SlamTop * FMath::Clamp(St / Wind, 0.f, 1.f); break;
-	case EBossState::SlamHit:    Act = Clips[3]; At = FMath::Lerp(SlamTop, SlamEnd, FMath::Clamp(St / SlamHitT, 0.f, 1.f)); W = St > SlamHitT - 0.2f ? 0.f : 1.f; break;
+	case EBossState::SlamHit:    Act = Clips[3]; At = SlamRecover(St); W = SlamRecoverW(St); break;
 	case EBossState::SweepWind:  Act = Clips[4]; At = FMath::Lerp(SweepFrom, SweepTop, FMath::Clamp(St / Wind, 0.f, 1.f)); break;
 	case EBossState::SweepHit:   Act = Clips[4]; At = FMath::Lerp(SweepTop, SweepEnd, FMath::Clamp(St / SweepHitT, 0.f, 1.f)); W = St > SweepHitT - 0.2f ? 0.f : 1.f; break;
 	case EBossState::ChargeWind: Act = Clips[5]; At = 1.1f * FMath::Clamp(St / Wind, 0.f, 1.f); break;
 	case EBossState::Stunned:    Act = Clips[3]; At = 2.1f + 0.12f * FMath::Sin(St * 3.f); W = St > Wind - 0.25f ? 0.f : 1.f; break;   // (down on one hand, heaving)
 	case EBossState::RockWind:   Act = Clips[3]; At = SlamTop * FMath::Clamp(St / Wind, 0.f, 1.f); break;   // (2026-12-05b: the club up, then down on the floor)
-	case EBossState::RockHit:    Act = Clips[3]; At = FMath::Lerp(SlamTop, SlamEnd, FMath::Clamp(St / SlamHitT, 0.f, 1.f)); W = St > SlamHitT - 0.2f ? 0.f : 1.f; break;
-	case EBossState::Dead:       Act = Clips[6]; At = FMath::Min(St, Clips[6] ? Clips[6]->GetPlayLength() - 0.03f : 2.f); break;
+	case EBossState::RockHit:    Act = Clips[3]; At = SlamRecover(St); W = SlamRecoverW(St); break;
+	case EBossState::Dead:
+	{
+		// (playtest 2026-12-05: the body snapped flat) the fall plays a little slower and eases into the floor at its end, no hard stop
+		const float Len = Clips[6] ? Clips[6]->GetPlayLength() - 0.03f : 2.f;
+		const float U = FMath::Clamp(St / (Len * DeathStretch), 0.f, 1.f);
+		Act = Clips[6]; At = Len * FMath::Sin(U * 0.5f * PI); break;
+	}
 	default: W = 0.f; break;
 	}
 	if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(Body->GetAnimInstance()))
@@ -816,9 +883,10 @@ void ATrollBoss::TickLook(float Dt)
 	{
 		// angered: a little flushed; enraged: a flushed, angry skin with a faint pulse. Hit: a quick warm flash (2026-12-05b: arrows and blows show)
 		const float Flush = Phase >= 3 && S != EBossState::Dead ? 1.f : Phase == 2 && S != EBossState::Dead ? 0.35f : 0.f;
-		const float Fl = FMath::Clamp(HitFlash / 0.22f, 0.f, 1.f);
-		BodyMat->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FMath::Lerp(FLinearColor::White, FLinearColor(1.25f, 0.72f, 0.62f), Flush), FLinearColor(1.6f, 1.45f, 1.3f), 0.6f * Fl));
-		BodyMat->SetVectorParameterValue(TEXT("Glow"), FLinearColor(0.035f, 0.004f, 0.f) * Flush * (1.f + 0.4f * FMath::Sin(GetWorld()->GetTimeSeconds() * 5.f)) + FLinearColor(0.07f, 0.05f, 0.035f) * Fl);
+		// (playtest 2026-12-05: he flashed solid white) a short, capped warm lift: at most a quarter brighter and a faint glow, under 0.1 s
+		const float Fl = FMath::Clamp(HitFlash / FlashT, 0.f, 1.f);
+		BodyMat->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FMath::Lerp(FLinearColor::White, FLinearColor(1.25f, 0.72f, 0.62f), Flush), FLinearColor(1.25f, 1.15f, 1.05f), 0.8f * Fl));
+		BodyMat->SetVectorParameterValue(TEXT("Glow"), FLinearColor(0.035f, 0.004f, 0.f) * Flush * (1.f + 0.4f * FMath::Sin(GetWorld()->GetTimeSeconds() * 5.f)) + FLinearColor(0.02f, 0.014f, 0.01f) * Fl);
 	}
 	HitFlash = FMath::Max(0.f, HitFlash - Dt);
 	// the flinch: a short jolt back from the blow and a settle (looks only; his place is the server's)
@@ -830,6 +898,73 @@ void ATrollBoss::TickLook(float Dt)
 	}
 	else if (!Body->GetRelativeLocation().IsNearlyZero()) Body->SetRelativeLocation(FVector::ZeroVector);
 	TickFx(Dt);
+}
+
+// (playtest 2026-12-05: at his death the club popped upright in his hand) his hand opens a moment into the fall and the club drops free:
+// it falls, turns to lie along the floor, bounces once and settles. Looks only, on each machine from the replicated state and time.
+void ATrollBoss::TickClubDrop(float Dt, EBossState S, float St)
+{
+	if (!Club || !Body || Dt <= 0.f) return;
+	const float Sc = BossScale();
+	if (S != EBossState::Dead)
+	{
+		if (bClubDropped)
+		{
+			Club->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform, TEXT("RightHand"));
+			Club->SetRelativeTransform(ClubRel);
+			Club->SetVisibility(Body->IsVisible());
+			bClubDropped = false;
+		}
+		ClubLast = Club->GetComponentLocation();
+		return;
+	}
+	if (!bClubDropped)
+	{
+		if (St < ClubLetGo) { ClubLast = Club->GetComponentLocation(); return; }
+		const FVector P = Club->GetComponentLocation();
+		ClubV = ((P - ClubLast) / Dt).GetClampedToMaxSize(500.f);
+		Club->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+		ClubP = P; ClubQ0 = Club->GetComponentQuat(); ClubT = 0.f;
+		// lying along the floor: the least turn that brings its haft level
+		const FVector Ax = ClubQ0.RotateVector(FVector(0.f, 0.f, -1.f));
+		FVector Flat(Ax.X, Ax.Y, 0.f);
+		if (!Flat.Normalize()) Flat = GetActorRightVector();
+		ClubQ1 = FQuat::FindBetweenNormals(Ax, Flat) * ClubQ0;
+		bClubDropped = true;
+	}
+	if (St > DeadLie) { if (Club->IsVisible()) Club->SetVisibility(false); return; }
+	ClubT += Dt;
+	const float Rest = FloorZ + 14.f * Sc;   // (the haft's half-thickness at his size)
+	ClubV.Z -= 980.f * Dt;
+	ClubP += ClubV * Dt;
+	if (ClubP.Z < Rest)
+	{
+		ClubP.Z = Rest;
+		if (ClubV.Z < -120.f) { ClubV.Z *= -0.25f; ClubV.X *= 0.45f; ClubV.Y *= 0.45f; }   // one small bounce
+		else ClubV = FVector::ZeroVector;
+	}
+	const float A = FMath::Clamp(ClubT / 0.7f, 0.f, 1.f);
+	Club->SetWorldLocationAndRotation(ClubP, FQuat::Slerp(ClubQ0, ClubQ1, A * A * (3.f - 2.f * A)));
+}
+
+// (playtest 2026-12-05: the enrage roar played out of frame) for the first moment of the roar the local player's camera turns toward his
+// head, eased, so the roar reads; after that the player has the camera again. Looks only (a local camera; nothing the server decides).
+void ATrollBoss::TickRoarCam(float Dt, EBossState S, float St)
+{
+	if (S != EBossState::Enrage || St > 1.0f || IsRunningDedicatedServer()) return;
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();   // (the local player's own view only)
+	if (!PC || !PC->IsLocalController()) return;
+	const APawn* P = PC->GetPawn();
+	if (!P || !InArena(P->GetActorLocation())) return;
+	const FVector Eye = PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : P->GetActorLocation();
+	const FVector Head = GetActorLocation() + FVector(0.f, 0.f, 190.f * BossScale());
+	FRotator Want = (Head - Eye).Rotation();
+	Want.Pitch = FMath::Clamp(Want.Pitch, -20.f, 22.f);
+	const FRotator Cur = PC->GetControlRotation();
+	const FRotator D = (Want - Cur).GetNormalized();
+	if (FMath::Abs(D.Yaw) < 3.f && FMath::Abs(D.Pitch) < 3.f) return;
+	const float K = 1.f - FMath::Exp(-3.5f * Dt);
+	PC->SetControlRotation(FRotator(Cur.Pitch + D.Pitch * K, Cur.Yaw + D.Yaw * K, Cur.Roll));
 }
 
 
@@ -1101,6 +1236,7 @@ void ATrollBoss::TickFx(float Dt)
 		else SetOpacity(Shade[0], 0.f);
 		if (bWind)
 		{
+			if (FVector::Dist2D(CrackAt, RepAim) > 15.f) { CrackAt = RepAim; CrackBuilt = -1.f; }   // (the spot follows his man early in the wind-up)
 			BuildCracks(FMath::Lerp(0.08f, 0.5f, P));
 			PuffDebt += Dt * 9.f;
 			while (PuffDebt >= 1.f)

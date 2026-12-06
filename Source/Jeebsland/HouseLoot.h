@@ -37,7 +37,7 @@ namespace JeebHouseLoot
 	// Whether a room-list mesh is a container, and which kind
 	bool IsContainerMesh(const FString& Mesh, EBoxKind& OutKind);
 	// AHouseInterior::Build: one container (Nth of its house), its world transform, and the room's middle in the world
-	void AddBox(AActor* House, const FString& PlotId, int32 N, EBoxKind Kind, const FTransform& Xf, const FVector& RoomMid, float FloorWorldZ);
+	void AddBox(AActor* House, const FString& PlotId, int32 N, EBoxKind Kind, const FTransform& Xf, const FVector& RoomMid, float FloorWorldZ, int32 LockOverride = -1);   // (LockOverride >= 0: that lock, 0 open, instead of the hash's)
 	void RemoveHouse(const AActor* House);
 	// The container this knight can use now (nearest in reach, roughly in front of him), or null
 	FLootBox* InReach(const AActor* Knight);
