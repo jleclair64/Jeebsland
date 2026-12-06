@@ -148,6 +148,7 @@ namespace JeebPlayTest
 			{
 				FParse::Value(FCommandLine::Get(), TEXT("PlayTier="), R.Tier);
 				FParse::Value(FCommandLine::Get(), TEXT("PlayPotions="), R.Potions);
+				for (FInvSlot& Sl : S->Slots) { Sl.Id = 0; Sl.Count = 0; Sl.Size = 0; }   // (the practice pack fills every cell: room for the kit)
 				S->SetAllLevels(USkillComponent::MaxLevel);
 				R.Kit.Reset();
 				for (int32 Kd = JeebItems::K_Helmet; Kd <= JeebItems::K_Boots; ++Kd) R.Kit.Add(JeebItems::ArmourId(Kd, JeebItems::AS_Troll, R.Tier));
@@ -373,7 +374,7 @@ namespace JeebPlayTest
 			{
 				const EBossState Es = EBossState(St);
 				const FVector Away = (K->GetActorLocation() - BL).GetSafeNormal2D();
-				const float Clear = Es == EBossState::SlamWind ? JeebTune::V().BossSlamRadius * 1.25f + 100.f : Es == EBossState::SweepWind ? JeebTune::V().BossSweepReach + 120.f : 0.f;
+				const float Clear = Es == EBossState::SlamWind ? JeebTune::V().BossSlamRadius * 1.25f + 100.f : 0.f;   // (the sweep is taken on the armour: backing out of its 5.6 m fan cost every chance to hit him, balance run 1)
 				if (Clear > 0.f && D < Clear) { Face(PC, K, BL); K->AddMovementInput(Away, 1.f); break; }
 				if (Es == EBossState::SlamHit && D > JeebTune::V().BossSlamRadius && !K->GetCharacterMovement()->IsFalling()) K->Jump();   // (over the shockwave)
 				if (Es == EBossState::ChargeWind || Es == EBossState::Charging || Es == EBossState::RockWind) { K->AddMovementInput(FVector(-Away.Y, Away.X, 0.f), 1.f); break; }
@@ -386,7 +387,7 @@ namespace JeebPlayTest
 				break;
 			}
 			if (R.Rocks > 0 && R.Clock < R.NextRock - 8.f) break;   // (holding and throwing the rock: 2 s)
-			if (D > 230.f) {   /* (380 cm missed every swing in the first run) */ const FVector Dir = (BL - K->GetActorLocation()).GetSafeNormal2D(); Face(PC, K, BL); K->AddMovementInput(Dir, 1.f); }
+			if (D > 150.f) {   /* (230 cm landed 17 hits in 3.5 min, balance run 1; 380 cm missed every swing in the first run) */ const FVector Dir = (BL - K->GetActorLocation()).GetSafeNormal2D(); Face(PC, K, BL); K->AddMovementInput(Dir, 1.f); }
 			else if (R.Clock > R.NextSwing)
 			{
 				Face(PC, K, BL); TrollDo(TEXT("jab1")); ++R.Swings; R.NextSwing = R.Clock + 1.1f;
