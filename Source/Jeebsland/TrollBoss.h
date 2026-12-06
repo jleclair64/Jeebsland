@@ -97,10 +97,14 @@ private:
 	UPROPERTY() class UCapsuleComponent* Block = nullptr;
 	// (playtest 2026-12-05) the club drops from his hand when he dies and settles on the floor (looks only, every machine)
 	FTransform ClubRel = FTransform::Identity;
-	bool bClubDropped = false;
-	FVector ClubP = FVector::ZeroVector, ClubV = FVector::ZeroVector, ClubLast = FVector::ZeroVector;
-	FQuat ClubQ0 = FQuat::Identity, ClubQ1 = FQuat::Identity;
-	float ClubT = 0.f;
+	// (2026-12-06) a real physics club: a capsule body with a copy of the mesh, made at the drop, gone when he stands (never replicated)
+	UPROPERTY() class UCapsuleComponent* DropBody = nullptr;
+	UPROPERTY() UStaticMeshComponent* DropMesh = nullptr;
+	UPROPERTY() class UBoxComponent* DropFloor = nullptr;   // (the chamber's flat floor for the club alone, on players' machines)
+	bool bClubDropped = false, bClubLogged = false;
+	FVector ClubLast = FVector::ZeroVector;
+	float ClubT = 0.f, ClubStill = 0.f;
+	void ClearDrop();
 	void TickClubDrop(float Dt, EBossState S, float St);
 	// (playtest 2026-12-05) the roar: the local player's camera turns a little toward his head so it reads (looks only)
 	void TickRoarCam(float Dt, EBossState S, float St);
