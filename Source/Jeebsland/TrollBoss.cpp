@@ -21,6 +21,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -307,6 +308,19 @@ void ATrollBoss::BuildBody()
 	FillLight->SetLightingChannels(false, true, false);   // (the cave's own channel: people, the cave's rock)
 	FillLight->RegisterComponent();
 	BuildFx();
+	// (2026-12-06) the chamber's flat floor for the dropped club alone (only physics bodies touch it; the cave's own floor may have no collision here)
+	DropFloor = NewObject<UBoxComponent>(this);
+	DropFloor->SetUsingAbsoluteLocation(true); DropFloor->SetUsingAbsoluteRotation(true); DropFloor->SetUsingAbsoluteScale(true);
+	DropFloor->SetBoxExtent(FVector(ArenaR + 900.f, ArenaR + 900.f, 20.f));
+	DropFloor->SetCollisionObjectType(ECC_WorldStatic);
+	DropFloor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	DropFloor->SetCollisionResponseToAllChannels(ECR_Ignore);
+	DropFloor->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Block);
+	DropFloor->SetGenerateOverlapEvents(false);
+	DropFloor->SetCanEverAffectNavigation(false);
+	DropFloor->SetHiddenInGame(true);
+	DropFloor->RegisterComponent();
+	DropFloor->SetWorldLocation(FVector(ArenaC, FloorZ - 20.f));
 }
 
 void ATrollBoss::GatherHurt(TArray<JeebHit::FCapsule>& Out) const
@@ -902,57 +916,87 @@ void ATrollBoss::TickLook(float Dt)
 	TickFx(Dt);
 }
 
-// (playtest 2026-12-05: at his death the club popped upright in his hand) his hand opens a moment into the fall and the club drops free:
-// it falls, turns to lie along the floor, bounces once and settles. Looks only, on each machine from the replicated state and time.
+// (playtest 2026-12-05: at his death the club popped upright in his hand; 2026-12-06: real physics instead of a scripted fall) his hand
+// opens a moment into the fall: the held club hides and a loose copy takes its place with the hand's speed, a capsule body under physics
+// that falls, tumbles and lies on the chamber's floor. Looks only, on each players' machine on its own (never replicated).
+void ATrollBoss::ClearDrop()
+{
+	if (DropMesh) { DropMesh->DestroyComponent(); DropMesh = nullptr; }
+	if (DropBody) { DropBody->DestroyComponent(); DropBody = nullptr; }
+	if (Club) Club->SetHiddenInGame(false);
+	bClubDropped = false; bClubLogged = false;
+}
+
 void ATrollBoss::TickClubDrop(float Dt, EBossState S, float St)
 {
 	if (!Club || !Body || Dt <= 0.f) return;
-	const float Sc = BossScale();
 	if (S != EBossState::Dead)
 	{
-		if (bClubDropped)
-		{
-			Club->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform, TEXT("RightHand"));
-			Club->SetRelativeTransform(ClubRel);
-			Club->SetVisibility(Body->IsVisible());
-			bClubDropped = false;
-		}
+		if (bClubDropped) ClearDrop();
 		ClubLast = Club->GetComponentLocation();
 		return;
 	}
+	if (St > DeadLie) { if (bClubDropped && DropMesh) { ClearDrop(); bClubDropped = true; Club->SetHiddenInGame(true); } return; }   // (he is gone: so is the club)
 	if (!bClubDropped)
 	{
 		if (St < ClubLetGo) { ClubLast = Club->GetComponentLocation(); return; }
-		const FVector P = Club->GetComponentLocation();
-		ClubV = ((P - ClubLast) / Dt).GetClampedToMaxSize(180.f);   // (a little of the hand's swing; more threw it across the room)
-		Club->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
-		ClubP = P; ClubQ0 = Club->GetComponentQuat(); ClubT = 0.f;
-		// lying along the floor: the least turn that brings its haft (the mesh's longest side) level
-		FVector Long(0.f, 0.f, 1.f);
-		if (const UStaticMesh* M = Club->GetStaticMesh())
-		{
-			const FVector E = M->GetBounds().BoxExtent;
-			Long = E.X >= E.Y && E.X >= E.Z ? FVector(1.f, 0.f, 0.f) : E.Y >= E.Z ? FVector(0.f, 1.f, 0.f) : FVector(0.f, 0.f, 1.f);
-		}
-		const FVector Ax = ClubQ0.RotateVector(Long);
-		FVector Flat(Ax.X, Ax.Y, 0.f);
-		if (!Flat.Normalize()) Flat = GetActorRightVector();
-		ClubQ1 = FQuat::FindBetweenNormals(Ax, Flat) * ClubQ0;
-		bClubDropped = true;
+		bClubDropped = true; bClubLogged = false; ClubT = 0.f; ClubStill = 0.f;
+		const UStaticMesh* M = Club->GetStaticMesh();
+		if (!M) return;
+		const FTransform X = Club->GetComponentTransform();
+		const FVector Vel = ((X.GetLocation() - ClubLast) / Dt).GetClampedToMaxSize(300.f);
+		// the body: a capsule along the mesh's longest side, as thick as the head
+		const FBoxSphereBounds B = M->GetBounds();
+		const FVector E = B.BoxExtent * X.GetScale3D().GetAbsMax();
+		const int32 L = E.X >= E.Y && E.X >= E.Z ? 0 : E.Y >= E.Z ? 1 : 2;
+		const FVector LongLocal = L == 0 ? FVector(1.f, 0.f, 0.f) : L == 1 ? FVector(0.f, 1.f, 0.f) : FVector(0.f, 0.f, 1.f);
+		const float R = FMath::Max(8.f, 0.8f * FMath::Max(E[(L + 1) % 3], E[(L + 2) % 3]));
+		const float HH = FMath::Max(E[L], R + 1.f);
+		DropBody = NewObject<UCapsuleComponent>(this);
+		DropBody->SetUsingAbsoluteLocation(true); DropBody->SetUsingAbsoluteRotation(true); DropBody->SetUsingAbsoluteScale(true);
+		DropBody->SetCapsuleSize(R, HH);
+		DropBody->SetCollisionObjectType(ECC_PhysicsBody);
+		DropBody->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		DropBody->SetCollisionResponseToAllChannels(ECR_Ignore);
+		DropBody->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+		DropBody->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+		DropBody->SetGenerateOverlapEvents(false);
+		DropBody->SetCanEverAffectNavigation(false);
+		DropBody->SetHiddenInGame(true);
+		DropBody->RegisterComponent();
+		const FQuat Q = X.GetRotation() * FQuat::FindBetweenNormals(FVector(0.f, 0.f, 1.f), LongLocal);
+		DropBody->SetWorldLocationAndRotation(X.TransformPosition(B.Origin), Q);
+		DropBody->SetSimulatePhysics(true);
+		DropBody->SetMassOverrideInKg(NAME_None, 40.f, true);
+		DropBody->SetLinearDamping(0.4f); DropBody->SetAngularDamping(4.f);   // (a capsule rolls on a flat floor: well damped)
+		DropBody->SetPhysicsLinearVelocity(Vel);
+		DropMesh = NewObject<UStaticMeshComponent>(this);
+		DropMesh->SetStaticMesh(const_cast<UStaticMesh*>(M));
+		DropMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		DropMesh->SetCastShadow(true);
+		DropMesh->SetLightingChannels(true, true, false);
+		for (int32 i = 0; i < Club->GetNumMaterials(); ++i) DropMesh->SetMaterial(i, Club->GetMaterial(i));
+		DropMesh->SetupAttachment(DropBody);
+		DropMesh->RegisterComponent();
+		DropMesh->SetWorldTransform(X);
+		Club->SetHiddenInGame(true);
+		return;
 	}
-	if (St > DeadLie) { if (Club->IsVisible()) Club->SetVisibility(false); return; }
-	ClubT += Dt;
-	const float Rest = FloorZ + 14.f * Sc;   // (the haft's half-thickness at his size)
-	ClubV.Z -= 980.f * Dt;
-	ClubP += ClubV * Dt;
-	if (ClubP.Z < Rest)
+	// (the measure: once it lies still, how level it lies and how far from him; JEEBBOSS club settled)
+	if (DropBody && !bClubLogged)
 	{
-		ClubP.Z = Rest;
-		if (ClubV.Z < -120.f) { ClubV.Z *= -0.25f; ClubV.X *= 0.45f; ClubV.Y *= 0.45f; }   // one small bounce
-		else ClubV = FVector::ZeroVector;
+		ClubT += Dt;
+		if (ClubT > 2.5f && DropBody->IsSimulatingPhysics() && DropBody->GetPhysicsLinearVelocity().Size() < 30.f) DropBody->SetSimulatePhysics(false);   // (down and only rolling slowly: it stops there)
+		ClubStill = !DropBody->IsSimulatingPhysics() || DropBody->GetPhysicsLinearVelocity().Size() < 5.f && DropBody->GetPhysicsAngularVelocityInDegrees().Size() < 5.f ? ClubStill + Dt : 0.f;
+		if (ClubStill > 0.5f || ClubT > 8.f)
+		{
+			bClubLogged = true;
+			const FVector Ax = DropBody->GetUpVector();
+			const float Deg = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(FMath::Abs(Ax.Z), 0.f, 1.f)));
+			const FVector P = DropBody->GetComponentLocation();
+			UE_LOG(LogJeebBoss, Log, TEXT("JEEBBOSS club settled%s after %.1f s: %.1f deg from level, %.0f cm from him, %.0f cm over his floor"), ClubStill > 0.5f ? TEXT("") : TEXT(" (still moving)"), ClubT, Deg, FVector::Dist2D(P, GetActorLocation()), P.Z - FloorZ);
+		}
 	}
-	const float A = FMath::Clamp(ClubT / 0.7f, 0.f, 1.f);
-	Club->SetWorldLocationAndRotation(ClubP, FQuat::Slerp(ClubQ0, ClubQ1, A * A * (3.f - 2.f * A)));
 }
 
 // (playtest 2026-12-05: the enrage roar played out of frame) for the first moment of the roar the local player's camera turns toward his
