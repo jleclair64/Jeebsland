@@ -9,6 +9,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
@@ -177,6 +178,15 @@ void AEagle::BeginPlay()
 			if (FParse::Param(FCommandLine::Get(), TEXT("EagleCube"))) SitBody->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
 		}
 #endif
+		// the wing beat (2026-12-06): M_EagleFlap bends the wing tips up and down by Time; each bird has its own copy with its own phase
+		if (UMaterialInterface* Base = FlyBody->GetMaterial(0))
+			if (Base->GetBaseMaterial() && Base->GetBaseMaterial()->GetName() == TEXT("M_EagleFlap"))
+			{
+				FlapMat = UMaterialInstanceDynamic::Create(Base, this);
+				FlapMat->SetScalarParameterValue(TEXT("Phase"), float(GetUniqueID() % 97u) * 0.37f);
+				FlapMat->SetScalarParameterValue(TEXT("Amp"), 0.f);
+				FlyBody->SetMaterial(0, FlapMat);
+			}
 		LastYaw = GetActorRotation().Yaw;
 		TickLook(0.f);
 	}
@@ -300,6 +310,14 @@ bool AEagle::FindPerch(FVector& Out)
 void AEagle::TickServer(float Dt)
 {
 	StateT += Dt;
+#if !UE_BUILD_SHIPPING
+	{   // (-EagleShootDown=<seconds>, test only: the first lab bird in the air is brought down then, for the feather check)
+		static float Down = -1.f; static bool bInit = false;
+		if (!bInit) { bInit = true; FParse::Value(FCommandLine::Get(), TEXT("EagleShootDown="), Down); }
+		static bool bDone = false;
+		if (bLab && Down > 0.f && !bDone && GetWorld()->GetTimeSeconds() > Down && StateNow() == EEagleState::Circle) { bDone = true; Hp->Cur = 0; Die(nullptr); }
+	}
+#endif
 	// asleep when nobody is near: a slow tick and sparse updates (it keeps circling, roughly)
 	SleepClock -= Dt;
 	if (SleepClock <= 0.f)
@@ -362,7 +380,7 @@ void AEagle::TickServer(float Dt)
 		Vel.X *= FMath::Exp(-0.8f * Dt); Vel.Y *= FMath::Exp(-0.8f * Dt);
 		FVector N = Me + Vel * Dt;
 		const float G = JeebFoes::Ground(N.X, N.Y);
-		if (N.Z <= G) { N.Z = G; Vel = FVector::ZeroVector; SetState(EEagleState::Down, TEXT("hits the ground")); }
+		if (N.Z <= G) { N.Z = G; Vel = FVector::ZeroVector; SetState(EEagleState::Down, TEXT("hits the ground")); DropFeathers(N); }
 		SetActorLocation(N);
 		break;
 	}
@@ -391,15 +409,17 @@ void AEagle::Die(AActor* From)
 	if (StateNow() == EEagleState::Fall || StateNow() == EEagleState::Down) return;
 	AKnightCharacter* K = HitterOf(From);
 	RespawnT = RespawnSecs;
-	const bool bAir = Flying();
-	SetState(bAir ? EEagleState::Fall : EEagleState::Down, TEXT("is brought down"));
-	// the feathers lie where it falls (worked out now: it drops almost straight)
 	const FVector Me = GetActorLocation();
-	const FVector2D P = FVector2D(Me) + FVector2D(Vel) * (bAir ? 0.6f : 0.f) + FVector2D(80.f, 0.f);
+	const bool bAir = Flying();
+	// (2026-12-06, owner: "the feather didn't land near the eagle") a bird above the ground, flying or on a tree top, falls and
+	// drops its feathers where it lands (the old guess of where it would come down was metres off from a high fall); one already
+	// on the ground drops them there and then.
+	const bool bHigh = bAir || Me.Z - JeebFoes::Ground(Me.X, Me.Y) > 60.f;
+	if (bHigh && StateNow() != EEagleState::Fall) Vel = bAir ? Vel : FVector::ZeroVector;
+	SetState(bHigh ? EEagleState::Fall : EEagleState::Down, TEXT("is brought down"));
 	const int32 N = Rand.RandRange(1, 3);
-	const FInvSlot Feathers(JeebItems::MaterialId(EItemType::EagleFeather), N);
-	if (ALootDrop* Drop = GetWorld()->SpawnActor<ALootDrop>(FVector(P.X, P.Y, JeebFoes::Ground(P.X, P.Y)), FRotator::ZeroRotator))
-		Drop->Setup(ELootLook::Item, TArray<FInvSlot>{ Feathers }, 0);
+	PendingFeathers = N;
+	if (!bHigh) DropFeathers(Me);
 	const bool bRanged = K && FVector::Dist(K->GetActorLocation(), Me) > 450.f;
 	if (USkillComponent* Sk = K ? K->FindComponentByClass<USkillComponent>() : nullptr)
 	{
@@ -409,6 +429,18 @@ void AEagle::Die(AActor* From)
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBEAGLE %s brought down by %s %s, %.0f m up: drops %d Eagle Feathers; +%d Hunting XP"), *GetName(), K ? *K->GetName() : TEXT("nobody"),
 		bAir ? TEXT("in flight") : TEXT("sitting"), (Me.Z - JeebFoes::Ground(Me.X, Me.Y)) / 100.f, N, K ? HuntXP : 0);
+}
+
+// (server) the feathers lie on the ground right under the bird, a hand's width off so they do not hide in its body
+void AEagle::DropFeathers(const FVector& At)
+{
+	if (PendingFeathers <= 0) return;
+	const FInvSlot Feathers(JeebItems::MaterialId(EItemType::EagleFeather), PendingFeathers);
+	PendingFeathers = 0;
+	const FVector2D P = FVector2D(At) + FVector2D(40.f, 0.f);
+	if (ALootDrop* Drop = GetWorld()->SpawnActor<ALootDrop>(FVector(P.X, P.Y, JeebFoes::Ground(P.X, P.Y)), FRotator::ZeroRotator))
+		Drop->Setup(ELootLook::Item, TArray<FInvSlot>{ Feathers }, 0);
+	UE_LOG(LogTemp, Log, TEXT("JEEBEAGLE %s feathers land at %s (bird at %s)"), *GetName(), *FVector(P.X, P.Y, 0.f).ToString(), *GetActorLocation().ToString());
 }
 
 // Every machine: which body shows, the bank in turns and the pitch in climbs and dives, the pecking bob, the bird lying when down
@@ -431,6 +463,17 @@ void AEagle::TickLook(float Dt)
 		if (S == EEagleState::Fall) Pitch = -60.f;
 		const float Glide = FMath::Sin(T * 1.3f) * 3.f;   // (a slow rock on the air)
 		FlyBody->SetRelativeRotation(FRotator(Pitch, MeshYaw, Bank + Glide));
+		// wings: soaring circles glide with a few beats now and then (about 2.5 s in every 7), taking off and landing beat hard,
+		// a falling bird flutters; the material beats by Time, only the strength is set here
+		float Want = 0.f;
+		if (S == EEagleState::Leave || S == EEagleState::Land) Want = 1.f;
+		else if (S == EEagleState::Fall) Want = 0.45f;
+		else { const float X = FMath::Frac(T / 7.f); Want = 0.75f * FMath::SmoothStep(0.52f, 0.62f, X) * (1.f - FMath::SmoothStep(0.88f, 0.98f, X)); }
+#if !UE_BUILD_SHIPPING
+		{ static const bool bAlways = FParse::Param(FCommandLine::Get(), TEXT("EagleFlapAlways")); if (bAlways) Want = 1.f; }   // (test: every flying bird beats, for the smear film)
+#endif
+		FlapAmp = Dt > 0.f ? FMath::FInterpTo(FlapAmp, Want, Dt, 3.f) : Want;
+		if (FlapMat) FlapMat->SetScalarParameterValue(TEXT("Amp"), FlapAmp * 48.f);
 	}
 	else
 	{

@@ -34,8 +34,12 @@ namespace JeebHit
 
 	bool ShowBoxes(const UWorld* World)
 	{
+#if UE_BUILD_SHIPPING
+		return false;   // (the yellow and red debug boxes are a developer view: never in the packaged game)
+#endif
 		if (GShow >= 0) return GShow > 0;
 		static const bool bShot = FParse::Param(FCommandLine::Get(), TEXT("JeebShot")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotBoxes"));   // (test pictures: off unless -ShotBoxes)
+		if (FParse::Param(FCommandLine::Get(), TEXT("ShotBoxes"))) return true;
 		if (bShot) return false;
 		return InMoveLab(World);
 	}

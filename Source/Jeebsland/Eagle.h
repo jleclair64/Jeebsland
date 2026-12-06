@@ -10,6 +10,7 @@
 
 class UStaticMeshComponent;
 class UHealthComponent;
+class UMaterialInstanceDynamic;
 
 enum class EEagleState : uint8 { Circle, Land, Perch, Peck, Leave, Fall, Down };
 
@@ -51,6 +52,10 @@ private:
 	FVector Goal = FVector::ZeroVector, KillAt = FVector::ZeroVector, Vel = FVector::ZeroVector;
 	float StateT = 0.f, StateFor = 0.f, PerchClock = 60.f, SleepClock = 0.f, RespawnT = 0.f, Bank = 0.f, LastYaw = 0.f;
 	bool bSleeping = false, bLab = false;
+	UPROPERTY() UMaterialInstanceDynamic* FlapMat = nullptr;   // (looks) the flying body's own copy of its material: Amp is how far the wing tips beat
+	float FlapAmp = 0.f;                                      // 0 gliding .. 1 full beats
+	int32 PendingFeathers = 0;   // (server) the feathers a bird that was shot down in the air drops where it lands
+	void DropFeathers(const FVector& At);
 	FRandomStream Rand;
 	double RepAt = 0.0;
 

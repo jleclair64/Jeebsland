@@ -89,6 +89,7 @@ public:
 	bool IsDown() const { return EHorseState(RepState) == EHorseState::Dead; }
 	EHorseState StateNow() const { return EHorseState(RepState); }
 	AStable* GetStable() const { return Stable.Get(); }
+	float BodyDist2D(const FVector& P) const;   // 2D distance from P to the barrel line (the prompt and mount reach)
 	UPROPERTY() UHealthComponent* Hp = nullptr;
 
 #if !UE_BUILD_SHIPPING

@@ -182,7 +182,7 @@ AKnightCharacter::EInteract AKnightCharacter::FindInteractable(int32& OutIndex, 
 	for (TActorIterator<AHorse> It(GetWorld()); It; ++It)
 	{
 		if (It->HasRider() || It->IsDown()) continue;
-		if (FVector2D::Distance(Me, FVector2D(It->GetActorLocation().X, It->GetActorLocation().Y)) < JeebHorse::Reach) { OutHorse = *It; return EInteract::Horse; }
+		if (It->BodyDist2D(GetActorLocation()) < JeebHorse::Reach - 80.f) { OutHorse = *It; return EInteract::Horse; }
 	}
 	// Villagers (store, smithy, gate knight): talk to the nearest one in reach
 	float NpcD = 230.f;
@@ -577,7 +577,7 @@ void AKnightCharacter::ServerHorse_Implementation(uint8 Op, AHorse* H)
 		if (!H || bMounted || bSitting || bClimbing || InClimbMove() || H->HasRider() || H->IsDown()) return;
 		const TCHAR* Inside = nullptr;
 		if (IsIndoorsOrCave(Inside)) { Skills->Say(2.5f, FColor::Yellow, FString::Printf(TEXT("No horses %s."), Inside)); return; }   // (2026-12-02, owner)
-		if (FVector::Dist2D(H->GetActorLocation(), GetActorLocation()) > JeebHorse::Reach + 150.f) return;   // (lag allowance)
+		if (H->BodyDist2D(GetActorLocation()) > JeebHorse::Reach - 80.f + 150.f) return;   // (lag allowance)
 		ServerSideMount(H);
 		return;
 	}

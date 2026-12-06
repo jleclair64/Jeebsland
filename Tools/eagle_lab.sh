@@ -11,7 +11,7 @@ X=$1; Y=$2; MODE=${3:-film}; shift 3
 e() { echo "$(($X + $1))_$(($Y + $2))_$3_$4_$5"; }
 case "$MODE" in
   film)
-    EYES="$(e 1500 -1200 1500 90 -4)"
+    EYES="${FILMEYE:-$(e 1500 -1200 1500 90 -4)}"
     ARGS="-ShotName=eaglefilm -ShotEyes=$EYES -ShotEyesStart=${START:-40} -ShotEyesGap=12 -ShotEyesMove=0_60_0 -ShotEyesFilm=2.2_260 -ShotEyesNoPics -benchmark -fps=120 -ResX=1280 -ResY=720"; SECS=300; NAME=eaglefilm ;;
   stills)
     ARGS="-ShotName=eaglestills -ShotEyes=${EYES}_0_1024 -ShotEyesStart=${START:-20} -ShotEyesGap=3 -ResX=1280 -ResY=720"; SECS=${SECS:-150}; NAME=eaglestills ;;
