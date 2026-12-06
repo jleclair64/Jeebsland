@@ -259,6 +259,19 @@ private:
 	void DrawRecords(AKnightCharacter* Knight, float PX, float PY, float PW, float PH);
 	void DrawQuestMapMark(AKnightCharacter* Knight, const FVector2D& Screen, float Size);
 	FName QuestSel;
+	// (2026-12-05 tracker overhaul) the journal's tab (0 active, 1 available, 2 completed), the tracker's tick when a step finishes,
+	// the world marker for the tracked step, and the tracker's box (the marker's edge arrow keeps out of it)
+	int32 QuestTab = 0;
+	TMap<FName, int32> QuestSeenStep;
+	FName QuestTickKey;
+	FString QuestTickText;
+	double QuestTickAt = -100.0;
+	FBox2D QuestTrackerBox = FBox2D(ForceInit);
+	void DrawQuestMarker(AKnightCharacter* Knight, APlayerController* PC);
+	void QuestTickMark(float X, float Y, float S, bool bTicked, const FLinearColor& Col);
+	void BossBarBox(float& OutX, float& OutY, float& OutW, float& OutH) const;   // (KnightHUDBoss.cpp: shared with the tracker's test pictures)
+	void QuestShotSequence(AKnightCharacter* Knight);   // -JeebShot -ShotQuestHUD (not in Shipping)
+	int32 QuestShotStage = -1;
 	void LookTypeChar(TCHAR C);
 	void LookTypeKey(const FKey& Key);
 	int32 LookGroup = 0;
