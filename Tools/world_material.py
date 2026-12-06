@@ -272,8 +272,12 @@ def build_ground(grass_tex, dirt_tex, rock_tex, patches):
     # the wall marks stay off it.)
     anz = g.one(unreal.MaterialExpressionAbs, nz)
     wz = g.mask(g.mask(wp, False, False, True), True, False)
-    side_uv = g.lerp(g.append(g.mask(wp, True, False), wz), g.append(g.mask(g.mask(wp, False, True), True, False), wz), g.ramp(g.subn(nx, ny), -0.05, 0.05))
-    side = rock_untiled(g, rock_tex, side_uv, patches, 450.0)
+    # (2026-12-05 playtest #3, second cause: the side photo blended its two COORDINATES, (x, z) and (y, z), across faces looking along
+    # x = y; a blend of two coordinates squeezes the picture into contour stripes (the vertical zig-zag bands on the passage walls).
+    # Now both projections are sampled and their colours blended, true triplanar, over a wider band.)
+    side_a = rock_untiled(g, rock_tex, g.append(g.mask(wp, True, False), wz), patches, 450.0)
+    side_b = rock_untiled(g, rock_tex, g.append(g.mask(g.mask(wp, False, True), True, False), wz), patches, 450.0)
+    side = g.lerp(side_a, side_b, g.ramp(g.subn(nx, ny), -0.2, 0.2))
     rock = g.lerp(top, side, g.ramp(g.addn(g.one(unreal.MaterialExpressionOneMinus, anz), g.mul(rag, 0.1)), 0.42, 0.58))
     # Far away (2026-11-21, owner: a cliff 50-150 m off was one flat slate colour): the stone used to fade to the flat RockFar
     # colour from 25 to 90 m. Now it fades to the same photo laid 5x larger (no fine repeat to show) half-mixed with RockFar, and at
