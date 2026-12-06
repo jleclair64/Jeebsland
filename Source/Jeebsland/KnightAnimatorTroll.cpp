@@ -1114,6 +1114,9 @@ void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
 // him is stretched by the same Mul, it keeps pace with the ground at the slower rate. Where the planted (lower) foot would then be out of
 // the leg's reach, his hips sink a little (at most TrollStrideDrop cm, eased) so it still bears his weight: the bounding run of a heavy
 // body. Looks only. Mesh space: +X his left, +Y ahead, +Z up; DirM the way he goes, flat and unit.
+static TAutoConsoleVariable<float> CVarTrollFootLock(TEXT("jeeb.Troll.FootLock"), 18.f,
+	TEXT("The troll's planted-foot lock: how far (cm) the pinned foot may stray from the clip's own foot before it lets go. 0: off."), ECVF_Default);
+
 void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, float Speed, float Dt)
 {
 	const auto& Tn = JeebTune::V();
@@ -1145,6 +1148,34 @@ void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, floa
 		L.ReachTo(B, LUp, LLeg, LFoot, Want[0], FVector(0.2f, 1.f, 0.2f));
 		L.ReachTo(B, RUp, RLeg, RFoot, Want[1], FVector(-0.2f, 1.f, 0.2f));
 		for (int32 i = 0; i < 2; ++i) { FQuat Q; BonePos(B, Feet[i], &Q); TurnInMesh(B, Feet[i], FootQ[i] * Q.Inverse()); }
+	}
+	// The planted-foot lock (2026-12-06, pose check: planted feet slid up to 414 cm/s at touch-down and push-off, where the clip's foot
+	// meets the ground faster or slower than the ground goes by). Each foot, when it comes down as the lower one (clearly below the other),
+	// is pinned where it is (full weight at once, so no jump) and the pin is carried back under him at exactly the ground speed; the leg
+	// reaches for it. When the foot lifts or the pin strays past jeeb.Troll.FootLock cm from the clip's own foot, the pin eases out over
+	// about a tenth of a second (no pop). Looks only, like the stride above.
+	{
+		const float MaxOff = CVarTrollFootLock.GetValueOnAnyThread();
+		const int32 FB[2] = { LFoot, RFoot }, UB[2] = { LUp, RUp }, MB[2] = { LLeg, RLeg };
+		FQuat FQ[2];
+		const FVector FP[2] = { BonePos(B, LFoot, &FQ[0]), BonePos(B, RFoot, &FQ[1]) };
+		const int32 Lo = FP[0].Z <= FP[1].Z ? 0 : 1;
+		const bool bDown = MaxOff > 0.f && Speed > 30.f && FMath::Abs(float(FP[0].Z - FP[1].Z)) > 3.f;
+		for (int32 s = 0; s < 2; ++s)
+		{
+			const bool bPlant = bDown && s == Lo;
+			if (bPlant && !TrollLocked[s]) { TrollLocked[s] = true; TrollLockAt[s] = FP[s]; TrollLockW[s] = 1.f; }
+			else if (TrollLocked[s] || TrollLockW[s] > 0.f) TrollLockAt[s] -= DirM * Speed * Dt;
+			TrollLockAt[s].Z = FP[s].Z;
+			const float Off = float(FVector::Dist2D(TrollLockAt[s], FP[s]));
+			if (!bPlant || Off > MaxOff) { TrollLocked[s] = bPlant; TrollLockW[s] = FMath::Max(TrollLockW[s] - Dt * 10.f, 0.f); }
+			if (TrollLockW[s] > 0.001f)
+			{
+				const float A = FMath::SmoothStep(0.f, 1.f, TrollLockW[s]);
+				L.ReachTo(B, UB[s], MB[s], FB[s], FMath::Lerp(FP[s], TrollLockAt[s], A), FVector(s ? -0.2f : 0.2f, 1.f, 0.2f));
+				FQuat Q; BonePos(B, FB[s], &Q); TurnInMesh(B, FB[s], FQ[s] * Q.Inverse());
+			}
+		}
 	}
 	// the foot-slide log (-JeebShot): the planted foot should go back under him at his ground speed; the leftover is the slide (cm/s)
 	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));
@@ -1201,10 +1232,13 @@ void FKnightAnimator::TrollArmsClear(const FInput& In, FPose& B)
 				FVector Fist = L.TrollClubFist;
 				if (!Side) Fist.X = -Fist.X;
 				const FVector ElbowAt = BonePos(B, Md);
-				const FVector Pts[4] = { ElbowAt, (ElbowAt + Wrist) * 0.5f, Wrist, Wrist + HR.RotateVector(L.RestRot[Bone[Hd]].Inverse().RotateVector(Fist)) };
+				const FVector FistAt = Wrist + HR.RotateVector(L.RestRot[Bone[Hd]].Inverse().RotateVector(Fist));
+				// (2026-12-06: and the club itself, 25/50/75 cm up its line from the fist: a few jab frames ran it 13 cm into his trunk, pose check)
+				const FVector ClubDir = Side && bClub ? HR.RotateVector(L.BladeInHand).GetSafeNormal() : FVector::ZeroVector;
+				const FVector Pts[7] = { ElbowAt, (ElbowAt + Wrist) * 0.5f, Wrist, FistAt, FistAt + ClubDir * 25.f, FistAt + ClubDir * 50.f, FistAt + ClubDir * 75.f };
 				FVector Push = FVector::ZeroVector;
 				bool bElbow = false;
-				for (int32 i = 0; i < 4; ++i)
+				for (int32 i = 0; i < (Side && bClub ? 7 : 4); ++i)
 				{
 					const FVector& Pt = Pts[i];
 					if (Pt.Z < Lo || Pt.Z > Hi) continue;

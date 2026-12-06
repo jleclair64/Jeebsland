@@ -264,15 +264,23 @@ namespace
 			for (int32 s = 0; s < 2; ++s) FootMin[s] = FMath::Min(FootMin[s], float(Frames.Last().Foot[s].Z));
 		}
 		if (Do == DBroom || Do == DBroomSprint || Do == DSit) return;   // (no floor under him)
+		// (2026-12-06: the drawn mesh travels with Feet, so a planted foot should stand still; its sweep back under him, against the ground
+		// speed, is logged per gait as "footsweep ... ratio" (1 = keeps pace) for Tuning.ini TrollStrideFit*)
+		const float GroundV = Do == DWalk ? 200.f : Do == DRun ? (bTroll ? V.TrollWalkSpeed : V.WalkSpeed) : Do == DSprint ? (bTroll ? V.TrollSprintSpeed : V.SprintSpeed) : 0.f;
+		float SweepSum = 0.f; int32 SweepN = 0;
 		for (int32 f = 1; f < Frames.Num(); ++f)
 			for (int32 s = 0; s < 2; ++s)
 			{
 				const FVector &P0 = Frames[f - 1].Foot[s], &P1 = Frames[f].Foot[s];
 				if (P0.Z > FootMin[s] + 2.f || P1.Z > FootMin[s] + 2.f) continue;
 				if (Frames[f].Foot[s].Z > Frames[f].Foot[1 - s].Z + 1.f) continue;   // (the lower foot carries him)
-				const float Sp = float(FVector::Dist2D(P0, P1)) / Dt;
+				const FVector Vw = (P1 - P0) / Dt;   // (the drawn mesh travels with Feet, so this is the foot on the ground)
+				const float Sp = float(FVector(Vw.X, Vw.Y, 0.f).Size());
+				SweepSum -= float(P1.X - P0.X) / Dt; ++SweepN;
 				if (Sp > V.FootSlide) Fail(R, WhoS, Scen, Item, s ? TEXT("planted foot slides L") : TEXT("planted foot slides R"), int32(Warm * 60.f) + f, Sp, TEXT("cm/s"));
 			}
+		if (GroundV > 0.f && SweepN > 0)
+			UE_LOG(LogTemp, Log, TEXT("JEEBPOSE footsweep %s %s %s ground %.0f planted foot sweeps back %.0f cm/s ratio %.3f (%d foot-frames)"), *WhoS, *Scen, *Item, GroundV, GroundV + SweepSum / SweepN, 1.f + SweepSum / SweepN / GroundV, SweepN);
 	}
 
 	FString RunAll(const FString& Tag, AActor* Owner)
