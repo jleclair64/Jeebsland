@@ -33,7 +33,7 @@ static TAutoConsoleVariable<int32> CVarGuards(TEXT("jeeb.Guards"), 1, TEXT("Stee
 namespace
 {
 	// (the guards' numbers; cm, s)
-	constexpr float WalkSpeed = 170.f, ChaseSpeed = 560.f;          // (players run 500, sprint 730: a sprinting knight gets away)
+	constexpr float WalkSpeed = 130.f, ChaseSpeed = 560.f;          // (walk 130, 2026-12-06: the walk clip at its 3x cap covers 126 cm/s, so the feet stay planted; players run 500, sprint 730: a sprinting knight gets away)
 	constexpr float GateSight = 2600.f, PatrolSight = 2200.f, GoblinSight = 1600.f, WarnRange = 1800.f;
 	constexpr float Reach = 230.f, WindupT = 0.6f, CoolMin = 1.4f, CoolMax = 2.2f;
 	constexpr int32 HitMin = 8, HitMax = 12, Health = 300;
@@ -444,7 +444,8 @@ void ATrollGuard::TickLook(float Dt)
 	Body->SetWorldRotation(FRotator(-Lean, Yaw, 0.f).Quaternion() * FRotator(0.f, M ? M->Yaw : -90.f, 0.f).Quaternion());
 	if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(Body->GetAnimInstance()))
 	{
-		const float Rate = Speed / FMath::Max(M ? M->WalkSpeed * 3.f : 120.f, 1.f);
+		// (2026-12-06 polish) the clip's real stride (People.csv, measured with -PeopleLog JEEBNPCSLIP); the old "x 3" left the patrol walk sliding about 60%
+		const float Rate = Speed / FMath::Max(M ? M->WalkSpeed * BodyScale : 42.f, 1.f);
 		const int32 St = Speed > 20.f ? 1 : 0;   // (the blow stands on his idle, not the talk clip)
 		A->Drive(St, FMath::Clamp(Rate, 0.4f, 3.f), 0.f);
 		A->DriveBlow(Blow);
