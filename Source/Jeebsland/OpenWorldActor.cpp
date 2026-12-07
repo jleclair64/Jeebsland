@@ -6,6 +6,8 @@
 #include "RoadHouses.h"
 #include "SilverClock.h"
 #include "HouseInterior.h"
+#include "Npc.h"
+#include "Engine/OverlapResult.h"
 #include "Terrain.h"
 #include "WorldTerrain.h"
 #include "ProceduralMeshComponent.h"
@@ -155,12 +157,52 @@ static void JeebCheckBuildings(UWorld* World)
 	UE_LOG(LogTemp, Log, TEXT("JEEBHOUSECHECK %d buildings checked, %d off the ground by over 15 cm; worst floating %.0f cm, worst sunk %.0f cm (%d foundations)"), Count, Bad, WorstUp, WorstDown, Founds.Num());
 }
 
+
+// (2026-12-06, towns polish) people standing in walls or props: every ANpc's capsule, shrunk a little and lifted 40 cm off its feet (so
+// the ground under it never counts), against everything solid to a walker. Logged JEEBNPCCHECK BAD <who> at <where> in <mesh> (<owner>),
+// then a summary. Runs at several moments (folk walk their rounds), on any machine; a dedicated server reads the solids' meshes.
+static void JeebCheckPeople(UWorld* World, int32 Pass)
+{
+	if (!World) return;
+	int32 Count = 0, Bad = 0;
+	for (TActorIterator<ANpc> It(World); It; ++It)
+	{
+		ANpc* N = *It;
+		UCapsuleComponent* Cap = N->FindComponentByClass<UCapsuleComponent>();
+		if (!Cap) continue;
+		++Count;
+		const float R = Cap->GetScaledCapsuleRadius() * 0.75f, H = Cap->GetScaledCapsuleHalfHeight();
+		const FVector Feet = Cap->GetComponentLocation() - FVector(0.f, 0.f, H);
+		const float Half = FMath::Max(H - 20.f, R + 1.f);
+		const FVector Mid = Feet + FVector(0.f, 0.f, 40.f + Half);
+		TArray<FOverlapResult> Hits;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(JeebNpcCheck), false, N);
+		World->OverlapMultiByObjectType(Hits, Mid, FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllStaticObjects), FCollisionShape::MakeCapsule(R, Half), Q);
+		for (const FOverlapResult& O : Hits)
+		{
+			UPrimitiveComponent* C = O.GetComponent();
+			if (!C || C->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block) continue;
+			AActor* Ow = C->GetOwner();
+			if (Ow && (Ow->IsA<APawn>() || Ow->IsA<ANpc>())) continue;
+			const UStaticMeshComponent* S = Cast<UStaticMeshComponent>(C);
+			const FString What = S && S->GetStaticMesh() ? S->GetStaticMesh()->GetName() : C->GetName();
+			// (a keeper behind a stall's counter stands inside the stall's one solid box on purpose: counted apart, not as a fault)
+			if (What.Contains(TEXT("Stall")) && N->OffersTrade()) { UE_LOG(LogTemp, Log, TEXT("JEEBNPCCHECK keeper %s inside %s (behind its counter, expected)"), *N->GetNpcName(), *What); break; }
+			++Bad;
+			UE_LOG(LogTemp, Warning, TEXT("JEEBNPCCHECK BAD pass %d: %s at %.0f %.0f %.0f stands in %s (%s)"), Pass, *N->GetNpcName(), Feet.X, Feet.Y, Feet.Z, *What, Ow ? *Ow->GetClass()->GetName() : TEXT("?"));
+			break;
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("JEEBNPCCHECK pass %d: %d people checked, %d in something solid"), Pass, Count, Bad);
+}
+
 void AOpenWorld::BeginPlay()
 {
 	Super::BeginPlay();
 	SetActorLocation(FVector::ZeroVector);
 	BuildHouses();
 	{ FTimerHandle H; GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this]() { JeebCheckBuildings(GetWorld()); }), 8.f, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("NpcCheck"))) for (int32 k = 0; k < 6; ++k) { FTimerHandle H; GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this, k]() { JeebCheckPeople(GetWorld(), k); }), 12.f + 25.f * k, false); }   // (towns polish: -NpcCheck, JEEBNPCCHECK)
 	// (the broom stall on the plaza went 2026-11-27: the wizard's shop is at the broom shop now, JeebBroom::StallSpot)
 	BuildSilverGround();
 	if (IsNetMode(NM_DedicatedServer)) return;   // (no snow to draw on a server)
@@ -246,11 +288,11 @@ void AOpenWorld::BuildHouses()
 		float GLo = 1.0e9f, GHi = -1.0e9f;
 		for (int32 a = 0; a <= 8; ++a) for (int32 b = 0; b <= 8; ++b)
 		{
-			if (a != 0 && a != 8 && b != 0 && b != 8) continue;
+			// (2026-12-06, towns polish: the whole footprint, not just its edge: a rise inside the walls sank one Silver Point home 16 cm)
 			const FVector2D W = At + Ax * FMath::Lerp(WLo.X, WHi.X, a / 8.f) + Ay * FMath::Lerp(WLo.Y, WHi.Y, b / 8.f);
 			const float G = JeebTerrain::DrawnHeight(W.X, W.Y); GLo = FMath::Min(GLo, G); GHi = FMath::Max(GHi, G);
 		}
-		constexpr float SinkMax = 15.f;
+		constexpr float SinkMax = 12.f;   // (3 cm under the check's 15: the server's collision box and the drawn ground differ by a centimetre or two)
 		bool bOldSeat = false;
 #if !UE_BUILD_SHIPPING
 		bOldSeat = FParse::Param(FCommandLine::Get(), TEXT("OldHouseSeat"));   // (test builds: the old seat, for before-and-after numbers)
@@ -297,11 +339,28 @@ void AOpenWorld::BuildHouses()
 			B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			B->SetCustomPrimitiveDataFloat(0, FMath::Frac(0.37f * (Placed + 1)));
 			// (2026-11-27: the windows light at dusk, as Oak Hill's: one dynamic copy per building material, its Night set from ADayNight::Dusk in Tick)
+			// (2026-12-06, towns polish: no snow on Silver Point's roofs) a house standing in the snow gets copies with M_TL_Building's Snow set
+			// (up-facing faces, ragged by noise: Tools/roof_snow_material.py), as deep as the ground's snow round it, in quarter steps so
+			// buildings share copies. The buildings are Nanite, which draws no overlay material, so the snow is in their own material.
+			float SnowAmt = 0.f;
+			if (!bServer && !FParse::Param(FCommandLine::Get(), TEXT("NoRoofSnow")))
+			{
+				const float SnowHere = JeebOpen::Snow(At.X, At.Y, Z, 1.f);
+				SnowAmt = FMath::RoundToFloat(FMath::Clamp((SnowHere - 0.1f) / 0.5f, 0.f, 1.f) * 4.f) / 4.f;
+				if (SnowAmt > 0.f) UE_LOG(LogTemp, Log, TEXT("JEEBROOFSNOW %s ground snow %.2f, roof snow %.2f"), What, SnowHere, SnowAmt);
+			}
 			if (!bServer) for (int32 i = 0; i < B->GetNumMaterials(); ++i)
 				if (UMaterialInterface* M = B->GetMaterial(i))
 				{
-					int32 Got = GlowMats.Find(M);
-					if (Got == INDEX_NONE) { GlowMats.Add(M); UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(M, this); GlowMids.Add(Mid); GlowBase.Add(Mid->K2_GetScalarParameterValue(TEXT("GlowStrength"))); Got = GlowMids.Num() - 1; }
+					int32 Got = INDEX_NONE;
+					for (int32 k = 0; k < GlowMats.Num(); ++k) if (GlowMats[k] == M && GlowSnow[k] == SnowAmt) { Got = k; break; }
+					if (Got == INDEX_NONE)
+					{
+						GlowMats.Add(M); GlowSnow.Add(SnowAmt);
+						UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(M, this);
+						if (SnowAmt > 0.f) Mid->SetScalarParameterValue(TEXT("Snow"), SnowAmt);
+						GlowMids.Add(Mid); GlowBase.Add(Mid->K2_GetScalarParameterValue(TEXT("GlowStrength"))); Got = GlowMids.Num() - 1;
+					}
 					B->SetMaterial(i, GlowMids[Got]);
 				}
 			B->RegisterComponent();
@@ -944,6 +1003,9 @@ void AOpenWorld::BuildSilverGround()
 {
 	const JeebOpen::FSite* S = JeebSilver::Site();
 	if (!S || JeebSilver::Plots().Num() == 0 || IsNetMode(NM_DedicatedServer)) return;
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("NoSilverDisc"))) return;   // (test pictures: the world ground alone under the village)
+#endif
 	// (2026-12-02, owner: "Why is the troll sinking into the ground at Silver Point? The NPCs are sinking too": feet stand on the solid
 	// world ground, and the cobbles were drawn 14 cm over it, so every boot sank 14 cm. Now the disc's 1 m grid is laid on the 2 m
 	// ground's own grid points with the same diagonal, so each of its triangles lies in the ground's plane, and it needs only 3 cm.)
@@ -973,10 +1035,16 @@ void AOpenWorld::BuildSilverGround()
 			Nrm.Add(FVector(-DX, -DY, 1.f).GetSafeNormal());
 			UV.Add(FVector2D(X / 1000.f, Y / 1000.f));
 			const float Clear = JeebSilver::StreetClearance(X, Y);
-			const float Street = FMath::Clamp((120.f - Clear) / 295.f, 0.f, 1.f);   // (as Oak Hill's: 1 down the middle, ~0.4 at the edge)
+			// (2026-12-06, towns polish: the mountain road ran on through the village as a strip of bare brown earth, no snow, across the cobbles
+			// and the snowy yards) inside the village the road is a cobbled lane like the others, swept of snow; only in the last 8-25 m to
+			// the disc's rim does it turn to packed earth and meet the dirt road. -OldSilverRoad: the old strip.
+			static const bool bOldRoad = FParse::Param(FCommandLine::Get(), TEXT("OldSilverRoad"));
+			const float RoadHere = 1.f - JeebWorld::Smooth(-60.f, 120.f, JeebTerrain::PathClearance(X, Y));
+			const float RoadRim = bOldRoad ? 1.f : JeebWorld::Smooth(Half - 2500.f, Half - 800.f, float(FVector2D::Distance(FVector2D(X, Y), S->Pos)));
+			const float Street = FMath::Max(FMath::Clamp((120.f - Clear) / 295.f, 0.f, 1.f), bOldRoad ? 0.f : 0.9f * RoadHere * (1.f - RoadRim));   // (as Oak Hill's: 1 down the middle, ~0.4 at the edge)
 			float Worn = 0.55f * (1.f - JeebWorld::Smooth(-20.f, 140.f, Clear));    // (a fringe of packed earth along the cobbles)
 			for (const FVector2D& D : Doors) Worn = FMath::Max(Worn, 1.f - JeebWorld::Smooth(60.f, 220.f, float(FVector2D::Distance(D, FVector2D(X, Y)))));
-			Worn = FMath::Max(Worn, 1.f - JeebWorld::Smooth(-60.f, 120.f, JeebTerrain::PathClearance(X, Y)));   // (the dirt road, where it runs on past the cobbles)
+			Worn = FMath::Max(Worn, RoadHere * RoadRim);   // (the dirt road, where it runs on past the cobbles)
 			float WallD = 1.0e9f;
 			for (const JeebSilver::FPlot& P : JeebSilver::Plots())
 				if (FVector2D::DistSquared(P.Centre, FVector2D(X, Y)) < FMath::Square(P.Reach + 400.f)) WallD = FMath::Min(WallD, JeebSilver::WallSD(P, X, Y));
@@ -995,8 +1063,12 @@ void AOpenWorld::BuildSilverGround()
 			const float Th = -0.5f + 0.3f * Big;
 			const float Rim = Dm + 700.f * FMath::PerlinNoise2D(Qb / 1500.f + FVector2D(1.9f, 4.1f)) + 250.f * FMath::PerlinNoise2D(Pq / 470.f + FVector2D(-3.6f, -8.2f));
 			const float Fill = JeebWorld::Smooth(Th - 0.12f, Th + 0.2f, Gap) * JeebWorld::Smooth(6300.f, 5000.f, Rim);
-			const float Lane = FMath::Clamp(Street * 2.f, 0.f, 1.f);
-			const float Paved = FMath::Max(Street, 0.95f * JeebWorld::Smooth(0.25f, 0.55f, Fill));   // (2026-11-29: stones or snow, no wide half-paved band of bare earth)
+			// (2026-12-06, towns polish: every lane had a 2-3 m strip of bare brown earth along its edge, no snow, where Street fell from 0.4 to 0:
+			// half paved, half swept. A snowy town's lanes are stone to their edge and the swept snow lies banked beside them) the stones run to
+			// the lane's edge and the swept middle is narrower, so the edge is snow, not mud. -OldSilverLanes: the old edge.
+			static const bool bOldLanes = FParse::Param(FCommandLine::Get(), TEXT("OldSilverLanes"));
+			const float Lane = bOldLanes ? FMath::Clamp(Street * 2.f, 0.f, 1.f) : JeebWorld::Smooth(0.3f, 0.6f, Street);
+			const float Paved = FMath::Max(bOldLanes ? Street : JeebWorld::Smooth(0.12f, 0.35f, Street), 0.95f * JeebWorld::Smooth(0.25f, 0.55f, Fill));   // (2026-11-29: stones or snow, no wide half-paved band of bare earth)
 			// drifts tens of metres across: deeper in the dips (the ground's curve over 6 m), thin on the crowns and steep ground, broken at
 			// three more unrelated sizes; on the stones it runs from the joints only to nearly whole
 			const float Hc = JeebTerrain::DrawnHeight(X, Y);

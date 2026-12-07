@@ -2714,7 +2714,9 @@ struct FFillBuilder
 			const float Yaw = P.Xf.Rotator().Yaw;
 			FVector Size = K.Shape == EShape::Circle || K.Col == ECol::Capsule ? FVector(K.FootX * 0.85f, K.FootX * 0.85f, K.Height) * S : FVector(K.FootX * Sx, K.FootY * S, K.Height * S);
 			if (K.Col == ECol::Capsule && K.Shape == EShape::Box) Size.X = Size.Y = FMath::Min(K.FootX, K.FootY) * 0.85f * S;
-			Boxes->AddInstance(FTransform(FRotator(0.f, Yaw, 0.f), FVector(Mid.X, Mid.Y, P.Xf.GetLocation().Z + Size.Z * 0.5f), Size / 100.f), true);
+			// (2026-12-06, towns polish: on a slope the box's flat base hung up to 16 cm over the low side; it now reaches 25 cm into the ground, top unchanged)
+			Size.Z += 25.f;
+			Boxes->AddInstance(FTransform(FRotator(0.f, Yaw, 0.f), FVector(Mid.X, Mid.Y, P.Xf.GetLocation().Z - 25.f + Size.Z * 0.5f), Size / 100.f), true);
 			++BodyCount;
 		}
 		// bushes and hedges block an NPC's sight (SightCover.h; on every machine, the server decides stealth)
