@@ -1080,7 +1080,12 @@ struct FOakForestBuild
 				const float Wood = FMath::PerlinNoise2D(P / 5200.f + FVector2D(-3.7f, 1.4f)) + 0.5f * FMath::PerlinNoise2D(P / 1600.f + FVector2D(6.2f, -2.9f));
 				if (Fr > 0.68f + 0.12f * Wood) continue;   // (the treeline: ragged, about two thirds up)
 				const float Thin = JeebWorld::Smooth(0.45f, 0.7f, Fr);   // (fewer toward it)
-				if (Wood + 0.9f * Keep - 0.2f + 0.55f * (1.f - JeebWorld::Smooth(0.28f, 0.5f, Fr)) < 0.35f + 0.6f * Thin) continue;
+				// (2026-12-06, polish pass: the per-tree random share outweighed the stand noise, so the slopes read as an evenly spaced
+				// orchard. Now the noise alone decides stand or glade: inside a stand nearly every try is kept (dense woods), out in a
+				// glade only a few lone trees stand; the stands still close up low down and thin toward the treeline)
+				const float StandEdge = 0.1f + 0.55f * Thin - 0.45f * (1.f - JeebWorld::Smooth(0.28f, 0.5f, Fr));
+				const float InStand = JeebWorld::Smooth(StandEdge - 0.06f, StandEdge + 0.06f, Wood);
+				if (Keep > FMath::Lerp(0.05f, 0.95f, InStand)) continue;
 				if (JeebTerrain::PathClearance(P.X, P.Y) < 500.f || JeebOpen::SilverOnPad(P.X, P.Y, 400.f + Kinds[K_Full1].Crown)) continue;
 				const float Sn = JeebOpen::Snow(P.X, P.Y, Z, Up);
 				if (Sn > 0.6f) continue;

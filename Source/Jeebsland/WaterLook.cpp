@@ -18,8 +18,8 @@ namespace
 	TAutoConsoleVariable<FString> CVarScatter(TEXT("jeeb.Water.Scatter"), TEXT(""), TEXT("Water scattering per cm, \"R G B\" (empty: M_Water's)"));
 	TAutoConsoleVariable<FString> CVarTint(TEXT("jeeb.Water.Tint"), TEXT(""), TEXT("Colour scale of what is seen through the water, \"R G B\" (empty: M_Water's)"));
 	TAutoConsoleVariable<FString> CVarFoamColor(TEXT("jeeb.Water.FoamColor"), TEXT(""), TEXT("Shore foam colour, \"R G B\" (empty: M_Water's)"));
-	TAutoConsoleVariable<float> CVarRipple(TEXT("jeeb.Water.Ripple"), 1.f, TEXT("Ripple strength (negative: M_Water's)"));
-	TAutoConsoleVariable<float> CVarRough(TEXT("jeeb.Water.Rough"), 0.02f, TEXT("Roughness near (negative: M_Water's)"));
+	TAutoConsoleVariable<float> CVarRipple(TEXT("jeeb.Water.Ripple"), 0.5f, TEXT("Ripple strength (negative: M_Water's)"));
+	TAutoConsoleVariable<float> CVarRough(TEXT("jeeb.Water.Rough"), 0.07f, TEXT("Roughness near (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarRoughFar(TEXT("jeeb.Water.RoughFar"), -1.f, TEXT("Roughness far away (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarSpec(TEXT("jeeb.Water.Spec"), 0.2521f, TEXT("Specular (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarFlow(TEXT("jeeb.Water.Flow"), 42.8571f, TEXT("River flow speed, cm/s (negative: M_Water's, 55)"));

@@ -4,29 +4,28 @@ Survey: 11 views (meadow, forest edge, river by Oak Hill, far hills, Silver Poin
 the north-east, the road side from above, the lake, the sky, a 200 m aerial) at noon, sunset (0.26) and midnight (0.5).
 Contact sheets: `ow_survey_noon.jpg`, `ow_survey_dusk.jpg`, `ow_survey_night.jpg` (left to right, top to bottom, in that order).
 
-## Ranked list of unnatural things
+## Ranked list and status
 
-1. **Pale stone sheets on Silver Point's road side** (`ow_before_5.jpg`): steep slopes draw as large smooth beige patches with soft
-   blob outlines, like stains, not rock. Seen twice before (owner round 4). FIXED (new method, see below).
-2. **Same-size pale tan blobs scattered over the mountain grass** (`ow_before_7.jpg`, 30 m up). NOT the stone layer: gating M_Ground's stone noise behind the rock mask changed nothing, so that edit was reverted. Likely the ground grass picture (T_GrassGround) or the dry-patch term in grass_field.py; next step: render M_Ground with each term off. Open.
-   alone grow stone on any steepish slope, even where the ground's mask says grass. FIXED.
-3. **Trees on the mountain's open slopes stand evenly spaced, like an orchard** (`ow_before_5.jpg`): no clumping, glades or
-   size grouping. Open (OakForest.cpp stream 9899 spacing; would want clustered stands with gaps).
-4. **Lake and river surface too busy**: high-frequency choppy sparkle over the whole sheet at noon; at sunset it reads as dark brown
-   noise. Open (water material normal scale/strength; needs a smear film after any change).
-5. **Cliff foot has a flat, sharp-edged stone slab** (north-east cliff view, lower left): one big flat triangle facet catching light. Open.
-6. **Aerial (200 m up) is a white-out**: the height fog swallows everything. Players' broom cap is 80 m, so low priority. Open.
-7. **Hard snow edge with grass cards poking through** on the mountain's upper slopes (from the air). Open (grass should thin before
-   the snow starts; GroundMask's snow band).
-8. **Sunset is strongly sepia**: every colour pushed to one orange; tree trunks glow orange. Matter of taste; open for the owner
-   (night/sun sliders).
-9. Night: fine overall (moonlight, warm windows, stars). No action.
-
-## Fixed in this pass
-
-- **Stone on the mountain as fall-line ribs, not sheets** (GroundMask.h, the Silver Point branch of the rock mask): steep slopes now
-  show stone only in streaks that run straight downhill (noise in the mountain's polar frame, ~9 m across and ~45 m long, plus a second
-  size), with turf gullies between; past ~65 degrees it stays stone whatever the ribs say (the cliff is unchanged).
-
-Before/after: `ow_before_5.jpg` / `ow_after_5.jpg` (road side). Round 1 (straight ribs) read as a comb at the cliff end; round 2 wavers the ribs with the slope noise and thins them. The stone that is left still reads a little beige: its colour is the rock picture in M_Ground (next: a cooler grey for the mountain's stone).
-
+1. **Pale stone sheets on Silver Point's road side** (`ow_before_5.jpg` -> `ow_after_5.jpg`). FIXED, new method: stone on the
+   mountain's steep slopes comes as wavering ribs running downhill with grass between (GroundMask.h, noise in the mountain's polar
+   frame), not whole sheets; past ~65 degrees it stays solid stone (cliff unchanged).
+2. **Same-size pale blobs on grass all over the world** (`ow_before_7.jpg` -> `ow_after_7.jpg`). FIXED at the source. Found with a
+   false-colour build of M_Ground (`JEEB_GROUND_DEBUG=1 Tools\BuildWorldMaterial.ps1`, kept in world_material.py for next time):
+   in three layers (sand, the moor's tawny/heather grass, stone) the edge noise alone could pass the layer's threshold, so every
+   meadow, Oak Hill's included, grew small sand, tawny and stone specks with no mask asking for them. Each layer's noise now only
+   roughs an edge its mask has started. Also: no moor colour on Silver Point's mountain (WorldTerrain.cpp).
+3. **Stone read beige.** FIXED: the rock picture is greyed more and cooled (ROCK_PHOTO_GAIN, desat 0.92), RockFar a cool grey
+   (Palette.ini). World-wide: every slope and cliff's stone is now grey (`ow_after_cliff.jpg`).
+4. **Orchard-spaced trees on the mountain** (`ow_before_5.jpg`). FIXED: the stand noise alone decides stand or glade (dense stands,
+   only a few lone trees in the glades; OakForest.cpp stream 9899). The forest hash changes (same on every machine).
+5. **Busy water** (`ow_before_water_snow.jpg` row 2 -> `ow_after_water.jpg`). PARTLY: ripple 1.0 -> 0.5 and near roughness
+   0.02 -> 0.07 (WaterLook.cpp defaults; LOOK tab sliders still work). Calmer, softer glints, but the ripple normal picture's
+   blotchy cell shape still shows; a real fix is a new ripple normal (two finer scrolling normals) in the water material. Open.
+6. **Snow**: was blown-out paper white with grass blades standing through it. FIXED: Snow colour 0.82/0.85/0.90 -> 0.68/0.71/0.77
+   with soft light/shade drifts in M_Ground; grass now thins ahead of the snow and is gone before it reads white (GroundMask
+   GrassAmount 0.04-0.38, was 0.2-0.75).
+7. **Flat stretched triangle on a rock spire** north-east of the cliff (`ow_cliff_facet.jpg`, eye 75000_80000_2000_186_-22):
+   one big flat light face folded off a pinnacle. Located, not fixed (it is in the spire/wall mesh generator; needs its own look).
+8. **Aerial (200 m up) white-out** in the height fog. Broom cap is 80 m, low priority. Open.
+9. **Sunset sepia**: left to the owner's sliders.
+10. Night: fine.

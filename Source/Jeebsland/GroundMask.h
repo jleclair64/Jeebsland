@@ -242,6 +242,6 @@ namespace JeebGround
 	inline float GrassAmount(const FMask& M)
 	{
 		return (1.f - JeebWorld::Smooth(0.25f, 0.65f, M.Rock)) * (1.f - JeebWorld::Smooth(0.15f, 0.5f, M.Mud)) * (1.f - JeebWorld::Smooth(0.15f, 0.5f, M.Sand))
-			* (1.f - JeebWorld::Smooth(0.2f, 0.75f, M.Snow)) * (1.f - JeebWorld::Smooth(0.03f, 0.3f, M.Cliff));   // (tufts thin out through the patchy snow and stop where it lies solid)
+			* (1.f - JeebWorld::Smooth(0.04f, 0.38f, M.Snow)) * (1.f - JeebWorld::Smooth(0.03f, 0.3f, M.Cliff));   // (tufts thin out ahead of the snow and are gone before it reads white: 2026-12-06, blades stood through solid snow with 0.2-0.75)
 	}
 }
