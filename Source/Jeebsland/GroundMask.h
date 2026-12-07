@@ -134,7 +134,21 @@ namespace JeebGround
 				// (round 4, 2026-11-29, owner: "the weird rock face on the path side": between 46 degrees, where the pale rock began, and 60,
 				// where the cliff's own brown stone faces begin, whole slopes drew as smooth pale sheets with hard edges. Rock now starts at
 				// about 52 degrees with a wider ragged edge, and none within 9 m of the road, easing in to 30 m: the banks' whole reach)
-				M.Rock = FMath::Lerp(M.Rock, JeebWorld::Smooth(0.63f, 0.5f, Up + 0.09f * (N1 - 0.5f) + 0.06f * (N2 - 0.5f)) * JeebWorld::Smooth(900.f, 3000.f + 800.f * N1, JeebTerrain::PathClearance(X, Y)), Wm);
+			{
+				// (2026-12-06, polish pass: the steep road-side slopes still drew as whole pale sheets with soft blob outlines; seen twice,
+				// so a different method instead of new thresholds) real mountainsides show stone as ribs running down the fall line with
+				// turf between, not as one patch. The stone is cut by streaks that run straight downhill (noise in the mountain's polar
+				// frame: about 9 m across and 45 m down, a second size for variety), so a steep slope reads as outcrops and grassy gullies.
+				const FVector2D D = P - JeebOpen::SilverMid();
+				const float R = FMath::Max(D.Size(), 1.f);
+				const float Across = FMath::Atan2(D.Y, D.X) * R + 1600.f * (N1 - 0.5f) + 500.f * (N2 - 0.5f);   // cm along the contour, wavered so the ribs never run as a comb
+				const float Rib = 0.5f + 0.5f * FMath::PerlinNoise2D(FVector2D(Across / 900.f, R / 4500.f + 7.3f));
+				const float Rib2 = 0.5f + 0.5f * FMath::PerlinNoise2D(FVector2D(Across / 2300.f + 31.f, R / 1500.f));
+				const float Ribs = JeebWorld::Smooth(0.5f, 0.66f, Rib * 0.6f + Rib2 * 0.4f);
+				const float SteepM = JeebWorld::Smooth(0.63f, 0.5f, Up + 0.09f * (N1 - 0.5f) + 0.06f * (N2 - 0.5f));
+				const float Sheer = JeebWorld::Smooth(0.45f, 0.35f, Up);   // past about 65 degrees it is stone whatever the ribs say
+				M.Rock = FMath::Lerp(M.Rock, SteepM * FMath::Max(Ribs, Sheer) * JeebWorld::Smooth(900.f, 3000.f + 800.f * N1, JeebTerrain::PathClearance(X, Y)), Wm);
+			}
 		}
 		// Mud: the river beds (under the water) and a wet, ragged strip along their banks; the pond's edge
 		{
@@ -228,6 +242,6 @@ namespace JeebGround
 	inline float GrassAmount(const FMask& M)
 	{
 		return (1.f - JeebWorld::Smooth(0.25f, 0.65f, M.Rock)) * (1.f - JeebWorld::Smooth(0.15f, 0.5f, M.Mud)) * (1.f - JeebWorld::Smooth(0.15f, 0.5f, M.Sand))
-			* (1.f - JeebWorld::Smooth(0.2f, 0.75f, M.Snow)) * (1.f - JeebWorld::Smooth(0.03f, 0.3f, M.Cliff));   // (tufts thin out through the patchy snow and stop where it lies solid)
+			* (1.f - JeebWorld::Smooth(0.04f, 0.38f, M.Snow)) * (1.f - JeebWorld::Smooth(0.03f, 0.3f, M.Cliff));   // (tufts thin out ahead of the snow and are gone before it reads white: 2026-12-06, blades stood through solid snow with 0.2-0.75)
 	}
 }

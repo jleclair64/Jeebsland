@@ -29,7 +29,7 @@ GRASS_TO_MEADOW = palette.rgb("GroundGrass")   # T_GrassGround times this reads 
 GRASS_AVERAGE = (0.0705, 0.0916, 0.0083)   # T_GrassGround v2's average (linear) after GRASS_TO_MEADOW: what it fades to far away
 ROCK_AVERAGE = palette.rgb("RockFar")   # what the stone fades to far away: a darker neutral grey (lighter averages, with the haze over
                                        # them, read lavender or pink-beige against the green hills)
-ROCK_PHOTO_GAIN = (2.2, 2.1, 2.0)   # (rock_face is dark rust: desaturated 70% then brightened to about the old stone's level)
+ROCK_PHOTO_GAIN = (1.95, 2.0, 2.12)   # (rock_face is dark rust: desaturated, then brightened to about the old stone's level; 2026-12-06: cooler grey, was 2.2, 2.1, 2.0, which read beige on the mountain)
 ROCK_TINT = (1.0, 1.0, 1.0)   # the RockTint parameter's default
 MOOR_HEATHER = (0.056, 0.060, 0.024)   # the moor's heather patches: a muted dark olive green-brown (was a dusky purple-brown 0.098, 0.060, 0.086 until 2026-12-02; owner: pink-purple blotches on grass and rock tops)
 MOOR_TAWNY = (0.118, 0.118, 0.058)      # and its tawny deer grass: a dry gold-brown
@@ -79,7 +79,7 @@ def rock_picture(g, rock_tex, uv):
     """The photo rock (Poly Haven rock_face, CC0, Art/WorldRock): a rusty brown picture pulled toward a natural grey-brown and
     brightened to the old painted stone's level (2026-11-21, owner: wanted the path's photo detail)"""
     c = g.mask(g.tex(rock_tex, uv), True, True, True)
-    return g.muln(g.desat(c, 0.8), g.c3(ROCK_PHOTO_GAIN))
+    return g.muln(g.desat(c, 0.92), g.c3(ROCK_PHOTO_GAIN))
 
 
 def rock_untiled(g, rock_tex, pos2, patches, size):
@@ -234,12 +234,14 @@ def build_ground(grass_tex, dirt_tex, rock_tex, patches):
     uv1m.set_editor_property("coordinate_index", 1)
     moor_v = g.mask(uv1m, False, True)
     m_edge = g.addn(g.mul(g.add(rag, -0.5), 0.7), g.mul(g.add(med, -0.5), 0.5))
-    hea = g.sat(g.mul(g.add(g.addn(moor_v, m_edge), -0.22), 2.6))
+    # (2026-12-06, polish pass: m_edge alone reaches 0.6, past the -0.22 threshold, so plain grass far from any moor grew small
+    # tawny and heather blobs all over the world. The edge noise now only roughs an edge the moor value has started: x sat(|V| x 5).)
+    hea = g.sat(g.mul(g.add(g.addn(moor_v, g.muln(m_edge, g.sat(g.mul(moor_v, 5.0)))), -0.22), 2.6))
     # (2026-12-02, owner: pink-purple blotches on the grass patches of rock tops: the fine mesh's wall points carry V = 1 + paleness
     # (WorldTerrain.cpp), which read here as full heather. A V of 1 or more is a wall (a drift's own plateau of exactly 1 is lost: its
     # colour is now close to the grass, so it does not show): never heather there.)
     hea = g.muln(hea, g.one(unreal.MaterialExpressionOneMinus, g.ramp(moor_v, 0.999, 0.9995)))
-    taw = g.sat(g.mul(g.add(g.addn(g.mul(moor_v, -1.0), m_edge), -0.22), 2.6))
+    taw = g.sat(g.mul(g.add(g.addn(g.mul(moor_v, -1.0), g.muln(m_edge, g.sat(g.mul(moor_v, -5.0)))), -0.22), 2.6))
     m_shade = g.muln(g.lerpc(0.78, 1.22, medm), g.lerpc(0.62, 1.38, rag))   # (light and shade at 10 m, and clumps at 1.5-4 m: heather is never one flat colour)
     grass = g.lerp(grass, g.muln(g.c3(MOOR_HEATHER), m_shade), g.mul(hea, 0.86))
     grass = g.lerp(grass, g.muln(g.c3(MOOR_TAWNY), m_shade), g.mul(taw, 0.66))
@@ -354,7 +356,9 @@ def build_ground(grass_tex, dirt_tex, rock_tex, patches):
     mix = g.addn(mix, g.mul(g.add(fn["patchy"], -0.5), 0.45))
     mix = g.addn(mix, g.mul(g.add(rag, -0.5), 0.18))
     steep = g.ramp(g.one(unreal.MaterialExpressionOneMinus, nz), 0.12, 0.45)
-    r_amt = g.sat(g.mul(g.add(g.addn(g.addn(g.mul(rock_m, 1.5), g.mul(mix, 0.55)), g.mul(steep, 0.3)), -0.68), 2.4))
+    # (2026-12-06, polish pass: mix and steep alone could pass the threshold: stone blobs on any steepish grass. They now only shape
+    # stone the mask has asked for.)
+    r_amt = g.sat(g.mul(g.add(g.addn(g.mul(rock_m, 1.5), g.muln(g.addn(g.mul(mix, 0.55), g.mul(steep, 0.3)), g.sat(g.mul(rock_m, 5.0)))), -0.68), 2.4))
     far_rock = g.ramp(depth, 30000.0, 90000.0)   # (hills a kilometre off: less stone, no earth halo, so no pasted-on blobs)
     r_amt = g.muln(r_amt, g.lerpc(1.0, 0.55, far_rock))
     fringe = g.mul(g.sat(g.mul(g.add(g.addn(g.mul(rock_m, 1.6), g.mul(g.add(rag, -0.5), 0.5)), -0.3), 2.0)), 0.25)   # a little earth between grass and stone
@@ -372,6 +376,7 @@ def build_ground(grass_tex, dirt_tex, rock_tex, patches):
     # (2026-11-21, owner: the shore's grass/sand edge was a row of same-size zigzag teeth: the 8 m mesh's triangles showing through a
     # thin noise. Now the edge's own noise is stronger and three-sized, plus a 17 m swell that widens and narrows the sand.)
     s_noise = g.addn(g.mul(g.add(rag, -0.5), 0.75), g.mul(g.add(fn["med2"], -0.5), 0.6))
+    s_noise = g.muln(s_noise, g.sat(g.mul(sand_m, 5.0)))   # (2026-12-06: the noise alone reached past the threshold and laid sand blobs on every meadow; now it only roughs a beach the mask has started)
     s_amt = g.sat(g.mul(g.add(g.addn(g.mul(sand_m, 1.4), s_noise), -0.25), 1.6))   # (2026-11-19: 1.6, was 2.6: a soft blend into the grass, not a hard edge)
     sand = g.muln(palette.colour(mat, "Sand"), g.lerpc(0.86, 1.08, g.mul(g.lum(soil), 7.5)))
     col = g.lerp(col, sand, s_amt)
@@ -384,9 +389,18 @@ def build_ground(grass_tex, dirt_tex, rock_tex, patches):
     uv1 = g.node(unreal.MaterialExpressionTextureCoordinate)
     uv1.set_editor_property("coordinate_index", 1)
     snow_amt = g.sat(g.mul(g.addn(g.addn(g.add(g.mask(uv1, True, False), -1.0), g.mul(g.add(mix, -0.5), 0.35)), g.mul(g.add(rag, -0.5), 0.1)), 1.3))   # (the UV holds the amount + 1: a ground with no second UV reads 0, so -1, no snow)
-    col = g.lerp(col, palette.colour(mat, "Snow"), snow_amt)
+    snow_col = g.muln(palette.colour(mat, "Snow"), g.lerpc(0.9, 1.04, g.addn(g.mul(rag, 0.6), g.mul(med, 0.4))))   # (2026-12-06: soft drifts of light and shade, so a snowfield is never one flat white)
+    col = g.lerp(col, snow_col, snow_amt)
 
     # (2026-11-14: the swathes are now in grass_field.before_grey, on the grass only, the same as the blades and the town's lawn; flat ground is a little brighter than the blades, which are lit through)
+    if os.environ.get("JEEB_GROUND_DEBUG"):   # (false colours per layer, for finding what draws a mark; never committed built)
+        col = g.lerp(col, g.c3((0.0, 0.0, 1.0)), t_amt)
+        col = g.lerp(col, g.c3((1.0, 0.0, 0.0)), d_amt)
+        col = g.lerp(col, g.c3((0.0, 1.0, 0.0)), fringe)
+        col = g.lerp(col, g.c3((1.0, 0.0, 1.0)), r_amt)
+        col = g.lerp(col, g.c3((0.0, 1.0, 1.0)), s_amt)
+        col = g.lerp(col, g.c3((1.0, 1.0, 0.0)), taw)
+        col = g.lerp(col, g.c3((0.2, 0.2, 0.2)), hea)
     col = grass_field.ground_lift(g, col)
     col = palette.grade_world(mat, col)   # the palette's Warmth, Saturation and Brightness (identity at the defaults)
 
