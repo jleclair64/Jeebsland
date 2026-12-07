@@ -92,3 +92,8 @@ struct FNpcAnimProxy : public FAnimInstanceProxy
 	FVector ClubEase = FVector::ZeroVector; FQuat HandRefCS = FQuat::Identity; float Blow = 0.f, BlowW = 0.f;
 	UAnimSequence* ActClip = nullptr; float ActTime = 0.f, ActW = 0.f;
 };
+
+// (2026-12-06, agent creatures) measured foot slide, test builds only: call every frame a walker moves; every 30 frames it logs
+// "JEEBNPCSLIP <label> planted <cm/s> body <cm/s> slide <%> rate <x>": the lowest foot/toe bone's ground speed against the body's.
+// The metric's floor (corners, the toe rolling) is about 8-15% on a good walk.
+namespace JeebSlip { void Sample(const UObject* Key, class USkeletalMeshComponent* Body, const FString& Label, float BodySpeed, float Rate, float Dt); }

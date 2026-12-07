@@ -1132,6 +1132,9 @@ void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, floa
 		const FVector Up = BonePos(B, Ups[i]);
 		const float Along = float(FVector::DotProduct(Was[i] - Up, DirM));
 		Want[i] = Was[i] + DirM * Along * (Mul - 1.f);
+		// (2026-12-06, the knight's run) only a foot near the ground is stretched: his run kicks the trailing foot high, and pushing that back
+		// laid the leg out flat behind him
+		if (!L.bTroll && i != Low && Was[i].Z > BonePos(B, Feet[Low]).Z + 8.f) Want[i] = Was[i];
 		if (i == Low)
 		{
 			const FVector D = Want[i] - Up;
@@ -1157,7 +1160,7 @@ void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, floa
 	{
 		static float CmdLock = -1.f;
 		static const bool bCmd = FParse::Value(FCommandLine::Get(), TEXT("TrollFootLock="), CmdLock);
-		const bool bOn = (bCmd ? CmdLock : CVarTrollFootLock.GetValueOnAnyThread()) > 0.f;
+		const bool bOn = L.bTroll && (bCmd ? CmdLock : CVarTrollFootLock.GetValueOnAnyThread()) > 0.f;   // (the troll only: the knight's clips' contact curves dragged his feet far behind)
 		const int32 FB[2] = { LFoot, RFoot }, UB[2] = { LUp, RUp }, MB[2] = { LLeg, RLeg };
 		const float SwingT = 0.5f / FMath::Max(TrollCycleRate, 0.2f);
 		for (int32 s = 0; s < 2; ++s)

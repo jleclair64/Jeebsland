@@ -578,7 +578,13 @@ void ANpc::Tick(float DeltaSeconds)
 
 	// A beat set the old way (SetPatrol: the test lineups) becomes a round on the clock; the towns' people get theirs from ATownLife
 	if (!Round.IsValid() && Patrol.Num() > 1)
-		SetRound(JeebLife::MakeBeat(Patrol, 4.f, Role == ENpcRole::Villager || Role == ENpcRole::QuestGiver ? 95.f : 130.f, GetTypeHash(GetNpcName()), false));
+	{
+		float Spd = Role == ENpcRole::Villager || Role == ENpcRole::QuestGiver ? 95.f : 130.f;
+#if !UE_BUILD_SHIPPING
+		if (!TestModel.IsEmpty()) FParse::Value(FCommandLine::Get(), TEXT("PeopleWalkSpeed="), Spd);   // (2026-12-06: lineup at a set speed, e.g. the runts' 330)
+#endif
+		SetRound(JeebLife::MakeBeat(Patrol, 4.f, Spd, GetTypeHash(GetNpcName()), false));
+	}
 
 	// Keepers, knights and quest givers turn to you from further off; villagers only when you come up to them
 	const float FaceR = (OffersTrade() || Role == ENpcRole::GateKnight || Role == ENpcRole::QuestGiver) ? 650.f : 320.f;
@@ -667,33 +673,7 @@ void ANpc::Tick(float DeltaSeconds)
 			A->Drive(State, Rate, (bNear && State != 1) ? HeadWant(Rel) : 0.f);
 #if !UE_BUILD_SHIPPING
 		static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("PeopleLog"));   // (test: JEEBNPCMOVE ten times a second)
-		// (2026-12-06 polish, measured foot slide) JEEBNPCSLIP: every frame the lowest foot/toe bone's ground speed (cm/s) while walking;
-		// a planted foot should be near 0, so the 0.3 s average of that lowest foot vs the body's speed gives the slide share
-		if (bLog && !TestModel.IsEmpty() && State == 1 && DeltaSeconds > 0.f)
-		{
-			struct FSlip { TArray<FName> Bones; FVector Last = FVector::ZeroVector; FName LastBone; double Sum = 0.0, SumBody = 0.0; float T = 0.f; };
-			static TMap<const ANpc*, FSlip> GSlip;
-			FSlip& Sl = GSlip.FindOrAdd(this);
-			if (Sl.Bones.Num() == 0)
-				for (int32 b = 0; b < Body->GetNumBones(); ++b)
-				{
-					const FString Bn = Body->GetBoneName(b).ToString();
-					if (Bn.Contains(TEXT("toe")) || Bn.Contains(TEXT("foot"))) Sl.Bones.Add(Body->GetBoneName(b));
-				}
-			FName Low; FVector LowP(0.f, 0.f, 1e9f);
-			for (const FName& Bn : Sl.Bones) { const FVector P = Body->GetBoneLocation(Bn); if (P.Z < LowP.Z) { LowP = P; Low = Bn; } }
-			if (!Low.IsNone() && Low == Sl.LastBone)
-			{
-				Sl.Sum += FVector2D(LowP - Sl.Last).Size() / DeltaSeconds; Sl.SumBody += Moved; Sl.T += 1.f;
-				if (Sl.T >= 30.f)
-				{
-					UE_LOG(LogTemp, Log, TEXT("JEEBNPCSLIP %s planted %.0f cm/s body %.0f cm/s slide %.0f%% rate %.2f"), *TestModel, Sl.Sum / Sl.T, Sl.SumBody / Sl.T,
-						100.0 * Sl.Sum / FMath::Max(1.0, Sl.SumBody), Rate);
-					Sl.Sum = Sl.SumBody = 0.0; Sl.T = 0.f;
-				}
-			}
-			Sl.Last = LowP; Sl.LastBone = Low;
-		}
+		if (bLog && !TestModel.IsEmpty() && State == 1) JeebSlip::Sample(this, Body, TestModel, Moved, Rate, DeltaSeconds);   // (measured foot slide)
 		if (bLog && !TestModel.IsEmpty() && FMath::FloorToInt(AnimT * 10.f) != FMath::FloorToInt((AnimT - DeltaSeconds) * 10.f))
 		{
 			UE_LOG(LogTemp, Log, TEXT("JEEBNPCMOVE %s t %.1f yaw %.0f speed %.0f state %d turn %d lag %.1f rel %.0f headwant %.0f dist %.0f footz %.1f"),

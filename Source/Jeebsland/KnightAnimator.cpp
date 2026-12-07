@@ -574,12 +574,30 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 		Rate *= FMath::Clamp(Step, 0.3f, 1.f);
 		TrollMul = FMath::Clamp((Speed / FMath::Max(Stride, 1.f)) / FMath::Max(Rate, 0.01f), 1.f, 2.6f);   // (what the cycle now covers against the ground)
 	}
+	// (2026-12-06 polish, agent creatures) the knight's and wizard's run: the run clip's stride is a jog's (163 cm a cycle at 0.87 s), so at
+	// 500 cm/s the 1.45x cadence cap left the planted foot sweeping back at 284 cm/s (pose check "footsweep ... run ratio 0.568": the feet
+	// slid 43%). Instead of a faster cadence the strides are lengthened (the troll's TrollStride, with its planted-foot lock) by what the
+	// cycle still falls short, up to jeeb.Knight.RunStride (1.7; 0 or 1 = off), so the legs keep their owner-set pace and the feet stay put.
+	bool bKnightStride = false;
+	if (!L.bTroll)
+	{
+		static TAutoConsoleVariable<float> CVarKnightRunStride(TEXT("jeeb.Knight.RunStride"), 1.7f,
+			TEXT("The knight's and wizard's run and sprint: strides lengthened up to this much so the planted foot keeps pace with the ground (1 or 0: off, the old gliding run)."), ECVF_Default);
+		const float MaxM = CVarKnightRunStride.GetValueOnAnyThread();
+		const float Share = FMath::Clamp(W[4] + W[5] + W[6] + W[7] + W[8], 0.f, 1.f);
+		if (MaxM > 1.f && Share > 0.01f)
+		{
+			const float Need = FMath::Clamp((Speed / FMath::Max(Stride, 1.f)) / FMath::Max(Rate, 0.01f), 1.f, MaxM);
+			TrollMul = FMath::Lerp(1.f, Need, Share);
+			bKnightStride = TrollMul > 1.005f;
+		}
+	}
 	// In the air nothing pushes on the ground, so the legs have no stride to keep up with: they carry on at half their pace and settle back on landing (owner, 2026-11-05; 50% more on 2026-11-06)
 	AirLegs = FMath::FInterpTo(AirLegs, In.bFalling ? 0.5f : 1.f, Dt, In.bFalling ? 9.f : 14.f);
 	Phase = FMath::Fmod(Phase + Rate * AirLegs * Dt, 1.f);
 	// (2026-12-06) each foot's ground contact at this phase, from the clips' measured contact curves (FClip::ContactL/R), mixed like the pose:
 	// the troll's planted-foot lock pins a foot while this is over a half (TrollStride)
-	if (L.bTroll)
+	if (L.bTroll || bKnightStride)
 	{
 		float CW[2] = { 0.f, 0.f }, Tot = 0.f;
 		for (int32 i = 0; i < 9; ++i)
@@ -599,8 +617,9 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 			Accum(Scratch, W[i], Out, SumW);
 		}
 	Finish(Out, SumW);
-	if (L.bTroll && !In.bFalling) TrollStride(Out, TrollMul, Speed > 1.f ? FVector(-LV.Y, LV.X, 0.f) / Speed : FVector(0.f, 1.f, 0.f), Speed, Dt);
-	else if (L.bTroll) TrollStrideDrop = FMath::FInterpTo(TrollStrideDrop, 0.f, Dt, 8.f);
+	if ((L.bTroll || bKnightStride) && !In.bFalling) TrollStride(Out, TrollMul, Speed > 1.f ? FVector(-LV.Y, LV.X, 0.f) / Speed : FVector(0.f, 1.f, 0.f), Speed, Dt);
+	else if (!L.bTroll) { TrollLocked[0] = TrollLocked[1] = false; TrollLiftT[0] = TrollLiftT[1] = 9.f; TrollStrideDrop = FMath::FInterpTo(TrollStrideDrop, 0.f, Dt, 8.f); }   // (no stale foot lock when the knight's stride comes back)
+	else TrollStrideDrop = FMath::FInterpTo(TrollStrideDrop, 0.f, Dt, 8.f);
 	// (the hand differs most between his own walk and the sword-and-shield clips, and a mix of them swings it fast at the halfway point, with a blade in it: it
 	// follows at a steady rate instead)
 	{

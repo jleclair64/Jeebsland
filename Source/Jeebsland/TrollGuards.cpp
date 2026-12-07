@@ -39,6 +39,19 @@ namespace
 	constexpr int32 HitMin = 8, HitMax = 12, Health = 300;
 	constexpr float LeashCm = 6000.f, RespawnSecs = 40.f, WarnEvery = 12.f, GrudgeSecs = 20.f;
 	constexpr float BodyScale = 1.f;
+	// (2026-12-06) the chase run and how fast its planted toe travels (cm/s, people_export.py's PEOPLE line)
+	constexpr float RunClipSpeed = 536.1f;   // (Run_02, in place: hips moved 1.4 cm)
+	UAnimSequence* RunClip()
+	{
+		static UAnimSequence* Got = nullptr; static bool bTried = false;
+		if (!bTried)
+		{
+			bTried = true;
+			Got = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/TrollWarrior/A_TrollWarrior_Run.A_TrollWarrior_Run"));
+			if (Got) Got->AddToRoot();
+		}
+		return Got;
+	}
 
 	FString Who(const AActor* A)
 	{
@@ -134,7 +147,7 @@ void ATrollGuard::BuildBody()
 	S->LDMaxDrawDistance = 12000.f; S->CachedMaxDrawDistance = 12000.f;
 	S->SetAnimInstanceClass(UNpcAnimInstance::StaticClass());
 	S->RegisterComponent();
-	if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(S->GetAnimInstance())) A->SetClips(M->Clips[0], M->Clips[1], M->Clips[2], Idx * 0.41f);
+	if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(S->GetAnimInstance())) { A->SetClips(M->Clips[0], M->Clips[1], M->Clips[2], Idx * 0.41f); A->SetGaits(nullptr, RunClip()); }
 	// (2026-11-29) his club: the banded troll club, built around its grip (head along -Z), on the right hand with a fixed turn so that the
 	// hand's pose (NpcBlowLayer) lays it on the line the animator wants; at ease carried head up at his side, a little out and ahead
 	if (UStaticMesh* CM = JeebProps::MeshFor(JeebItems::K_Club))
@@ -445,10 +458,20 @@ void ATrollGuard::TickLook(float Dt)
 	if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(Body->GetAnimInstance()))
 	{
 		// (2026-12-06 polish) the clip's real stride (People.csv, measured with -PeopleLog JEEBNPCSLIP); the old "x 3" left the patrol walk sliding about 60%
-		const float Rate = Speed / FMath::Max(M ? M->WalkSpeed * BodyScale : 42.f, 1.f);
-		const int32 St = Speed > 20.f ? 1 : 0;   // (the blow stands on his idle, not the talk clip)
+		// The chase (560 cm/s) runs on its own clip (Run_02 on his rig, Tools/ImportTrollWarriorClips.ps1) from 230 cm/s, back to the walk under 190
+		static IConsoleVariable* OldGait = IConsoleManager::Get().RegisterConsoleVariable(TEXT("jeeb.Guard.OldGait"), 0,
+			TEXT("Test (looks only): 1 = the troll guards' legs as before 2026-12-06 (walk clip only, stride x 3), for before/after sheets."), ECVF_Default);
+		static const bool bOldCmd = FParse::Param(FCommandLine::Get(), TEXT("GuardOldGait"));   // (or -GuardOldGait)
+		const bool bOld = bOldCmd || OldGait->GetInt() != 0;
+		bRunLegs = !bOld && RunClip() && Speed > (bRunLegs ? 190.f : 230.f);
+		const float Rate = bRunLegs ? Speed / (RunClipSpeed * BodyScale) : Speed / FMath::Max(M ? M->WalkSpeed * BodyScale * (bOld ? 3.f : 1.f) : 42.f, 1.f);
+		const int32 St = Speed > 20.f ? (bRunLegs ? 4 : 1) : 0;   // (the blow stands on his idle, not the talk clip)
 		A->Drive(St, FMath::Clamp(Rate, 0.4f, 3.f), 0.f);
 		A->DriveBlow(Blow);
+#if !UE_BUILD_SHIPPING
+		static const bool bSlip = FParse::Param(FCommandLine::Get(), TEXT("PeopleLog"));   // (2026-12-06: measured foot slide, walk and chase)
+		if (bSlip && Speed > 20.f && Blow <= 0.f) JeebSlip::Sample(this, Body, bRunLegs ? TEXT("Guard_run") : TEXT("Guard_walk"), Speed, FMath::Clamp(Rate, 0.4f, 3.f), Dt);
+#endif
 	}
 }
 

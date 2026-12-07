@@ -79,6 +79,7 @@ private:
 	UFUNCTION() void OnRep_Move();
 	double MoveAt = 0.0;
 	float Speed = 0.f, Yaw = 0.f, BodyYaw = 0.f, Lean = 0.f;
+	bool bRunLegs = false;   // (local look) the chase run clip is playing (TickLook)
 	UPROPERTY() UStaticMeshComponent* Club = nullptr;   // (looks only: his club, on the right hand)
 	uint8 LookState = 255; float LookT = 0.f;          // (every machine: how long the state it shows has lasted, for the blow's pose)
 	void BuildBody();

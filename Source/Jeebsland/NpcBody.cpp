@@ -1,4 +1,5 @@
 #include "NpcBody.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimationPoseData.h"
 #include "AnimationRuntime.h"
@@ -351,4 +352,38 @@ bool FNpcAnimProxy::Evaluate(FPoseContext& Output)
 		}
 	}
 	return true;
+}
+
+void JeebSlip::Sample(const UObject* Key, USkeletalMeshComponent* Body, const FString& Label, float BodySpeed, float Rate, float Dt)
+{
+#if !UE_BUILD_SHIPPING
+	if (!Body || Dt <= 0.f) return;
+	struct FSlip { TArray<FName> Bones; FVector Last = FVector::ZeroVector; FName LastBone; double Sum = 0.0, SumBody = 0.0; float N = 0.f; float Floor = 1e9f; };
+	static TMap<const UObject*, FSlip> GSlip;
+	FSlip& Sl = GSlip.FindOrAdd(Key);
+	// (measured bodies update their bones every frame: with the update-rate optimisation a far body's pose lags its moving root, which reads as slide)
+	if (Body->bEnableUpdateRateOptimizations) { Body->bEnableUpdateRateOptimizations = false; Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones; }
+	if (Sl.Bones.Num() == 0)
+		for (int32 b = 0; b < Body->GetNumBones(); ++b)
+		{
+			const FString Bn = Body->GetBoneName(b).ToString();
+			if (Bn.Contains(TEXT("toe")) || Bn.Contains(TEXT("foot"))) Sl.Bones.Add(Body->GetBoneName(b));
+		}
+	FName Low; FVector LowP(0.f, 0.f, 1e9f);
+	for (const FName& Bn : Sl.Bones) { const FVector P = Body->GetBoneLocation(Bn); if (P.Z < LowP.Z) { LowP = P; Low = Bn; } }
+	// only frames with the foot on the ground count (within 3 cm of the lowest it has been lately; the floor rises 30 cm/s for slopes): a run's
+	// flight phase has no planted foot
+	Sl.Floor = FMath::Min(float(LowP.Z), Sl.Floor + 30.f * Dt);
+	if (!Low.IsNone() && Low == Sl.LastBone && LowP.Z < Sl.Floor + 3.f)
+	{
+		Sl.Sum += FVector2D(LowP - Sl.Last).Size() / Dt; Sl.SumBody += BodySpeed; Sl.N += 1.f;
+		if (Sl.N >= 30.f)
+		{
+			UE_LOG(LogTemp, Log, TEXT("JEEBNPCSLIP %s planted %.0f cm/s body %.0f cm/s slide %.0f%% rate %.2f"), *Label, Sl.Sum / Sl.N, Sl.SumBody / Sl.N,
+				100.0 * Sl.Sum / FMath::Max(1.0, Sl.SumBody), Rate);
+			Sl.Sum = Sl.SumBody = 0.0; Sl.N = 0.f;
+		}
+	}
+	Sl.Last = LowP; Sl.LastBone = Low;
+#endif
 }

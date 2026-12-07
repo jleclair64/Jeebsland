@@ -595,10 +595,15 @@ void AGoblin::TickLook(float Dt)
 		if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(Body->GetAnimInstance()))
 		{
 			const bool bMove = Speed > 20.f;
-			if (bLow) A->Drive(3, bMove ? FMath::Clamp(Speed / CrouchClipSpeed, 0.5f, 3.f) : 0.f, 0.f);
+			float R = 1.f;
+			if (bLow) A->Drive(3, R = bMove ? FMath::Clamp(Speed / CrouchClipSpeed, 0.5f, 3.f) : 0.f, 0.f);
 			else if (!bMove) A->Drive(0, 1.f, 0.f);
-			else if (bSprint) A->Drive(4, FMath::Clamp(Speed / SprintClipSpeed, 0.8f, 3.f), 0.f);
-			else A->Drive(1, FMath::Clamp(Speed / WalkSpeed, 0.5f, 3.f), 0.f);
+			else if (bSprint) A->Drive(4, R = FMath::Clamp(Speed / SprintClipSpeed, 0.8f, 4.5f), 0.f);   // (cap 4.5 since 2026-12-06: the 1100 cm/s dash asks 5.6x; at 3x the feet slid 58%, JEEBNPCSLIP)
+			else A->Drive(1, R = FMath::Clamp(Speed / WalkSpeed, 0.5f, 3.f), 0.f);
+#if !UE_BUILD_SHIPPING
+			static const bool bSlip = FParse::Param(FCommandLine::Get(), TEXT("PeopleLog"));   // (2026-12-06: measured foot slide per gait)
+			if (bSlip && bMove) JeebSlip::Sample(this, Body, bLow ? TEXT("Goblin_creep") : bSprint ? TEXT("Goblin_sprint") : TEXT("Goblin_run"), Speed, R, Dt);
+#endif
 		}
 	}
 }
