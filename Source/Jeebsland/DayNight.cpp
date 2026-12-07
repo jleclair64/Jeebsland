@@ -561,9 +561,13 @@ void ADayNight::TickLook(float High)
 		S.bOverride_AmbientOcclusionIntensity = S.bOverride_AmbientOcclusionRadius = true;
 		S.AmbientOcclusionIntensity = AO.GetValueOnGameThread();
 		S.AmbientOcclusionRadius = AORadius.GetValueOnGameThread();
-		S.AutoExposureBias = Exposure.GetValueOnGameThread() + LowLift.GetValueOnGameThread() * (1.f - High) + JeebNight::Exposure.GetValueOnGameThread() * Night
+		// (2026-12-06 polish: the sky's lifts (low sun, night, twilight, the dusk lift, the storm) followed the clock underground too, up to
+		// about 4 stops at dusk, so a cave's torches blew out bright whenever evening came round, e.g. after a long boss fight. Inside a
+		// cave only the cave's own lift applies.)
+		const float SkyShare = 1.f - FMath::Clamp(ACaves::CameraInside, 0.f, 1.f);
+		S.AutoExposureBias = Exposure.GetValueOnGameThread() + SkyShare * (LowLift.GetValueOnGameThread() * (1.f - High) + JeebNight::Exposure.GetValueOnGameThread() * Night
 			+ JeebNight::Twilight.GetValueOnGameThread() * (1.f - FMath::SmoothStep(0.f, 7.f, FMath::Abs(SunElevation)))
-			+ FMath::Max(0.f, JeebNight::DuskLift.GetValueOnGameThread()) * JeebNight::DuskShapeAt(SunElevation) + IndoorBias - 0.3f * Storm + JeebCaves::ExposureLift() * ACaves::CameraInside;   // (a storm is a little darker)
+			+ FMath::Max(0.f, JeebNight::DuskLift.GetValueOnGameThread()) * JeebNight::DuskShapeAt(SunElevation) - 0.3f * Storm) + IndoorBias + JeebCaves::ExposureLift() * ACaves::CameraInside;   // (a storm is a little darker)
 		{   // (LOW is the level without volumetric clouds, set by ApplyGraphics)
 			static IConsoleVariable* VC = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricCloud"));
 			if (VC && VC->GetInt() == 0) S.AutoExposureBias += LowTrim.GetValueOnGameThread();
