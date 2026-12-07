@@ -125,7 +125,10 @@ namespace
 		{
 			const float Zr = S.T == 1 ? Q.Z : -Q.Z;
 			const float Rz = S.R.X * (1.f - FMath::Clamp(Zr / S.R.Z, 0.f, 1.f));
-			return FMath::Max3(float(FVector2D(Q.X, Q.Y).Size()) - Rz, -Zr - 30.f, Zr - float(S.R.Z)) * 0.8f;
+			// (2026-12-06 polish: the base runs on 1 m into the rock as a column of the base's width; the cones are now set on the real roof
+			// and floor, RoofOver / FloorUnder, instead of a guess that left stalactites hanging flat-topped in the dark)
+			const float Rcol = Zr < 0.f ? S.R.X : Rz;
+			return FMath::Max3(float(FVector2D(Q.X, Q.Y).Size()) - Rcol, -Zr - 100.f, Zr - float(S.R.Z)) * 0.8f;
 		}
 		default: return FVector2D(Q.X, Q.Y).Size() - S.R.X;
 		}
@@ -453,6 +456,11 @@ namespace
 		for (float Z = 0.f; Z < 1500.f; Z += 6.f) if (CaveField(P - FVector(0.f, 0.f, Z)) > 0.f) return P.Z - Z + 6.f;
 		return P.Z - 1500.f;
 	}
+	float RoofOver(const FVector& P)
+	{
+		for (float Z = 0.f; Z < 2000.f; Z += 6.f) if (CaveField(P + FVector(0.f, 0.f, Z)) > 0.f) return P.Z + Z - 6.f;
+		return P.Z + 2000.f;
+	}
 	FVector RoomPoint(const FRoom& R, float U, float V)
 	{
 		const float Cy = FMath::Cos(R.Yaw), Sy = FMath::Sin(R.Yaw);
@@ -550,7 +558,7 @@ namespace
 					const int32 C = S.RandRange(0, 2);
 					Mesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FTransform(FRotator(S.FRandRange(-6.f, 6.f), 0.f, S.FRandRange(-6.f, 6.f)), P + FVector(0.f, 0.f, Ht * 0.5f), FVector(Wd * 0.0018f, Wd * 0.0018f, Ht / 100.f)), false, TEXT("color"), FLinearColor(0.78f, 0.74f, 0.64f));
 					Mesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"), FTransform(FRotator::ZeroRotator, P + FVector(0.f, 0.f, Ht), FVector(Wd / 100.f, Wd / 100.f, Wd * 0.0042f)), Ht > 120.f, TEXT("glow"), Cap[C], 1.6f);
-					if (k % 7 == 0) GLights.Add({ P + FVector(0.f, 0.f, Ht + 90.f), Cap[C], 0.8f, 1.2f, false });
+					if (k % 4 == 0) GLights.Add({ P + FVector(0.f, 0.f, Ht + 90.f), Cap[C], 0.8f, 1.2f, false });   // (every 4th, was 7th, 2026-12-06 polish: the glowing caps lit nothing round them, the room read as black)
 				}
 				for (int32 k = 0; k < 4; ++k) { FVector P = RoomPoint(R, S.FRandRange(-0.6f, 0.6f), S.FRandRange(-0.6f, 0.6f)); P.Z = FloorUnder(P + FVector(0.f, 0.f, 150.f)) - 4.f; Mesh(TEXT("/Game/TownDecor/SM_StumpMushroom.SM_StumpMushroom"), FTransform(FRotator(0.f, S.FRandRange(0.f, 360.f), 0.f), P), true); }
 				break;
@@ -750,8 +758,10 @@ namespace
 					const float A = S.FRandRange(0.f, 2.f * PI), F = S.FRandRange(0.55f, 0.92f);
 					const FVector P = RoomPoint(R, F * FMath::Cos(A), F * FMath::Sin(A));
 					const float Hh = S.FRandRange(90.f, 0.32f * R.Ht);
-					if (k & 1) Add(1, FVector(P.X, P.Y, R.C.Z - 20.f), FVector(Hh * S.FRandRange(0.22f, 0.34f), 0.f, Hh));
-					else Add(2, FVector(P.X, P.Y, R.C.Z + R.Ht * (0.9f - 0.5f * F * F)), FVector(Hh * S.FRandRange(0.18f, 0.28f), 0.f, Hh * 0.8f));
+					// (no thinner than 1.5 grid cells at the base: thinner cones broke up into flakes, 2026-12-06 polish)
+					const FVector Mid(P.X, P.Y, R.C.Z + 0.4f * R.Ht);
+					if (k & 1) Add(1, FVector(P.X, P.Y, FloorUnder(Mid) - 20.f), FVector(FMath::Max(Hh * S.FRandRange(0.22f, 0.34f), 1.5f * VS), 0.f, Hh));
+					else Add(2, FVector(P.X, P.Y, RoofOver(Mid) + 20.f), FVector(FMath::Max(Hh * S.FRandRange(0.18f, 0.28f), 1.5f * VS), 0.f, Hh * 0.8f));
 				}
 			}
 			if (R.Kind == ERoom::Collapsed)
@@ -1510,7 +1520,7 @@ void ADeepCaves::BuildRock(bool bServer)
 	TArray<FIntVector> Keys; Blocks.GetKeys(Keys);
 	Keys.Sort([](const FIntVector& A, const FIntVector& B) { return A.X != B.X ? A.X < B.X : A.Y != B.Y ? A.Y < B.Y : A.Z < B.Z; });
 	UMaterialInterface* Mat = bServer ? nullptr : AWorldTerrain::SharedGround(GetWorld());
-	uint32 MeshHash = 0; int32 AllTris = 0;
+	uint32 MeshHash = 0; int32 AllTris = 0; int32 GSpecksDropped = 0;
 	for (const FIntVector& K : Keys)
 	{
 		TArray<FVector> V, N; TArray<FLinearColor> C; TArray<FVector2D> U0, U1, U2; TArray<int32> T;
@@ -1523,6 +1533,29 @@ void ADeepCaves::BuildRock(bool bServer)
 			for (const int32 t : O.T) T.Add(Base + t);
 			bHood |= O.bHood;
 			MeshHash = FCrc::MemCrc32(O.V.GetData(), O.V.Num() * sizeof(FVector), MeshHash);
+		}
+		// (2026-12-06 polish, the "cave specks": a triangle is kept when any of its corners is cave rock, which left little islands of a few
+		// triangles hanging alone in the dark rooms, lit at their tips like floating flakes. Every piece of fewer than 16 triangles that
+		// does not reach this block's edge (where it may carry on in the next block) is dropped, on the server too, so collision matches.)
+		{
+			TMap<FIntVector, int32> Weld; TArray<int32> Id; Id.SetNum(V.Num());
+			FBox Bb(ForceInit); for (const FVector& P : V) Bb += P;
+			for (int32 i = 0; i < V.Num(); ++i) Id[i] = Weld.FindOrAdd(FIntVector(FMath::RoundToInt(V[i].X * 0.5f), FMath::RoundToInt(V[i].Y * 0.5f), FMath::RoundToInt(V[i].Z * 0.5f)), Weld.Num());
+			TArray<int32> Up; Up.SetNum(Weld.Num()); for (int32 i = 0; i < Up.Num(); ++i) Up[i] = i;
+			auto Find = [&](int32 a) { while (Up[a] != a) { Up[a] = Up[Up[a]]; a = Up[a]; } return a; };
+			for (int32 t = 0; t + 2 < T.Num(); t += 3) { const int32 a = Find(Id[T[t]]), b = Find(Id[T[t + 1]]), c = Find(Id[T[t + 2]]); Up[b] = a; Up[Find(c)] = a; }
+			TMap<int32, int32> Count; TSet<int32> Edge;
+			for (int32 t = 0; t + 2 < T.Num(); t += 3) Count.FindOrAdd(Find(Id[T[t]]))++;
+			for (int32 i = 0; i < V.Num(); ++i)
+				if (V[i].X < Bb.Min.X + 60.f || V[i].Y < Bb.Min.Y + 60.f || V[i].Z < Bb.Min.Z + 60.f || V[i].X > Bb.Max.X - 60.f || V[i].Y > Bb.Max.Y - 60.f || V[i].Z > Bb.Max.Z - 60.f) Edge.Add(Find(Id[i]));
+			TArray<int32> Kept; Kept.Reserve(T.Num()); int32 Dropped = 0;
+			for (int32 t = 0; t + 2 < T.Num(); t += 3)
+			{
+				const int32 Root = Find(Id[T[t]]);
+				if (Count[Root] < 16 && !Edge.Contains(Root)) { ++Dropped; continue; }
+				Kept.Append({ T[t], T[t + 1], T[t + 2] });
+			}
+			if (Dropped) { T = MoveTemp(Kept); GSpecksDropped += Dropped; }
 		}
 		U0.SetNum(V.Num());
 		// (2026-12-02, the owner: "wires strung together" on the cave walls) the rock was textured straight down from above, so on every steep
@@ -1557,7 +1590,7 @@ void ADeepCaves::BuildRock(bool bServer)
 		AllTris += T.Num() / 3;
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP seal: %d grid points of passage air near the ground closed to rock%s"), GSealed, GSealOff ? TEXT(" (OFF: -OldDeepRock)") : TEXT(""));
-	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP mesh: %d chunks of %d, %d meshes, %d triangles, in %.0f ms; hash=%08x"), Outs.FilterByPredicate([](const FOut& O) { return O.T.Num() > 0; }).Num(), Chunks.Num(), Rock.Num(), AllTris, (FPlatformTime::Seconds() - T0) * 1000.0, MeshHash);
+	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP mesh: %d chunks of %d, %d meshes, %d triangles, in %.0f ms; hash=%08x; %d speck triangles dropped"), Outs.FilterByPredicate([](const FOut& O) { return O.T.Num() > 0; }).Num(), Chunks.Num(), Rock.Num(), AllTris, (FPlatformTime::Seconds() - T0) * 1000.0, MeshHash, GSpecksDropped);
 }
 
 void ADeepCaves::BuildThings(bool bServer)
@@ -1694,7 +1727,7 @@ void ADeepCaves::BuildThings(bool bServer)
 			G->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			G->SetCastShadow(false);
 			G->SetLightingChannels(true, true, false);
-			if (GlowBase) { UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GlowBase, this); M->SetVectorParameterValue(TEXT("Tint"), Cols[g]); M->SetVectorParameterValue(TEXT("Color"), Cols[g]); M->SetScalarParameterValue(TEXT("Glow"), 2.5f); G->SetMaterial(0, M); }
+			if (GlowBase) { UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GlowBase, this); M->SetVectorParameterValue(TEXT("Tint"), JeebCaves::CrystalTint(Cols[g])); M->SetVectorParameterValue(TEXT("Color"), JeebCaves::CrystalTint(Cols[g])); M->SetScalarParameterValue(TEXT("Glow"), 2.5f); G->SetMaterial(0, M); }
 		}
 		// the pool of lights
 		Srcs = GLights;

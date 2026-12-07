@@ -1,0 +1,44 @@
+# Polish: rooms and caves (2026-12-06, agent knockdown)
+
+Ranked by how much they break the picture. Before, round 1 and after pictures were taken with `Tools/room_shots.sh` and `Tools/deep_run.sh`
+(deleted after checking, as the rules say); colours below are measured with `Tools/room_px.py`.
+
+## Fixed
+
+1. **Cave lights blow out bright "after killing the boss".** Measured: the boss is not the cause (14 lamps at 320-335 lm mean before
+   and after his death, same pictures). The time of day's exposure lifts (low sun, night, twilight, dusk, up to about 4 stops at dusk)
+   applied underground too. `DayNight.cpp`: inside a cave (`ACaves::CameraInside`, The Deeps included) they fade out; only
+   `jeeb.Cave.Exposure` applies. Checked at noon and sunset in the boss chamber: the same brightness.
+2. **Orange rooms (plaster, wainscot, floors, furniture).** Measured, not eyeballed: the "Grey" plaster rendered 232 171 109 (peach),
+   the wainscot 199 74 13, the floor 137 43 27. `Tools/interior_fix.py` now multiplies each family's tints by a correction
+   (`CORR_PLASTER`, `CORR_WOOD`, `CORR_FURN`, `CORR_FLOOR`), solved from two measured renders per channel (`Tools/room_tint_solve.py`;
+   the picture answers a tint as a power law, so the first straight ratio overshot into lilac walls and a green floor). After round 2
+   the plaster reads a warm cream in every room. The woods were rolled back to their old tints: one correction did not fit all five woods
+   (Cherry came out brown, the shared wood grey-green). The wizard home's Plum plaster measured 230 98 144 (hot pink): now a muted plum
+   (`interior_import.py`, applied once by a scratch script).
+3. **Sword (and axe, club) standing bolt upright on the smithy counter, through it:** `counter()` in `interior_rooms.py` lays a
+   `(mesh,)` item on its side along the counter; the smithy uses it.
+4. **Potions floating over the shelf (the Bottles rack's upper row hung in air):** `shelf()` adds a half-width board 26 cm up under any
+   Bottles rack (generated rooms); the hand-made House_CLS1 row added by hand. Checked: the upper row stands on its board.
+5. **CLS1 window cells black:** its window wall had no glass material (the pack's glass is a black pane); now `M_Int_Glass` like the
+   other thatched rooms.
+6. **Blue circle on the wine rug in NL1:** a small navy rug laid on top of it; taken out (CSV and `interior_rooms.py`).
+7. **Pale, near-white crystals:** the glow tint had a lot of every channel and washed out through the tone curve.
+   `JeebCaves::CrystalTint` (Caves.h) takes most of the grey out for the crystal material (lights keep the soft colour), in the old
+   caves and The Deeps. Now clearly cyan and violet.
+8. **Black Mushroom cavern:** its glowing caps lit nothing round them. A light at every 4th mushroom (was 7th), about 4 more lights in
+   that one room, shadowless; the floor and stems now read.
+9. **Cave cones (part of the specks):** stalactites were hung from a guessed roof height, flat-topped in the dark, and thin ones broke on
+   the 75 cm rock grid. They are now set on the real roof and floor (`RoofOver` / `FloorUnder`), no thinner than 1.5 cells, and run
+   1 m into the rock. Loose rock islands under 16 triangles are dropped (20-32 triangles in the whole maze).
+10. **The cave troll's own fill light** fades out as he lies dead instead of lighting the empty floor (`TrollBoss.cpp`).
+
+## Left
+
+- **Specks in the Mushroom cavern's dark roof** (yellow-green flakes high up): not mesh islands (the island filter found almost
+  none) and not the cones (they did not move when the cones did). Best guess: the roof there is open and the camera sees the
+  surface's two-sided foliage through it. Next step: a picture looking straight up in that room.
+- The woods (wainscot, floors, furniture) are still the old orange-brown: solve each wood on its own room with Tools/room_tint_solve.py.
+- The troll huts' stump chips, beds half hidden in the corner houses, dark corners and small hearth flames in the wizard and troll
+  rooms: not reached. Note: `InteriorFlames.csv` has no `FIRE` row, so hearth FIRE rows get no flame cones at all.
+- Free-standing Bottles racks (SC_BrewHut, the SP_PotionShop counter) still have a floating upper row (no wall to hang a board on).

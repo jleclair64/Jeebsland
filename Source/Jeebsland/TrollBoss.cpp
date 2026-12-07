@@ -875,6 +875,12 @@ void ATrollBoss::TickLook(float Dt)
 	const float St = StateTime();
 	const float Sc = BossScale();
 	Body->SetVisibility(!(S == EBossState::Dead && St > DeadLie), true);
+	if (FillLight)   // (2026-12-06 polish: his own fill light fades as he lies dead, instead of lighting the empty floor once he is gone)
+	{
+		const float Want = S == EBossState::Dead ? 190.f * (1.f - FMath::SmoothStep(2.f, DeadLie, St)) : 190.f;
+		if (!FMath::IsNearlyEqual(FillLight->Intensity, Want, 0.5f)) FillLight->SetIntensity(Want);
+		if (FillLight->IsVisible() != (Want > 0.5f)) FillLight->SetVisibility(Want > 0.5f);
+	}
 	if (!Body->GetRelativeScale3D().Equals(FVector(Sc), 0.001f)) Body->SetRelativeScale3D(FVector(Sc));
 	// the clip over his gaits
 	UAnimSequence* Act = nullptr; float At = 0.f, W = 1.f;

@@ -49,6 +49,7 @@ FIRE,-300,-50,88,,,,,,,0,0,320,800
 KEEPER,200,-262,3,90
 /Game/Medieval_Tavern/Meshes/Props/SM_Shelf_002,-60,-315,186.7,0,0,0,1,1,1,0,0
 /Game/Interior/Bottles/SM_Int_Bottles,-60,-292.6,199.9,0,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Shelf_002,-60,-315,212.7,0,0,0,0.5,1,1,0,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Shelf_002,400,-315,186.7,0,0,0,1,1,1,0,0
 /Game/Props/SM_PotionRed,360.1,-292.5,204.1,0,0,0,1,1,1,0,0
 /Game/Props/SM_PotionGreen,390,-292.6,205.6,0,0,0,1,1,1,0,0
