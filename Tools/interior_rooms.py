@@ -68,6 +68,8 @@ def shelf(R, side, along, z, items=(), **k):
     for mesh, off, yaw in items:
         ax = (off, 0) if side in "NS" else (0, off)
         R.put(mesh, s.cx + ax[0], s.cy + ax[1], s.top - 0.5, yaw, kind="free")   # (the board's top is the model's top)
+        if mesh == I("Bottles"):   # (2026-12-06 polish: the Bottles model is two rows; its upper row hung in the air over the one board: a half-width board under it, 26 cm up)
+            u = R.wall(side, T + "Shelf_002", along + (off if side in "NS" else 0), z + 26, gap=0, sc=(0.5, 1, 1)); u.ok = True
     return s
 def wall_lamp(R, side, along, z=175, lm=110): return R.wall(side, T + "Lamp_002", along, z, gap=0, light=lm, radius=300)
 def hang(R, side, mesh, along, z, turn=0, **k):
@@ -194,7 +196,7 @@ def _(R):
     seat(R, T + "Chair_002", 210, -180, 210, -300)
     on(R, d, D + "RopeHank", -55, 0); on(R, d, I("Candlesticks"), 50, 10, light=120, radius=280); on(R, d, D + "PotSmall", 0, 20); on(R, d, KNIFE, 20, -20, 30)
     R.note("--- the middle: carpets laid over one another, a round table with two stools")
-    rug(R, 2, 60, -10, 0.62); rug(R, 1, 150, 30, 0.5, 25).pivot[2] += 1.5
+    rug(R, 2, 60, -10, 0.62)   # (2026-12-06 polish: the small navy rug on top of it read as a blue circle on the wine rug: taken out)
     t = R.put(T + "Table_002", 40, -40, sc=0.85)
     seat(R, T + "Chair_002", 40, -135, 40, -40); seat(R, T + "Chair_002", -55, -40, 40, -40)
     on(R, t, D + "ClayPitcher", 0, 10, sc=0.7); on(R, t, CUP, 30, -25); on(R, t, CUP, -30, -20)
@@ -402,7 +404,10 @@ POTIONS = (P + "Potion", P + "PotionGreen", P + "PotionPurple", P + "PotionRed")
 def counter(R, x, y, items, rng):
     """The shop counter, its front to the door (+Y), with goods along its top."""
     k = R.put(TM + "Bar_001", x, y, 0, 0, (1, 1, 0.92))
-    for i, m in enumerate(items): R.put(m, k.lo[0] + 25 + 150 * i / max(1, len(items) - 1), k.hi[1] - 12, k.top, jit(rng, 40), kind="on")
+    for i, m in enumerate(items):
+        lay = isinstance(m, tuple)   # (2026-12-06 polish: (mesh,) lies on its side along the counter: the smithy's sword and axe stood bolt upright on it)
+        if lay: m = m[0]
+        R.put(m, k.lo[0] + 25 + 150 * i / max(1, len(items) - 1), k.hi[1] - (30 if lay else 12), k.top, (90 + jit(rng, 12)) if lay else jit(rng, 40), roll=90 if lay else 0, kind="on")
     return k
 
 @seeded(("House_CLS3", "House_CLN1", "House_FL0", "House_CLN3", "House_WS1", "House_SW1"), "a corner-house home (seeded: every copy laid out differently from the same kit)")
@@ -559,7 +564,7 @@ def bank(R, rng):
 def smithy(R, rng):
     shell(R, "Grey", fire=420, wood="Cherry")
     R.note("--- the counter, the smith behind it")
-    counter(R, 200, -140, (P + "Sword", P + "Axe", P + "Club"), rng)
+    counter(R, 200, -140, ((P + "Sword",), (P + "Axe",), (P + "Club",)), rng)
     keeper(R, 200, -262)
     R.note("--- weapons hung along the back wall, shields on the east")
     hang(R, "N", P + "ShieldKite", -190, 140, turn=90, sc=1.3)

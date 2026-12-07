@@ -97,7 +97,7 @@ print("INTIMPORT done")
 if NAMES:
     MEL = unreal.MaterialEditingLibrary
     pl = "/Game/Medieval_Tavern/Materials/Material_Instance/MI_Plaster_Wall_001"
-    for nm, rgb in {"Midnight": (0.17, 0.27, 1.5), "Plum": (0.40, 0.18, 1.15), "Slate": (0.50, 0.58, 1.6), "Stone": (0.46, 0.40, 0.80), "Teal": (0.14, 0.40, 1.1)}.items():
+    for nm, rgb in {"Midnight": (0.17, 0.27, 1.5), "Plum": (0.155, 0.19, 0.99), "Slate": (0.50, 0.58, 1.6), "Stone": (0.46, 0.40, 0.80), "Teal": (0.14, 0.40, 1.1)}.items():
         path = "/Game/Interior/Mats/MI_Int_Plaster_" + nm
         if not lib.does_asset_exist(path):
             a = tools.create_asset("MI_Int_Plaster_" + nm, "/Game/Interior/Mats", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())

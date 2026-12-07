@@ -87,6 +87,9 @@ namespace JeebCaves
 	float SkyKeep();        // the sky light's share kept with the camera all the way inside
 	float ExposureLift();   // stops added to the exposure all the way inside
 	float FireFlicker(double Seconds, float Phase);   // 1 +/- about 0.2: one firelight flicker curve for every cave light (the Deeps too), steps at 24 Hz, the same on every machine for the same time
+	// (2026-12-06 polish: the crystals read pale, near white: an emissive tint with a lot of every channel washes out through the tone curve;
+	// the crystal material gets the colour with most of its grey taken out, so the hue survives the glow. Lights keep the soft colour.)
+	inline FLinearColor CrystalTint(const FLinearColor& C) { const float Lo = FMath::Min3(C.R, C.G, C.B); FLinearColor D(C.R - 0.8f * Lo, C.G - 0.8f * Lo, C.B - 0.8f * Lo, 1.f); const float Hi = FMath::Max3(D.R, D.G, D.B); return Hi > 0.01f ? D * (1.f / Hi) : C; }
 }
 
 // The caves' crystals and their lights, and the inside factor for this machine's camera (looks only: a player's machine; nothing here on a

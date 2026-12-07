@@ -1136,8 +1136,8 @@ void ACaves::BeginPlay()
 		if (Base)
 		{
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
-			M->SetVectorParameterValue(TEXT("Tint"), C.Glow);
-			M->SetVectorParameterValue(TEXT("Color"), C.Glow);
+			M->SetVectorParameterValue(TEXT("Tint"), JeebCaves::CrystalTint(C.Glow));
+			M->SetVectorParameterValue(TEXT("Color"), JeebCaves::CrystalTint(C.Glow));
 			M->SetScalarParameterValue(TEXT("Glow"), CVarCaveGlow.GetValueOnGameThread());
 			G->SetMaterial(0, M);
 			GemMats.Add(M);
