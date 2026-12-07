@@ -10,6 +10,7 @@
 #include "Canopy.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Terrain.h"
+#include "Caves.h"
 #include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
 #include "MeshDescription.h"
@@ -890,7 +891,8 @@ void AAutumnDecor::Tick(float DeltaSeconds)
 		}
 
 		const FQuat Q = FRotator(Time * L.Spin * 50.f + L.Phase * 40.f, Time * L.Spin * 70.f, Time * 35.f).Quaternion();
-		const FTransform NewTf(Q, L.Pos, FVector(LeafXY, LeafXY, LeafZ));
+		const float InCave = ACaves::CameraInside > 0.05f ? 0.f : 1.f;   // no drifting leaves inside caves (they read as specks on the dark rock)
+		const FTransform NewTf(Q, L.Pos, FVector(LeafXY, LeafXY, LeafZ) * InCave);
 		FTransform Prev = NewTf;
 		if (!bJumped) FallLeaf[L.Type]->GetInstanceTransform(L.Index, Prev, true);
 		NewT[L.Type][L.Index] = NewTf;

@@ -21,3 +21,10 @@ Mesh,X,Y,Z,Size
 /Game/TownDecor/SM_LanternOil,0,0,20,5
 /Game/TownDecor/SM_LanternBlack,0,0,24,5
 /Game/TownDecor/SM_CandleCageShort,0,0,19,5
+# (2026-12-06 polish) the hearth: FIRE rows (Interior_*.csv) put these round the light's spot, 85 cm back into the firebox (the light hangs in front of it); Z is the height over the room's floor, and the troll hearths scale them up (HouseInterior.cpp)
+FIRE,-85,0,38,34
+FIRE,-97,14,35,26
+FIRE,-75,-15,35,26
+FIRE,-91,-22,32,18
+FIRE,-71,16,32,18
+FIRE,-105,-4,31,14

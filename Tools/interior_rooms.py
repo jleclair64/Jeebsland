@@ -12,7 +12,7 @@ MATS = "/Game/Interior/Mats/"
 WINDOW = True   # the back wall's piece from X 115 to 305 is the tavern pack's window wall (keep tall furniture off it)
 
 SEEDING = False   # (set while the step-through rooms are made: they get door jambs and a wood each)
-def shell(R, plaster="", fire=320, hearth=True, wood=""):
+def shell(R, plaster="", fire=320, hearth=True, wood="", east_posts=True):
     """wood (2026-12-06): the wainscot's and the floor's wood, one of interior_fix.py's WOODS (Birch Oak Honey Walnut Cherry); "" the shared brown"""
     m = (",,,0=%sMI_Int_Plaster_%s" % (MATS, plaster)) if plaster else ""
     m2 = m
@@ -42,7 +42,8 @@ def shell(R, plaster="", fire=320, hearth=True, wood=""):
         R.raw(TM + "Floor_002,-49,245,-7,0,0,0,0.152,0.015,1,0,0")   # (the threshold: the floor stops at the wall's inner face, and below the doorway was open sky)
     R.note("--- beams across the ceiling and corner posts")
     for x in (-300, -80, 140, 340): R.raw(TM + "Beam_002,%g,-315,258,90,-90,0,1,1,2.725,0,0" % x)
-    for x, y in ((-445, -305), (485, -305), (-445, 220), (485, 220)): R.raw(TM + "Beam_001,%g,%g,0,0,0,0,1,1,0.9,0,0" % (x, y))
+    # (2026-12-06 polish: in the corner houses the beds fill the east corners and the corner posts rose through them: east_posts=False there)
+    for x, y in ((-445, -305), (485, -305), (-445, 220), (485, 220)) if east_posts else ((-445, -305), (-445, 220)): R.raw(TM + "Beam_001,%g,%g,0,0,0,0,1,1,0.9,0,0" % (x, y))
     if not hearth: return
     R.note("--- the hearth (west end, under the chimney): stone back, timber jambs and mantle, logs and fire")
     R.raw(D + "WallStone,-436,-50,0,90,0,0,1,0.5,1.05,1,0")
@@ -61,7 +62,16 @@ PAL = ("Teal", "Wine", "Forest", "Navy", "Ochre")   # (2026-12-06 round 2: the f
 RUGCOL = {1: PAL, 2: PAL, 3: PAL}   # (2026-12-06: instances made by interior_fix.py)
 def rug(R, n, x, y, sc, yaw=0, col=None): return R.put(T + "Carpet_00%d" % n, x, y, 0.3, yaw, (sc, sc, 1), kind="flat", solid=False, mat=("%sMI_Int_Rug%d_%s" % (MATS, n, col)) if col else "")
 def chandelier(R, x, y, lm=300): return R.put(T + "Lamp_001", x, y, H - 8 - 44.2 * 0.45, 0, 0.45, kind="free", light=lm, radius=650)
-def on(R, base, mesh, dx=0, dy=0, yaw=0, **k): return R.put(mesh, dx, dy, 0, yaw, on=base, **k)
+def on(R, base, mesh, dx=0, dy=0, yaw=0, **k):
+    p = R.put(mesh, dx, dy, 0, yaw, on=base, **k)
+    if mesh == I("Bottles"): rack_board(R, p, yaw, k.get("sc", 1.0))
+    return p
+def rack_board(R, p, yaw, sc=1.0):
+    """(2026-12-06 polish) a free-standing Bottles rack's upper row hung in the air: a half-width shelf board stands over the lower row on
+    its end brackets, its top 26 cm (times the rack's size) up, where the upper row stands."""
+    z = sc[2] if isinstance(sc, tuple) else sc
+    b = R.put(T + "Shelf_002", p.cx, p.cy, p.lo[2] - 1.4 * z, yaw, (0.5 * z, z, z), kind="free"); b.ok = True
+    return b
 def shelf(R, side, along, z, items=(), **k):
     """A wall shelf with small things along it (items: (mesh, offset along the shelf, yaw))."""
     s = R.wall(side, T + "Shelf_002", along, z, gap=0, **k)
@@ -412,7 +422,7 @@ def counter(R, x, y, items, rng):
 
 @seeded(("House_CLS3", "House_CLN1", "House_FL0", "House_CLN3", "House_WS1", "House_SW1"), "a corner-house home (seeded: every copy laid out differently from the same kit)")
 def corner_home(R, rng):
-    shell(R, pick(rng, "", "Cream", "Straw", "Rose", "Grey", "Sage", "Sky", "Peach"), wood=pick(rng, "Birch", "Oak", "Honey", "Walnut", "Cherry"))
+    shell(R, pick(rng, "", "Cream", "Straw", "Rose", "Grey", "Sage", "Sky", "Peach"), wood=pick(rng, "Birch", "Oak", "Honey", "Walnut", "Cherry"), east_posts=False)
     R.note("--- by the fire")
     fc = pick(rng, 1, 3)
     fireside(R, pick(rng, (T + "Chair_001", T + "Chair_001"), (T + "Chair_001", T + "Chair_002"), (T + "Chair_002", T + "Chair_002"), (T + "Chair_001", "")), fc, pick(rng, *RUGCOL[fc]))

@@ -53,7 +53,16 @@ CORR_PLASTER = (0.825, 1.669, 2.571)
 # (the woods: round 2 (0.336 1.029 2.396 wall wood, 0.756 1.088 1.473 furniture, 0.54 1.425 1.424 floor) suited the Cherry smithy but turned the
 # shared wood and floor a cold grey-green in the other rooms: the five woods do not share one answer. Rolled back to no change after two rounds;
 # next time solve each wood on its own room.)
-CORR_WOOD = CORR_FURN = CORR_FLOOR = (1.0, 1.0, 1.0)
+CORR_FURN = (1.0, 1.0, 1.0)
+# (2026-12-06 polish, round 3: each wood solved in a room of its own, Tools/room_tint_solve.py: wall wood and floor; "" the shared wood)
+# Measured wainscot (Tools/room_px.py, the door view of a room of each wood): shared 191 110 35 (CLS1), Walnut 197 109 34 (CLN1), Birch 211 140 88
+# (CLN3), Oak 161 110 83 (FL0), Honey 163 104 74 (CLS3), Cherry 199 74 13 (Smithy). Oak and Honey already read as brown and stay. The others are
+# solved toward a mid brown (Birch a lighter tan) with the picture's response measured on the smithy, about tint^(1, 1.5, 2) per channel. Floors
+# keep their tints (they read brown already).
+ONE = (1.0, 1.0, 1.0)
+WCORR = {"": ((0.585, 0.855, 1.689), ONE), "Walnut": ((0.468, 0.786, 1.693), ONE), "Birch": ((0.848, 1.059, 1.148), ONE),
+         "Cherry": ((0.533, 1.229, 3.2), ONE), "Oak": (ONE, ONE), "Honey": (ONE, ONE)}
+CORR_WOOD, CORR_FLOOR = WCORR[""]
 PLASTER = {k: corr(v, CORR_PLASTER) for k, v in PLASTER.items()}
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 for nm, rgb in PLASTER.items():
@@ -88,9 +97,9 @@ def instance(name, parent, **params):
 FLOORS = {"Birch": (0.95, 1.15, 1.35), "Oak": (0.75, 0.92, 1.10), "Honey": (0.95, 0.95, 1.00), "Walnut": (0.55, 0.68, 0.82), "Cherry": (0.85, 0.70, 0.85)}
 WOODS = {"Birch": (0.95, 1.30, 3.2), "Oak": (0.82, 1.04, 2.3), "Honey": (0.95, 0.90, 1.8), "Walnut": (0.66, 0.78, 1.25), "Cherry": (0.82, 0.62, 1.15)}
 for nm, rgb in WOODS.items():
-    instance("MI_Int_Wood_" + nm, MI + "MI_Wood_001_Wall_001", ZL_Tint=corr(rgb, CORR_WOOD))
-    instance("MI_Int_Wood2_" + nm, MI + "MI_Wood_001_Wall_002", ZL_Tint=corr(rgb, CORR_WOOD))
-    instance("MI_Int_Floor_" + nm, MI + "MI_Floor_002", ZL_Tint=corr(FLOORS[nm], CORR_FLOOR))
+    instance("MI_Int_Wood_" + nm, MI + "MI_Wood_001_Wall_001", ZL_Tint=corr(rgb, WCORR[nm][0]))
+    instance("MI_Int_Wood2_" + nm, MI + "MI_Wood_001_Wall_002", ZL_Tint=corr(rgb, WCORR[nm][0]))
+    instance("MI_Int_Floor_" + nm, MI + "MI_Floor_002", ZL_Tint=corr(FLOORS[nm], WCORR[nm][1]))
 # (the carpets' weave texture is olive-yellow, so a tint can only make browns and greens: the rugs take the plain default texture under their
 # tint and keep the weave from the normal map; tints are what a plain grey weave needs to read as these colours)
 JEWEL = {"Teal": (0.003, 0.034, 0.042), "Wine": (0.040, 0.004, 0.011), "Forest": (0.008, 0.040, 0.014), "Navy": (0.005, 0.010, 0.050), "Ochre": (0.070, 0.036, 0.006)}

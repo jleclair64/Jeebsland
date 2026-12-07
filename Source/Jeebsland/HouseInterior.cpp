@@ -732,8 +732,11 @@ void AHouseInterior::AddFlames(const FRow& R, int32 LightIndex)
 	for (const FVector4f& W : *Wicks)
 	{
 		FFlame Fl;
-		Fl.At = At.TransformPosition(FVector(W.X, W.Y, W.Z));
-		Fl.Size = W.W * FMath::Abs(S.Z);
+		// (2026-12-06 polish: the FIRE rows had no wicks, so no hearth showed a flame. A FIRE wick's Z is its height over the room's floor, not
+		// the light's, and its flame grows with the hearth: the troll hearths hang their light higher, 118 cm against 88)
+		const float Big = R.bFire ? FMath::Clamp(R.LightAt.Z / 88.f, 0.8f, 1.6f) : 1.f;
+		Fl.At = R.bFire ? GetActorTransform().TransformPosition(FVector(R.LightAt.X + W.X * Big, R.LightAt.Y + W.Y * Big, W.Z * Big)) : At.TransformPosition(FVector(W.X, W.Y, W.Z));
+		Fl.Size = W.W * FMath::Abs(S.Z) * Big;
 		// (a phase from where it is, so it is the same every visit; each flame its own)
 		Fl.Phase = FMath::Frac(FMath::Sin(Fl.At.X * 0.0137f + Fl.At.Y * 0.0291f + Fl.At.Z * 0.0517f) * 43758.5453f) * 6.2832f;
 		Fl.Light = LightIndex;
@@ -1021,6 +1024,14 @@ void AHouseInterior::BuildWindowView()
 	// the soft fill: three shadowless warm lights along the ceiling, so no corner is black and the plaster reads its colour
 	const FVector Fills[] = { FVector(-200.f, -30.f, 205.f), FVector(130.f, -40.f, 205.f), FVector(360.f, -50.f, 205.f) };
 	for (const FVector& F3 : Fills) { FillLights.Add(AddLight(F3, 800.f, 750.f, FLinearColor(1.f, 0.84f, 0.66f))); FillBase.Add(800.f); }
+	// (2026-12-06 polish: the wizard and troll rooms have dark plasters, deep blue, plum, brown stone, and their corners went black: four
+	// soft corner fills more there, shadowless, warm for the trolls' firelit huts and a cooler candle white for the wizards)
+	const bool bTroll = RoomFile.Contains(TEXT("TrollHut")) || RoomFile.Contains(TEXT("BrewHut"));
+	if (bTroll || RoomFile.Contains(TEXT("WizHome")) || RoomFile.StartsWith(TEXT("SP_")))
+	{
+		const FVector Corners[] = { FVector(-380.f, -250.f, 200.f), FVector(420.f, -250.f, 200.f), FVector(-380.f, 160.f, 200.f), FVector(420.f, 160.f, 200.f) };
+		for (const FVector& C3 : Corners) { FillLights.Add(AddLight(C3, 450.f, 520.f, bTroll ? FLinearColor(1.f, 0.72f, 0.48f) : FLinearColor(1.f, 0.88f, 0.76f))); FillBase.Add(450.f); }
+	}
 	// the daylight at the window (the window wall's piece spans X 115..305 on the back wall, Y -327)
 	WindowLight = AddLight(FVector(210.f, -190.f, 190.f), 2500.f, 800.f, FLinearColor(0.82f, 0.9f, 1.f));
 	if (!bPortal) return;   // (the thatched houses' windows look out on the real street)

@@ -38,6 +38,7 @@ ROOM,-614.25,-425.25,0,,,,668.25,310.5,364.5
 /Game/Props/SM_PotionRed,227.8,-184.1,134.5,-6.5,0,0,1.35,1.35,1.35,0,0
 /Game/Interior/Bottle/SM_Int_Bottle,295.5,-184.2,128.8,-17,0,0,1.35,1.35,1.35,0,0
 /Game/Interior/Bottles/SM_Int_Bottles,363.2,-184.2,128.8,-18.7,0,0,1.35,1.35,1.35,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Shelf_002,353.6,-212.8,145.4,-18.7,0,0,0.675,1.35,1.35,0,0
 KEEPER,160,-392,3,90
 /Game/Interior/BigHearth/SM_Int_BigHearth,-532.2,-60,3,-90,0,0,1.35,1.35,1.35,1,0
 /Game/TownDecor/SM_TorchBlazingFlame,-516.05,-60,-33.3,0,0,0,1.5,1.5,1.2,0,0
@@ -49,10 +50,11 @@ FIRE,-391.25,-60,117.75,,,,,,,0,0,560,1000
 /Game/Interior/CrudeShelf/SM_Int_CrudeShelf,631.5,-250,3,90,0,0,1.35,1.35,1.35,1,0
 /Game/TownDecor/SM_Cauldron,596.3,20.1,5.2,90,0,0,1.147,1.147,1.147,1,0
 /Game/Interior/PotionCrate/SM_Int_PotionCrate,630.9,190,3,90,0,0,1.35,1.35,1.35,1,0
-/Game/TownDecor/SM_Stump,-289.9,-19.8,4.6,0,0,0,1.62,1.62,2.295,1,0
-/Game/Interior/Bottles/SM_Int_Bottles,-290,-20,127.6,0,0,0,1.35,1.35,1.35,0,0
-/Game/TownDecor/SM_Basket,-230.1,-10,127.6,0,0,0,0.945,0.945,0.945,0,0
-/Game/TownDecor/SM_Stump,-330,140.1,3.8,0,0,0,0.6075,0.6075,1.08,1,0
+/Game/TownDecor/SM_Stump,-289.9,-19.8,0.6,0,0,0,1.62,1.62,2.295,1,0
+/Game/Interior/Bottles/SM_Int_Bottles,-290,-20,123.6,0,0,0,1.35,1.35,1.35,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Shelf_002,-290,-50.2,140.2,0,0,0,0.675,1.35,1.35,0,0
+/Game/TownDecor/SM_Basket,-230.1,-10,123.6,0,0,0,0.945,0.945,0.945,0,0
+/Game/TownDecor/SM_Stump,-330,140.1,-0.2,0,0,0,0.6075,0.6075,1.08,1,0
 /Game/TownDecor/SM_TorchWall,-119.9,310.5,153.1,180,0,0,1.35,1.35,1.35,0,0,170,450
 /Game/TownDecor/SM_WoodTub,340.2,268.4,2.9,180,0,0,1.215,1.215,1.215,1,0
 /Game/TownDecor/SM_SackStack,-279.9,279.4,3,180,0,0,0.7425,0.7425,0.7425,1,0

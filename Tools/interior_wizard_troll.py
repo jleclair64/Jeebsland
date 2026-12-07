@@ -11,7 +11,7 @@ import os, sys, math, random, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import interior_lib as L
 from interior_lib import *
-from interior_rooms import (shell, seat, rug, chandelier, on, shelf, wall_lamp, hang, bed, face, keeper, pick, jit, P1, P2, P3, P4, P5, P6, P7,
+from interior_rooms import (rack_board, shell, seat, rug, chandelier, on, shelf, wall_lamp, hang, bed, face, keeper, pick, jit, P1, P2, P3, P4, P5, P6, P7,
                             CLEAVER, KNIFE, MUG, PLATE, BOWL, CUP, DISH, POTIONS)
 
 PLANS = []
@@ -197,9 +197,13 @@ def troll_shell(R, plaster="Stone"):
     shell(R, plaster, hearth=False)
     scale_rows(R, n0)
 
+# (2026-12-06 polish: the TownDecor stump carries loose wood chips round its foot, made for uneven ground; on a flat floor they hovered, so
+# the stumps sit 4 cm into the floor, -4 in their tp calls)
 def tp(R, mesh, x, y, z=0.0, yaw=0.0, sc=1.0, **k):
     s = sc if isinstance(sc, tuple) else (sc, sc, sc)
-    return R.put(mesh, x, y, z, yaw, tuple(v * K for v in s), **k)
+    p = R.put(mesh, x, y, z, yaw, tuple(v * K for v in s), **k)
+    if z < 0: p.sink = -z + 0.5   # (set into the floor on purpose: the stumps, interior_lib's floor check allows it)
+    return p
 def tw(R, side, mesh, along, z=0.0, gap=1.0, turn=0.0, sc=1.0, **k):
     s = sc if isinstance(sc, tuple) else (sc, sc, sc)
     return R.wall(side, mesh, along, z, gap, turn, sc=tuple(v * K for v in s), **k)
@@ -241,10 +245,10 @@ def troll_hut(R, rng):
     else: tw(R, "N", I("BoneRack"), -330); tw(R, "N", D + "Cauldron", -120, sc=0.8); tw(R, "N", I("CrudeShelf"), 120); tw(R, "N", T + "Barrel_001", 330, sc=0.8)
     R.note("--- the middle: a stump for a table, stools round it")
     cx, cy = rng.uniform(-50, 40), rng.uniform(-110, -50)
-    t = tp(R, D + "Stump", cx, cy, 0, rng.uniform(0, 360), (1.3, 1.3, 1.9))
+    t = tp(R, D + "Stump", cx, cy, -4, rng.uniform(0, 360), (1.3, 1.3, 1.9))
     a0 = rng.uniform(0, 100)
     for a in (a0, a0 + 100, a0 + 200, a0 + 290):
-        s = tp(R, D + "Stump", cx + 170 * math.cos(math.radians(a)), cy + 170 * math.sin(math.radians(a)), 0, a * 3, (0.45, 0.45, 0.8)); s.ok = True
+        s = tp(R, D + "Stump", cx + 170 * math.cos(math.radians(a)), cy + 170 * math.sin(math.radians(a)), -4, a * 3, (0.45, 0.45, 0.8)); s.ok = True
     ton(R, t, I("Tankard"), 30, 20, 40); ton(R, t, PLATE, -35, -15); ton(R, t, D + "ClayJug", 10, 35, 0, 0.9)
     ton(R, t, I("Candlesticks"), -10, 10, 0, 1.0, light=100, radius=350) if False else None
     R.note("--- front: crates and sacks, a lit wall torch, hides (banners) on the walls")
@@ -260,14 +264,16 @@ def brew_hut(R, rng):
     troll_shell(R, "Stone")
     k = R.put(TM + "Bar_001", 160, -245, 0, 0, (1.3 * K, K, 0.92 * K))
     fy = k.hi[1] - 15 * K
-    for i, mm in enumerate(POTIONS + (I("Bottle"), I("Bottles"))): R.put(mm, k.lo[0] + 40 + (k.hi[0] - k.lo[0] - 80) * i / 4, fy, k.top, jit(rng, 30), (K, K, K), kind="on")
+    for i, mm in enumerate(POTIONS + (I("Bottle"), I("Bottles"))):
+        y0 = jit(rng, 30); q = R.put(mm, k.lo[0] + 40 + (k.hi[0] - k.lo[0] - 80) * i / 4, fy, k.top, y0, (K, K, K), kind="on")
+        if mm == I("Bottles"): rack_board(R, q, y0, K)
     keeper(R, 160, -392)
     troll_hearth(R, -60, 560)
     tw(R, "W", D + "Cauldron", 180, sc=0.9)
     tw(R, "N", I("CrudeShelf"), -400); tw(R, "N", I("BoneRack"), -190); tw(R, "N", I("CrudeShelf"), 500, turn=0)
     tw(R, "E", I("CrudeShelf"), -250); tw(R, "E", D + "Cauldron", 20, sc=0.85); tw(R, "E", I("PotionCrate"), 190)
-    t = tp(R, D + "Stump", -290, -20, 0, 0, (1.2, 1.2, 1.7)); ton(R, t, I("Bottles"), 0, 0, 0, 1.0); ton(R, t, D + "Basket", 60, 10, 0, 0.7)
-    s = tp(R, D + "Stump", -330, 140, 0, 0, (0.45, 0.45, 0.8)); s.ok = True
+    t = tp(R, D + "Stump", -290, -20, -4, 0, (1.2, 1.2, 1.7)); ton(R, t, I("Bottles"), 0, 0, 0, 1.0); ton(R, t, D + "Basket", 60, 10, 0, 0.7)
+    s = tp(R, D + "Stump", -330, 140, -4, 0, (0.45, 0.45, 0.8)); s.ok = True
     tp(R, D + "FirewoodRack", 70, 150, 0, 0, 0.5) if False else None
     tw(R, "S", D + "TorchWall", -120, 150, gap=0, light=170, radius=450); tw(R, "S", D + "WoodTub", 340, sc=0.9); tw(R, "S", D + "SackStack", -280, sc=0.55)
     tw(R, "N", D + "TorchWall", 0, 160, gap=0, light=140, radius=450)

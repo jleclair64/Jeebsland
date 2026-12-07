@@ -96,7 +96,7 @@ class Room:
             n = p.mesh.split("/")[-1]
             if p.kind == "shell": continue
             if p.lo[0] < s.X0 - 0.5 or p.hi[0] > s.X1 + 0.5 or p.lo[1] < s.Y0 - 0.5 or p.hi[1] > s.Y1 + 0.5: bad.append("%s through a wall: %s .. %s" % (n, [round(v) for v in p.lo], [round(v) for v in p.hi]))
-            if p.lo[2] < -0.6 or p.hi[2] > s.H + 0.5: bad.append("%s through the floor or ceiling: z %.0f .. %.0f" % (n, p.lo[2], p.hi[2]))
+            if p.lo[2] < -0.6 - getattr(p, "sink", 0.0) or p.hi[2] > s.H + 0.5: bad.append("%s through the floor or ceiling: z %.0f .. %.0f" % (n, p.lo[2], p.hi[2]))
             if p.kind in ("floor",) and p.hi[2] - p.lo[2] > 6 and p.hi[0] > -45 * s.K and p.lo[0] < 99 * s.K and p.hi[1] > 95: bad.append("%s stands in the doorway's path" % n)
             if p.kind == "on" and p.parent is not None:
                 q = p.parent

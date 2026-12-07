@@ -42,3 +42,13 @@ Ranked by how much they break the picture. Before, round 1 and after pictures we
 - The troll huts' stump chips, beds half hidden in the corner houses, dark corners and small hearth flames in the wizard and troll
   rooms: not reached. Note: `InteriorFlames.csv` has no `FIRE` row, so hearth FIRE rows get no flame cones at all.
 - Free-standing Bottles racks (SC_BrewHut, the SP_PotionShop counter) still have a floating upper row (no wall to hang a board on).
+
+## 2026-12-07 round
+- Hearth fires: `FIRE` rows in `InteriorFlames.csv` (Z is height over the room floor, raised to 31-38 cm so tall logs no longer hide them); flames grow with the troll hearths (`LightAt.Z / 88`, clamped 0.8-1.6).
+- Wizard (WizHome, SP_) and troll (TrollHut, BrewHut) rooms get four extra corner fills (450 cm, warm), so their corners are no longer black.
+- Hidden beds in corner houses: the east corner posts (X 485) overlapped the bed corner; `shell(east_posts=False)` for `corner_home`.
+- Troll stumps sunk 4 cm so their root chips meet the floor (`p.sink` lets the floor check allow it).
+- Free-standing Bottles racks stand on a half-width shelf board (`rack_board`).
+- Wood colours solved per room from measured wainscot (`WCORR` in `interior_fix.py`; Oak and Honey left as they were).
+- Deeps build timed solo: mesh 21.2 s, plan 1.9 s (baseline 22 s): the stalactite roof search is not slow, left alone.
+- Mushroom cavern specks: straight-up pictures show a solid roof. Drifting autumn leaves are now hidden in caves, but the yellow flakes are still seen there, so they come from something else. Still open.

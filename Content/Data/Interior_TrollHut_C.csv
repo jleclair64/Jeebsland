@@ -45,14 +45,14 @@ FIRE,-391.25,-30,117.75,,,,,,,0,0,520,1000
 /Game/Interior/CrudeShelf/SM_Int_CrudeShelf,0,-388.5,3,0,0,0,1.35,1.35,1.35,1,0
 /Game/TownDecor/SM_Barrel,200.6,-364.1,4.3,0,0,0,1.08,1.08,1.08,1,0
 # --- the middle: a stump for a table, stools round it
-/Game/TownDecor/SM_Stump,9.1,-100.2,4.8,176.9,0,0,1.755,1.755,2.565,1,0
-/Game/TownDecor/SM_Stump,89.1,50,3.8,185.9,0,0,0.6075,0.6075,1.08,1,0
-/Game/TownDecor/SM_Stump,-152.5,-47.4,3.8,485.9,0,0,0.6075,0.6075,1.08,1,0
-/Game/TownDecor/SM_Stump,-14.6,-268.3,3.8,785.9,0,0,0.6075,0.6075,1.08,1,0
-/Game/TownDecor/SM_Stump,177.6,-123.7,3.8,1055.9,0,0,0.6075,0.6075,1.08,1,0
-/Game/Interior/Tankard/SM_Int_Tankard,39.2,-80,142.3,40,0,0,1.35,1.35,1.35,0,0
-/Game/Medieval_Tavern/Meshes/Props/SM_Props_011,-25.8,-115,142.3,0,0,0,1.35,1.35,1.35,0,0
-/Game/TownDecor/SM_ClayJug,19.9,-64.2,142.3,0,0,0,1.215,1.215,1.215,0,0
+/Game/TownDecor/SM_Stump,9.1,-100.2,0.8,176.9,0,0,1.755,1.755,2.565,1,0
+/Game/TownDecor/SM_Stump,89.1,50,-0.2,185.9,0,0,0.6075,0.6075,1.08,1,0
+/Game/TownDecor/SM_Stump,-152.5,-47.4,-0.2,485.9,0,0,0.6075,0.6075,1.08,1,0
+/Game/TownDecor/SM_Stump,-14.6,-268.3,-0.2,785.9,0,0,0.6075,0.6075,1.08,1,0
+/Game/TownDecor/SM_Stump,177.6,-123.7,-0.2,1055.9,0,0,0.6075,0.6075,1.08,1,0
+/Game/Interior/Tankard/SM_Int_Tankard,39.2,-80,138.3,40,0,0,1.35,1.35,1.35,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_011,-25.8,-115,138.3,0,0,0,1.35,1.35,1.35,0,0
+/Game/TownDecor/SM_ClayJug,19.9,-64.2,138.3,0,0,0,1.215,1.215,1.215,0,0
 # --- front: crates and sacks, a lit wall torch, hides (banners) on the walls
 /Game/TownDecor/SM_SackStack,-249.9,279.4,3,180,0,0,0.7425,0.7425,0.7425,1,0
 /Game/TownDecor/SM_WoodTub,330.2,268.4,2.9,180,0,0,1.215,1.215,1.215,1,0
