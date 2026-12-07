@@ -246,11 +246,11 @@ void AOpenWorld::BuildHouses()
 		float GLo = 1.0e9f, GHi = -1.0e9f;
 		for (int32 a = 0; a <= 8; ++a) for (int32 b = 0; b <= 8; ++b)
 		{
-			if (a != 0 && a != 8 && b != 0 && b != 8) continue;
+			// (2026-12-06, towns polish: the whole footprint, not just its edge: a rise inside the walls sank one Silver Point home 16 cm)
 			const FVector2D W = At + Ax * FMath::Lerp(WLo.X, WHi.X, a / 8.f) + Ay * FMath::Lerp(WLo.Y, WHi.Y, b / 8.f);
 			const float G = JeebTerrain::DrawnHeight(W.X, W.Y); GLo = FMath::Min(GLo, G); GHi = FMath::Max(GHi, G);
 		}
-		constexpr float SinkMax = 15.f;
+		constexpr float SinkMax = 12.f;   // (3 cm under the check's 15: the server's collision box and the drawn ground differ by a centimetre or two)
 		bool bOldSeat = false;
 #if !UE_BUILD_SHIPPING
 		bOldSeat = FParse::Param(FCommandLine::Get(), TEXT("OldHouseSeat"));   // (test builds: the old seat, for before-and-after numbers)
