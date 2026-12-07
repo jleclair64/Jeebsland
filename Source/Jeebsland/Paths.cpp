@@ -1,8 +1,12 @@
 #include "Paths.h"
 #include "Terrain.h"
+#include "SilverPoint.h"
+#include "OpenWorld.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 APaths::APaths()
 {
@@ -83,8 +87,14 @@ void APaths::BeginPlay()
 			}
 		}
 		const int32 Rows = Def.bClosed ? L : L - 1;
+		// (2026-12-06, towns polish: in Silver Point the road's ribbon lay 1.5-7 cm over the ground and the village's cobble disc only 3 cm
+		// since 2026-12-02, so the ribbon drew as a strip of brown earth on through the snowy cobbled lanes) no ribbon under the disc: the
+		// disc paints the road's last stretch to its rim as packed earth itself (OpenWorldActor.cpp BuildSilverGround).
+		const JeebOpen::FSite* Sv = JeebSilver::Plots().Num() > 0 ? JeebSilver::Site() : nullptr;
+		auto UnderDisc = [&](int32 Row) { return Sv && !FParse::Param(FCommandLine::Get(), TEXT("OldSilverRoad")) && FVector2D::DistSquared(Line[Row % L], Sv->Pos) < FMath::Square(6250.f); };
 		for (int32 i = 0; i < Rows; ++i)
 		{
+			if (UnderDisc(i) && UnderDisc(i + 1)) continue;
 			for (int32 c = 0; c < Cols - 1; ++c)
 			{
 				const int32 A = First + i * Cols + c, B = A + 1;

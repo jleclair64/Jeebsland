@@ -653,9 +653,10 @@ static void JeebFloatScan(UWorld* W)
 		if (Cls.Contains(TEXT("WorldFill")))
 		{
 			TMap<FString, FVector4> WorstAt; TMap<FString, FIntPoint> Ends;   // mesh -> (pieces, pieces with a corner over 10 cm under or over the ground)
+			int32 Hangs = 0;
 			for (UInstancedStaticMeshComponent* C : Comps)
 			{
-				if (!C->GetStaticMesh()) continue;
+				if (!C->GetStaticMesh() || !C->IsVisible()) continue;   // (2026-12-06: the fill's hidden solid boxes are not seen, and now reach into the ground on purpose)
 				const FBox B = C->GetStaticMesh()->GetBoundingBox();
 				for (int32 i = 0; i < C->GetInstanceCount(); ++i)
 				{
@@ -663,16 +664,20 @@ static void JeebFloatScan(UWorld* W)
 					const FVector P = T.GetLocation();
 					if (FMath::Abs(P.Z - JeebTerrain::DrawnHeight(P.X, P.Y)) > 30.f) continue;   // (stacked, hung, on a deck)
 					float WorstC = 0.f;
+					float LowC = 1.0e9f;   // (towns polish: the lowest corner's gap; over 6 cm the whole base hangs in the air, a real floater, not a deliberate sink)
 					for (int32 c = 0; c < 4; ++c)
 					{
 						const FVector Q = T.TransformPosition(FVector(c & 1 ? B.Max.X : B.Min.X, c & 2 ? B.Max.Y : B.Min.Y, B.Min.Z));
 						WorstC = FMath::Max(WorstC, FMath::Abs(Q.Z - JeebTerrain::DrawnHeight(Q.X, Q.Y)));
+						LowC = FMath::Min(LowC, float(Q.Z - JeebTerrain::DrawnHeight(Q.X, Q.Y)));
 					}
+					if (LowC > 6.f && !C->GetStaticMesh()->GetName().Contains(TEXT("Flame"))) { ++Hangs; UE_LOG(LogTemp, Display, TEXT("JEEBFLOAT hangs %s at %.0f %.0f %.0f: lowest corner %.0f cm over the ground"), *C->GetStaticMesh()->GetName(), P.X, P.Y, P.Z, LowC); }
 					FIntPoint& E = Ends.FindOrAdd(C->GetStaticMesh()->GetName()); ++E.X; if (WorstC > 10.f) ++E.Y;
 					FVector4& Wp = WorstAt.FindOrAdd(C->GetStaticMesh()->GetName(), FVector4(0, 0, 0, -1)); if (WorstC > Wp.W) Wp = FVector4(P.X, P.Y, P.Z, WorstC);
 				}
 			}
 			for (const TPair<FString, FIntPoint>& E : Ends) if (E.Value.Y > 0) { const FVector4 Wp = WorstAt[E.Key]; UE_LOG(LogTemp, Display, TEXT("JEEBFLOAT ends %s: %d of %d pieces have a corner over 10 cm off the ground (worst %.0f cm at %.0f %.0f %.0f)"), *E.Key, E.Value.Y, E.Value.X, Wp.W, Wp.X, Wp.Y, Wp.Z); }
+			UE_LOG(LogTemp, Display, TEXT("JEEBFLOAT hangs %d fill pieces with their whole base over 6 cm off the drawn ground"), Hangs);
 		}
 		UE_LOG(LogTemp, Display, TEXT("JEEBFLOAT placed %s: %d on the ground, off by over 8 cm at %d (worst %.0f); at HeightAt it would be %d"), *Cls, NI, NOff, Worst, NOld);
 	}

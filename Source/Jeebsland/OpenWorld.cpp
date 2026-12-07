@@ -1088,9 +1088,20 @@ float JeebOpen::SilverMount(float X, float Y, float H)
 	if (!bCragPads)
 		for (const SM::FPad& Pd : SM::Road().Pads)
 		{
-			if (FVector2D::DistSquared(P, Pd.C) > FMath::Square(Pd.R + 400.f)) continue;
+			if (FVector2D::DistSquared(P, Pd.C) > FMath::Square(Pd.R + 1000.f)) continue;
 			const float E = Pd.SD(P);
-			if (E < 200.f) Out = FMath::Lerp(Pd.Z, Out, Smooth(0.f, 200.f, E));
+			// (2026-12-06, towns polish: house 7 stood on the edge of a 6-8 m wall of grass: the 2 m ease made the drop to the road's cut
+			// bank nearly vertical) the ease is as wide as the drop needs to stay about 50 degrees (up to 9 m), except on the road itself, which
+			// keeps its own level (the old 2 m there). -OldPadEase: the old way, for comparing.
+			static const bool bOldEase = FParse::Param(FCommandLine::Get(), TEXT("OldPadEase"));
+			float Wd = 200.f;
+			if (!bOldEase && E > 0.f && E < 900.f)
+			{
+				const SM::FMountRoad& M = SM::Road(); float Best = 1.0e18f;
+				for (int32 i = 0; i + 1 < M.Q.Num(); ++i) { const FVector2D A = M.Q[i], AB = M.Q[i + 1] - A; const float T = FMath::Clamp(FVector2D::DotProduct(P - A, AB) / FMath::Max(AB.SizeSquared(), 1.f), 0.f, 1.f); Best = FMath::Min(Best, float(FVector2D::DistSquared(P, A + AB * T))); }
+				Wd = FMath::Lerp(200.f, FMath::Clamp(FMath::Abs(Pd.Z - Out) * 1.25f, 200.f, 900.f), Smooth(SM::Bench + 100.f, SM::Bench + 600.f, FMath::Sqrt(Best)));   // (eased in off the road: no step at its edge)
+			}
+			if (E < Wd) Out = FMath::Lerp(Pd.Z, Out, Smooth(0.f, Wd, E));
 		}
 	return Out;
 }

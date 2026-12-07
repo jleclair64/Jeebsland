@@ -62,6 +62,7 @@ private:
 	UPROPERTY() TArray<class UMaterialInstanceDynamic*> GlowMids;   // the village buildings' windows (2026-11-27)
 	UPROPERTY() TArray<class UMaterialInterface*> GlowMats;
 	TArray<float> GlowBase;
+	TArray<float> GlowSnow;   // (each copy's roof snow, towns polish 2026-12-06)
 	float LastDusk = -1.f;
 	void TickCandles(float Dt, const FVector& Cam);
 	struct FCandle { FVector Home; float Bob, BobRate, BobPhase, Drift, DriftRate, DriftPhase, Height, Phase, Lean; };

@@ -89,6 +89,7 @@ RIM_STRENGTH = 0.06   # rim (added to the emissive) = Fresnel(RimPower) on the m
 RIM_POWER = 4.0       #   ground (SkyAtmosphereLightIlluminance: warm and dim at the low sun by itself) x lerp(RimShade, 1, how far the
 RIM_SHADE = 0.25      #   face turns to the sun) x halfway between the surface's colour and white x RimStrength
 
+# (2026-12-06) after a full rebuild of M_TL_Building, run Tools/RoofSnowMaterial.ps1 again: it adds the Snow parameter Silver Point's roofs use.
 def make_material(default_base, default_mr, default_normal, default_glow, default_mask):
     # (a picture slot with no default picture doesn't compile, and the game then silently draws it in plain grey: check the log for "Failed to compile Material")
     path = folder + "/M_TL_Building"

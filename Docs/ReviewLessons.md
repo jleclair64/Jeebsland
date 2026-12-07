@@ -554,3 +554,9 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - Every glass pane of every building family must use the one pale-glass material (`M_Int_Glass`); look out of every window from inside once.
 - Put the test camera in free floor space, not inside a chimney or furniture volume (the thatched views at the chimney side checked nothing).
 - Wall decor on the back wall must stay clear of X 85..335 (the window); `hang()` now asserts it.
+
+## Towns from the street (2026-12-06, agent banker)
+- An overlay material (`SetOverlayMaterial`) draws nothing on a Nanite mesh; every TownLab building is Nanite. Put the look in the building's own material as a parameter.
+- Before retuning a ground layer that "doesn't change", hide it (`-NoSilverDisc`) and look again: Silver Point's brown lane strip was the road ribbon on top, not the disc.
+- Lowering one ground layer (the cobble disc 14 to 3 cm) can let another layer that was under it (a 1.5-7 cm road ribbon) show through: check every layer's lift together.
+- A level pad eased back over a fixed 2 m makes a wall wherever the ground beside it falls far: make the ease as wide as the drop needs.
