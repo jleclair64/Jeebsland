@@ -503,6 +503,13 @@ private:
 	float SwimSlowT = 0.f, SwimPhase = 0.f, SwimHipZ = -1.f, SwimPitch = 0.f, SwimDrownT = 0.f;
 	void MantleFeetClear(const JeebAnim::FInput& In, FPose& B);   // a mantle: lifts the body so no foot or toe is inside the obstacle's top (In.WallPoint, MantleFar)
 	void PlantHands(const JeebAnim::FInput& In, FPose& B) const;   // a vault: both hands pressed onto the top of the fence while he goes over (In.WallPoint)
+	// (2026-12-08) feet on the ground on slopes and stairs: a trace under each boot, the hips dropped for the lower one, each leg reaching its
+	// own ground, the boot tipped to it. Players' machines only (needs the mesh): the server's pose and hit boxes never see it. jeeb.Knight.FootIK
+	void FootIK(const JeebAnim::FInput& In, float Dt);
+	float FootIKW = 0.f, FootIKHip = 0.f, FootIKLogT = 0.f;
+	float FootIKJit[4] = { 0.f, 0.f, 0.f, 0.f };   // (test builds, -FootIKJitter: last hip and goal offsets, worst frame-to-frame change, time)
+	float FootIKG[2] = { 0.f, 0.f };
+	FVector FootIKN[2] = { FVector::UpVector, FVector::UpVector };
 	void ClimbIK(const JeebAnim::FInput& In, float Dt);   // on the rock: each hand and boot rests on the surface (1.5 cm off), never in it: two-bone reaches, the body eased off the rock if the hands need it
 	float ClimbIKW = 0.f, WallIKLogT = 0.f;
 	FVector IKSurfP[4] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector }, IKSurfN[4] = { FVector::BackwardVector, FVector::BackwardVector, FVector::BackwardVector, FVector::BackwardVector };
