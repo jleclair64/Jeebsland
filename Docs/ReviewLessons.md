@@ -560,3 +560,12 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - Before retuning a ground layer that "doesn't change", hide it (`-NoSilverDisc`) and look again: Silver Point's brown lane strip was the road ribbon on top, not the disc.
 - Lowering one ground layer (the cobble disc 14 to 3 cm) can let another layer that was under it (a 1.5-7 cm road ribbon) show through: check every layer's lift together.
 - A level pad eased back over a fixed 2 m makes a wall wherever the ground beside it falls far: make the ease as wide as the drop needs.
+
+## Nature pass (2026-12-07, agent lights; Docs/Polish/Nature.md)
+
+- LESSON: a scatter's build time goes into its keep-off checks and ground heights, not its noise. Log the time per check group (JEEBFLOOR time) before guessing; read heights with `JeebTerrain::DrawnHeightWith` and a grid-point cache (as Meadow does), and test distance-like checks (roads) once per 10 m cell with the half diagonal as margin. The ferns went 7.8 s -> 3.9 s -> less.
+- LESSON: mix a fog's density between two looks in orders of magnitude, not in a straight line: 0.15 of the way from 0.012 to 1.0 is ten times the valley haze and reads as a white wall from above.
+- LESSON: two samplings of one ripple normal crossed at 90 degrees box the sky's reflection into cells; cross them at an odd angle (35) and keep the ripple spectrum directional (spread 0.45 rad), so reflections streak along the wind.
+- LESSON: in the walled 2 m patches, points snapped sideways onto a drop can stretch a cell to 2-4x its area: a big flat pale face. Cap the stretch (cells past 2x ease back with the anti-fold pass; JEEBREWORK logs "stretched"). Lowering isolated pillar tops alone did not reach it: measure which cells are big before fixing.
+- LESSON: on a storm day the camera above `[Weather] AltFromM` (190 m of world height) anywhere is in the storm's fog: aerial test pictures need `-ShotCmds=jeeb.Weather.Force~0`, or the "white-out" is the weather, not the haze.
+- LESSON: `FParse::Value(..., FString&)` stops at the first comma; pass `bShouldStopOnSeparator=false` for "X,Y,R" switches.

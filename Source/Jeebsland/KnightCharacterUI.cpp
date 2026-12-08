@@ -299,6 +299,8 @@ void AKnightCharacter::ApplyGraphics()
 	Set(TEXT("r.Nanite.MaxPixelsPerEdge"), 2);
 	// the town fill's tiny and small props draw half as far on LOW, as the grass does (Fill.cpp)
 	GEngine->Exec(W, bLowest ? TEXT("jeeb.Fill.CullScale 0.5") : TEXT("jeeb.Fill.CullScale 1"));
+	// the ferns under the trees draw to 40 m on HIGH, 24 m on LOW (ForestFloor.cpp, 2026-12-07)
+	GEngine->Exec(W, bLowest ? TEXT("jeeb.Floor.Reach 0.6") : TEXT("jeeb.Floor.Reach 1"));
 	Set(TEXT("r.ScreenPercentage"), FMath::RoundToInt(RenderScale * 100.f));
 	// a light sharpening of the final picture, which takes the softness out of TAA's upscaling (almost free)
 	// LOW (2026-11-28, owner: "a RuneScape-style black sky, no shadows, 50% as much grass, no clouds, and more haze to cover the distant

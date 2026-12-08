@@ -105,6 +105,7 @@
 #include "Deer.h"
 #include "FoeData.h"
 #include "Bushes.h"
+#include "ForestFloor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -356,6 +357,7 @@ void AKnightGameState::BuildWorld()
 #endif
 	World->SpawnActor<ADeerHerds>(FVector::ZeroVector, FRotator::ZeroRotator);   // the stags' herds (Deer.h, Animals.csv / AnimalHerds.csv; after the camps and everything solid, which they keep off; the server places the animals, players' machines are sent them)
 	World->SpawnActor<ABushes>(FVector::ZeroVector, FRotator::ZeroRotator);   // the wild bushes at forest edges and on banks (Bushes.h; visual only, after everything solid they keep off; clients)
+	if (!bServerOnly) World->SpawnActor<AForestFloor>(FVector::ZeroVector, FRotator::ZeroRotator);   // ferns in beds under the trees' canopies (ForestFloor.h; visual only, clients; after everything solid they keep off)
 	if (!bServerOnly) World->SpawnActor<AFireflies>(FVector::ZeroVector, FRotator::ZeroRotator);   // swarms that drift in and out
 	if (!bServerOnly) World->SpawnActor<AFrogs>(FVector::ZeroVector, FRotator::ZeroRotator);   // little green frogs on river banks and lily pads (Frogs.h; after the bushes, whose lily pads they sit on; clients)
 
@@ -1417,5 +1419,11 @@ void AKnightGameState::Tick(float DeltaSeconds)
 	LowFogClock = bLowSky ? LowFogClock + DeltaSeconds : 0.f;
 	const float LowFogFull = bLowSky ? FMath::Max(0.f, BlackFog->GetFloat()) : 1.f;
 	const float LowFog = bLowSky ? FMath::Lerp(FMath::Min(LowFogFull, 4.f), LowFogFull, FMath::Clamp((LowFogClock - 5.f) / 5.f, 0.f, 1.f)) : 1.f;
-	FogActor->GetComponent()->SetFogDensity(FMath::Lerp(FogNow * FogScale * LowFog, JeebTune::V().FogDensity, FMath::Max3(ADayNight::Storm, 0.7f * AOpenWorld::SilverMistNow, AOpenWorld::HighHazeNow)) * (1.f - 0.92f * ACaves::CameraInside));   // (2026-11-28: almost none inside a cave: the Deeps showed the storm's haze down their passages)   // (and Silver Point's summit fog, 2026-11-28)   // (a mountain-top snowstorm: thick fog, ADayNight::Storm)
+	// (2026-12-07, agent lights: from 200 m up the land was a white wall.) The haze from Silver Point's height up mixed its density in a
+	// straight line, 0.15 of the way to the storm's: ten times the valley haze, and with its fog laid even it whited out the whole view down.
+	// It mixes in orders of magnitude now (0.15: about twice the valley haze, laid even), so far land fades out past a kilometre or two
+	// but the valleys below still show. Storm and summit fog as before. jeeb.Weather.HighHaze tries other strengths live.
+	const float BaseFog = FogNow * FogScale * LowFog, StormFog = JeebTune::V().FogDensity;
+	const float HazeFog = AOpenWorld::HighHazeNow > 0.f ? BaseFog * FMath::Pow(FMath::Max(StormFog, BaseFog) / FMath::Max(BaseFog, 1.0e-4f), AOpenWorld::HighHazeNow) : 0.f;
+	FogActor->GetComponent()->SetFogDensity(FMath::Max(HazeFog, FMath::Lerp(BaseFog, StormFog, FMath::Max(ADayNight::Storm, 0.7f * AOpenWorld::SilverMistNow))) * (1.f - 0.92f * ACaves::CameraInside));   // (2026-11-28: almost none inside a cave: the Deeps showed the storm's haze down their passages)   // (and Silver Point's summit fog, 2026-11-28)   // (a mountain-top snowstorm: thick fog, ADayNight::Storm)
 }

@@ -27,6 +27,7 @@ public:
 	static float SnowNow;   // 0 clear .. 1 snowing: the weather this frame (for anything else that wants to follow it)
 	static float StormNow;   // 0 .. 1: the storm at this machine's camera (the day's weather x the mountain-top height gate)
 	static float HighHazeNow;   // (2026-12-02) 0 .. HighHaze: the always-on view-limiting haze from Silver Point's height up (Tuning [Weather] HighHaze)
+	static float HighHazeAlt;   // (2026-12-07) 0 .. 1: how far the camera is into that haze's height (its fog then lies even, as the storm's; its thickness is HighHazeNow, KnightGameState)
 	static float SilverMistNow;   // (2026-11-28) 0 .. 1: Silver Point's summit fog round this machine's camera (KnightGameState thickens the height fog with it)
 
 protected:

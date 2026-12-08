@@ -14,6 +14,7 @@
 #
 # Every number the look depends on is a material parameter; JeebWater.cpp's jeeb.Water.* console variables override them in
 # a running game for tuning (no build).
+import math
 import os
 import sys
 import unreal
@@ -172,7 +173,13 @@ def build(normal_tex, foam_tex):
 
     wp = g.node(unreal.MaterialExpressionWorldPosition)
     xy = g.mask(wp, True, True)
-    yx = g.append(g.mul(g.mask(wp, False, True), -1.0), g.mask(wp, True, False))   # the same, turned 90 degrees
+    # the same, turned 35 degrees (90 until 2026-12-07: two sets of crests at right angles boxed the reflection into cells)
+    CA, SA = math.cos(math.radians(35.0)), math.sin(math.radians(35.0))
+
+    def turn(v):
+        vx, vy = g.mask(v, True, False), g.mask(v, False, True)
+        return g.append(g.addn(g.mul(vx, CA), g.mul(vy, -SA)), g.addn(g.mul(vx, SA), g.mul(vy, CA)))
+    yx = turn(xy)
     t = g.node(unreal.MaterialExpressionTime)
     vc = g.node(unreal.MaterialExpressionVertexColor)
     depth = g.node(unreal.MaterialExpressionPixelDepth)
@@ -188,10 +195,10 @@ def build(normal_tex, foam_tex):
     blend = g.one(unreal.MaterialExpressionAbs, g.add(g.mul(ph0, 2.0), -1.0))   # 1 where copy 0 resets, so copy 1 shows then
     off0 = g.mul(g.muln(flow, ph0), FLOW_PERIOD)   # how far each copy has drifted (cm)
     off1 = g.mul(g.muln(flow, ph1), FLOW_PERIOD)
-    off0r = g.append(g.mul(g.mask(off0, False, True), -1.0), g.mask(off0, True, False))   # (turned like yx)
-    off1r = g.append(g.mul(g.mask(off1, False, True), -1.0), g.mask(off1, True, False))
+    off0r = turn(off0)   # (turned like yx)
+    off1r = turn(off1)
 
-    # The ripples: one picture at 4.2 m drifting with the wind, the same turned 90 degrees at 2.3 m drifting across it
+    # The ripples: one picture at 4.2 m drifting with the wind, the same turned 35 degrees at 2.3 m drifting across it
     def ripple_a(off):
         return g.tex(normal_tex, g.addn(g.mul(g.subn(xy, off), 1.0 / 420.0), g.muln(t, g.c2(0.011, 0.006))), True)
 
