@@ -341,6 +341,10 @@ void AWorldTerrain::BuildFine()
 					}
 				}
 			// (no cell may fold over or shrink to a sliver: where one would, its points go half way back)
+			// (2026-12-07, agent lights) nor stretch past twice its size: where the high side of a pillar was pulled out one way and the low side
+			// the other, one cell spread into a big flat pale face (the facet on the spire NE of Silver Point's cliff). -OldSpireTops: as before.
+			const float Stretch = FParse::Param(FCommandLine::Get(), TEXT("OldSpireTops")) ? 1.0e9f : 2.0f * S * S;
+			int32 Stretched = 0;
 			auto Pt = [&](int32 i, int32 j) { return FVector2D(P.X0 + i * S, P.Y0 + j * S) + Mv[i * VW + j]; };
 			for (int32 Pass = 0; Pass < 4; ++Pass)
 			{
@@ -349,14 +353,65 @@ void AWorldTerrain::BuildFine()
 					for (int32 j = 0; j < NY; ++j)
 					{
 						const FVector2D A = Pt(i, j), B = Pt(i + 1, j), C = Pt(i, j + 1), D = Pt(i + 1, j + 1);
-						if (FVector2D::CrossProduct(B - A, C - A) > 0.05f * S * S && FVector2D::CrossProduct(D - B, C - B) > 0.05f * S * S) continue;
+						if (FVector2D::CrossProduct(B - A, C - A) > 0.05f * S * S && FVector2D::CrossProduct(D - B, C - B) > 0.05f * S * S
+							&& FVector2D::CrossProduct(B - A, C - A) < Stretch && FVector2D::CrossProduct(D - B, C - B) < Stretch) continue;
+						if (FVector2D::CrossProduct(B - A, C - A) >= Stretch || FVector2D::CrossProduct(D - B, C - B) >= Stretch) ++Stretched;
 						Mv[i * VW + j] *= 0.5f; Mv[(i + 1) * VW + j] *= 0.5f; Mv[i * VW + j + 1] *= 0.5f; Mv[(i + 1) * VW + j + 1] *= 0.5f;
 						++Bad;
 					}
 				Eased += Bad;
 				if (Bad == 0) break;
 			}
-			UE_LOG(LogTemp, Log, TEXT("JEEBREWORK walls in patch X %.0f..%.0f: %d grid points moved onto a drop's line, %d cells eased back"), P.X0, P.X1, Snapped, Eased);
+			UE_LOG(LogTemp, Log, TEXT("JEEBREWORK walls in patch X %.0f..%.0f: %d grid points moved onto a drop's line, %d cells eased back (%d of them stretched)"), P.X0, P.X1, Snapped, Eased, Stretched);
+			// (2026-12-07, agent lights; Docs/Polish/Nature.md: the stretch limit above is what took the big facet away, this rounds the smaller tops) A pillar's
+			// top is a few grid points with a drop on every side; their snapping above pulls them out to the drop's line, so the top
+			// was one flat square of 4-6 m standing over the wall, lit pale like a table. Each such top (at most 16 points, every way out
+			// a drop, off the patch's border) is lowered into an uneven crown: its rim most (40 cm + 35 cm per drop beside it), each point
+			// by its own amount, so the top rounds over into the faces. On every machine (the height is the collision too); -OldSpireTops.
+			if (!FParse::Param(FCommandLine::Get(), TEXT("OldSpireTops")))
+			{
+				TArray<int32> Comp; Comp.Init(-1, (NX + 1) * VW);
+				TArray<FIntPoint> Stack, Members;
+				int32 Tops = 0, TopPts = 0;
+				TMap<FIntPoint, float> Lower;
+				const FIntPoint Nb[4] = { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) };
+				for (int32 i0 = 1; i0 < NX; ++i0)
+					for (int32 j0 = 1; j0 < NY; ++j0)
+					{
+						if (Comp[i0 * VW + j0] >= 0) continue;
+						const int32 Id = i0 * VW + j0;
+						Members.Reset(); Stack.Reset(); Stack.Add(FIntPoint(i0, j0)); Comp[Id] = Id;
+						bool bTop = true;
+						while (Stack.Num())
+						{
+							const FIntPoint Q = Stack.Pop(EAllowShrinking::No);
+							Members.Add(Q);
+							if (Q.X <= 0 || Q.Y <= 0 || Q.X >= NX || Q.Y >= NY) bTop = false;
+							for (const FIntPoint& d : Nb)
+							{
+								const int32 a = Q.X + d.X, b = Q.Y + d.Y;
+								if (a < 0 || b < 0 || a > NX || b > NY) { bTop = false; continue; }
+								const float Dh = At(a, b) - At(Q.X, Q.Y);
+								if (FMath::Abs(Dh) >= Jump) { if (Dh > 0.f) bTop = false; continue; }
+								if (Comp[a * VW + b] >= 0) continue;
+								Comp[a * VW + b] = Id;
+								Stack.Add(FIntPoint(a, b));
+							}
+						}
+						if (!bTop || Members.Num() > 16) continue;
+						++Tops; TopPts += Members.Num();
+						for (const FIntPoint& Q : Members)
+						{
+							int32 Rim = 0;
+							for (const FIntPoint& d : Nb) if (At(Q.X, Q.Y) - At(Q.X + d.X, Q.Y + d.Y) >= Jump) ++Rim;
+							const uint32 Hs = HashCombine(GetTypeHash(FMath::RoundToInt(P.X0 / S) + Q.X), GetTypeHash(FMath::RoundToInt(P.Y0 / S) * 7919 + Q.Y));
+							const float Var = 0.7f + 0.6f * float(Hs % 1000u) / 999.f;
+							Lower.Add(FIntPoint(Q.X, Q.Y), (40.f + 35.f * Rim) * Var);   // (applied after the search, so no later shelf sees a lowered top)
+						}
+					}
+				for (const TPair<FIntPoint, float>& L : Lower) H[(L.Key.X + 1) * GY + (L.Key.Y + 1)] -= L.Value;
+				if (Tops) UE_LOG(LogTemp, Log, TEXT("JEEBREWORK spire tops in patch X %.0f..%.0f: %d lowered into crowns (%d points)"), P.X0, P.X1, Tops, TopPts);
+			}
 		}
 		// (2026-12-06b, coordinator: stone decided per point, not per triangle) every grid point gets a stone weight from the steep cells
 		// round it: full on a face's own points, easing out over 2-5 m (the reach wanders by noise, so the edge is a natural line, not a

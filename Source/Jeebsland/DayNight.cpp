@@ -503,7 +503,7 @@ void ADayNight::TickLook(float High)
 			Haze = FMath::Lerp(Haze, FLinearColor(L, L, L * 1.03f), White);
 			WhiteNow = White;
 			FC->SetFogInscatteringColor(Haze * (1.f - 0.97f * ACaves::CameraInside));   // (0.85 until 2026-11-28: the Deeps' dark passages showed a blue haze)   // (inside a cave the air between is dark, Caves.h)
-			const float Mist = FMath::Max3(Storm, 0.7f * AOpenWorld::SilverMistNow, AOpenWorld::HighHazeNow);   // (2026-12-02: and the always-on haze from Silver Point's height up)   // (2026-11-28: Silver Point's summit fog, the same air, a little thinner)
+			const float Mist = FMath::Max3(Storm, 0.7f * AOpenWorld::SilverMistNow, AOpenWorld::HighHazeAlt);   // (2026-12-07: the high haze lies even through its whole height; its thickness is mixed in KnightGameState)   // (2026-12-02: and the always-on haze from Silver Point's height up)   // (2026-11-28: Silver Point's summit fog, the same air, a little thinner)
 			FC->SetFogHeightFalloff(FMath::Lerp(OldFalloff, JeebTune::V().FogFalloff, Mist));
 			FC->SetStartDistance(FMath::Lerp(HazeStart.GetValueOnGameThread(), 0.f, Mist));
 		}

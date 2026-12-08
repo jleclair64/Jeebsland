@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_textures import Noise, cached, clamp01, fbm, to8   # noqa: E402  (shared helpers only; gen_textures is not changed)
 
-NORMAL_VERSION = 1
+NORMAL_VERSION = 2   # (2026-12-07: a narrower spread, so the ripples run in long crests and the sky's reflection streaks instead of breaking into blotches)
 FOAM_VERSION = 1
 
 
@@ -27,7 +27,7 @@ def paint_water_normal():
     while len(waves) < 90 and tries < 5000:
         tries += 1
         f = math.exp(rnd.uniform(math.log(4.0), math.log(48.0)))           # cycles per tile, log-uniform
-        ang = wind + rnd.gauss(0.0, 0.85)                                   # a wide spread round the wind
+        ang = wind + rnd.gauss(0.0, 0.45)                                   # round the wind (0.85 until 2026-12-07: crests ran every way and the reflection broke into cells)
         m = int(round(f * math.cos(ang)))
         n = int(round(f * math.sin(ang)))
         if (m, n) == (0, 0) or (m, n) in seen or (-m, -n) in seen:

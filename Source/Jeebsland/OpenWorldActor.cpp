@@ -44,12 +44,14 @@ float AOpenWorld::SnowNow = 0.f;
 float AOpenWorld::StormNow = 0.f;
 float AOpenWorld::SilverMistNow = 0.f;
 float AOpenWorld::HighHazeNow = 0.f;
+float AOpenWorld::HighHazeAlt = 0.f;
 
 namespace
 {
 	TAutoConsoleVariable<float> CVarSnowForce(TEXT("jeeb.Weather.Force"), -1.f, TEXT("The mountain-top weather on this machine: -1 the shared weather (one per game day: a snowstorm or blue skies), 0 always blue skies, 1 always a snowstorm (anything between: that share). Looks only; the storm shows only above the storm height (Tuning.ini [Weather])."));
 	TAutoConsoleVariable<float> CVarSilverFog(TEXT("jeeb.Silver.Fog"), 1.f, TEXT("Silver Point summit fog strength when its fog comes (1 as built, 0 none; live, looks only)"));
 	TAutoConsoleVariable<float> CVarSilverForce(TEXT("jeeb.Silver.Weather"), -1.f, TEXT("Test: Silver Point summit weather, -1 the shared schedule, 0 clear, 1 fog, 2 snowfall"));
+	TAutoConsoleVariable<float> CVarHighHaze(TEXT("jeeb.Weather.HighHaze"), -1.f, TEXT("The always-on haze from Silver Point's height up: -1 Tuning.ini [Weather] HighHaze, else that strength (0 none; 0.15 as tuned; its density is mixed in orders of magnitude from the valley haze to the storm's, 2026-12-07). Live, looks only."));
 	TAutoConsoleVariable<float> CVarSnowAmount(TEXT("jeeb.Snow.Amount"), 1.f, TEXT("How many flakes fall when it snows (1 as built: about 3000 round the camera on the peaks; 0 none, 1.4 at most)"));
 	TAutoConsoleVariable<float> CVarSnowSize(TEXT("jeeb.Snow.Size"), 1.8f, TEXT("Flake size (1.8 as built: 2.3 to 5 cm)"));
 
@@ -643,7 +645,11 @@ void AOpenWorld::Tick(float DeltaSeconds)
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
 	const FVector Fwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
 	const float RoomUp = JeebWorld::Smooth(JeebOpen::SilverTop + 30000.f, JeebOpen::SilverTop + 15000.f, Cam.Z);   // (2026-12-06: 0 in the step-through rooms, which float 600 m up: no storm, haze, mist or snow in them)
-	HighHazeNow = FMath::Clamp(JeebTune::V().HighHaze, 0.f, 1.f) * JeebOpen::StormAlt(Cam.Z) * RoomUp * (1.f - ACaves::CameraInside);   // (2026-12-02, owner: the view-limiting fog only from Silver Point's height, but always there)
+	{
+		const float HazeSet = CVarHighHaze.GetValueOnGameThread() >= 0.f ? CVarHighHaze.GetValueOnGameThread() : JeebTune::V().HighHaze;
+		HighHazeAlt = (HazeSet > 0.f ? 1.f : 0.f) * JeebOpen::StormAlt(Cam.Z) * RoomUp * (1.f - ACaves::CameraInside);
+		HighHazeNow = FMath::Clamp(HazeSet, 0.f, 1.f) * HighHazeAlt;
+	}   // (2026-12-02, owner: the view-limiting fog only from Silver Point's height, but always there)
 	StormNow = SnowNow * JeebOpen::StormAlt(Cam.Z) * RoomUp * (1.f - ACaves::CameraInside);   // (none inside a cave)   // (the storm where the camera is: ADayNight thickens the fog with it)
 	// (2026-11-22, owner: "Why is it snowing in Oak hill? Snow only supposed to fall in snowy areas") the flakes show only where snow lies on
 	// the ground round the camera (JeebOpen's snow map, sampled at five spots 25 m apart twice a second), fading in over the snow's edge
