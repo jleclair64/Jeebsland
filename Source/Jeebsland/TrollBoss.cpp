@@ -6,6 +6,7 @@
 #include "KnightPlayerController.h"
 #include "SkillComponent.h"
 #include "QuestComponent.h"
+#include "Deeds.h"
 #include "HealthComponent.h"
 #include "NpcBody.h"
 #include "FoeData.h"
@@ -563,6 +564,7 @@ void ATrollBoss::Beaten(AActor* From)
 		UQuestComponent::OnFoeBeaten(K, TEXT("TrollBoss"));
 		TArray<FInvSlot> Items; int32 GotIngots = 0;
 		if (D) { JeebFoes::RollLoot(*D, Rand, Items, GotIngots); if (D->XP > 0) Sk->AddXP(ESkillType::Attack, D->XP); }
+		if (D) UDeedsComponent::NoteLoot(K, D->Key, Items);   // (2026-12-08: the keepsakes, Deeds.h)
 		Sk->AddIngots(GotIngots);
 		FString Got = GotIngots > 0 ? FString::Printf(TEXT("%d ingots"), GotIngots) : FString();
 		TArray<FInvSlot> Left;

@@ -204,6 +204,7 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON (2026-12-08): a new `-JeebShot -ShotXxx` picture switch must be added to the "don't quit at 11 s" list in KnightGameState.cpp, or the run takes one picture and quits.
 - LESSON (2026-12-08): `Tools/smear_run.sh` passes its arguments as they are: put `-game` in them. Without it the full editor opens off screen, logs nothing after start-up and looks like a hang (two film runs lost before this was seen).
 - LESSON (2026-12-08, level-up effect): a sphere squashed flat to make a "ring of light on the ground" draws as a pale filled disc in pictures. Build rings from small beads placed round a circle (or a real torus mesh), and judge ground effects from the player's camera height, not from the side.
+- LESSON (2026-12-08, deeds online test): a brand-new test account has discovered only the skills it has used. A server check that needs a known skill (a reward's XP, a level gate) refused the test's Mining claim, correctly, and looked like a broken RPC. In online tests, aim checks at a skill the test itself raised, and log the refusal reason on the server so the cause shows at once.
 
 ## Frame rate (performance-reviewer)
 - Before reading a benchmark, take one still and confirm the thing being measured is in frame, and set up the baseline so a fixed cost (such as resolution) can't hide what one object costs. Give the run a limit: a test row of three models needs a few runs, not fifteen minutes.

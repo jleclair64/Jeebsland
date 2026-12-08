@@ -10,6 +10,7 @@
 #include "SkillTips.h"
 #include "QuestComponent.h"
 #include "QuestData.h"
+#include "Deeds.h"
 #include "ResourceNode.h"
 #include "Inventory.h"
 #include "JeebTuning.h"
@@ -304,6 +305,18 @@ void AKnightHUD::DrawSkillsScreen(AKnightCharacter* Knight)
 		float TW = 0.f, TH = 0.f;
 		HDTextSize(Tot, TW, TH, Font, 1.25f);
 		HDText(Tot, PGold, PX + PW - 70.f - TW, PY + 12.f, Font, 1.25f);
+		// (2026-12-08) the combat level, left of the total: from Attack, Defence, Archery and Magic (Deeds.h CombatLevelOf), what others see over your head
+		{
+			const UDeedsComponent* Dd = Knight->GetDeeds();
+			const FString Cb = FString::Printf(TEXT("Combat level  %d"), Dd ? Dd->CombatLevelNow() : JeebDeeds::CombatLevelOf(Sk));
+			float CW = 0.f, CH = 0.f;
+			HDTextSize(Cb, CW, CH, Font, 1.25f);
+			const float CX = PX + PW - 70.f - TW - 48.f - CW;
+			HDText(Cb, FLinearColor(1.f, 0.72f, 0.5f), CX, PY + 12.f, Font, 1.25f);
+			if (Over(CX, PY + 10.f, CW, CH + 4.f))
+				SetTip({ TEXT("Combat level"), TEXT("From your Defence, your best of Attack, Archery and Magic, and a little of the other two."),
+					TEXT("Other players see it over your head; a foe's level shows green, yellow or red against it.") });
+		}
 		const UQuestComponent* Qc = Knight->GetQuests();
 		const FString Sub = FString::Printf(TEXT("Total XP  %s      Quest points  %d / %d"), *Num(JeebGuide::TotalXP(Sk)), JeebGuide::QuestPoints(Qc), JeebGuide::QuestPointsMax());
 		HDTextSize(Sub, TW, TH, Font, 0.9f);

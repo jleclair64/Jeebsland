@@ -28,6 +28,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Pond.h"
 #include "JeebRecords.h"
+#include "Deeds.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 using namespace JeebItems;
@@ -247,6 +248,7 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 	{
 		if (!(NearTrader(static_cast<uint8>(ENpcRole::Shopkeeper)) || NearBroomStall()) || A < 0 || A > static_cast<int32>(EItemType::Bass)) break;   // (2026-11-26: Silver Point's shop buys too)   // (the last material: before 2026-11-22 this stopped at Bones, so the newer ores could not be sold in one go)
 		const int32 Pay = Sk->SellAll(static_cast<EItemType>(A));
+		if (Pay > 0) UDeedsComponent::Note(this, JeebDeeds::EKind::Sell, MaterialName(static_cast<EItemType>(A)));   // (2026-12-08, Deeds.h)
 		ShopNote(FString::Printf(TEXT("Sold for %d ingots."), Pay));
 		break;
 	}
@@ -259,6 +261,7 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 		Sk->AddIngots(Pay);
 		ShopNote(FString::Printf(TEXT("Sold %s%s for %d ingots."), *ItemName(S.Id), S.IsSized() ? *FString::Printf(TEXT(" (%s)"), *JeebProps::FishSizeText(S.Id, S.Size)) : TEXT(""), Pay));
 		UE_LOG(LogTemp, Log, TEXT("JEEBFISHSIZE sold %s size %d for %d"), *ItemName(S.Id), S.Size, Pay);
+		UDeedsComponent::Note(this, JeebDeeds::EKind::Sell, ItemName(S.Id));   // (2026-12-08, Deeds.h)
 		S.Id = 0; S.Count = 0; S.Size = 0;
 		break;
 	}
@@ -281,6 +284,7 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 			Sk->AddInvItem(W.Id, W.Count);
 			--W.Stock;
 			ShopNote(FString::Printf(TEXT("Bought %s. It is in your pack (Tab)."), *Named(W.Id, W.Count)));
+			UDeedsComponent::Note(this, JeebDeeds::EKind::Buy, ItemName(W.Id));   // (2026-12-08, Deeds.h)
 			if (AKnightGameState* GS = GetWorld()->GetGameState<AKnightGameState>()) GS->SyncStore();
 		}
 		break;
@@ -298,6 +302,7 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 			Sk->SpendIngots(R.Price);
 			Sk->AddInvItem(B, 1);
 			ShopNote(FString::Printf(TEXT("Bought %s. It is in your pack (Tab). Press T to ride it."), *ItemName(B)));
+			UDeedsComponent::Note(this, JeebDeeds::EKind::Buy, { FString(TEXT("Broom")), ItemName(B) });   // (2026-12-08, Deeds.h)
 			UE_LOG(LogTemp, Log, TEXT("JEEBBROOM %s bought %s for %d ingots"), *GetName(), *ItemName(B), R.Price);
 		}
 		break;
@@ -346,6 +351,7 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 		for (int32 i = 0; i < 2; ++i) if (R.Num[i] > 0) Sk->RemoveItems(MaterialId(R.Mat[i]), R.Num[i]);
 		Sk->AddInvItem(Id, Count);
 		Sk->AddXP(ESkillType::Smithing, R.XP);
+		UDeedsComponent::Note(this, JeebDeeds::EKind::Craft, { FString(TEXT("Smith")), FString(TEXT("Gear")), ItemName(Id) });   // (2026-12-08, Deeds.h)
 		ShopNote(FString::Printf(TEXT("Smithed %s. It is in your pack (Tab)."), bArrows ? *FString::Printf(TEXT("%d %s arrows"), ArrowBundle, TierName(B)) : *ItemName(Id)));
 		break;
 	}
@@ -370,6 +376,7 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 		Sk->RemoveItems(MaterialId(M.Smelt[1]), N);
 		Sk->AddInvItem(MaterialId(Bar), N);
 		Sk->AddXP(ESkillType::Smithing, M.SmeltXP * N);
+		UDeedsComponent::Note(this, JeebDeeds::EKind::Craft, { FString(TEXT("Smelt")), M.Name }, N);   // (2026-12-08, Deeds.h)
 		ShopNote(FString::Printf(TEXT("Smelted %d %s%s. They are in your pack (Tab)."), N, *M.Name, N > 1 ? TEXT("s") : TEXT("")));
 		UE_LOG(LogTemp, Log, TEXT("JEEBSMELT %s smelted %d %s (Smithing %d, +%d XP): now %d bars, %d %s, %d %s"), *GetName(), N, *M.Name, Lv, M.SmeltXP * N, Sk->GetItemCount(Bar), Sk->GetItemCount(M.Smelt[0]), MaterialName(M.Smelt[0]), Sk->GetItemCount(M.Smelt[1]), MaterialName(M.Smelt[1]));
 		break;

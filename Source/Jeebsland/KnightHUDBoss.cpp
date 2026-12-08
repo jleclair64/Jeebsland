@@ -11,6 +11,7 @@
 #include "Caves.h"
 #include "HealthComponent.h"
 #include "JeebTuning.h"
+#include "Deeds.h"
 #include "Engine/Canvas.h"
 
 void AKnightHUD::DrawBoss(AKnightCharacter* K)
@@ -62,7 +63,8 @@ void AKnightHUD::DrawBoss(AKnightCharacter* K)
 			float TW, TH; HDTextSize(Call, TW, TH, nullptr, 1.6f * Sc);
 			HDText(Call, bWeak ? FLinearColor(1.f, 0.9f, 0.4f, A) : FLinearColor(1.f, 0.6f, 0.3f, A), (Canvas->ClipX - TW) * 0.5f, Y + H + 16.f * Sc, nullptr, 1.6f * Sc);
 		}
-		const FString Name = bFallen ? Q->BossName() + TEXT(" is beaten") : bTwo ? Q->BossName() + TEXT("   -   ENRAGED") : Q->BossName();
+		const FString QN = JeebDeeds::WithLevel(Q->BossName(), NAME_None);   // (its combat level, CombatLevels.csv)
+		const FString Name = bFallen ? Q->BossName() + TEXT(" is beaten") : bTwo ? QN + TEXT("   -   ENRAGED") : QN;
 		float TW, TH; HDTextSize(Name, TW, TH, nullptr, 1.25f * Sc);
 		HDText(Name, bTwo ? FLinearColor(1.f, 0.6f, 0.4f, 1.f) : FLinearColor(0.96f, 0.92f, 0.82f, 1.f), (Canvas->ClipX - TW) * 0.5f, Y - TH - 4.f * Sc, nullptr, 1.25f * Sc);
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.75f), X - 3.f * Sc, Y - 3.f * Sc, W + 6.f * Sc, H + 6.f * Sc);
@@ -120,7 +122,8 @@ void AKnightHUD::DrawBoss(AKnightCharacter* K)
 	}
 	if (S == EBossState::Wake && St < 1.2f) return;   // (the bar comes in after his name)
 	// the name over the bar
-	const FString Name = bFallen ? B->BossName() + TEXT(" is beaten") : (bRage ? B->BossName() + TEXT("   -   ENRAGED") : bAngry ? B->BossName() + TEXT("   -   ANGERED") : B->BossName());
+	const FString BN = JeebDeeds::WithLevel(B->BossName(), NAME_None);   // (his combat level, CombatLevels.csv)
+	const FString Name = bFallen ? B->BossName() + TEXT(" is beaten") : (bRage ? BN + TEXT("   -   ENRAGED") : bAngry ? BN + TEXT("   -   ANGERED") : BN);
 	float TW, TH; HDTextSize(Name, TW, TH, nullptr, 1.25f * Sc);
 	HDText(Name, bRage ? FLinearColor(1.f, 0.45f, 0.3f, 1.f) : bAngry ? FLinearColor(1.f, 0.7f, 0.45f, 1.f) : FLinearColor(0.96f, 0.92f, 0.82f, 1.f), (Canvas->ClipX - TW) * 0.5f, Y - TH - 4.f * Sc, nullptr, 1.25f * Sc);
 	// frame, back, fill

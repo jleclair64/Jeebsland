@@ -1,0 +1,25 @@
+Key,Name,Level,Tag
+# Combat levels of the foes and beasts (2026-12-08, Docs/Progression.md). Players see "Name (level N)" over them, the level green (well below
+# their own combat level), yellow (about the same) or red (well above; Tuning.ini [Progression] LevelColourBand). Players' own combat level comes
+# from their Attack, Defence, Archery and Magic (Tuning.ini [Progression] Combat*), from 1 to 29.
+# Key: as Foes.csv and Animals.csv name them (PenKnight is the sparring knight in Oak Hill's pen; Goblin the pickpockets; TrollGuard Steele Creek's guards).
+# Name: shown when the game has no name of its own for it (the pen knight, the guards). Level: 1 to 29 or more.
+# Tag: near = the tag shows whenever it is within Tuning FoeTagRange; hit = only while its health bar shows (after a blow or under half health).
+# Bosses show their level on their wide bar. Change the file, then restart the game (each player's screen reads its own copy).
+PenKnight,Sparring Knight,3,near
+Cutpurse,Bandit Cutpurse,6,near
+Bruiser,Bandit Bruiser,12,near
+RedHal,Red Hal,18,near
+Goblin,Goblin Pickpocket,3,near
+TrollGuard,Troll Guard,20,near
+TrollBoss,Grumlok the Cave Troll,25,near
+HollowWarden,The Hollow Warden,24,near
+ShardheartConstruct,The Shardheart Construct,26,near
+GoblinKing,Grubnik the Gilded,23,near
+Rabbit,Rabbit,1,hit
+Fox,Fox,2,hit
+Stag,Stag,4,hit
+Moose,Moose,7,hit
+Boar,Wild Boar,6,near
+Wolf,Wolf,9,near
+Bear,Brown Bear,15,near

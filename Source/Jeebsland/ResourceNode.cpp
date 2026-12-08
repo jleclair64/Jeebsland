@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "Misc/ConfigCacheIni.h"
 #include "JeebTuning.h"
+#include "Deeds.h"
 
 // TEMPORARY (testing, owner 2026-11-06): [Jeebsland.Testing] UnlimitedNodes=True in DefaultGame.ini. Trees, rocks and every other
 // resource node still give their yield and XP but never lose a charge, so they never empty, vanish or need to respawn. The server
@@ -137,7 +138,7 @@ void AResourceNode::FinishGathering()
 			Tell(Gatherer, 3.f, FColor::Red, TEXT("Your inventory is full! Sell or drop something at the store."));
 			bPackFull = true;
 		}
-		else { Skills->AddXP(Skill, XP); OnYield(Gatherer, Item); }
+		else { Skills->AddXP(Skill, XP); OnYield(Gatherer, Item); UDeedsComponent::NoteGather(Gatherer, Item, ItemsPerGather); }   // (2026-12-08: the deeds count it, Deeds.h)
 	}
 
 	if (!bPackFull)

@@ -22,6 +22,7 @@
 #include "Rendering/SkeletalMeshLODRenderData.h"
 #include "KnightShieldRest.h"
 #include "Engine/World.h"
+#include "Deeds.h"
 
 // ---------------- The bow (2026-10-31, Breath of the Wild style) ----------------
 // A bow (owner, 2026-11-06): the left or right button held draws the string (StartDraw) and the camera closes in; the draw fills over BowDrawTime and stays full for as long as it is
@@ -675,6 +676,7 @@ bool AKnightCharacter::SmithArrowsNow(int32 Row)
 	for (int32 i = 0; i < 3; ++i) if (R.Num[i] > 0) Skills->RemoveItems(MaterialId(R.Mat[i]), R.Num[i]);
 	Skills->AddInvItem(Id, ArrowBundle);
 	Skills->AddXP(ESkillType::Smithing, R.XP);
+	UDeedsComponent::Note(this, JeebDeeds::EKind::Craft, { FString(TEXT("Smith")), FString(TEXT("Arrows")), ItemName(Id) });   // (2026-12-08, Deeds.h)
 	ShopNote(FString::Printf(TEXT("Made %d %s. They are in your pack (Tab)."), ArrowBundle, *ItemName(Id)));
 	UE_LOG(LogTemp, Log, TEXT("JEEBARROWSMITH %s made %d %s"), *GetName(), ArrowBundle, *ItemName(Id));
 	return true;

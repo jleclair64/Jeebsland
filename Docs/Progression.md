@@ -68,9 +68,56 @@ Smithing guide), `BannerOverPlayer.jpg` (the banner, shown here over your own kn
 
 LevelUpGap (0.3 s between celebrations per character), LevelFxSeconds (2.2), LevelChimeVolume (0.6), LevelBannerSeconds (4),
 LevelBannerRange (4000), LevelCardSeconds (6), XPDropSeconds (1.8), XPDropMerge (0.5), AnnounceTopLevel (1), NodeHintRange (450).
+Round 2: CombatDefence (0.3), CombatBest (0.55), CombatOther (0.075), LevelColourBand (3), PlayerTagRange (3000), FoeTagRange (2000).
+
+## Round 2 (2026-12-08): combat level, Deeds, Keepsakes
+
+Data and server: `Deeds.h/.cpp` (`UDeedsComponent` on every knight, saved in JeebSave). Screen: `KnightHUDDeeds.cpp`.
+
+1. **Combat level.** `floor(CombatDefence x Defence + CombatBest x best of (Attack, Archery, Magic) + CombatOther x the other two)`
+   (0.3 / 0.55 / 0.075: 1 at the start, 29 with all four at 29; there is no Hitpoints skill). The server works it out every half
+   second and replicates one byte to everyone (`CombatLevel`, the only non-owner field). Shown: on the skills screen (K) left of the
+   total level, with a tip; over other players as "Name (level N)" (within PlayerTagRange 30 m, hidden while their LEVEL banner or a
+   chat bubble shows); over foes and beasts as "Name (level N)", the level green (`LevelColourBand` 3 or more below yours), yellow
+   (within 2) or red (3 or more above). Foes' levels are `Content/Data/CombatLevels.csv` (Key, Name, Level, Tag): "near" ones show within
+   FoeTagRange (20 m), "hit" ones (small game) only while their health bar shows. Lurking or hiding goblins show no tag. Bosses show
+   their level on their wide bar. The old bandit-name text over the bar is replaced by the tag.
+2. **Deeds** (our own name for regional task lists): `Content/Data/Deeds.csv`, 70 tasks: Oak Hill, Silver Point, Steele Creek and
+   The Deeps, each Easy / Medium / Hard of 5-7 tasks. Kinds: gather (item or item type, mined/chopped/fished at a place), craft
+   (smelt, smith gear, arrows, torch), kill (foe or animal key or group), visit (a town circle, `near:Town:metres`, `deeps`,
+   `room:Name`), quest (finished), talk (to a person, standing beside them), level (a skill at N), combat (combat level N), buy, sell.
+   Counting hooks: `UDeedsComponent::Note / NoteGather / NoteLoot`, called on the server from ResourceNode, the shop, smelt and smith,
+   arrows, torches, `UQuestComponent::OnFoeBeaten` (kills, arrows credited to the shooter) and the quest talk path (a new `Greet` op,
+   rate-limited, counted only when `NearPerson`). Visit, level, combat and quest tasks are checked against state every half second,
+   so old progress counts. A finished task says "Deed done: ..."; a finished tier shows a gold "OAK HILL DEEDS: EASY" title (after
+   QUEST COMPLETE, never over it). **Rewards** (`Content/Data/DeedRewards.csv`): a scholar's candle (CandleXP in Attack-equivalent XP,
+   scaled to the skill you pick; 200 / 500 / 1100), plus potions, arrows or bars, and on each Hard tier one of four new accessories
+   (Oakwarden's Band, Frostpeak Pendant, Forgefire Ring, Deepglow Amulet: rows appended at the end of Accessories.csv, not sold).
+   Claimed in the journal (`ServerClaim`, rate-limited; the server checks every task, that the tier is unclaimed, the skill is known
+   and below 29, and that the items fit in the pack; nothing is taken from the client).
+3. **Keepsakes** (our collection log): one page per foe, boss and beast (built from their Loot, Meat and Bones in Foes.csv and
+   Animals.csv) and a Quests page (every quest's reward items). The server records the first time each item comes from each source
+   and counts the rest ("New keepsake: Steel Sword (Red Hal)" and a small card on the right). Unfound items show in shadow with "?".
+
+**Journal (J): JOURNAL / DEEDS / KEEPSAKES** buttons top right. DEEDS: regions down the left with Easy / Medium / Hard buttons ("3/6",
+glowing "CLAIM", "done" with a tick); the chosen tier's tasks with ticks and counts, the reward, a skill picker for the candle and
+CLAIM. KEEPSAKES: pages grouped Foes / Bosses / Beasts / Quests with found/total; the chosen page as a grid of items.
+
+Tests: `bash Tools/deeds_net.sh` (server + 2 players, `-DeedsTest` / `-DeedsDo`, port 7841; server lines JEEBDEEDTEST PASS/FAIL) and
+`bash Tools/deeds_shots.sh [1280x720 1920x1080]` (`-JeebShot -ShotDeeds`, `Saved/Shots/deeds_*.png`).
+
+Result (2026-12-08): online test 12 PASS, 0 FAIL. dla's combat level 15 on the server (Attack 20, Defence 15) and dlb's machine
+drew "dla (level 15)" over him 5 m away; Oak Hill Easy counted through the game's hooks and completed (dla's screen showed the
+title, every task replicated); dlb's deeds untouched and his claim refused; dla's machine claimed through ServerClaim (200 Defence XP,
+2 Healing Potions, 50 ingots), a second claim refused; a keepsake recorded and counted, an item not on the page ignored. Shipping compiles.
+Pictures: `Docs/Progression/DeedsPage.jpg`, `KeepsakesPage.jpg`, `NameTags.jpg` (bandits green against level 16, your own tag
+shown by the picture run), `TagOnline.jpg` (the other player's view in the online test).
+
+Known: Steele Creek's tasks send knights among the troll guards (hard at low levels; that is the Hard tier's point, but its Easy
+tier asks for a visit and gathering near the town). The Deeps' tasks can't be checked online with `-NoDeeps`; they use the same
+place test as the quests (`JeebDeep::InsideAt`, room boxes). Amulet slots in Accessories.csv are now full (10 of 10).
 
 ## Not done / later
 
-- Combat level and other players' levels over their heads (other players have no name tags yet).
 - Quest points gating quests (a "Needs 5 quest points" need would go in QuestData, the quest agent's file).
 - A real sound asset (the chime is synthesised).

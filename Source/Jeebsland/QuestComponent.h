@@ -40,7 +40,7 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_Quests) TArray<FQuestProgress> Quests;
 
 	// ---- what the player's machine asks for ----
-	enum class EOp : uint8 { Accept, Talk };
+	enum class EOp : uint8 { Accept, Talk, Greet };   // (Greet, 2026-12-08: a word with a quest person that hands nothing in; the server checks he is beside them and counts it for the deeds, Deeds.h)
 	void Ask(EOp Op, FName Key);
 	UFUNCTION(Server, Reliable) void ServerQuest(uint8 Op, FName Key);
 	UFUNCTION(Client, Reliable) void ClientQuestDone(FName Key);   // the "QUEST COMPLETE" title on the player's screen
@@ -93,6 +93,7 @@ private:
 	UFUNCTION() void OnRep_Quests();
 	TArray<FName> KnownKeys;   // (the keys this machine had last time: a new one becomes the tracked quest)
 	double LastAsk = -10.0;     // (server: requests closer than this are ignored)
+	double LastGreet = -10.0;   // (server: Greet has its own gap, ServerQuest)
 	float VisitClock = 0.f;
 	int32 GreetIdx = 0;
 #if !UE_BUILD_SHIPPING

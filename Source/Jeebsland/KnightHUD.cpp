@@ -88,6 +88,7 @@ void AKnightHUD::DrawHUD()
 	TipLines.Reset();
 	QuestShotSequence(Knight);   // (-JeebShot -ShotQuestHUD: the quest tracker, marker and journal pictures, KnightHUDQuests.cpp)
 	ShotUISequence(Knight);   // (test pictures of every screen with -ShotUI; does nothing otherwise or in Shipping)
+	DeedsShotSequence(Knight);   // (-JeebShot -ShotDeeds: the deeds and keepsakes pages and the name tags; KnightHUDDeeds.cpp)
 	ProgressShotSequence(Knight);   // (-JeebShot -ShotProgress: XP drops, the level-up card and banner, the skills guide, quest points; KnightHUDProgress.cpp)
 
 	// A dropped thing close by says what it is (the same description you see in the inventory), floating above it
@@ -302,6 +303,7 @@ void AKnightHUD::DrawHUD()
 	if (!Knight->IsUIOpen() && !bBigWindow && !bEmoteWheel && (Knight->GetPanelAlways() || Knight->IsPanelCursor())) DrawSidePanel(Knight);   // (not under the emote wheel)
 	if (!Knight->IsUIOpen()) DrawSkillPopup(Skills);
 	if (!Knight->IsUIOpen() && !bBigWindow) { DrawXPDrops(Knight); DrawNodeHint(Knight, PC); }   // (KnightHUDProgress.cpp)
+	if (!bBigWindow) DrawNameTags(Knight, PC);   // ("Name (level N)" over players, foes and beasts: KnightHUDDeeds.cpp)
 	DrawLevelBanners(Knight, PC);   // (over another player who just levelled)
 	DrawEmoteWheel(Knight, PC);   // (B: KnightHUDEmotes.cpp; on top)
 
@@ -381,17 +383,7 @@ void AKnightHUD::DrawHUD()
 				DrawRect(FLinearColor(0.08f, 0.1f, 0.13f, 1.f), SP.X - BW * 0.5f, SY, BW, SH);
 				DrawRect(FLinearColor(0.55f, 0.65f, 0.78f), SP.X - BW * 0.5f, SY, BW * H->ShieldFraction(), SH);
 			}
-			if (const AFoeKnight* Foe = Cast<AFoeKnight>(H->GetOwner()))   // a bandit's name over his bar (Foes.csv Name)
-			{
-				const FString Name = Foe->FoeName();
-				if (!Name.IsEmpty())
-				{
-					float TW = 0.f, TH = 0.f;
-					HDTextSize(Name, TW, TH, Font, 0.85f);
-					HDText(Name, FLinearColor(0.f, 0.f, 0.f, 0.8f), SP.X - TW * 0.5f + 1.f, SP.Y - TH - 3.f, Font, 0.85f);
-					HDText(Name, FLinearColor(1.f, 0.62f, 0.5f), SP.X - TW * 0.5f, SP.Y - TH - 4.f, Font, 0.85f);
-				}
-			}
+			// (a foe's name and level over his bar: DrawNameTags, KnightHUDDeeds.cpp)
 		}
 		TArray<JeebCombat::FNumber>& Nums = JeebCombat::Numbers();
 		for (int32 i = Nums.Num() - 1; i >= 0; --i)
@@ -553,6 +545,7 @@ void AKnightHUD::DrawHUD()
 	DrawQuestHUD(Knight, PC);   // (quest marks, the tracker and the J key: KnightHUDQuests.cpp)
 	DrawTravelHUD(Knight, PC);  // (fast travel: the count and the DISCOVERED title, KnightHUDTravel.cpp)
 	DrawQuestTitle(Knight);     // (over the marks and prompts above)
+	DrawDeedTitle(Knight);      // (a finished tier of deeds and a new keepsake: KnightHUDDeeds.cpp)
 	DrawLevelCard(Knight);      // (the level-up card: waits for QUEST COMPLETE and a town's title to finish; KnightHUDProgress.cpp)
 
 	// Screens (only one at a time)

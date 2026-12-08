@@ -33,6 +33,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Deeds.h"
 
 static TAutoConsoleVariable<FString> CVarTorchHold(TEXT("jeeb.Torch.Hold"), TEXT("0,0,0,0,0,-12,1"),
 	TEXT("The torch in the closed left fist (2026-11-28): x,y,z (cm, from the fist's hole; z along the hole's line, up; x forward) of the torch's grip (the leather wrap, the model's origin), pitch,yaw,roll (degrees; pitch < 0 leans the head forward), scale."), ECVF_Default);
@@ -146,6 +147,7 @@ bool AKnightCharacter::SmithTorchNow()
 	if (NLogs > 0) Skills->RemoveItems(JeebItems::MaterialId(EItemType::Logs), NLogs);
 	Skills->AddInvItem(JeebItems::IdTorch, Makes);
 	Skills->AddXP(ESkillType::Smithing, FMath::Max(0, FMath::RoundToInt(TW.TorchSmithXP)));
+	UDeedsComponent::Note(this, JeebDeeds::EKind::Craft, { FString(TEXT("Smith")), FString(TEXT("Torch")) }, Makes);   // (2026-12-08, Deeds.h)
 	ShopNote(FString::Printf(TEXT("Smithed %d torches. They are in your pack (Tab); L lights one."), Makes));
 	UE_LOG(LogTemp, Log, TEXT("JEEBTORCH %s smithed %d torches from %d coal and %d logs: %d in the pack"), *GetName(), Makes, NCoal, NLogs, Skills->CountItem(JeebItems::IdTorch));
 	return true;

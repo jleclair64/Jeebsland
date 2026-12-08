@@ -1,0 +1,86 @@
+Region,Tier,Key,Kind,Target,Count,Where,Text
+# Region deeds (2026-12-08, Docs/Progression.md, Deeds.cpp): one row per task. Each region has Easy, Medium and Hard tiers; finishing every task of a tier lets the player claim its reward (DeedRewards.csv) from the journal's DEEDS tab (J).
+# Region: Oak Hill, Silver Point, Steele Creek or The Deeps (a new name makes a new region; regions show in the order they first appear). Tier: Easy, Medium or Hard.
+# Key: the task's name for the game. Saves remember tasks by Key, so never change a Key once players have it (every other column can be changed).
+# Kind and Target (the server counts them where they already happen in the game):
+#   gather  a material from a rock, tree or fishing spot: its name (Tin Ore, Logs, Perch) or its group (ore, gem, wood, fish); * any
+#   craft   at a forge: Smelt (any bar) or a bar's name (Steel Bar); Smith (anything smithed), Gear (a weapon, shield or armour), Arrows, Torch, or the item's name
+#   kill    a foe or beast beaten: its Key or Group as quests name them (PenKnight, Bandit, RedHal, Goblin, Bear, TrollBoss, HollowWarden, GoblinKing ...)
+#   visit   being at a place (the Where forms below, in Target)
+#   quest   a quest finished (its Key in Quests.csv)
+#   talk    a word with a quest person (their Key in QuestsPeople.csv)
+#   level   a skill at a level: Target the skill, Count the level
+#   combat  the combat level: Count the level
+#   buy / sell   something bought from or sold to a shop or stall: * anything, Broom, or the item's name
+# Count: how many (level and combat: the level). Where (gather, craft, kill, buy, sell; empty = anywhere): town:<town> inside that town; near:<town>:<metres> within that many metres of its middle;
+#   deeps inside The Deeps; room:<room> inside that room of The Deeps (Crystal, Crystal2, Lake, Collapsed, Mine, Mushroom, Shrine, Lair, Library, Great).
+# Text: what the DEEDS tab says. Change the file, then restart the game and the world servers (the server's copy decides everything).
+Oak Hill,Easy,OH_E_Marta,talk,Marta,1,,Say hello to Marta Fernside, Oak Hill's steward
+Oak Hill,Easy,OH_E_Logs,gather,Logs,10,,Chop 10 logs
+Oak Hill,Easy,OH_E_Tin,gather,Tin Ore,5,,Mine 5 tin ore
+Oak Hill,Easy,OH_E_Perch,gather,Perch,3,,Catch 3 perch
+Oak Hill,Easy,OH_E_Pen,kill,PenKnight,1,,Best the sparring knight in the pen
+Oak Hill,Easy,OH_E_Kindling,quest,Kindling,1,,Finish Kindling for the Cold
+Oak Hill,Medium,OH_M_Smelt,craft,Smelt,5,,Smelt 5 bars at a forge
+Oak Hill,Medium,OH_M_Smith,craft,Gear,1,,"Smith a weapon, shield or piece of armour"
+Oak Hill,Medium,OH_M_Pine,gather,Pine Logs,10,,Chop 10 pine logs
+Oak Hill,Medium,OH_M_Bandits,kill,Bandit,5,,Beat 5 bandits on the roads
+Oak Hill,Medium,OH_M_Supper,quest,Supper,1,,Finish Supper for the Watch
+Oak Hill,Medium,OH_M_Sparring,quest,Sparring,1,,Finish The Ways of a Knight
+Oak Hill,Medium,OH_M_Horse,quest,StableHorse,1,,Earn a horse of your own from Bram
+Oak Hill,Hard,OH_H_RedHal,quest,RedHal,1,,Bring Red Hal to justice
+Oak Hill,Hard,OH_H_Troll,quest,CaveTroll,1,,Settle the thing in Trollmaw Cave
+Oak Hill,Hard,OH_H_Bear,kill,Bear,1,,Bring down a brown bear
+Oak Hill,Hard,OH_H_Redwood,gather,Redwood Logs,10,,Chop 10 redwood logs
+Oak Hill,Hard,OH_H_Carp,gather,Golden Carp,1,,Land a golden carp
+Oak Hill,Hard,OH_H_Combat,combat,,15,,Reach combat level 15
+Silver Point,Easy,SP_E_Reach,visit,town:Silver Point,1,,Climb the road to Silver Point
+Silver Point,Easy,SP_E_Fennick,talk,Fennick,1,,Call on Magister Fennick at the Academy
+Silver Point,Easy,SP_E_Buy,buy,*,1,town:Silver Point,Buy something in Silver Point
+Silver Point,Easy,SP_E_Sell,sell,*,1,town:Silver Point,Sell something in Silver Point
+Silver Point,Easy,SP_E_Climb,level,Climbing,5,,Reach Climbing level 5
+Silver Point,Medium,SP_M_Broom,buy,Broom,1,town:Silver Point,Buy a broom at Silver Point's broom shop
+Silver Point,Medium,SP_M_Magic,level,Magic,10,,Reach Magic level 10
+Silver Point,Medium,SP_M_Climb,level,Climbing,12,,Reach Climbing level 12
+Silver Point,Medium,SP_M_Agility,level,Agility,10,,Reach Agility level 10
+Silver Point,Medium,SP_M_Silver,gather,Silver Ore,5,,Mine 5 silver ore
+Silver Point,Hard,SP_H_Shard,quest,Shardheart,1,,Finish A Most Regrettable Experiment
+Silver Point,Hard,SP_H_Magic,level,Magic,20,,Reach Magic level 20
+Silver Point,Hard,SP_H_Climb,level,Climbing,20,,Reach Climbing level 20
+Silver Point,Hard,SP_H_SilverBar,craft,Silver Bar,5,,Smelt 5 silver bars
+Silver Point,Hard,SP_H_SilverOre,gather,Silver Ore,25,,Mine 25 silver ore
+Silver Point,Hard,SP_H_Combat,combat,,20,,Reach combat level 20
+Steele Creek,Easy,SC_E_Reach,visit,town:Steele Creek,1,,Find Steele Creek
+Steele Creek,Easy,SC_E_Hruna,talk,Hruna,1,,Pay your respects to Mother Hruna in the Great Hall
+Steele Creek,Easy,SC_E_Quarry,gather,ore,5,near:Steele Creek:300,Mine 5 ore in Steele Creek's quarry
+Steele Creek,Easy,SC_E_Coal,gather,Coal,5,,Mine 5 coal
+Steele Creek,Easy,SC_E_Goblin,kill,Goblin,1,,Strike down a pickpocket goblin
+Steele Creek,Medium,SC_M_Goblins,kill,Goblin,10,,Strike down 10 pickpocket goblins
+Steele Creek,Medium,SC_M_Iron,gather,Iron Ore,15,near:Steele Creek:300,Mine 15 iron ore in Steele Creek's quarry
+Steele Creek,Medium,SC_M_Gold,gather,Gold Ore,5,,Mine 5 gold ore
+Steele Creek,Medium,SC_M_Steel,craft,Steel Bar,5,,Smelt 5 steel bars
+Steele Creek,Medium,SC_M_Arrows,craft,Arrows,1,,Smith a bundle of arrows
+Steele Creek,Medium,SC_M_Smith,level,Smithing,10,,Reach Smithing level 10
+Steele Creek,Hard,SC_H_Grab,quest,GoblinGrab,1,,Finish The Great Goblin Grab
+Steele Creek,Hard,SC_H_Emerald,gather,Emerald,1,,Mine an emerald
+Steele Creek,Hard,SC_H_Diamond,gather,Diamond,1,,Mine a diamond
+Steele Creek,Hard,SC_H_Gear,craft,Gear,5,,"Smith 5 weapons, shields or pieces of armour"
+Steele Creek,Hard,SC_H_Smith,level,Smithing,20,,Reach Smithing level 20
+Steele Creek,Hard,SC_H_Mining,level,Mining,20,,Reach Mining level 20
+The Deeps,Easy,DP_E_Enter,visit,deeps,1,,Step inside The Deeps
+The Deeps,Easy,DP_E_Quill,talk,Quill,1,,Find Brother Aldous Quill among the books
+The Deeps,Easy,DP_E_Pip,talk,Pip,1,,Meet Pip Larkspur in the great cavern
+The Deeps,Easy,DP_E_Wenzel,talk,Wenzel,1,,Share a word with Wenzel Cobb in the old mine
+The Deeps,Easy,DP_E_Mushroom,visit,room:Mushroom,1,,Wander the mushroom grotto
+The Deeps,Medium,DP_M_Lake,visit,room:Lake,1,,Find the underground lake
+The Deeps,Medium,DP_M_Crystal,visit,room:Crystal,1,,Stand among the crystals
+The Deeps,Medium,DP_M_Library,visit,room:Library,1,,Explore the buried library
+The Deeps,Medium,DP_M_Shrine,visit,room:Shrine,1,,Find the old shrine
+The Deeps,Medium,DP_M_Collapsed,visit,room:Collapsed,1,,Pick through the collapsed hall
+The Deeps,Medium,DP_M_Mine,visit,room:Mine,1,,Walk the abandoned mine
+The Deeps,Hard,DP_H_Lair,visit,room:Lair,1,,Brave the goblin lair
+The Deeps,Hard,DP_H_Warden,kill,HollowWarden,1,,Defeat the Hollow Warden
+The Deeps,Hard,DP_H_Construct,kill,ShardheartConstruct,1,,Defeat the Shardheart Construct
+The Deeps,Hard,DP_H_King,kill,GoblinKing,1,,Defeat Grubnik the Gilded
+The Deeps,Hard,DP_H_WardenQ,quest,HollowWarden,1,,Finish Cold Light Under the Mountain
+The Deeps,Hard,DP_H_Combat,combat,,22,,Reach combat level 22

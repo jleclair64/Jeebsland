@@ -18,6 +18,7 @@ class UInputMappingContext;
 class UInputAction;
 class USkillComponent;
 class UQuestComponent;
+class UDeedsComponent;
 class UTravelComponent;
 class AResourceNode;
 class UInputModifierScalar;
@@ -437,6 +438,7 @@ public:
 	bool IsBlocking() const { return bBlocking; }
 	USkillComponent* GetSkills() const { return Skills; }
 	UQuestComponent* GetQuests() const { return Quests; }   // (this character's quests, QuestComponent.h)
+	UDeedsComponent* GetDeeds() const { return Deeds; }   // (2026-12-08: deeds, keepsakes and the combat level, Deeds.h)
 	UTravelComponent* GetTravel() const { return Travel; }   // (fast travel between visited towns, FastTravel.h)
 	float GetLastHurtTime() const { return LastHurtTime; }   // (world seconds of the last blow that reached him: the fast travel combat check)
 	FString TravelBlocker() const;                          // why he cannot start or keep a fast travel now, or empty (KnightCharacterTravel.cpp)
@@ -780,6 +782,7 @@ private:
 	UPROPERTY() UInputAction* InteractAction = nullptr;
 	UPROPERTY() USkillComponent* Skills = nullptr;
 	UPROPERTY() UQuestComponent* Quests = nullptr;
+	UPROPERTY() UDeedsComponent* Deeds = nullptr;
 	UPROPERTY() UTravelComponent* Travel = nullptr;
 	UPROPERTY() UInputAction* SettingsAction = nullptr;
 	UPROPERTY() UInputAction* CrouchAction = nullptr;

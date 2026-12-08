@@ -20,6 +20,14 @@
 - Numbers: Tuning.ini `[Progression]` (live): LevelUpGap (the server spaces one player's celebrations at least this far apart; one held back is sent after), LevelFxSeconds, LevelChimeVolume, LevelBannerSeconds, LevelBannerRange, LevelCardSeconds, XPDropSeconds, XPDropMerge, AnnounceTopLevel, NodeHintRange.
 - Tests: `bash Tools/progress_net.sh` (server + 2 players 5 m apart; JEEBPRGTEST PASS/FAIL on the server, JEEBLVLSEE / JEEBLVLCARD / JEEBLVLBANNER on the players). `bash Tools/progress_shots.sh [1280x720 1920x1080]` (pictures `Saved/Shots/prog_*.png`). The effect alone, filmed at 120 fps: `bash Tools/smear_run.sh lvl "/Game/Field -game -NoDeeps -ShotLevelFx -LevelFxFilm=8_150 -benchmark -fps=120" 600` (smear_run.sh does not add -game: without it the full editor opens off screen and nothing happens).
 
+## Combat level, Deeds and Keepsakes (2026-12-08, agent `banker`; Docs/Progression.md "Round 2")
+
+- **Combat level:** K (skills screen): "Combat level N" left of the total (hover for how it is worked out). Walk up to the sparring knight, a bandit, a goblin, a troll guard, a boar or wolf: "Name (level N)" over it, the level green (well below you), yellow (about even) or red (well above). Rabbits, foxes, stags and moose show it only once hit. Bosses: on their wide bar. A friend near you: "Name (level N)" over their head (hidden while their LEVEL banner or a chat bubble shows).
+- **Deeds:** J, then DEEDS (top right). Pick Oak Hill / Easy: talk to Marta, chop 10 logs, mine tin, catch perch, beat the sparring knight, finish Kindling. Each finished task says "Deed done" in chat; the last one shows "OAK HILL DEEDS: EASY" in gold. Then back in DEEDS: the tier's button glows CLAIM; pick a skill for the scholar's candle and click CLAIM (XP and the items go into your pack). Hard tiers give a new ring or amulet.
+- **Keepsakes:** J, then KEEPSAKES. Beat a bandit, a beast or finish a quest: the first time each item comes from each source, "New keepsake" (a small card on the right). Unfound items are shadows with "?".
+- Data: `Content/Data/Deeds.csv` (tasks), `DeedRewards.csv` (rewards), `CombatLevels.csv` (foe levels); `Tuning.ini [Progression]` Combat*, LevelColourBand, PlayerTagRange, FoeTagRange. Restart after changing a CSV.
+- Tests: `bash Tools/deeds_net.sh` (server + 2 players; JEEBDEEDTEST PASS/FAIL on the server, JEEBTAG on the players). `bash Tools/deeds_shots.sh [1280x720 1920x1080]` (pictures `Saved/Shots/deeds_*.png`).
+
 ## Three quests in The Deeps (2026-12-07, agent creatures; QuestBoss.h, Docs/Quests/NewQuests.md)
 
 Three new quests, each ending in a boss in The Deeps (the cave maze inside Silver Point's mountain). Every one gives XP, a ring or amulet that no shop sells, and **2 quest points** (Quests.csv `Points`; older quests give 1).

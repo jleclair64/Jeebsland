@@ -53,6 +53,13 @@ public:
 	UPROPERTY() TArray<int32> QuestSteps;
 	UPROPERTY() TArray<int32> QuestCounts;
 	UPROPERTY() TArray<uint8> QuestDone;
+	// Region deeds and keepsakes (UDeedsComponent, 2026-12-08): tasks by their Deeds.csv Key; claimed tiers as "OakHill:Easy"; keepsakes by page and item. Older saves have none.
+	UPROPERTY() TArray<FString> DeedKeys;
+	UPROPERTY() TArray<int32> DeedCounts;
+	UPROPERTY() TArray<FString> DeedClaimed;
+	UPROPERTY() TArray<FString> KeepSources;
+	UPROPERTY() TArray<int32> KeepItems;
+	UPROPERTY() TArray<int32> KeepCounts;
 	// Towns visited (UTravelComponent, 2026-11-18), by name. Older saves have none: the towns the map fog shows explored count (Restore).
 	UPROPERTY() TArray<FString> TownsVisited;
 	// The wizard's spell book (2026-11-22, USkillComponent::SpellLevels). Older saves have none: the starter spells are given (ApplyTo).
