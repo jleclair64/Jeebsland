@@ -70,7 +70,25 @@ public:
 	float Rate = 1.f, Head = 0.f, Start = 0.f;
 	bool bNewClips = false;
 
+	// (2026-12-08, agent creatures: feet that stay on the ground; JeebFeet below) The legs by speed: crouch (3) when bLow, otherwise the walk
+	// (1) or the run/sprint (4), whichever plays nearer its own pace (each clip's planted-foot speed measured from the clip itself, at this
+	// body's scale), with hysteresis; RunFrom > 0 instead: the run from that speed up (back to the walk under 90% of it). The rate is capped
+	// at MaxRate; the stride warp (JeebFeet) makes up the rest. Under 20 cm/s: idle (or held crouched). Returns the rate played.
+	float Move(float WorldSpeed, bool bLow, float MaxRate, float HeadYaw = 0.f, float RunFrom = -1.f);
+	int32 MoveGait = 1;
+	// The clip in a slot: its planted foot's speed at rate 1, world cm/s at this body's scale (measured once per clip; Fallback until then)
+	float ClipSpeed(int32 Slot, float Fallback) const;
+
+	// (JeebFeet, game thread) the body's own ground speed and the ground under each foot, for the proxy
+	FVector FeetPrevLoc = FVector::ZeroVector, FeetVel = FVector::ZeroVector;
+	bool bFeetPrev = false;
+	float FeetGround[2] = { 0.f, 0.f };   // cm the ground under each foot is above (+) or below (-) the ground under the body
+	FVector FeetNormal[2] = { FVector::UpVector, FVector::UpVector };
+	float FeetW = 0.f;                    // how much of it shows (eased off far away; never on a dedicated server)
+	FName FeetBone[2];
+
 protected:
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
 	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override;
 };
@@ -91,9 +109,27 @@ struct FNpcAnimProxy : public FAnimInstanceProxy
 	float Head = 0.f;
 	FVector ClubEase = FVector::ZeroVector; FQuat HandRefCS = FQuat::Identity; float Blow = 0.f, BlowW = 0.f;
 	UAnimSequence* ActClip = nullptr; float ActTime = 0.f, ActW = 0.f;
+
+	// (2026-12-08) JeebFeet: the stride warp, the planted-foot lock and the ground under each foot (NpcBody.cpp FeetPass)
+	float Rate = 1.f, Dt = 0.f;
+	FVector VelWorld = FVector::ZeroVector;
+	float Ground[2] = { 0.f, 0.f }; FVector GroundN[2] = { FVector::UpVector, FVector::UpVector }; float FeetW = 0.f;
+	bool bToe[2] = { false, false };   // (the pin is the ball of the foot, not the ankle)
+	bool bLock[2] = { false, false }; FVector LockAt[2] = { FVector::ZeroVector, FVector::ZeroVector };   // (world)
+	FVector LiftOff[2] = { FVector::ZeroVector, FVector::ZeroVector }; float LiftT[2] = { 9.f, 9.f };
+	float HipOff = 0.f, ReachDrop = 0.f, WarpNow = 1.f;
+	const UAnimSequence* FeetClip[5] = { nullptr, nullptr, nullptr, nullptr, nullptr };
+	TSharedPtr<struct FNpcClipFeet, ESPMode::ThreadSafe> FeetData[5];   // (each moving clip's measured feet, NpcBody.cpp)
+	void FeetPass(FPoseContext& Output);
 };
 
 // (2026-12-06, agent creatures) measured foot slide, test builds only: call every frame a walker moves; every 30 frames it logs
 // "JEEBNPCSLIP <label> planted <cm/s> body <cm/s> slide <%> rate <x>": the lowest foot/toe bone's ground speed against the body's.
 // The metric's floor (corners, the toe rolling) is about 8-15% on a good walk.
+namespace JeebFeet
+{
+	bool On(int32 Bit);   // jeeb.Npc.Feet: 1 the stride warp, 2 the planted-foot lock, 4 the ground under each foot (7 all; 0 the legs as before)
+	// A clip's planted-foot speed at rate 1 (cm/s in the mesh's own units; scale it by the body), measured once from the clip; -1 not yet
+	float Speed(const UAnimSequence* Clip, const UObject* MeshAsset);
+}
 namespace JeebSlip { void Sample(const UObject* Key, class USkeletalMeshComponent* Body, const FString& Label, float BodySpeed, float Rate, float Dt); }

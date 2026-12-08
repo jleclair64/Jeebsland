@@ -467,9 +467,12 @@ void ATrollGuard::TickLook(float Dt)
 		static const bool bOldCmd = FParse::Param(FCommandLine::Get(), TEXT("GuardOldGait"));   // (or -GuardOldGait)
 		const bool bOld = bOldCmd || OldGait->GetInt() != 0;
 		bRunLegs = !bOld && RunClip() && Speed > (bRunLegs ? 190.f : 230.f);
-		const float Rate = bRunLegs ? Speed / (FMath::Max(CVarGuardRunClip.GetValueOnGameThread(), 50.f) * BodyScale) : Speed / FMath::Max(M ? M->WalkSpeed * BodyScale * (bOld ? 3.f : 1.f) : 42.f, 1.f);
+		float Rate = bRunLegs ? Speed / (FMath::Max(CVarGuardRunClip.GetValueOnGameThread(), 50.f) * BodyScale) : Speed / FMath::Max(M ? M->WalkSpeed * BodyScale * (bOld ? 3.f : 1.f) : 42.f, 1.f);
 		const int32 St = Speed > 20.f ? (bRunLegs ? 4 : 1) : 0;   // (the blow stands on his idle, not the talk clip)
-		A->Drive(St, FMath::Clamp(Rate, 0.4f, 3.f), 0.f);
+		// (2026-12-08, JeebFeet) the walk and the run timed by each clip's own measured planted-foot speed (not jeeb.Guard.RunClipSpeed), the
+		// run from 230 cm/s as before; the stride warp and the planted-foot lock (NpcBody.cpp) keep his feet still on the ground
+		if (JeebFeet::On(8) && !bOld) { Rate = A->Move(Speed, false, 3.f, 0.f, 230.f); bRunLegs = A->Want == 4; }
+		else A->Drive(St, FMath::Clamp(Rate, 0.4f, 3.f), 0.f);
 		A->DriveBlow(Blow);
 #if !UE_BUILD_SHIPPING
 		static const bool bSlip = FParse::Param(FCommandLine::Get(), TEXT("PeopleLog"));   // (2026-12-06: measured foot slide, walk and chase)

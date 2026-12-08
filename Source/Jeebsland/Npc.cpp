@@ -669,9 +669,12 @@ void ANpc::Tick(float DeltaSeconds)
 		// (2026-12-06 polish) the stride grows with the body's own scale too (PeopleWho.csv Scale), and the cap is 3x: Steele Creek's
 		// trolls (walk clip stride 41.6-42.1 cm/s) walk their errands at 95 cm/s = 2.26x, which the old 2x cap left sliding 12%
 		const float BodySc = GetActorScale3D().X * FMath::Max(0.1f, Body->GetRelativeScale3D().X);
-		const float Rate = FMath::Clamp(MoveSpeed / (ModelDef->WalkSpeed * BodySc), 0.4f, 3.f);
-		if (UNpcAnimInstance* A = Cast<UNpcAnimInstance>(Body->GetAnimInstance()))
-			A->Drive(State, Rate, (bNear && State != 1) ? HeadWant(Rel) : 0.f);
+		UNpcAnimInstance* A = Cast<UNpcAnimInstance>(Body->GetAnimInstance());
+		// (2026-12-08, JeebFeet) the walk clip's own measured planted-foot speed at this body's size (People.csv WalkSpeed until it is measured);
+		// the stride warp, the planted-foot lock and the ground under each foot (stairs) are NpcBody.cpp's
+		const float ClipSp = (A && JeebFeet::On(8)) ? A->ClipSpeed(1, ModelDef->WalkSpeed * BodySc) : ModelDef->WalkSpeed * BodySc;
+		const float Rate = FMath::Clamp(MoveSpeed / FMath::Max(ClipSp, 1.f), 0.4f, 3.f);
+		if (A) A->Drive(State, Rate, (bNear && State != 1) ? HeadWant(Rel) : 0.f);
 #if !UE_BUILD_SHIPPING
 		static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("PeopleLog"));   // (test: JEEBNPCMOVE ten times a second)
 		if (bLog && !TestModel.IsEmpty() && State == 1) JeebSlip::Sample(this, Body, TestModel, Moved, Rate, DeltaSeconds);   // (measured foot slide)

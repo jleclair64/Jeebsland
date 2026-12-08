@@ -26,6 +26,9 @@
 #include "StaticMeshResources.h"
 #include "JeebTuning.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
+#include "GameFramework/Pawn.h"
 
 using namespace JeebAnim;
 
@@ -906,6 +909,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 
 	ToWorld = WallFrame(In, FTransform(FRotator(0.f, ActorYaw + YawNow, 0.f), Feet), Dt);   // (on a rock face tilted along it: KnightAnimatorClimb.cpp)
 	ClimbIK(In, Dt);
+	FootIK(In, Dt);   // (2026-12-08: boots on slopes and stairs; players' machines only)
 	const int32 N = Parents.Num();
 
 	// Into the mesh (when it can be seen: the pose above is what the game reads)
@@ -1575,6 +1579,92 @@ void FKnightAnimator::LiftDraggedFeet(FPose& P, const FInput& In, float Dt)
 		FQuat Turned;
 		BonePos(P, Foot[i], &Turned);
 		TurnInMesh(P, Foot[i], FootRot * Turned.Inverse());
+	}
+}
+
+// Feet on the ground (2026-12-08, agent creatures; the polish lead's JEEBFOOTGROUND found the long run stride sinking a toe on steep road, and
+// he stood on stairs with one boot in the air). Every frame his mesh is drawn: a short trace down under each boot and one under his middle
+// (the reference, so snow sink and the capsule's float cancel out); the hips drop by the lower boot's depth (never rise), each leg reaches
+// its own ground (two-bone, the knee kept in its plane) and a boot near the ground tips to the slope (at most 25 degrees). Off in the air,
+// rolling, climbing, swimming, sitting, riding, on the broom, knocked down, sliding and in emotes, eased in and out. Players' machines only
+// (it needs the mesh): the server's pose and hit boxes never see it, and each machine does its own other players' knights.
+static TAutoConsoleVariable<int32> CVarKnightFootIK(TEXT("jeeb.Knight.FootIK"), 1,
+	TEXT("The knight's and wizard's boots on slopes and stairs (looks only): 1 on, 0 off, 2 the troll too."), ECVF_Default);
+void FKnightAnimator::FootIK(const FInput& In, float Dt)
+{
+	UWorld* W = Comp ? Comp->GetWorld() : nullptr;
+	if (!W || Dt <= 0.f) return;
+	const int32 Mode = CVarKnightFootIK.GetValueOnGameThread();
+	const bool bOn = Mode > 0 && (!L.bTroll || Mode >= 2) && !In.bFalling && !In.bRolling && !In.bClimbing && In.WallMode == 0 && In.SwimMode == 0
+		&& !In.bSitting && !In.bMounted && !In.bBroom && !In.bKnockedDown && !In.bSliding && In.Emote == 0 && In.LeapFly < 0.f && StateKey != 999 && !(StateKey >= 80 && StateKey <= 95);
+	FootIKW = FMath::FInterpConstantTo(FootIKW, bOn ? 1.f : 0.f, Dt, bOn ? 3.f : 6.f);
+	if (FootIKW <= 0.001f) { FootIKHip = 0.f; FootIKG[0] = FootIKG[1] = 0.f; return; }
+	const FTransform MW(ToWorld.GetRotation() * FQuat(FRotator(0.f, MeshYawDeg, 0.f)), ToWorld.GetLocation());
+	const float FloorZ = float(ToWorld.GetLocation().Z);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(KnightFootIK), false, Comp->GetOwner());
+	FCollisionObjectQueryParams Obj; Obj.AddObjectTypesToQuery(ECC_WorldStatic); Obj.AddObjectTypesToQuery(ECC_WorldDynamic);
+	auto Down = [&](const FVector& At, float& OutZ, FVector& OutN)
+	{
+		FHitResult H;
+		if (!W->LineTraceSingleByObjectType(H, FVector(At.X, At.Y, FloorZ + 55.f), FVector(At.X, At.Y, FloorZ - 75.f), Obj, Q) || H.ImpactNormal.Z < 0.6f) return false;
+		OutZ = float(H.ImpactPoint.Z); OutN = H.ImpactNormal; return true;
+	};
+	float GC = FloorZ; FVector NC = FVector::UpVector;
+	const bool bMid = Down(ToWorld.GetLocation(), GC, NC);
+	const int32 FB[2] = { LFoot, RFoot }, UB[2] = { LUp, RUp }, KB[2] = { LLeg, RLeg };
+	FVector F[2]; FQuat FQ[2]; float GZ[2] = { GC, GC };
+	for (int32 s = 0; s < 2; ++s)
+	{
+		F[s] = BonePos(Final, FB[s], &FQ[s]);
+		float Z = GC; FVector Nw = FVector::UpVector;
+		const bool bHit = bMid && Down(MW.TransformPosition(F[s]), Z, Nw);
+		GZ[s] = bHit ? Z : GC;
+		FootIKG[s] = FMath::FInterpTo(FootIKG[s], bHit ? FMath::Clamp(Z - GC, -45.f, 45.f) : 0.f, Dt, 20.f);
+		FootIKN[s] = FMath::VInterpTo(FootIKN[s], bHit ? MW.InverseTransformVectorNoScale(Nw) : FVector::UpVector, Dt, 14.f).GetSafeNormal();
+		if (FootIKN[s].IsNearlyZero()) FootIKN[s] = FVector::UpVector;
+	}
+	FootIKHip = FMath::FInterpTo(FootIKHip, FMath::Clamp(FMath::Min(FootIKG[0], FootIKG[1]), -35.f, 0.f), Dt, 12.f);
+	const float Wt = FMath::SmoothStep(0.f, 1.f, FootIKW);
+	Final.Hip.Z += FootIKHip * Wt;
+	const float LowZ = FMath::Min(float(F[0].Z), float(F[1].Z));
+	for (int32 s = 0; s < 2; ++s)
+	{
+		const FVector Goal = F[s] + FVector(0.f, 0.f, FootIKG[s] * Wt);
+		if (FVector::DistSquared(Goal, BonePos(Final, FB[s])) > 0.01f) L.ReachTo(Final, UB[s], KB[s], FB[s], Goal, FVector(s ? -0.2f : 0.2f, 1.f, 0.2f));
+		// the boot keeps the clip's turn, tipped to its ground while it is down
+		FQuat Tilt = FQuat::FindBetweenNormals(FVector::UpVector, FootIKN[s]);
+		const float Ang = float(Tilt.GetAngle());
+		if (Ang > 0.44f) Tilt = FQuat::Slerp(FQuat::Identity, Tilt, 0.44f / Ang);
+		const float TipW = Wt * (1.f - FMath::SmoothStep(4.f, 18.f, float(F[s].Z) - LowZ));
+		const FQuat Want = (FQuat::Slerp(FQuat::Identity, Tilt, TipW) * FQ[s]).GetNormalized();
+		FQuat Now; BonePos(Final, FB[s], &Now);
+		TurnInMesh(Final, FB[s], Want * Now.Inverse());
+	}
+#if !UE_BUILD_SHIPPING
+	// (online test, -FootIKJitter: the worst frame-to-frame change of the IK's hip drop and foot lift in each 2 s, for his own knight and for
+	// others' (remote, moved by replication), so a remote body's IK can be checked for twitching; JEEBFOOTIKJIT)
+	static const bool bJit = FParse::Param(FCommandLine::Get(), TEXT("FootIKJitter"));
+	if (bJit)
+	{
+		const float Hp = FootIKHip * Wt, Gs = (FootIKG[0] + FootIKG[1]) * Wt;
+		FootIKJit[2] = FMath::Max(FootIKJit[2], FMath::Max(FMath::Abs(Hp - FootIKJit[0]), FMath::Abs(Gs - FootIKJit[1])));
+		FootIKJit[0] = Hp; FootIKJit[1] = Gs;
+		if ((FootIKJit[3] += Dt) > 2.f)
+		{
+			const APawn* Pw = Cast<APawn>(Comp->GetOwner());
+			UE_LOG(LogTemp, Display, TEXT("JEEBFOOTIKJIT %s %s w %.2f hips %.1f worst step %.2f cm speed %.0f"), Pw ? *Pw->GetName() : TEXT("?"),
+				Pw && Pw->IsLocallyControlled() ? TEXT("local") : TEXT("remote"), Wt, Hp, FootIKJit[2], FVector2D(In.Vel.X, In.Vel.Y).Size());
+			FootIKJit[2] = FootIKJit[3] = 0.f;
+		}
+	}
+#endif
+	// (test pictures, -JeebShot: each boot's height over its own ground before and after, cm; JEEBFOOTGROUND measures him on the road)
+	if (In.bShotLog && (FootIKLogT += Dt) > 0.25f)
+	{
+		FootIKLogT = 0.f;
+		const FVector A0 = MW.TransformPosition(BonePos(Final, LFoot)), A1 = MW.TransformPosition(BonePos(Final, RFoot));
+		UE_LOG(LogTemp, Log, TEXT("JEEBFOOTIK w %.2f hips %.1f ground L %.1f R %.1f (cm from his middle's) boot over ground L %.1f -> %.1f R %.1f -> %.1f speed %.0f"),
+			Wt, FootIKHip * Wt, FootIKG[0], FootIKG[1], float(MW.TransformPosition(F[0]).Z) - GZ[0], float(A0.Z) - GZ[0], float(MW.TransformPosition(F[1]).Z) - GZ[1], float(A1.Z) - GZ[1], FVector2D(In.Vel.X, In.Vel.Y).Size());
 	}
 }
 

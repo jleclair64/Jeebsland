@@ -588,7 +588,8 @@ void AGoblin::TickLook(float Dt)
 		// (2026-11-29) real gaits instead of one run clip squashed and sped up to 5.5x: a crouched creep (also held still while lurking),
 		// the run between hiding spots, a leaning sprint for dashes and flight; each clip's rate matches its stride, capped at 3x (a 1 m
 		// goblin dashing at sprint speed would need more; past it the feet slide a little rather than blur). The body keeps its shape.
-		const bool bSprint = Speed > 650.f;
+		const UNpcAnimInstance* A0 = Cast<UNpcAnimInstance>(Body->GetAnimInstance());
+		const bool bSprint = JeebFeet::On(8) ? (A0 && A0->Want == 4) : Speed > 650.f;   // (2026-12-08: the sprint clip, from 330 cm/s, leans already)
 		Lean = FMath::FInterpTo(Lean, bLow ? 0.f : FMath::Clamp(Speed / 1100.f, 0.f, 1.f) * (bSprint ? 4.f : 8.f), Dt, 8.f);
 		const JeebPeople::FModel* M = JeebPeople::Model(TEXT("Goblin"));
 		const float WalkSpeed = M ? M->WalkSpeed : 225.f;
@@ -598,13 +599,16 @@ void AGoblin::TickLook(float Dt)
 		{
 			const bool bMove = Speed > 20.f;
 			float R = 1.f;
-			if (bLow) A->Drive(3, R = bMove ? FMath::Clamp(Speed / CrouchClipSpeed, 0.5f, 3.f) : 0.f, 0.f);
+			// (2026-12-08, JeebFeet) each clip timed by its own measured planted-foot speed; the lean-forward sprint from 330 cm/s (the scurry
+			// between spots too: at 420 the walk clip played at 1.9x looked squashed and hurried); the stride warp and the foot lock make up the rest
+			if (JeebFeet::On(8)) R = A->Move(Speed, bLow, bLow ? 3.f : 4.5f, 0.f, 330.f);
+			else if (bLow) A->Drive(3, R = bMove ? FMath::Clamp(Speed / CrouchClipSpeed, 0.5f, 3.f) : 0.f, 0.f);
 			else if (!bMove) A->Drive(0, 1.f, 0.f);
 			else if (bSprint) A->Drive(4, R = FMath::Clamp(Speed / SprintClipSpeed, 0.8f, 4.5f), 0.f);   // (cap 4.5 since 2026-12-06: the 1100 cm/s dash asks 5.6x; at 3x the feet slid 58%, JEEBNPCSLIP)
 			else A->Drive(1, R = FMath::Clamp(Speed / WalkSpeed, 0.5f, 3.f), 0.f);
 #if !UE_BUILD_SHIPPING
 			static const bool bSlip = FParse::Param(FCommandLine::Get(), TEXT("PeopleLog"));   // (2026-12-06: measured foot slide per gait)
-			if (bSlip && bMove) JeebSlip::Sample(this, Body, bLow ? TEXT("Goblin_creep") : bSprint ? TEXT("Goblin_sprint") : TEXT("Goblin_run"), Speed, R, Dt);
+			if (bSlip && bMove) JeebSlip::Sample(this, Body, bLow ? TEXT("Goblin_creep") : Speed > 650.f ? TEXT("Goblin_sprint") : TEXT("Goblin_run"), Speed, R, Dt);
 #endif
 		}
 	}

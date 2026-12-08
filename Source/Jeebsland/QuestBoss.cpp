@@ -1479,6 +1479,9 @@ void AQuestBoss::TickBody(float Dt, EQBState S, EQBMove M, float St)
 			const bool bCrouch = S == EQBState::Wind && (M == EQBMove::Spin || M == EQBMove::Smoke);
 			float Rate = 1.f;
 			if (bCrouch) A->Drive(3, 0.f, 0.f);
+			// (2026-12-08, JeebFeet) his walk and sprint timed by each clip's own measured planted-foot speed at his size; the stride warp and
+			// the planted-foot lock (NpcBody.cpp) keep his feet still on the floor (was 49% slide at the hand-set rate)
+			else if (JeebFeet::On(8)) Rate = A->Move(Speed, false, 4.5f, 0.f, 650.f);
 			else if (!bMove) A->Drive(0, 1.f, 0.f);
 			else if (Speed > 650.f) A->Drive(4, Rate = FMath::Clamp(Speed / (195.8f * Sc), 0.8f, 4.5f), 0.f);
 			else A->Drive(1, Rate = FMath::Clamp(Speed / WalkClip * CVarQKingGait.GetValueOnGameThread(), 0.4f, 3.f), 0.f);
