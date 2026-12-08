@@ -612,6 +612,7 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - `Arr.Add(Arr[i])` asserts (or reads freed memory) when the add grows the array: copy the element first. It only shows when the array happens to grow, so a quick test can miss it.
 - Join time is the client's busy game thread from Browse to the world built, not the server's "Join succeeded" (logged at once): measure that, and with `-JeebAutoLogin` remember the starting screen used to build the whole world first.
 - Give every queued Unreal process its own `uqueue.sh` name: a build's `release caves` also dropped a picture run still waiting as `caves`, which then waited forever for a slot that no longer existed.
+- After any terrain change near a cave mouth, walk every mouth in and out (`-DeepWalk=... -DeepWalkEnds=6`) before judging pictures: the Road Mouth looked open in its picture but a 2 m bank blocked it. And fix the ground at the source (flatten the terrain at the mouth) rather than retuning trenches and ramps in the rock field: five rounds of field tweaks made every mouth walkable but left visible cuts.
 
 ## Forest floor and edges (2026-12-08, agent forest; Docs/Polish/Nature.md "Forest pass")
 - Build.bat called straight from Git Bash with a quoted path containing spaces fails at once ("'C:\Program' is not recognized"): cmd re-splits it. Call it through `powershell -Command "& '...\Build.bat' ..."` as `Tools/kn_build.sh` does, and check the log for `Result:` before going on.

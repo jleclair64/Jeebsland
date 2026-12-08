@@ -57,6 +57,27 @@ What changed:
   `jeeb.Deep.Drips`.
 - **Mouths:** stalactites and hanging roots in each mouth's first 18 m (41 of each).
 
+## 4. The mouths after the Silver Point terrain merge (main 614a9dda)
+
+Checked by walking, not by pictures: `-DeepWalk=3_4+1_2+2_0 -DeepWalkEnds=6` walks only into and out of each mouth (30 legs, ~7 min).
+Before: Foot Mouth had a 1.5 m pit in front of its lip (the rock's hidden ground lay 1.5 m under the real ground; now 35 cm by the
+mouths). The Road Mouth was buried by a 2-3 m bank of hillside at its lip, and the Summit Mouth stood 3.7 m over a hollow in front (both
+from the new terrain). Now each mouth has an **approach** (`Approach()` in DeepCaves.cpp): a trench of air from the floor through any
+bank in front of the lip (ground triangles in it cut, `CutsTri`), a ramp falling to the ground 9 m out, and rock filling a hollow under
+it. Hash `57cfe8af` (plan b5da5975). **All five mouths walk in and out: 30 of 30 legs.** Picture: `caves_mouths_after_merge.jpg`
+(0 North Cliff, 2 South Cliff, 4 Road, 6 Foot, 10 Road close, 11 Summit close).
+
+Still wrong to the eye (walkable, cosmetic):
+- **Road Mouth** (4): a rock-faced cut shows in the hillside below the road, in front of the mouth.
+- **Foot Mouth** (6): the rock spill over the pit is a dark tongue with jagged ground-cut edges.
+- **Summit and cliff mouths** (11, 0, 2): a pale flat slab on the mouth floor (older than this pass).
+Different approach next time (stop retuning the field): sculpt the ground itself at each mouth. Give WorldTerrain a small "mouth pad"
+hook (flatten the terrain's own height to the floor in front of each lip, blended out over 10 m), so the grass, road and ground material
+run into the mouth and the rock needs no trench, ramp or cuts. For the pale slab: pick it with `-ShotEyesSet pick=` to name the mesh first.
+
 ## Open
 
 - See the pictures below; owner to judge live.
+- Not run after the mouth fix (stopped by the coordinator): the 120 fps drip film, the solo frame cost on HIGH, and a server+player hash
+  and join-time check on the final build (last checked before the merge: hashes matched, join 38.3 s).
+- Mouth looks above (Road cut, Foot spill, pale slab).

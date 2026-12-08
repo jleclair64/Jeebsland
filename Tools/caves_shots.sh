@@ -3,6 +3,7 @@
 # visible window. Pictures land in Saved/Shots (<name>_<eye>.png). Eyes come from the JEEBDEEP room / eyes / drip eye / hang eye log lines.
 #   bash Tools/caves_shots.sh stills [extra switches]   the Mushroom cavern's roof, lit rooms and passages (old rock, then new, same view),
 #                                                       crystals, two mouths from outside and inside, the mouths' stalactites and roots
+#   bash Tools/caves_shots.sh mouths                    the five mouths, outside and inside
 #   bash Tools/caves_shots.sh oldnormals                the Mushroom cavern's roof views with -DeepOldNormals (before)
 #   bash Tools/caves_shots.sh film                      120 fps film by a lit drip, camera moving (smears)
 #   bash Tools/caves_shots.sh cost                      one solo window, HIGH, 1920x1080: Great cavern and a lit passage, new look on, off, on
@@ -24,6 +25,10 @@ case "$MODE" in
     SET="3:jeeb.Deep.NewRock=0;4:jeeb.Deep.NewRock=1;5:jeeb.Deep.NewRock=0;6:jeeb.Deep.NewRock=1"
     [ -n "${HANGEYES:-}" ] && EYES="$EYES+$HANGEYES"
     ARGS="-ShotName=caves -ShotEyes=$EYES -ShotEyesSet=$SET -ShotEyesStart=14 -ShotEyesGap=4 -ResX=1280 -ResY=720 ${2:-}"; SECS=420; NAME=caves; Q=run ;;
+  mouths)
+    # (the five mouths from outside and inside; eyes from the JEEBDEEP eyes lines after the 2026-12-08 terrain merge)
+    EYES="57587_65117_A13661_-139_-8_0+55521_63064_A13551_-123_-3_0+52142_68616_A14644_-108_-8_0+51427_65743_A14534_-92_-3_0+$ROADOUT+$ROADIN+$FOOTOUT+40740_24985_A3663_60_-3_0+61630_58390_A22178_180_-8_0+58094_58064_A21968_-165_-3_0+63230_36150_A12650_102_-12_0+59800_58600_A21850_-156_-15_0"
+    ARGS="-ShotName=cavesmouth -ShotEyes=$EYES -ShotEyesStart=14 -ShotEyesGap=4 -ResX=1280 -ResY=720"; SECS=360; NAME=cavesmouth; Q=run ;;
   oldnormals)
     EYES="${MUSH}_172_35_0+${MUSH}_120_40_0+${MUSH}_220_30_0+$ROADIN+44848_41011_A13073_36_-4_0"
     ARGS="-ShotName=cavesold -DeepOldNormals -ShotEyes=$EYES -ShotEyesSet=*:jeeb.Deep.NewRock=0 -ShotEyesStart=14 -ShotEyesGap=4 -ResX=1280 -ResY=720"; SECS=300; NAME=cavesold; Q=run ;;

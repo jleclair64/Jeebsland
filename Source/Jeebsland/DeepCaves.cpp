@@ -208,8 +208,13 @@ namespace
 			const float A = FVector2D::DotProduct(Q, M.D), L = FVector2D::DotProduct(Q, M.Lat()), Z = P.Z - M.At.Z;
 			// (2026-12-08, mouths blending into the hillside: the frame's top and sides wander, only ever outward so its walls never thin,
 			// instead of running straight like a box's)
-			const float Wt = 0.5f + 0.5f * FMath::PerlinNoise2D(FVector2D(P.X, P.Y) / 300.f + FVector2D(-1.3f, 6.2f));
-			const float Ws = 0.5f + 0.5f * FMath::PerlinNoise3D(P / 340.f + FVector(2.7f, -4.1f, 1.6f));
+#if !UE_BUILD_SHIPPING
+			static const bool bOldHood = FParse::Param(FCommandLine::Get(), TEXT("DeepOldHood"));   // (test: the frames as before, straight)
+#else
+			constexpr bool bOldHood = false;
+#endif
+			const float Wt = bOldHood ? 0.f : 0.5f + 0.5f * FMath::PerlinNoise2D(FVector2D(P.X, P.Y) / 300.f + FVector2D(-1.3f, 6.2f));
+			const float Ws = bOldHood ? 0.f : 0.5f + 0.5f * FMath::PerlinNoise3D(P / 340.f + FVector(2.7f, -4.1f, 1.6f));
 			const float A0 = -M.Lip, A1 = M.HoodLen, Z0 = -M.Below, Z1 = 520.f + 170.f + 170.f * Wt;
 			const float Hw = 260.f + 190.f + 120.f * Ws - 0.35f * FMath::Max(0.f, Z - 300.f);
 			constexpr float Rr = 150.f;
@@ -220,6 +225,58 @@ namespace
 		}
 		return Best;
 	}
+	// (2026-12-08, the mouths after the Silver Point terrain merge: the Road Mouth's lower half was buried under a hump of hillside 2 m over its
+	// floor, and the Summit Mouth stood 3.7 m over a hollow in front, so nobody could walk in or out. Each mouth now has an approach in front of
+	// its lip: a trench of air at the floor's height through any ground above it (Air < 0), and a rock ramp falling gently from the floor to
+	// fill any hollow below it (Rock > 0), only where the ground in front is near the floor (never a ledge out of a cliff).)
+	constexpr float ApproachLen = 900.f;
+	void Approach(const FVector& P, float GroundZ, float& Air, float& Rock, bool& bNear)
+	{
+		Air = 1.0e9f; Rock = -1.0e9f; bNear = false;
+		for (const FMouth& M : GMouths)
+		{
+			const FVector2D Q = XY(P) - XY(M.At);
+			if (Q.SizeSquared() > FMath::Square(ApproachLen + M.Lip + 900.f)) continue;
+			const float A = FVector2D::DotProduct(Q, M.D), L = FMath::Abs(FVector2D::DotProduct(Q, M.Lat()));
+			const float Out = -M.Lip - A;   // (how far out in front of the lip)
+			if (Out < -250.f || Out > ApproachLen + 300.f) continue;
+			const float Wp = 230.f + 0.12f * FMath::Max(0.f, Out) + 30.f * FMath::PerlinNoise3D(P / 230.f + FVector(-3.3f, 1.7f, 5.1f));
+			if (L < Wp + 550.f) bNear = true;
+			// (the way out falls from the floor to the ground at its far end, so it meets the ground there instead of ending in a step; none
+			// out of a cliff, where the ground below is far down)
+			const float Fall = float(M.At.Z) - H(XY(M.At) - M.D * (M.Lip + ApproachLen));
+			const float Drop = Fall < 700.f ? FMath::Clamp(Fall, 0.f, 600.f) : 0.f;
+			const float Ramp = M.At.Z - Drop * FMath::Clamp(Out / ApproachLen, 0.f, 1.f);
+			float Dig = Ramp;
+			// (the trench digs below the floor only through the bank in front of the lip: until the ground first falls below the ramp, and
+			// no further than 2.5 m past where it first falls below the floor; past that it cut a notch down the hillside below the Road
+			// Mouth's road)
+			if (Out > 0.f && L < Wp + 60.f && P.Z < M.At.Z && P.Z > Ramp - 60.f)
+			{
+				const float Ls = FVector2D::DotProduct(Q, M.Lat());
+				float SFloor = 1.0e9f;
+				for (float s = 0.f; s <= Out; s += 50.f)
+				{
+					const float G = H(XY(M.At) - M.D * (M.Lip + s) + M.Lat() * Ls);
+					if (G < M.At.Z && SFloor > 1.0e8f) SFloor = s;
+					if (G < M.At.Z - Drop * FMath::Clamp(s / ApproachLen, 0.f, 1.f) - 20.f || s > SFloor + 250.f) { Dig = M.At.Z; break; }
+				}
+			}
+			// (the trench: from just inside the lip, so the frame's own arch is never cut; down to the ramp, up to 1.5 m over the ground)
+			Air = FMath::Min(Air, FMath::Max(FMath::Max3(L - Wp, float(Dig - P.Z), FMath::Max(Out - ApproachLen, -60.f - Out)), float(P.Z - FMath::Max(double(GroundZ), M.At.Z)) - 150.f));
+			if (GroundZ > M.At.Z - 600.f)
+			{
+				// (the rock under it fills any hollow, its sides falling away at 0.8 to the ground beside it, and never more than 4 m over the
+				// ground at the lip, tapering to none 6.7 m out: a spill that settles into the slope, not a block standing over a falling hillside;
+				// a hollow with the ground rising to the floor again beyond it (the Summit Mouth's) is filled whole)
+				const float Spill = Fall <= 100.f ? 1.0e4f : FMath::Max(0.f, 400.f - 0.6f * FMath::Max(0.f, Out));
+				const float Top = FMath::Min(Ramp - 2.f - 0.8f * FMath::Max(0.f, L - Wp) + 12.f * FMath::PerlinNoise3D(P / 140.f + FVector(2.2f, -6.1f, 0.9f)),
+					GroundZ + Spill);
+				// (a slab 4 m deep under the ground, so it never fills a cave further down)
+				Rock = FMath::Max(Rock, FMath::Min(FMath::Min3(float(Top - P.Z), Wp + 500.f - L, FMath::Min(ApproachLen + 100.f - Out, Out + 100.f)), float(P.Z - FMath::Min(GroundZ, Top)) + 400.f));
+			}
+		}
+	}
 	// the whole rock as meshed: the caves cut out of (the ground 1.5 m under the real ground, or a frame)
 	// (2026-12-02, the owner: holes in the cave walls showing the sky) away from the mouths, the caves' air never comes nearer the ground
 	// than SealRock, measured down and sideways (a passage by a cliff's face broke out through it), so the rock closes over every breach
@@ -229,11 +286,10 @@ namespace
 	bool GOldWinding = false;   // (-DeepOldNormals, test builds: the old geometric winding too, for before-and-after pictures)
 	// (2026-12-08, join time: what the seal needs depends only on a point's X and Y, so it is worked out once per grid column (SealColumn) instead
 	// of at every grid point up the column: the same numbers, so the same mesh and hash, with about a tenth of the height look-ups)
-	struct FSealCol { float G = 0.f, Fade = 0.f; };
+	struct FSealCol { float G = 0.f, Fade = 0.f, Soil = 150.f; };
 	inline FSealCol SealColumn(float X, float Y, float GroundZ)
 	{
 		FSealCol S;
-		if (GSealOff) return S;
 		// (no seal in a mouth's frame box, eased in over 8 m past it, so every mouth still opens)
 		float Fade = 1.f;
 		for (const FMouth& M : GMouths)
@@ -243,6 +299,10 @@ namespace
 			Fade = FMath::Min(Fade, Sm(0.f, 800.f, FMath::Sqrt(Dx * Dx + Dy * Dy)));
 		}
 		S.Fade = Fade;
+		// (2026-12-08, the Foot Mouth's pit: where the ground is cut away for a mouth, the rock's own hidden ground under it was 1.5 m down, a
+		// step nobody could climb back out of in front of the lip; by the mouths it lies just under the real ground instead)
+		S.Soil = FMath::Lerp(35.f, Soil, Fade);
+		if (GSealOff) { S.Fade = 0.f; return S; }
 		if (Fade <= 0.f) return S;
 		float G = GroundZ;
 		for (int32 k = 0; k < 8; ++k) { const FVector2D O = Dir(k * PI / 4.f) * SealSide; G = FMath::Min(G, H(X + O.X, Y + O.Y)); }
@@ -260,7 +320,9 @@ namespace
 	}
 	inline float Full(const FVector& P, float GroundZ, const FSealCol& S)
 	{
-		return FMath::Min(Sealed(P, S, CaveField(P)), FMath::Max(GroundZ - Soil - P.Z, HoodIn(P)));
+		float Air, Rock; bool bNear;
+		Approach(P, GroundZ, Air, Rock, bNear);
+		return FMath::Min(FMath::Max(FMath::Min(Sealed(P, S, CaveField(P)), FMath::Max(GroundZ - S.Soil - P.Z, HoodIn(P))), Rock), Air);
 	}
 
 	// ------------------------------------------------------------------------------------------------ placing it
@@ -1473,6 +1535,13 @@ float JeebDeep::Field(const FVector& P) { return GOk ? CaveField(P) : 1.0e9f; }
 bool JeebDeep::CutsTri(const FVector& A, const FVector& B, const FVector& C)
 {
 	if (!GOk) return false;
+	// (2026-12-08: any triangle with a corner in the trench of air dug in front of a mouth through a hump of ground; Approach)
+	for (const FVector& V : { A, B, C })
+	{
+		float Air, Rock; bool bNear;
+		Approach(V, H(V.X, V.Y), Air, Rock, bNear);
+		if (Air < 30.f) return true;   // (a margin: the rock floor under the trench lies up to 14 cm lower in places, and a ground corner just over it showed through as a pale patch)
+	}
 	for (const FMouth& M : GMouths)
 	{
 		// (2026-12-02: a triangle with any corner over the frame's box, not only all three: a cliff's wide face triangle straddling the box's
@@ -1501,6 +1570,8 @@ bool JeebDeep::Covered(float X, float Y)
 		const FVector2D Q = FVector2D(X, Y) - XY(M.At);
 		const float A = FVector2D::DotProduct(Q, M.D), L = FVector2D::DotProduct(Q, M.Lat());
 		if (A > -M.Lip - 200.f && A < M.HoodLen + 200.f && FMath::Abs(L) < 650.f) return true;
+		// (2026-12-08: and the approach dug or ramped in front of it, where the ground there is near the floor; Approach)
+		if (A > -M.Lip - ApproachLen - 100.f && A < M.HoodLen && FMath::Abs(L) < 550.f && H(X, Y) > M.At.Z - 600.f) return true;
 	}
 	return false;
 }
@@ -1713,7 +1784,16 @@ namespace
 		};
 		for (const FSeg& S : GSegs) { FBox Bx(ForceInit); Bx += S.A; Bx += S.B; Bx.Min -= FVector(S.W + 200.f, S.W + 200.f, 200.f); Bx.Max += FVector(S.W + 200.f, S.W + 200.f, S.Ht + 200.f); AddBox(Bx); }
 		for (const FRoom& R : GRooms) AddBox(R.Box);
-		for (const FMouth& M : GMouths) AddBox(M.Box);
+		for (const FMouth& M : GMouths)
+		{
+			AddBox(M.Box);
+			// (the approach in front of the lip, Approach)
+			FBox Ap(ForceInit);
+			for (const float A : { -M.Lip, -M.Lip - ApproachLen - 300.f })
+				for (const float X : { -1000.f, 1000.f })
+					for (const float Z : { -1000.f, 1500.f }) Ap += V3(XY(M.At) + M.D * A + M.Lat() * X, M.At.Z + Z);
+			AddBox(Ap);
+		}
 		TArray<FIntVector> Chunks = Want.Array();
 		Chunks.Sort([](const FIntVector& A, const FIntVector& Bb) { return A.X != Bb.X ? A.X < Bb.X : A.Y != Bb.Y ? A.Y < Bb.Y : A.Z < Bb.Z; });
 		// per point: V, N (the field's slope), Kind (0 the hidden ground, 1 the caves' wall, 2 a frame's outside), D (floor-able, wet, crevice,
@@ -1817,7 +1897,9 @@ namespace
 				const FVector P = O.V[v];
 				const float Cf = CaveField(P), Hd = HoodIn(P);
 				const bool bCave = Cf < 400.f;   // (wide: the wall noise put some surface vertices past 150 and single triangles went missing)
-				const bool bHood = !bCave && Hd > -400.f;   // (wide: the shelf where the frame meets the ground under the grass stays whole)
+				float ApAir, ApRock; bool bApproach;
+				Approach(P, H(P.X, P.Y), ApAir, ApRock, bApproach);
+				const bool bHood = !bCave && (Hd > -400.f || bApproach);   // (wide: the shelf where the frame meets the ground under the grass stays whole); the approach in front of a mouth too
 				O.K[v] = bCave ? 1 : bHood ? 2 : 0;
 				if (bHood) O.bHood = true;
 				float Near = 1.0e9f;
