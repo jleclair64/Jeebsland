@@ -30,8 +30,8 @@ void JeebGuardTestTick(UWorld* W, float Dt, bool bServer);
 
 static TAutoConsoleVariable<int32> CVarGuards(TEXT("jeeb.Guards"), 1, TEXT("Steele Creek's troll guards (TrollGuards.h): 1 on, 0 left out. Server, read when the world is built."), ECVF_Default);
 
-// (2026-12-07 polish: the chase legs' clip speed, live, to match the planted foot measured in a real chase (-PeopleLog JEEBNPCSLIP Guard_run); was the
-// constant RunClipSpeed, 536.1 from the clip's toe, which left the feet sliding about half the chase speed)
+// (2026-12-08 polish: the chase legs' clip speed made live (was the constant RunClipSpeed below) and measured in a real goblin chase at 560 cm/s
+// (-PeopleLog, JEEBNPCSLIP Guard_run): 280 slid 86%, 536 47%, 850 67%, so 536 from the clip's toe is right; the rest of the slide is the clip's own)
 static TAutoConsoleVariable<float> CVarGuardRunClip(TEXT("jeeb.Guard.RunClipSpeed"), 536.1f, TEXT("Troll guards' chase: the cm/s their run clip covers at rate 1 (looks only; the legs play at speed / this)."), ECVF_Default);
 namespace
 {
