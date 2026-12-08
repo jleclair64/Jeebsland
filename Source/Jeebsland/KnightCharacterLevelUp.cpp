@@ -16,6 +16,7 @@
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "Engine/NetConnection.h"
 
 namespace
 {
@@ -157,13 +158,21 @@ void AKnightCharacter::TickProgressTest(float Dt)
 	switch (Stage)
 	{
 	case 0:
-		if (StageT < 12.f) return;
+	{
+		// both players' machines must have built their world and be running smoothly (a machine still building sends nothing for
+		// seconds at a time; a celebration sent then is lost to it, which is fine for play but not for this test): every connection
+		// heard from within 0.25 s, for 8 s on end
+		static float LiveT = 0.f;
+		auto Live = [](AKnightCharacter* K) { const APlayerController* PC = Cast<APlayerController>(K->GetController()); const UNetConnection* C = PC ? PC->GetNetConnection() : nullptr; return C && FPlatformTime::Seconds() - C->LastReceiveRealtime < 0.25; };
+		LiveT = (Live(A) && Live(B)) ? LiveT + Dt : 0.f;
+		if (LiveT < 8.f) { if (T > 900.f) { PCheck(false, TEXT("both players' machines running smoothly")); Done(); } return; }
+	}
 		// prgb 5 m in front of prga, both looking at each other (so prgb's screen has prga on it for the banner)
 		{
 			const FVector At = A->GetActorLocation();
 			const FVector Fw = A->GetActorForwardVector().GetSafeNormal2D();
 			B->TeleportTo(At + Fw * 500.f + FVector(0.f, 0.f, 30.f), (-Fw).Rotation(), false, true);
-			if (AController* C = B->GetController()) C->SetControlRotation(FRotator(-10.f, (-Fw).Rotation().Yaw, 0.f));
+			if (APlayerController* C = Cast<APlayerController>(B->GetController())) { C->SetControlRotation(FRotator(-10.f, (-Fw).Rotation().Yaw, 0.f)); C->ClientSetRotation(FRotator(-10.f, (-Fw).Rotation().Yaw, 0.f)); }   // (the camera is his machine's)
 			PCheck(true, FString::Printf(TEXT("prgb placed 5 m in front of prga (%s)"), *At.ToCompactString()));
 		}
 		Next(); return;

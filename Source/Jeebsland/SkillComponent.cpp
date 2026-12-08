@@ -39,7 +39,9 @@ namespace
 	{
 		const double K = Base / 83.0;
 		Level = 1;
-		while (Level < USkillComponent::MaxLevel && XP >= RSTotal(Level + 1) * K) ++Level;
+		// (2026-12-07) the same whole-XP threshold XPForLevel gives: RSTotal * (Base / 83) rounded a hair above it for some skills, so
+		// exactly XPForLevel(L) XP (the test kit's levels, a level bought to the point) still read as L - 1 (seen with Fishing)
+		while (Level < USkillComponent::MaxLevel && XP >= FMath::CeilToDouble(RSTotal(Level + 1) * Base / 83.0)) ++Level;
 		if (Level >= USkillComponent::MaxLevel) { IntoLevel = 1.f; Needed = 1.f; return; }   // maxed: a full bar
 		IntoLevel = float(XP - RSTotal(Level) * K);
 		Needed = float((RSTotal(Level + 1) - RSTotal(Level)) * K);

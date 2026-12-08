@@ -14,8 +14,8 @@ rm -f Saved/Accounts/prg* Saved/Characters/prg* Saved/Logs/prg*.log
 server() { MSYS_NO_PATHCONV=1 "$UE" "$P" -server -log -port=$2 -nullrhi -unattended -Multiprocess -LiveCoding=false -nosound $3 "-abslog=$W/Saved/Logs/prg$1.log" >/dev/null 2>&1 & }
 client() { MSYS_NO_PATHCONV=1 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=960 -ResY=540 -nosound $4 -JeebAutoLogin=$3 -JeebWorldPort=$2 -JeebServer=127.0.0.1 "-abslog=$W/Saved/Logs/prg$1.log" >/dev/null 2>&1 & }
 waitfor() { for i in $(seq 1 $(( $3 / 3 ))); do grep -q "$2" "Saved/Logs/prg$1.log" 2>/dev/null && return 0; sleep 3; done; return 1; }
-killall_copy() {
-  powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name like 'UnrealEditor%'\" | Where-Object { \$_.CommandLine -like ('*' + '$WW' + '\*') } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" 2>/dev/null
+killall_copy() {   # (only this test's three: other runs in this copy, such as pictures, keep going)
+  powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name like 'UnrealEditor%'\" | Where-Object { \$_.CommandLine -like ('*' + '$WW' + '\*') -and \$_.CommandLine -like '*7831*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" 2>/dev/null
   sleep 3
 }
 for n in S A B; do bash Tools/uqueue.sh run progress-$n >/dev/null; done

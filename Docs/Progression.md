@@ -51,11 +51,23 @@ Vaulted rows are left out. Abilities come from the same functions the hover tips
   never asks for anything new. The card and drops come from `ClientXP` (owner-only, as before).
 - Test: `Tools/progress_net.sh` (server + 2 players, `-ProgressTest` / `-ProgressDo`): the server gives player A enough Mining XP for
   a level, then a burst of several levels; B's machine must log A's celebration (JEEBLVLSEE), A's must log its card and unlocks.
+- Result (2026-12-08): 7 PASS, 0 FAIL. A got all four cards and celebrations; B saw all four on A (Mining 2, Woodcutting 10, Fishing 2
+  held 0.3 s and sent, Mining 29) and the banner on screen over A's head 5 m away; the world news went to both. The test waits until
+  both machines have finished building their world (a celebration sent while a machine is still building is lost to it: harmless in
+  play) and runs with `-NoDeeps` on every machine.
+- Found on the way: a level-check rounding bug in `USkillComponent` (exactly `XPForLevel(L)` XP could still read as L - 1, e.g. Fishing
+  2; the Test kit's "every skill at level N" left some skills one short). The check now uses the same whole-XP threshold.
+
+## Pictures
+
+`Docs/Progression/LevelUpCard.jpg` (the card, the XP drops, the glow), `SkillsScreen.jpg` (K: the board, totals, next goals, the
+Smithing guide), `BannerOverPlayer.jpg` (the banner, shown here over your own knight by the picture run). Picture run:
+`bash Tools/progress_shots.sh`.
 
 ## Tuning (`[Progression]` in Tuning.ini)
 
 LevelUpGap (0.3 s between celebrations per character), LevelFxSeconds (2.2), LevelChimeVolume (0.6), LevelBannerSeconds (4),
-LevelCardSeconds (6), XPDropSeconds (1.8), XPDropMerge (0.5), AnnounceTopLevel (1).
+LevelBannerRange (4000), LevelCardSeconds (6), XPDropSeconds (1.8), XPDropMerge (0.5), AnnounceTopLevel (1), NodeHintRange (450).
 
 ## Not done / later
 

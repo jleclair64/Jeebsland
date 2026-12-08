@@ -180,7 +180,7 @@ void ALevelUpFx::Tick(float Dt)
 		{
 			// a soft glow round him, swelling in and fading out (dim: it lights him, it doesn't hide him)
 			const float A = FMath::Sin(PI * FMath::Clamp(T / 1.6f, 0.f, 1.f));
-			Set(M, LastAt + FVector(0.f, 0.f, HalfH * 0.1f), FVector(R0 * 1.5f / 100.f, R0 * 1.5f / 100.f, H * 1.25f / 100.f) * FMath::Lerp(0.85f, 1.f, A), 0.16f * A, Color);
+			Set(M, LastAt + FVector(0.f, 0.f, HalfH * 0.1f), FVector(R0 * 1.5f / 100.f, R0 * 1.5f / 100.f, H * 1.25f / 100.f) * FMath::Lerp(0.85f, 1.f, A), 0.09f * A, Color);   // (0.16 read as a hard green capsule round him in pictures, 2026-12-08)
 			break;
 		}
 		case M_Ground:

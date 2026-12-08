@@ -204,7 +204,7 @@ void AKnightHUD::DrawLevelBanners(AKnightCharacter* Knight, APlayerController* P
 		const float HalfH = C->GetCapsuleComponent() ? C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f;
 		const FVector Top = C->GetActorLocation() + FVector(0.f, 0.f, HalfH + 55.f + 30.f * FMath::Min(Age, 1.5f));
 		FVector2D SP;
-		if (!PC->ProjectWorldLocationToScreen(Top, SP)) continue;
+		if (!PC->ProjectWorldLocationToScreen(Top, SP) || SP.X < -150.f || SP.X > Canvas->ClipX + 150.f || SP.Y < -100.f || SP.Y > Canvas->ClipY + 100.f) continue;   // (off screen: nothing, and no log)
 		const float Near = FMath::Clamp((TW.LevelBannerRange - D) / (TW.LevelBannerRange * 0.4f), 0.f, 1.f);
 		const float A = FMath::Clamp(Age / 0.25f, 0.f, 1.f) * FMath::Clamp((Life - Age) / 0.8f, 0.f, 1.f) * Near * UnderTitle(SP.Y);
 		if (A <= 0.01f) continue;
@@ -264,7 +264,7 @@ void AKnightHUD::DrawNodeHint(AKnightCharacter* Knight, APlayerController* PC)
 	N->GetActorBounds(true, Origin, Extent);
 	const FVector At(N->GetActorLocation().X, N->GetActorLocation().Y, FMath::Min(Origin.Z + Extent.Z + 30.f, N->GetActorLocation().Z + 220.f));
 	FVector2D SP;
-	if (!PC->ProjectWorldLocationToScreen(At, SP)) return;
+	if (!PC->ProjectWorldLocationToScreen(At, SP) || SP.X < -150.f || SP.X > Canvas->ClipX + 150.f || SP.Y < -100.f || SP.Y > Canvas->ClipY + 100.f) return;
 	const int32 Need = N->LevelNeeded(), Have = Sk->GetLevel(N->GatherSkill());
 	const FString L1 = FString::Printf(TEXT("%s: needs %s %d"), JeebItems::MaterialName(N->GatherItem()), *NameOf(N->GatherSkill()), Need);
 	const FString L2 = FString::Printf(TEXT("you have %d"), Have);
@@ -603,7 +603,7 @@ void AKnightHUD::ProgressShotSequence(AKnightCharacter* Knight)
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBPROG stage %s"), *N);
 	}
-	if (!bProgressShotTaken && ProgressShotStage < NumStages && Now - First - ProgressShotStage * Each > (ProgressShotStage == NumStages - 1 ? 2.2f : Snap) && Canvas)
+	if (!bProgressShotTaken && ProgressShotStage < NumStages && Now - First - ProgressShotStage * Each > (ProgressShotStage == NumStages - 1 ? 2.2f : ProgressShotStage == 0 ? 0.5f : Snap) && Canvas)
 	{
 		bProgressShotTaken = true;
 		const FString F = FString::Printf(TEXT("prog_%s_%d.png"), Names[ProgressShotStage], FMath::RoundToInt(Canvas->ClipY));
