@@ -305,6 +305,8 @@ void AKnightCharacter::ApplyGraphics()
 	GEngine->Exec(W, bLowest ? TEXT("jeeb.Fill.CullScale 0.5") : TEXT("jeeb.Fill.CullScale 1"));
 	// the ferns under the trees draw to 40 m on HIGH, 24 m on LOW (ForestFloor.cpp, 2026-12-07)
 	GEngine->Exec(W, bLowest ? TEXT("jeeb.Floor.Reach 0.6") : TEXT("jeeb.Floor.Reach 1"));
+	// the forest floor's litter is laid to 90 m on HIGH, 55 m on MEDIUM and LOW (ForestFloor.cpp, 2026-12-08)
+	GEngine->Exec(W, bLowest ? TEXT("jeeb.Floor.LitterReach 55") : TEXT("jeeb.Floor.LitterReach 90"));
 	Set(TEXT("r.ScreenPercentage"), FMath::RoundToInt(RenderScale * 100.f));
 	// a light sharpening of the final picture, which takes the softness out of TAA's upscaling (almost free)
 	// LOW (2026-11-28, owner: "a RuneScape-style black sky, no shadows, 50% as much grass, no clouds, and more haze to cover the distant

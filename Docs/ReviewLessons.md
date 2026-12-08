@@ -601,3 +601,6 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - An NPC picture taken 1 s after teleporting 50 km shows the camera still catching up and the far person in T-pose (ticked once a second while far): wait about 4 s.
 - `#if UE_BUILD_SHIPPING return false; #endif` followed by more code is "unreachable code", an error in Shipping (HitBoxes.cpp): use `#else ... #endif`.
 - Run `prop_clean.py` with absolute folders (BuildProps.ps1 does): given relative ones, Blender writes the model but its pictures go elsewhere, and the prop imports with no textures (the first Tusk Crown: tinted grey and orange blotches).
+
+## Forest floor and edges (2026-12-08, agent forest; Docs/Polish/Nature.md "Forest pass")
+- Build.bat called straight from Git Bash with a quoted path containing spaces fails at once ("'C:\Program' is not recognized"): cmd re-splits it. Call it through `powershell -Command "& '...\Build.bat' ..."` as `Tools/kn_build.sh` does, and check the log for `Result:` before going on.

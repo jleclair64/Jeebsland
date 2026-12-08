@@ -84,6 +84,9 @@ namespace JeebLook
 	// 0.5, was 3; bottom 0.8 km, was 1.6), glossy rippled water (Ripple 1, Rough 0.02, no noon glow), grass tint 1.01 0.83 1.0 in
 	// Palette.ini; the rest were within a hair of the old defaults. Its held sun, 0.49, was left out: the clock still moves the sun.)
 	static TAutoConsoleVariable<int32> Shafts(TEXT("jeeb.Look.Shafts"), 1, TEXT("Gentle light shafts round the sun (bloom shafts only, no occlusion pass): 1 on, 0 off"));
+	// (2026-12-08 forest polish) at the golden low sun the whole picture went one sepia: the shade now leans a touch cool (blue-green)
+	// while the sunlit parts keep the warm gain, the warm-light / cool-shade split of a real evening. 0 off (the old look), 1 as set.
+	static TAutoConsoleVariable<float> LowShade(TEXT("jeeb.Look.LowShade"), 1.f, TEXT("Cool shade at the low sun against the warm light (0 off, 1 as set, 2 twice). Live."));
 	// (2026-11-15, owner: "a slider for me to move the sun in the sky"; the LOOK tab's SKY + HAZE group. This machine's view only.)
 	static TAutoConsoleVariable<float> SunPhase(TEXT("jeeb.Sun.Phase"), -1.f, TEXT("Holds the sun at a point of its daily loop: 0 noon (41 degrees up), 0.26 sunset glow (5 up), 0.29 sunset, 0.34 10 degrees down, 0.5 midnight (25 down), 0.71 sunrise; negative: the clock moves it"));
 	// (2026-11-23, owner: a SKY + HAZE slider for the sun's speed, fastest a full day in 60 s.) This machine's view only: the extra time is added locally, so other players keep the normal sun.
@@ -469,7 +472,7 @@ void ADayNight::TickLook(float High)
 			S.bOverride_BloomThreshold = false;
 			S.ColorContrast = FVector4(0.9f, 0.9f, 0.9f, 1.f);
 			S.ColorOffsetShadows = FVector4(0.012f, 0.012f, 0.016f, 0.f);
-			S.bOverride_ColorSaturation = S.bOverride_ColorGainHighlights = S.bOverride_ColorGain = false;
+			S.bOverride_ColorSaturation = S.bOverride_ColorGainHighlights = S.bOverride_ColorGain = S.bOverride_ColorGainShadows = false;
 			S.bOverride_AmbientOcclusionIntensity = S.bOverride_AmbientOcclusionRadius = false;
 			S.AutoExposureBias = 0.35f;
 			S.bOverride_VignetteIntensity = false;
@@ -570,6 +573,10 @@ void ADayNight::TickLook(float High)
 		S.ColorGainHighlights = FVector4(1.f + Wa, 1.f + 0.3f * Wa, 1.f - Wa, 1.f);
 		S.bOverride_ColorGain = true;
 		S.ColorGain = FVector4(1.f - 0.28f * Nt, 1.f - 0.08f * Nt, 1.f + 0.18f * Nt, 1.f);
+		// (jeeb.Look.LowShade) the shade a touch blue-green at the low sun, so the golden light reads against cooler shadow
+		const float LS = FMath::Clamp(LowShade.GetValueOnGameThread(), 0.f, 2.f) * (1.f - High) * (1.f - Night) * (1.f - Storm);
+		S.bOverride_ColorGainShadows = LS > 0.f;
+		S.ColorGainShadows = FVector4(1.f - 0.06f * LS, 1.f - 0.01f * LS, 1.f + 0.08f * LS, 1.f);
 		S.BloomIntensity = Bloom.GetValueOnGameThread();
 		const float Th = BloomThreshold.GetValueOnGameThread();
 		S.bOverride_BloomThreshold = Th >= 0.f;
