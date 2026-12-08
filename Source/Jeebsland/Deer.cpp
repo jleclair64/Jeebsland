@@ -8,6 +8,7 @@
 #include "Stealth.h"
 #include "SkillComponent.h"
 #include "QuestComponent.h"
+#include "Deeds.h"
 #include "Loot.h"
 #include "Inventory.h"
 #include "Terrain.h"
@@ -909,6 +910,7 @@ void ADeer::Die(AActor* From)
 	int32 MeatN = 0, BoneN = 0;
 	if (D.MeatId > 0) { MeatN = JeebFoes::HuntCount(D.DropTable, HuntLv, Rand); Items.Add(FInvSlot(D.MeatId, MeatN)); }
 	if (D.BonesId > 0) { BoneN = JeebFoes::HuntCount(D.DropTable, HuntLv, Rand); Items.Add(FInvSlot(D.BonesId, BoneN)); }
+	UDeedsComponent::NoteLoot(K, D.Key, Items);   // (2026-12-08: the keepsakes, Deeds.h)
 	FString What;
 	const FVector2D Side(-GetActorForwardVector().Y, GetActorForwardVector().X);
 	for (int32 i = 0; i < Items.Num(); ++i)

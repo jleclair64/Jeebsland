@@ -19,6 +19,7 @@
 #include "EnhancedInputComponent.h"
 #include "SkillComponent.h"
 #include "QuestComponent.h"
+#include "Deeds.h"
 #include "FastTravel.h"
 #include "ResourceNode.h"
 #include "EngineUtils.h"
@@ -55,6 +56,7 @@ AKnightCharacter::AKnightCharacter(const FObjectInitializer& ObjectInitializer)
 
 	Skills = CreateDefaultSubobject<USkillComponent>(TEXT("Skills"));
 	Quests = CreateDefaultSubobject<UQuestComponent>(TEXT("Quests"));
+	Deeds = CreateDefaultSubobject<UDeedsComponent>(TEXT("Deeds"));   // (2026-12-08, Deeds.h)
 	Travel = CreateDefaultSubobject<UTravelComponent>(TEXT("Travel"));
 	Rider = CreateDefaultSubobject<URiderComponent>(TEXT("Rider"));   // (2026-11-22: owning a horse, Horse.h)
 

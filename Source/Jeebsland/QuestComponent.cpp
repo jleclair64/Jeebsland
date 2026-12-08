@@ -9,6 +9,7 @@
 #include "ForestRuins.h"
 #include "Terrain.h"
 #include "Horse.h"
+#include "Deeds.h"
 #include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -203,6 +204,9 @@ TArray<FString> UQuestComponent::MakeTalk(const ANpc* Npc)
 	if (!Npc) return Lines;
 	const FName K = Npc->GetPersonKey();
 	auto RewardLine = [](const FQuestDef& Q) { return FString::Printf(TEXT("Quest complete: %s.  You get %s."), *Q.Title, *RewardText(Q)); };
+	// (2026-12-08, Deeds.h) every talk tells the server once that it happened (a deed may ask for a word with this person): a hand-in's Talk
+	// request counts as that; any other answer sends Greet as it returns
+	struct FGreet { UQuestComponent* C; FName K; bool bSent = false; ~FGreet() { if (!bSent && !K.IsNone()) C->Ask(EOp::Greet, K); } } Greet{ this, K };
 
 	// 1. A step of one of your quests happens here: handed in now (the server checks and does it), or a word about what is missing
 	for (int32 Pass = 0; Pass < 2; ++Pass)
@@ -221,6 +225,7 @@ TArray<FString> UQuestComponent::MakeTalk(const ANpc* Npc)
 				if (P->Step + 1 >= Q.Steps.Num()) { Lines.Append(Q.Done); Lines.Add(RewardLine(Q)); }
 				if (Lines.Num() == 0) Lines.Add(TEXT("Thank you."));
 				Ask(EOp::Talk, K);
+				Greet.bSent = true;
 				return Lines;
 			}
 			if (Pass == 1 && !bReady)
@@ -283,8 +288,15 @@ void UQuestComponent::Ask(EOp Op, FName Key)
 
 void UQuestComponent::ServerQuest_Implementation(uint8 Op, FName Key)
 {
-	if (Op > static_cast<uint8>(EOp::Talk)) return;
+	if (Op > static_cast<uint8>(EOp::Greet)) return;
 	const double Now = FPlatformTime::Seconds();
+	if (Op == static_cast<uint8>(EOp::Greet))   // (its own limit, so a greeting never uses up the gap an Accept or Talk right after it needs)
+	{
+		if (Now - LastGreet < 1.0) return;
+		LastGreet = Now;
+		DoQuest(EOp::Greet, Key);
+		return;
+	}
 	if (Now - LastAsk < 0.2) return;   // (a talk takes several clicks; nobody asks faster than this)
 	LastAsk = Now;
 	DoQuest(static_cast<EOp>(Op), Key);
@@ -327,6 +339,11 @@ void UQuestComponent::DoQuest(EOp Op, FName Key)
 	if (!HasAuth() || !Sk) return;
 	if (const AKnightCharacter* K = Cast<AKnightCharacter>(GetOwner())) if (K->GetHealth() <= 0.f) return;   // (the fallen neither accept nor hand in)
 	const FString Who = GetOwner()->GetName();
+	if (Op == EOp::Greet || Op == EOp::Talk)   // (2026-12-08) a word with this person, beside them: the deeds count it (Deeds.h)
+	{
+		if (NearPerson(Key)) UDeedsComponent::Note(GetOwner(), JeebDeeds::EKind::Talk, Key.ToString());
+		if (Op == EOp::Greet) return;
+	}
 	if (Op == EOp::Accept)
 	{
 		const FQuestDef* Q = FindQuest(Key);
@@ -388,6 +405,7 @@ void UQuestComponent::Finish(FQuestProgress& P, const FQuestDef& Q)
 			for (TActorIterator<AHorse> It(GetWorld()); It; ++It) if (It->IsWild() && It->TamedBy.Get() == K && !It->IsDown()) { Tamed = *It; break; }
 			Rc->GrantHorse(Tamed);
 		}
+	UDeedsComponent::NoteLoot(GetOwner(), JeebDeeds::QuestPage, Q.RewardItems);   // (2026-12-08: the keepsakes' quest page, Deeds.h)
 	for (const FInvSlot& I : Q.RewardItems)
 		if (!Sk->AddInvItem(I.Id, I.Count)) Sk->Say(4.f, FColor::Orange, FString::Printf(TEXT("No room for %s: your pack is full."), *JeebItems::ItemName(I.Id)));
 	Sk->Say(6.f, FColor(255, 215, 90), FString::Printf(TEXT("Quest complete: %s!  You get %s."), *Q.Title, *RewardText(Q)));
@@ -405,6 +423,7 @@ void UQuestComponent::ClientQuestDone_Implementation(FName Key)
 void UQuestComponent::OnFoeBeaten(AActor* By, const TCHAR* Foe)
 {
 	if (By && !By->IsA<APawn>()) By = By->GetInstigator() ? (AActor*)By->GetInstigator() : By->GetOwner();   // (an arrow: whoever shot it)
+	UDeedsComponent::Note(By, JeebDeeds::EKind::Kill, Foe);   // (2026-12-08: the deeds count the same kills, Deeds.h)
 	UQuestComponent* C = By ? By->FindComponentByClass<UQuestComponent>() : nullptr;
 	if (!C || !C->HasAuth()) return;
 	for (const FQuestDef& Q : JeebQuests::Quests())

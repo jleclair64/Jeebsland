@@ -17,6 +17,7 @@
 #include "Stealth.h"
 #include "Loot.h"
 #include "QuestComponent.h"
+#include "Deeds.h"
 #include "SkillComponent.h"
 #include "Inventory.h"
 #include "Components/CapsuleComponent.h"
@@ -356,6 +357,7 @@ void AFoeKnight::BanditBeaten(AActor* From)
 	TArray<FInvSlot> Items;
 	int32 Ingots = 0;
 	JeebFoes::RollLoot(D, Rand, Items, Ingots);
+	UDeedsComponent::NoteLoot(K, D.Key, Items);   // (2026-12-08: the keepsakes, Deeds.h)
 	const FVector Floor = GetActorLocation() - FVector(0.f, 0.f, 90.f);
 	if (Ingots > 0)
 		if (ALootDrop* Drop = GetWorld()->SpawnActor<ALootDrop>(Floor, FRotator::ZeroRotator)) Drop->Setup(ELootLook::Item, TArray<FInvSlot>(), Ingots);

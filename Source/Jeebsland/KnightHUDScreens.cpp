@@ -248,7 +248,11 @@ void AKnightHUD::DrawSettingsScreen(AKnightCharacter* Knight)
 #endif
 	else if (SettingsTab == 6)
 	{
-		DrawQuestLog(Knight, PX, PY, PW, PH);   // (KnightHUDQuests.cpp)
+		// (2026-12-08) three pages: the quest journal, the deeds of each region, the keepsakes (KnightHUDDeeds.cpp)
+		if (JournalPage == 1) DrawDeeds(Knight, PX, PY, PW, PH);
+		else if (JournalPage == 2) DrawKeepsakes(Knight, PX, PY, PW, PH);
+		else DrawQuestLog(Knight, PX, PY, PW, PH);   // (KnightHUDQuests.cpp)
+		DrawJournalTabs(PX, PY, PW);
 	}
 	else if (SettingsTab == 7)
 	{

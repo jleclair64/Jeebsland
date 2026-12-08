@@ -5,6 +5,7 @@
 #include "Lore.h"
 #include "JeebSpells.h"
 #include "QuestComponent.h"
+#include "Deeds.h"
 #include "FastTravel.h"
 #include "Horse.h"
 #include "KnightCharacter.h"
@@ -101,6 +102,7 @@ UJeebSave* UJeebSave::Capture(const USkillComponent* Skills, const AActor* Body)
 	S->SpellEquip = Skills->SpellEquip;
 	S->SpellPick = Skills->SpellPick;
 	if (const UQuestComponent* Q = Skills->GetOwner() ? Skills->GetOwner()->FindComponentByClass<UQuestComponent>() : nullptr) Q->Capture(S->QuestKeys, S->QuestSteps, S->QuestCounts, S->QuestDone);
+	if (const UDeedsComponent* Dd = Skills->GetOwner() ? Skills->GetOwner()->FindComponentByClass<UDeedsComponent>() : nullptr) Dd->Capture(S->DeedKeys, S->DeedCounts, S->DeedClaimed, S->KeepSources, S->KeepItems, S->KeepCounts);
 	if (const UTravelComponent* Tr = Skills->GetOwner() ? Skills->GetOwner()->FindComponentByClass<UTravelComponent>() : nullptr) Tr->Capture(S->TownsVisited);
 	if (const URiderComponent* Rc = Skills->GetOwner() ? Skills->GetOwner()->FindComponentByClass<URiderComponent>() : nullptr) Rc->Capture(S->bHasHorse, S->HorseStable);
 	if (Body)
@@ -180,6 +182,7 @@ bool UJeebSave::ApplyTo(USkillComponent* Skills)
 	Skills->LastGambleHour = LastGambleHour;
 	Skills->MailDone = MailDone;
 	if (UQuestComponent* Q = Skills->GetOwner() ? Skills->GetOwner()->FindComponentByClass<UQuestComponent>() : nullptr) Q->Restore(QuestKeys, QuestSteps, QuestCounts, QuestDone);
+	if (UDeedsComponent* Dd = Skills->GetOwner() ? Skills->GetOwner()->FindComponentByClass<UDeedsComponent>() : nullptr) Dd->Restore(DeedKeys, DeedCounts, DeedClaimed, KeepSources, KeepItems, KeepCounts);
 	if (UTravelComponent* Tr = Skills->GetOwner() ? Skills->GetOwner()->FindComponentByClass<UTravelComponent>() : nullptr) Tr->Restore(TownsVisited, TownsVisited.Num() == 0);
 	Skills->SpellLevels = SpellLevels;
 	Skills->SpellLevels.SetNum(FMath::Min(SpellLevels.Num(), JeebSpells::Num()));

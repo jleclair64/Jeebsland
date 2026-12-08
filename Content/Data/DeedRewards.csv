@@ -1,0 +1,18 @@
+Region,Tier,CandleXP,Items,Ingots
+# What finishing every task of a region's tier gives (2026-12-08, Deeds.csv, Docs/Progression.md). One row per region and tier; a missing row gives nothing.
+# CandleXP: a scholar's candle: this much XP in a skill the player picks when claiming (as Attack XP; every other skill gets the same share of its own curve, so a slow skill is not cheated).
+#   Only a skill the player has discovered, and not one already at the top level. Empty or 0: no candle.
+# Items: names as the game writes them (Healing Potion, Fire Arrows, Steel Bar, a ring or amulet's name), each with a count (x2), separated by ";". The claim waits until they all fit in the pack.
+# Ingots: added straight to the purse. The rings and amulets given here are the last rows of Accessories.csv (Shop = no: never sold).
+Oak Hill,Easy,200,Healing Potion x2,50
+Oak Hill,Medium,500,Swiftness Potion x3; Broadhead Arrows x20,100
+Oak Hill,Hard,1100,Oakwarden's Band,200
+Silver Point,Easy,200,Swiftness Potion x2,50
+Silver Point,Medium,500,Radar Potion x2,100
+Silver Point,Hard,1100,Frostpeak Pendant,200
+Steele Creek,Easy,200,Bronze Bar x5,50
+Steele Creek,Medium,500,Steel Bar x5; Fire Arrows x15,100
+Steele Creek,Hard,1100,Forgefire Ring,200
+The Deeps,Easy,200,Healing Potion x2,50
+The Deeps,Medium,500,Vigour Potion x2; Invisibility Potion,100
+The Deeps,Hard,1100,Deepglow Amulet,200

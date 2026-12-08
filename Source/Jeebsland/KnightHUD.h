@@ -243,7 +243,19 @@ private:
 	TWeakObjectPtr<AActor> HintNode; double HintScanAt = 0.0; TWeakObjectPtr<AActor> HintLogged;
 	TMap<TWeakObjectPtr<AActor>, double> BannerLogged;
 	int32 ProgressShotStage = -1; bool bProgressShotTaken = false;
+	// Round 2 (2026-12-08, KnightHUDDeeds.cpp, Docs/Progression.md): "Name (level N)" over players and foes, the journal's DEEDS and KEEPSAKES
+	// tabs, the tier-complete title and the new-keepsake note
+	void DrawNameTags(AKnightCharacter* Knight, APlayerController* PC);
+	void DrawJournalTabs(float PX, float PY, float PW);
+	void DrawDeeds(AKnightCharacter* Knight, float PX, float PY, float PW, float PH);
+	void DrawKeepsakes(AKnightCharacter* Knight, float PX, float PY, float PW, float PH);
+	void DrawDeedTitle(AKnightCharacter* Knight);
+	void DeedsShotSequence(AKnightCharacter* Knight);   // -JeebShot -ShotDeeds (not in Shipping)
+	int32 DeedRegion = 0, DeedTier = 0, DeedSkill = -1, KeepPageIdx = 0;
+	TMap<TWeakObjectPtr<AActor>, FString> TagLogged;
+	int32 DeedsShotStage = -1; bool bDeedsShotTaken = false; bool bShotSelfTag = false;
 public:
+	int32 JournalPage = 0;   // the QUESTS tab's page: 0 the journal, 1 deeds, 2 keepsakes (KnightHUDDeeds.cpp)
 	void OpenSkillGuide(int32 Skill) { GuideSkill = Skill; GuideScroll = 0.f; }
 private:
 	bool DrawPackTabs(AKnightCharacter* Knight, float PX, float PY, bool bSkills);
