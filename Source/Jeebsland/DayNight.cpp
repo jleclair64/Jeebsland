@@ -23,6 +23,9 @@
 #include "JeebTuning.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Canopy.h"
+#include "HAL/PlatformTime.h"
+#include "WorldMap.h"
 
 // The LOW graphics setting's black sky (2026-11-28, owner: "a RuneScape-style black sky"): an opaque black dome round the camera
 // hides the sky atmosphere, sun disc, moon and stars in the view, but the sky light's real-time capture only gathers the sky
@@ -176,6 +179,17 @@ FVector ADayNight::MoonDir = FRotator(30.f, 205.f, 0.f).Vector();   // (15 degre
 float ADayNight::FixedPhase = -1.f;
 float ADayNight::IndoorBias = 0.f;
 float ADayNight::Storm = 0.f;
+float ADayNight::ValleyMist = 0.f;
+
+// (2026-12-08, agent lights; the owner's nature list: "valley morning mist" and "light shafts through the forest canopy at low sun")
+namespace JeebNature
+{
+	static TAutoConsoleVariable<float> CanopyShafts(TEXT("jeeb.Look.CanopyShafts"), 1.f, TEXT("Shafts of sunlight through the forest canopy at the low sun (looking toward the sun from under the trees): 0 none, 1 as set, 2 twice as strong. Live."));
+	static TAutoConsoleVariable<float> ValleyMistHeld(TEXT("jeeb.Mist.Valley"), -1.f, TEXT("Morning mist in the valleys: negative by the clock (it gathers before dawn, is thickest round sunrise and burns off as the sun climbs past about 15 degrees), 0 never, 0..1 held at that much. Live."));
+	static TAutoConsoleVariable<float> MistDensity(TEXT("jeeb.Mist.Density"), 0.12f, TEXT("The valley mist's thickness at its height (the height fog's second layer; the day's haze is about 0.01-0.03). Live."));
+	static TAutoConsoleVariable<float> MistHeight(TEXT("jeeb.Mist.Height"), 4.f, TEXT("Metres over the rivers' surface where the valley mist has its full thickness (thicker below, thinning above). Live."));
+	static TAutoConsoleVariable<float> MistFalloff(TEXT("jeeb.Mist.Falloff"), 1.f, TEXT("How fast the valley mist thins with height (1: to a third every 11 m; the height fog's fall-off units). Live."));
+}
 
 ADayNight::ADayNight()
 {
@@ -428,6 +442,8 @@ void ADayNight::Tick(float DeltaSeconds)
 	}
 
 	TickLook(High);
+	TickCanopyShafts(DeltaSeconds);
+	TickValleyMist(DeltaSeconds);
 	ApplyCloudLook();
 	TickLowClouds(High);
 	TickBlackSky();
@@ -646,6 +662,74 @@ void ADayNight::SetShafts(int32 On)
 	L->bEnableLightShaftOcclusion = false;
 	L->MarkRenderStateDirty();
 	ShaftsNow = On;
+	CanopyShaftSent = -1.f;   // (the canopy shafts are sent again on top)
+}
+
+// Shafts of sunlight through the canopy (2026-12-08, agent lights). The sun's bloom shafts (above) are gentle and see through everything.
+// Under the trees at the low sun they now take the occlusion pass, so the trunks and leaves cut them into beams through the gaps, and
+// they grow stronger: the Skyrim forest look, seen looking toward the sun. Strength: how much canopy is over the camera (JeebCanopy, five
+// spots 8 m apart) times the low sun (from 2 to 22 degrees up), eased over about a second; it is sent to the light only in steps of 0.04.
+// The occlusion pass darkens what the trees hide only a little (to 75% at full strength), so the beams stand out. This machine's
+// view only; jeeb.Look.CanopyShafts (0 none, 2 twice as strong).
+void ADayNight::TickCanopyShafts(float Dt)
+{
+	if (IsNetMode(NM_DedicatedServer) || ShaftsNow != 1) return;
+	ADirectionalLight* SL = Sun.Get();
+	UDirectionalLightComponent* L = SL ? Cast<UDirectionalLightComponent>(SL->GetLightComponent()) : nullptr;
+	if (!L) return;
+	FVector Cam(1.0e9f);
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+		if (PC->PlayerCameraManager) Cam = PC->PlayerCameraManager->GetCameraLocation();
+	float Cover = 0.f;
+	if (Cam.X < 1.0e8f)
+	{
+		static const FVector2D Off[5] = { {0.f, 0.f}, {800.f, 0.f}, {-800.f, 0.f}, {0.f, 800.f}, {0.f, -800.f} };
+		for (const FVector2D& O : Off) Cover += JeebCanopy::Cover(Cam.X + O.X, Cam.Y + O.Y) / 5.f;
+	}
+	const float LowSun = FMath::SmoothStep(1.f, 5.f, SunElevation) * (1.f - FMath::SmoothStep(16.f, 26.f, SunElevation));
+	const float Want = FMath::Clamp(JeebNature::CanopyShafts.GetValueOnGameThread(), 0.f, 2.f) * FMath::SmoothStep(0.15f, 0.55f, Cover) * LowSun
+		* (1.f - Storm) * (1.f - ACaves::CameraInside) * (JeebLook::Old() ? 0.f : 1.f);
+	CanopyShaftNow = FMath::FInterpTo(CanopyShaftNow, Want, Dt, 3.f);
+	const float Q = FMath::RoundToFloat(CanopyShaftNow * 25.f) / 25.f;
+	if (Q == CanopyShaftSent) return;
+	CanopyShaftSent = Q;
+	// (round 2: at 0.5 bloom and no darkening the beams barely showed against the bright sky through the crowns; now stronger, and the
+	// occlusion pass darkens what the trees hide a little, 25% at full strength, so the beams stand out from the shade between them)
+	L->bEnableLightShaftOcclusion = Q > 0.f;
+	L->OcclusionMaskDarkness = FMath::Lerp(1.f, 0.75f, FMath::Min(Q, 1.f));
+	L->BloomScale = FMath::Lerp(0.12f, 1.1f, FMath::Min(Q, 1.f)) * FMath::Max(1.f, Q);
+	L->BloomThreshold = FMath::Lerp(0.35f, 0.08f, FMath::Min(Q, 1.f));
+	L->BloomMaxBrightness = FMath::Lerp(4.f, 12.f, FMath::Min(Q, 1.f));
+	L->MarkRenderStateDirty();
+	UE_LOG(LogTemp, Log, TEXT("JEEBSHAFT canopy shafts %.2f (canopy over the camera %.2f, sun %.1f degrees up)"), Q, Cover, SunElevation);
+}
+
+// The morning mist in the valleys (2026-12-08, agent lights). The height fog's second layer (the first is the day's haze): thick at
+// jeeb.Mist.Height over the rivers, thinning fast above, so it lies in the river valleys and low ground while the hills and the mountain
+// stand clear over it. By the clock (the same sun every player sees): it gathers before dawn, is thickest from sunrise until the sun is
+// about 7 degrees up and burns off by about 17 degrees, only in the morning (after midnight); none in the mountain's storm or white fog,
+// or in a cave. Sent to the fog only when it changes by a step (0.002). jeeb.Mist.* (Valley, Density, Height, Falloff).
+void ADayNight::TickValleyMist(float Dt)
+{
+	if (IsNetMode(NM_DedicatedServer)) return;
+	UExponentialHeightFogComponent* FC = Fog.IsValid() ? Fog->GetComponent() : nullptr;
+	if (!FC) return;
+	const float Held = JeebNature::ValleyMistHeld.GetValueOnGameThread();
+	float M = Held >= 0.f ? FMath::Clamp(Held, 0.f, 1.f)
+		: (Phase > 0.5f ? FMath::SmoothStep(-6.5f, -1.5f, SunElevation) * (1.f - FMath::SmoothStep(7.f, 17.f, SunElevation)) : 0.f);
+	M *= (1.f - Storm) * (1.f - WhiteNow) * (1.f - ACaves::CameraInside) * (JeebLook::Old() ? 0.f : 1.f);
+	ValleyMist = M;
+	const float D = FMath::RoundToFloat(M * FMath::Max(0.f, JeebNature::MistDensity.GetValueOnGameThread()) * 500.f) / 500.f;
+	const float Fall = FMath::Max(0.001f, JeebNature::MistFalloff.GetValueOnGameThread());
+	const float Off = JeebWorld::RiverLevel + 100.f * JeebNature::MistHeight.GetValueOnGameThread() - FC->GetComponentLocation().Z;
+	if (D == ValleyMistSent && FC->SecondFogData.FogHeightFalloff == Fall && FMath::IsNearlyEqual(FC->SecondFogData.FogHeightOffset, Off, 1.f)) return;
+	ValleyMistSent = D;
+	FC->SecondFogData.FogDensity = D;
+	FC->SecondFogData.FogHeightFalloff = Fall;
+	FC->SecondFogData.FogHeightOffset = Off;
+	FC->MarkRenderStateDirty();
+	static double MistLogAt = 0.0;
+	if (FPlatformTime::Seconds() - MistLogAt > 5.0) { MistLogAt = FPlatformTime::Seconds(); UE_LOG(LogTemp, Log, TEXT("JEEBMIST valley mist %.2f (density %.3f, %.0f m over the rivers; sun %.1f degrees, phase %.2f)"), M, D, JeebNature::MistHeight.GetValueOnGameThread(), SunElevation, Phase); }
 }
 
 // The clouds drift slowly overhead, and the weather changes every few minutes: sometimes a clear sky, sometimes about

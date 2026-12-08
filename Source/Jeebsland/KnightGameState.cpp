@@ -112,6 +112,8 @@
 #include "FoeData.h"
 #include "Bushes.h"
 #include "ForestFloor.h"
+#include "Waterfalls.h"
+#include "AmbientBirds.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -366,6 +368,8 @@ void AKnightGameState::BuildWorld()
 	if (!bServerOnly) World->SpawnActor<AForestFloor>(FVector::ZeroVector, FRotator::ZeroRotator);   // ferns in beds under the trees' canopies (ForestFloor.h; visual only, clients; after everything solid they keep off)
 	if (!bServerOnly) World->SpawnActor<AFireflies>(FVector::ZeroVector, FRotator::ZeroRotator);   // swarms that drift in and out
 	if (!bServerOnly) World->SpawnActor<AFrogs>(FVector::ZeroVector, FRotator::ZeroRotator);   // little green frogs on river banks and lily pads (Frogs.h; after the bushes, whose lily pads they sit on; clients)
+	if (!bServerOnly) World->SpawnActor<AWaterfalls>(FVector::ZeroVector, FRotator::ZeroRotator);   // the waterfalls where a river comes out from under high ground (Waterfalls.h; visual only, clients)
+	if (!bServerOnly) World->SpawnActor<AAmbientBirds>(FVector::ZeroVector, FRotator::ZeroRotator);   // small flocks of birds wheeling over the woods and meadows by day (AmbientBirds.h; visual only, clients)
 
 	// Three cats that roam near the town: an orange tabby, a black cat and a grey-and-white one
 	{

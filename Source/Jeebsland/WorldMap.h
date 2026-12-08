@@ -431,6 +431,29 @@ namespace JeebWorld
 			if (r != B && N[r].Dr < 1.0e8f) OutStill = FMath::Max(OutStill, 1.f - Smooth01(0.f, 3500.f, (N[r].Dr - N[r].Half) - FMath::Max(0.f, N[B].Dr - N[B].Half)));
 		return N[B].Flow;
 	}
+	// (2026-12-08, agent lights; the owner's nature list: "rapids and foam where the water runs fast") How much white water a spot of river
+	// carries, 0..1 (the river sheets carry 1 - this in their vertex alpha; M_Water runs faster, ripples harder and breaks white there). The
+	// rivers lie level (RiverLevel), so the water runs fastest where the channel squeezes in: the narrowest stretch of each narrow reach (the
+	// Halfs wave, so never by the towns, the fork or the bridge, where the width is kept even) and the main river's first 100 m below its
+	// spring in the mountains. Only out in the channel: fading out from half way to the bank, gone 20% of the half width short of it plus the metre to the waterline, so no pale line along the bank (the
+	// owner took the shore foam out); none on still water (Still: FlowAt's) or in the split's quiet side channel. -NoRapids: none.
+	inline float RapidAt(float X, float Y, float Still)
+	{
+#if !UE_BUILD_SHIPPING
+		static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("NoRapids"));
+		if (bOff) return 0.f;
+#endif
+		const FWaterNear* N = NearWater(X, Y);
+		int32 B = 0;
+		for (int32 r = 1; r < MaxRivers; ++r) if (N[r].Dr - N[r].Half < N[B].Dr - N[B].Half) B = r;
+		if (B > 2 || N[B].Dr >= 1.0e8f || Rivers().Num() <= B) return 0.f;
+		const FRiver& Rv = Rivers()[B];
+		const float Narrow = 1.f - N[B].Half / FMath::Max(Rv.HalfWidth, 1.f);   // (0.22 at the narrowest)
+		float R = Smooth01(0.11f, 0.19f, Narrow);
+		if (B == 0 && Rv.Pts.Num() > 0) R = FMath::Max(R, Smooth01(16000.f, 7000.f, FVector2D::Distance(FVector2D(X, Y), Rv.Pts[0])));
+		R *= 1.f - Smooth01(0.5f, 0.8f, N[B].Dr / FMath::Max(N[B].Half, 1.f));
+		return FMath::Clamp(R * (1.f - Still), 0.f, 1.f);
+	}
 	// The wooded islands (0 .. 1: none in the water or within 9 m of it, all of it 14 m from it): the lake's, and the long one between the
 	// main river and the split north of Oak Hill (the land the split's loop closes round)
 	inline bool InSplitLoop(float X, float Y)

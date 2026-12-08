@@ -1,4 +1,4 @@
-# Builds M_Water (2026-11-13), the material on every water sheet: the sea and the rivers (WorldTerrain.cpp), the original
+# Builds M_Water (2026-11-13) and M_Waterfall (2026-12-08, the waterfalls: build_waterfall), the material on every water sheet: the sea and the rivers (WorldTerrain.cpp), the original
 # square's pond (Pond.cpp), the castle's moat (Castle.cpp) and MoveLab's pond, all set through JeebWater.h. Pictures:
 # Tools/water_textures.py (T_WaterN, T_WaterFoam). Run by Tools\BuildWater.ps1 in a windowless editor (editor closed).
 #
@@ -42,6 +42,10 @@ FOAM_COLOR = palette.rgb("WaterFoam")   # greyish, not white
 GLOW = (0.0, 0.0, 0.0)  # a faint even slate light of the water's own (emissive, so no tree-shadow stripes); the game sets it by
                         # the sun's height (jeeb.Water.Glow / GlowDusk in WaterLook.cpp) so the low-sun water is dim slate, not black
 FLOW_PERIOD = 3.0      # seconds per flow-map cycle
+RAPID_SPEED = 2.6      # (2026-12-08) the flow in the heart of a rapid, times the calm river's
+RAPID_RIPPLE = 2.2     # its ripples, times the calm river's
+RAPID_FOAM = 1.0       # how much of a rapid breaks white (jeeb.Water.RapidFoam)
+RAPID_COLOR = (0.74, 0.79, 0.82)   # white water: a clean light grey (sunlit, it reads white; never paper white)
 
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 lib = unreal.MaterialEditingLibrary
@@ -188,7 +192,11 @@ def build(normal_tex, foam_tex):
     # Flow (rivers): the direction from the vertex colour, nothing on still water (white)
     still = g.mask(vc, False, False, True)
     flow = g.muln(g.add(g.mul(g.mask(vc, True, True), 2.0), -1.0), g.one(unreal.MaterialExpressionOneMinus, still))
-    flow = g.muln(flow, g.scalar("FlowSpeed", FLOW_SPEED))
+    # (2026-12-08, agent lights: rapids) white water where the river runs fast: the sheet's vertex alpha is 1 - how much (WorldMap.h RapidAt:
+    # the narrowest reaches and the main river's first stretch, out in the channel only, never by the bank or on still water). There the
+    # water runs faster, ripples harder and breaks into drifting white foam
+    rapid = g.node(unreal.MaterialExpressionOneMinus); g.link(vc, rapid, "", "A")   # (the vertex colour's main output is RGB only: alpha is its A pin)
+    flow = g.muln(flow, g.muln(g.scalar("FlowSpeed", FLOW_SPEED), g.add(g.mul(rapid, RAPID_SPEED - 1.0), 1.0)))
     cyc = g.mul(t, 1.0 / FLOW_PERIOD)
     ph0 = g.one(unreal.MaterialExpressionFrac, cyc)
     ph1 = g.one(unreal.MaterialExpressionFrac, g.add(cyc, 0.5))
@@ -211,6 +219,7 @@ def build(normal_tex, foam_tex):
     slope = g.addn(g.addn(g.mul(g.mask(na, True, True), 0.42), g.mul(g.mask(nb, True, True), 0.30)), g.mul(g.mask(swell, True, True), 0.45))
     calm = g.lerpc(1.0, 0.30, far)   # far away the ripples calm (no shimmer)
     slope = g.muln(g.muln(slope, calm), g.scalar("Ripple", RIPPLE))
+    slope = g.muln(slope, g.add(g.mul(rapid, RAPID_RIPPLE - 1.0), 1.0))   # (choppier in the rapids)
     normal = g.one(unreal.MaterialExpressionNormalize, g.append(slope, g.c(1.0)))
     g.out(normal, unreal.MaterialProperty.MP_NORMAL)
 
@@ -236,8 +245,26 @@ def build(normal_tex, foam_tex):
     foam = g.muln(foam, shore)   # exactly none away from the shore: even 0.05 of foam shows in Single Layer Water as pale
                                  # hard-edged patches in the shape of the blob texture's gaps
     foam = g.muln(g.muln(foam, g.scalar("Foam", FOAM)), g.lerpc(1.0, 0.35, far))
+    # The rapids' white water (2026-12-08): the foam picture at two sizes (3.1 m and 1.3 m, the smaller turned like the ripples), both
+    # carried downstream by the flow map's own offsets (so it drifts with the current and never visibly resets), summed and cut into
+    # patches; how much of the surface breaks white grows with the rapid share. Exactly none where the share is 0 (multiplied by it),
+    # so no pale haze over the calm reaches (see the shore foam's note above)
+    def white(off, offr):
+        a = g.mask(g.tex(foam_tex, g.addn(g.mul(g.subn(xy, off), 1.0 / 310.0), g.muln(t, g.c2(0.004, -0.003)))), True, False)
+        b = g.mask(g.tex(foam_tex, g.addn(g.mul(g.subn(yx, offr), 1.0 / 130.0), g.muln(t, g.c2(-0.006, 0.005)))), True, False)
+        return g.addn(g.mul(a, 0.55), g.mul(b, 0.45))
+    wn = g.lerp(white(off0, off0r), white(off1, off1r), blend)
+    cover = g.sat(g.muln(rapid, g.scalar("RapidFoam", RAPID_FOAM)))
+    cut = g.add(g.mul(cover, -0.62), 0.92)   # (the noise level above which it is white: 0.92 at the edge of a rapid, 0.30 at its heart)
+    rfoam = g.muln(g.sat(g.mul(g.subn(wn, cut), 3.5)), cover)
+    rfoam = g.muln(rfoam, g.lerpc(1.0, 0.6, far))
+    both = g.node(unreal.MaterialExpressionMax); g.link(foam, both, "A"); g.link(rfoam, both, "B")
+    shore_part = foam
+    foam = both
     g.out(foam, unreal.MaterialProperty.MP_OPACITY)   # (in Single Layer Water, opacity is how much of the surface is foam)
-    g.out(g.vector("FoamColor", FOAM_COLOR), unreal.MaterialProperty.MP_BASE_COLOR)
+    # the shore foam's grey, the white water a cleaner white-grey (each where it is the larger)
+    pick = g.sat(g.mul(g.subn(rfoam, shore_part), 8.0))
+    g.out(g.lerp(g.vector("FoamColor", FOAM_COLOR), g.vector("RapidColor", RAPID_COLOR), pick), unreal.MaterialProperty.MP_BASE_COLOR)
     g.out(g.muln(g.vector("Glow", GLOW), g.one(unreal.MaterialExpressionOneMinus, foam)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
     # The water's body: what it does to light by depth
@@ -258,7 +285,60 @@ def build(normal_tex, foam_tex):
     unreal.log("WATERDIAG built M_Water")
 
 
+def build_waterfall(foam_tex):
+    """M_Waterfall (2026-12-08, agent lights): the falling water of the waterfalls (Waterfalls.cpp) and the white water where each lands.
+    Unlit and see-through: its colour is the light of the hour (the game sets Light, ADayNight::TrailLight, and Bright), so it never goes
+    dark in the cliff's shadow or glows at night. The mesh's UVs are metres: U across, V down the fall (or out from the foot, on the pool).
+    The foam picture runs down it in long streaks at two sizes and speeds (the water speeds up as it falls), cut into white sheets with
+    darker, thinner water between. Vertex colour: R fades the sides, G the top and bottom, B is the speed (1 on the fall, about 0.15 on
+    the pool), A the overall share. Each pixel moves by Time with no motion vector, so it has Pixel Animation (Docs/ReviewLessons.md:
+    water ghosts), and it fades where it meets the rock and the river (depth fade) so no hard line shows."""
+    mat = fresh_material("M_Waterfall")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("two_sided", True)
+    mat.set_editor_property("has_pixel_animation", True)
+    # (no Output Velocity: a translucent material that writes velocity writes depth too, and then cannot read the depth its soft
+    # depth fade needs; the soft edge against the rock and the river matters more. The 120 fps film decides whether it smears)
+    g = Graph(mat)
+    uv = g.node(unreal.MaterialExpressionTextureCoordinate)
+    u = g.mask(uv, True, False)
+    v = g.mask(uv, False, True)
+    t = g.node(unreal.MaterialExpressionTime)
+    vc = g.node(unreal.MaterialExpressionVertexColor)
+    speed = g.muln(g.mask(vc, False, False, True), g.scalar("Speed", 1.0))
+    def streak(across, down, rate):
+        # (U / across, (V - t * rate * speed) / down): long streaks down the fall
+        su = g.mul(u, 1.0 / across)
+        sv = g.mul(g.subn(v, g.muln(g.mul(t, rate), speed)), 1.0 / down)
+        return g.mask(g.tex(foam_tex, g.append(su, sv)), True, False)
+    a = streak(1.6, 7.0, 2.4)
+    b = streak(0.7, 3.2, 3.6)
+    n = g.addn(g.mul(a, 0.6), g.mul(b, 0.4))
+    white = g.sat(g.mul(g.add(n, -0.30), 2.2))   # 0 in the thin water between the sheets, 1 in the white
+    edge = g.muln(g.mask(vc, True, False), g.mask(vc, False, True))
+    va = g.node(unreal.MaterialExpressionMultiply, const_b=1.0); g.link(vc, va, "A", "A")   # (alpha: the A pin)
+    share = g.muln(g.muln(edge, va), g.scalar("Opacity", 0.9))
+    op = g.muln(g.lerpc(0.35, 1.0, white), share)
+    try:
+        fade = g.node(unreal.MaterialExpressionDepthFade, fade_distance_default=60.0)
+        g.link(op, fade, "Opacity")
+        # (60 cm on the fall, where it meets the rock and the river; 2 cm on the white water disc, which lies 3 cm over the water)
+        g.link(g.lerpc(2.0, 60.0, g.sat(g.mul(g.add(g.mask(vc, False, False, True), -0.3), 3.0))), fade, "FadeDistance")
+        op = fade
+    except Exception as e:
+        unreal.log("WATERDIAG waterfall depth fade skipped: " + str(e))
+    g.out(g.sat(op), unreal.MaterialProperty.MP_OPACITY)
+    col = g.lerp(g.vector("Water", (0.30, 0.38, 0.42)), g.vector("White", (0.86, 0.90, 0.93)), white)
+    col = g.muln(g.muln(col, g.vector("Light", (1.0, 1.0, 1.0))), g.scalar("Bright", 1.0))
+    g.out(col, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    lib.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset("/Game/M_Waterfall")
+    unreal.log("WATERDIAG built M_Waterfall")
+
+
 normal_tex = import_texture(water_textures.water_normal(), "T_WaterN", normal=True)
 foam_tex = import_texture(water_textures.water_foam(), "T_WaterFoam")
 build(normal_tex, foam_tex)
+build_waterfall(foam_tex)
 unreal.log("WATERDIAG water material built")
