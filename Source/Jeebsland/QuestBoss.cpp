@@ -39,6 +39,7 @@ void JeebQBossTestTick(AQuestBoss* B, float Dt);
 #endif
 
 static TAutoConsoleVariable<int32> CVarQBoss(TEXT("jeeb.QBoss"), 1, TEXT("The quest bosses of The Deeps (QuestBoss.h): 1 on, 0 left out. Server, read when the world is built."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarQKingGait(TEXT("jeeb.QBoss.KingGait"), 1.f, TEXT("Grubnik's walk: x the walk clip's rate for his speed (feet planted on the floor; measured with -PeopleLog JEEBNPCSLIP GoblinKing)"));
 static TAutoConsoleVariable<float> CVarQTell(TEXT("jeeb.QBoss.TellBright"), 1.1f, TEXT("The quest bosses' floor tells: brightness (M_BossFx Bright; unlit)."));
 
 namespace
@@ -754,6 +755,7 @@ void AQuestBoss::TickMind(float Dt)
 			const FVector2D Me(GetActorLocation());
 			if (TestLoop == 50) { const FVector2D Side = Dir(HomeYaw + 90.f); Step(ArenaC + (FMath::Fmod(float(ServerNow()), 12.f) < 6.f ? 1.f : -1.f) * Side * (ArenaR * 0.6f), Walk, 30.f, Dt); return; }
 			Speed = 0.f;
+			if (TestLoop == 99) return;   // (stand still at home)
 			if (St < 1.8f) return;
 			const FVector2D Ahead = InRoom(Me + Fwd2() * 450.f, 250.f);
 			if (TestLoop == 51) { Hp->Cur = 0; Beaten(nullptr); return; }
@@ -1020,7 +1022,7 @@ void AQuestBoss::BuildWarden()
 	if (Body)
 	{
 		if (UMaterialInterface* G = GhostMat())
-			for (int32 i = 0; i < Body->GetNumMaterials(); ++i) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(G, this); Ghost(D, FLinearColor(0.5f, 0.82f, 1.f), 1.4f, 0.55f, 60.f); Body->SetMaterial(i, D); BodyMats.Add(D); }
+			for (int32 i = 0; i < Body->GetNumMaterials(); ++i) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(G, this); Ghost(D, FLinearColor(0.5f, 0.82f, 1.f), 1.4f, 0.55f, 85.f); Body->SetMaterial(i, D); BodyMats.Add(D); }
 		Body->SetCastShadow(false);   // (a spirit casts none)
 		const FName Hand = FindBone(Body->GetSkeletalMeshAsset(), { TEXT("LeftHand"), TEXT("hand_l"), TEXT("mixamorig:LeftHand") });
 		Held = AttachTo(Mesh(TEXT("/Game/TownDecor/SM_LanternOil.SM_LanternOil")), Hand.IsNone() ? nullptr : *Hand.ToString(), FTransform(FRotator::ZeroRotator, FVector(0.f, 0.f, -8.f), FVector(0.8f)));
@@ -1058,7 +1060,7 @@ void AQuestBoss::BuildConstruct()
 		PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		PM->SetCastShadow(true);
 		PM->SetLightingChannels(true, true, false);
-		if (Crys) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Crys, this); D->SetVectorParameterValue(TEXT("Tint"), C); D->SetVectorParameterValue(TEXT("Color"), C); D->SetScalarParameterValue(TEXT("Glow"), 2.2f); PM->SetMaterial(0, D); ShardMats.Add(D); }
+		if (Crys) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Crys, this); D->SetVectorParameterValue(TEXT("Tint"), C); D->SetVectorParameterValue(TEXT("Color"), C); D->SetScalarParameterValue(TEXT("Glow"), 0.8f); PM->SetMaterial(0, D); ShardMats.Add(D); }
 		FShardRest S; S.Rest = At; S.Rot = FRotationMatrix::MakeFromZ(Up.GetSafeNormal()).Rotator(); S.Phase0 = R.FRandRange(0.f, 2.f * PI); S.Group = Group;
 		S.Fall = FVector(R.FRandRange(-160.f, 160.f), R.FRandRange(-160.f, 160.f), 0.f);
 		PM->SetRelativeLocationAndRotation(At, S.Rot);
@@ -1374,7 +1376,7 @@ void AQuestBoss::TickBody(float Dt, EQBState S, EQBMove M, float St)
 		if (S == EQBState::Phase) Want = 0.55f + 0.45f * FMath::Abs(FMath::Sin(St * 9.f));
 		if (S == EQBState::Wake) Want = 0.3f + 0.7f * FMath::Clamp(St / 1.5f, 0.f, 1.f);
 		FadeShown = (S == EQBState::Wind && M == EQBMove::Blink) || S == EQBState::Dead ? Want : FMath::FInterpTo(FadeShown, Want, Dt, 8.f);
-		for (UMaterialInstanceDynamic* D : BodyMats) if (D) { D->SetScalarParameterValue(TEXT("Opacity"), 0.55f * FadeShown); D->SetScalarParameterValue(TEXT("Bright"), 1.4f + 2.5f * Fl + (S == EQBState::Wind && M == EQBMove::Toll ? 1.2f * U : 0.f)); }
+		for (UMaterialInstanceDynamic* D : BodyMats) if (D) { D->SetScalarParameterValue(TEXT("SkirtZ"), Body->GetComponentLocation().Z - Hover()); D->SetScalarParameterValue(TEXT("Opacity"), 0.55f * FadeShown); D->SetScalarParameterValue(TEXT("Bright"), 1.4f + 2.5f * Fl + (S == EQBState::Wind && M == EQBMove::Toll ? 1.2f * U : 0.f)); }
 		if (Body) Body->SetVisibility(FadeShown > 0.02f, true);
 		if (Glow) { Glow->SetIntensity(240.f * FadeShown * (S == EQBState::Wind && M == EQBMove::Toll ? 1.f + 2.f * U : 1.f) * (S == EQBState::Act && M == EQBMove::Toll ? FMath::Max(1.f, 3.f - St * 3.f) : 1.f)); }
 		// he bobs; leans back and rises as he draws breath for the wail, then lunges
@@ -1435,7 +1437,7 @@ void AQuestBoss::TickBody(float Dt, EQBState S, EQBMove M, float St)
 			}
 			Shards[i]->SetRelativeLocationAndRotation(P, Ro);
 		}
-		for (UMaterialInstanceDynamic* D : ShardMats) if (D) D->SetScalarParameterValue(TEXT("Glow"), (bDead ? FMath::Max(0.2f, 2.2f - St) : 2.2f) * (1.f + 1.5f * Fl) * (S == EQBState::Sleep ? 0.4f : 1.f));
+		for (UMaterialInstanceDynamic* D : ShardMats) if (D) D->SetScalarParameterValue(TEXT("Glow"), (bDead ? FMath::Max(0.1f, 0.8f - 0.3f * St) : 0.8f) * (1.f + 1.5f * Fl) * (S == EQBState::Sleep ? 0.4f : 1.f));
 		if (Heart)
 		{
 			const bool bRed = S == EQBState::Vent;
@@ -1470,7 +1472,7 @@ void AQuestBoss::TickBody(float Dt, EQBState S, EQBMove M, float St)
 			if (bCrouch) A->Drive(3, 0.f, 0.f);
 			else if (!bMove) A->Drive(0, 1.f, 0.f);
 			else if (Speed > 650.f) A->Drive(4, Rate = FMath::Clamp(Speed / (195.8f * Sc), 0.8f, 4.5f), 0.f);
-			else A->Drive(1, Rate = FMath::Clamp(Speed / WalkClip, 0.5f, 3.f), 0.f);
+			else A->Drive(1, Rate = FMath::Clamp(Speed / WalkClip * CVarQKingGait.GetValueOnGameThread(), 0.4f, 3.f), 0.f);
 			const bool bTalk = (S == EQBState::Wind && M == EQBMove::Bombs) || S == EQBState::Wake || S == EQBState::Phase || S == EQBState::Stunned;
 			A->DriveAct(bTalk && Clips.IsValidIndex(2) ? Clips[2] : nullptr, Clips.IsValidIndex(2) && Clips[2] ? FMath::Fmod(St * 1.3f, Clips[2]->GetPlayLength()) : 0.f, bTalk ? 1.f : 0.f);
 #if !UE_BUILD_SHIPPING
@@ -1590,7 +1592,9 @@ void AQuestBoss::TickEffects(float Dt, EQBState S, EQBMove M, float St)
 			else
 			{
 				const float U = FMath::Clamp(St / 0.35f, 0.f, 1.f);
-				ShowFx(Ball, FTransform(FRotator::ZeroRotator, To, FVector(FMath::Lerp(0.6f, T.BombRadius / 50.f, Ease(U)))), A, 5.f, 0.8f * (1.f - U));
+				// (a quick low burst, warm and see-through: the first pictures showed solid yellow domes)
+				const float Rr = FMath::Lerp(0.6f, T.BombRadius / 50.f, Ease(U));
+				ShowFx(Ball, FTransform(FRotator::ZeroRotator, To, FVector(Rr, Rr, Rr * 0.45f)), FLinearColor(1.f, 0.42f, 0.1f), 2.6f, 0.45f * FMath::Square(1.f - U));
 			}
 		}
 	}

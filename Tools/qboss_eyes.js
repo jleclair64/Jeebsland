@@ -22,3 +22,16 @@ while ((m = re.exec(s))) {
   n++;
 }
 if (!n) { console.error('qboss_eyes: no JEEBQBOSS spawned lines'); process.exit(1); }
+// the Tusk Crown on the Lair's floor, close up from four sides facing the room (CROWN_A..D): its model checked in the game's light
+{
+  const c = s.match(/find prop SM_TuskCrown at (-?\d+),(-?\d+),(-?\d+)/), g = s.match(/JEEBQBOSS spawned .*? \(Goblin\) in the \w+ at (-?\d+) (-?\d+) (-?\d+)/);
+  if (c && g) {
+    const P = [+c[1], +c[2]], Z = +c[3], M = [+g[1], +g[2]];
+    const base = Math.atan2(M[1] - P[1], M[0] - P[0]);
+    ['A', 'B', 'C', 'D'].forEach((k, i) => {
+      const a = base + (i - 1.5) * 0.6, E = [P[0] + 110 * Math.cos(a), P[1] + 110 * Math.sin(a)];
+      const yaw = Math.atan2(P[1] - E[1], P[0] - E[0]) * 180 / Math.PI;
+      console.log(`CROWN_${k}="${Math.round(E[0])}_${Math.round(E[1])}_A${Math.round(Z + (i % 2 ? 55 : 95))}_${yaw.toFixed(1)}_${i % 2 ? -18 : -38}_0"`);
+    });
+  }
+}

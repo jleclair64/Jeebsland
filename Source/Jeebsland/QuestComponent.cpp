@@ -314,8 +314,10 @@ bool UQuestComponent::RewardFits(const FQuestDef& Q) const
 	const USkillComponent* Sk = Skills();
 	if (!Sk) return false;
 	if (Q.RewardItems.Num() == 0) return true;
-	// (each item checked alone; a reward of several different items rarely meets an almost full pack)
-	for (const FInvSlot& I : Q.RewardItems) if (!Sk->CanAdd(I.Id, I.Count)) return false;
+	// (2026-12-07: all of them together, put into a copy of the pack: an amulet and two potions need two free slots, not one each in turn;
+	// checked alone, the amulet took the last slot and the potions were lost)
+	TArray<FInvSlot> Try = Sk->Slots;
+	for (const FInvSlot& I : Q.RewardItems) if (USkillComponent::PutIntoArr(Try, I.Id, I.Count) > 0) return false;
 	return true;
 }
 

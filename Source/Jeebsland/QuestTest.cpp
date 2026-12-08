@@ -18,6 +18,7 @@
 #include "Terrain.h"
 #include "OakHill.h"
 #include "QuestBoss.h"
+#include "DeepCaves.h"
 #include "Goblins.h"
 #include "HealthComponent.h"
 #include "EngineUtils.h"
@@ -256,6 +257,9 @@ struct FQuestRunDriver
 		const FQuestProgress* P = C->Find(Q->Key);
 		if (Stage == 0)
 		{
+			// (a test character may come back with this quest from an earlier run: start it fresh)
+			if (C->Quests.RemoveAll([&](const FQuestProgress& Pr) { return Pr.Key == Q->Key; }) > 0) Log(FString::Printf(TEXT("%s: dropped this character's earlier progress"), *Q->Key.ToString()));
+			StepAt = Clock;
 			// raise skills to the quest's needs (other quests it needs are played first by the list's order)
 			for (const FNeed& N : Q->Needs)
 				if (N.Quest.IsNone() && Sk->GetLevel(N.Skill) < N.Level) Sk->AddXP(N.Skill, USkillComponent::XPForLevel(N.Skill, N.Level) - Sk->GetXPTotal(N.Skill) + 1);
@@ -310,7 +314,11 @@ struct FQuestRunDriver
 			{
 				// (stand 1.5 m short of it, looking at it: the picture shows what lies there)
 				// (first a few metres short of it, outside its radius, for the picture; then onto it)
-				const FVector Off = FVector(1.f, 0.4f, 0.f).GetSafeNormal() * (S.Radius + 150.f);
+				// (toward the room's middle, so the spot to look from is in the room and not in its rock)
+				FVector Off = FVector(1.f, 0.4f, 0.f).GetSafeNormal() * (S.Radius + 150.f);
+				FString Room, Kind; S.Deep.Split(TEXT(":"), &Room, &Kind);
+				for (const JeebDeep::FRoom& R : JeebDeep::Rooms())
+					if (bDeep && Room.Equals(JeebDeep::RoomName(R.Kind), ESearchCase::IgnoreCase)) { const FVector2D D = FVector2D(R.C) - FVector2D(At); Off = FVector(D.GetSafeNormal() * FMath::Min(S.Radius + 150.f, D.Size() * 0.8f), 0.f); }
 				K->TeleportTo(At + Off + FVector(0.f, 0.f, 110.f), K->GetActorRotation(), false, true);
 				Face(K, At);
 				Log(FString::Printf(TEXT("%s step %d: looking at %.0f %.0f %.0f%s"), *Q->Key.ToString(), P->Step, At.X, At.Y, At.Z, bDeep ? TEXT(" (deep)") : TEXT("")));

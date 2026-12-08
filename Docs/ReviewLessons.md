@@ -560,3 +560,11 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - Before retuning a ground layer that "doesn't change", hide it (`-NoSilverDisc`) and look again: Silver Point's brown lane strip was the road ribbon on top, not the disc.
 - Lowering one ground layer (the cobble disc 14 to 3 cm) can let another layer that was under it (a 1.5-7 cm road ribbon) show through: check every layer's lift together.
 - A level pad eased back over a fixed 2 m makes a wall wherever the ground beside it falls far: make the ease as wide as the drop needs.
+
+## Quest bosses of The Deeps (2026-12-07, agent creatures)
+- `ObjectPositionWS` in a material is the object's bounds centre, not its pivot or feet: a "fade the bottom N cm" built on it cut the Hollow Warden off at the waist. Pass the floor height in as a parameter (`SkirtZ`) instead.
+- A test switch that clamps its number into a move list (`Clamp(TestLoop, 1, Num-1)`) turns "99 stand still" into the last move: handle the special numbers before the clamp.
+- Film frames start when the eye is reached, but a test move begins only after its own wait (1.8 s): start a tell's frames after that wait, or the pictures show him standing.
+- Test characters carry a full pack (the test kit, boss loot): a scripted quest's hand-in or bring step fails on "make room" unless the script frees slots first; and a test run with -JeebOffline keeps the character between runs, so start each quest fresh.
+- An NPC picture taken 1 s after teleporting 50 km shows the camera still catching up and the far person in T-pose (ticked once a second while far): wait about 4 s.
+- `#if UE_BUILD_SHIPPING return false; #endif` followed by more code is "unreachable code", an error in Shipping (HitBoxes.cpp): use `#else ... #endif`.
