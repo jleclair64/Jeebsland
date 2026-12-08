@@ -492,6 +492,7 @@ void ANpc::UpdateTickRate(float NearestPlayerCm)
 // when they have moved 35 cm or every 0.3 s while walking. The road ribbons have no collision and lie 2-5 cm over the drawn ground.
 float ANpc::GroundUnder(const FVector2D& P, bool bTrace, float DeltaSeconds)
 {
+	if (bFloorFix) { TraceOff = 0.f; return FloorFix; }   // (2026-12-07: a cave's floor under the hill, QuestPeople.cpp)
 	const float G = JeebLife::DrawnGround(P.X, P.Y);
 	if (StandRaise > 0.f) { TraceOff = 0.f; return G + StandRaise; }   // (on a counter top)
 	if (!bTrace) { TraceOff = 0.f; TraceAt = FVector2D(1.0e9f, 1.0e9f); return G; }

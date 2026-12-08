@@ -17,6 +17,10 @@
 #include "KnightPlayerController.h"
 #include "Terrain.h"
 #include "OakHill.h"
+#include "QuestBoss.h"
+#include "DeepCaves.h"
+#include "Goblins.h"
+#include "HealthComponent.h"
 #include "EngineUtils.h"
 #include "UnrealClient.h"
 #include "Misc/Paths.h"
@@ -183,8 +187,207 @@ struct FQuestTestDriver
 	}
 };
 
+// (2026-12-07) -JeebQuestRun=HollowWarden+Shardheart+GoblinGrab: plays each named quest start to end on its own (the server's side,
+// standalone or a world server), with the real requests and checks: accepted beside the giver (skills raised to the quest's needs), each
+// talk beside the person (in The Deeps on their cave floor), bring steps' items put in the pack, find steps reached by standing on the spot
+// (the visit check), goblin kills by real blows on a goblin if one is near (else the kill hook), the boss fought in his room (blows in
+// chunks; add -QuestBossSoft so his hits stay small), then the giver. Logs JEEBQUESTRUN PASS/FAIL lines; pictures with -QuestRunShots.
+struct FQuestRunDriver
+{
+	static void Log(const FString& S) { UE_LOG(LogTemp, Log, TEXT("JEEBQUESTRUN %s"), *S); }
+	TArray<FName> List;
+	int32 Qi = 0, Stage = 0, LastStep = -1, Tries = 0, Pass = 0, Fail = 0;
+	float Clock = 0.f, Next = 0.f, StepAt = 0.f, Hp0 = 0.f;
+	bool bShots = false;
+
+	static void Face(AKnightCharacter* K, const FVector& At)
+	{
+		const FVector D = At - K->GetActorLocation();
+		const FRotator R(-10.f, FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)), 0.f);
+		K->SetActorRotation(FRotator(0.f, R.Yaw, 0.f));
+		if (APlayerController* PC = Cast<APlayerController>(K->GetController())) { PC->SetControlRotation(R); PC->ClientSetRotation(R); }
+	}
+	static bool Beside(AKnightCharacter* K, FName Person)
+	{
+		const ANpc* N = AQuestPeople::Find(K->GetWorld(), Person);
+		if (!N) { Log(FString::Printf(TEXT("FAIL: no %s in the world"), *Person.ToString())); return false; }
+		const FVector F = N->GetActorForwardVector().GetSafeNormal2D();
+		const FVector At = N->GetActorLocation() + F * 170.f + FVector(0.f, 0.f, 20.f);
+		K->TeleportTo(At, K->GetActorRotation(), false, true);
+		Face(K, N->GetActorLocation());
+		return true;
+	}
+	void Shot(const FString& Name) const
+	{
+		if (!bShots) return;
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("qrun_%s.png"), *Name), false, false);
+		Log(FString::Printf(TEXT("picture qrun_%s"), *Name));
+	}
+	static FString State(const UQuestComponent* C, const FQuestDef& Q)
+	{
+		const FQuestProgress* P = C->Find(Q.Key);
+		const USkillComponent* Sk = C->Skills();
+		FString S = P ? FString::Printf(TEXT("%s step %d count %d%s"), *Q.Key.ToString(), P->Step, P->Count, P->bDone ? TEXT(" DONE") : TEXT("")) : FString::Printf(TEXT("%s not taken"), *Q.Key.ToString());
+		if (Sk) for (const FInvSlot& I : Q.RewardItems) S += FString::Printf(TEXT(", reward item %d held %d"), I.Id, Sk->CountItem(I.Id));
+		return S;
+	}
+	void Tick(UQuestComponent* C, float Dt)
+	{
+		AKnightCharacter* K = Cast<AKnightCharacter>(C->GetOwner());
+		USkillComponent* Sk = C->Skills();
+		if (!K || !Sk) return;
+		Clock += Dt;
+		if (Clock < Next) return;
+		auto Wait = [&](float S) { Next = Clock + S; };
+		if (Clock < 15.f) return;   // (the world builds)
+		if (!List.IsValidIndex(Qi))
+		{
+			if (Stage != 999) { Log(FString::Printf(TEXT("%s: %d quests passed, %d failed"), Fail == 0 && Pass == List.Num() ? TEXT("PASS") : TEXT("FAIL"), Pass, Fail)); Stage = 999; Wait(3.f); return; }
+			if (Clock > Next - 0.01f && FParse::Param(FCommandLine::Get(), TEXT("QuestRunQuit"))) { if (APlayerController* PC = Cast<APlayerController>(K->GetController())) PC->ConsoleCommand(TEXT("quit")); Stage = 1000; }
+			return;
+		}
+		const FQuestDef* Q = FindQuest(List[Qi]);
+		if (!Q) { Log(FString::Printf(TEXT("FAIL: no quest %s"), *List[Qi].ToString())); ++Fail; ++Qi; return; }
+		auto NextQuest = [&](bool bOk, const FString& Why)
+		{
+			Log(FString::Printf(TEXT("%s %s: %s (%s)"), bOk ? TEXT("PASS") : TEXT("FAIL"), *Q->Key.ToString(), *Why, *State(C, *Q)));
+			(bOk ? Pass : Fail)++;
+			++Qi; Stage = 0; LastStep = -1; Tries = 0; Wait(2.f);
+		};
+		const FQuestProgress* P = C->Find(Q->Key);
+		if (Stage == 0)
+		{
+			// (a test character may come back with this quest from an earlier run: start it fresh)
+			if (C->Quests.RemoveAll([&](const FQuestProgress& Pr) { return Pr.Key == Q->Key; }) > 0) Log(FString::Printf(TEXT("%s: dropped this character's earlier progress"), *Q->Key.ToString()));
+			StepAt = Clock;
+			// raise skills to the quest's needs (other quests it needs are played first by the list's order)
+			for (const FNeed& N : Q->Needs)
+				if (N.Quest.IsNone() && Sk->GetLevel(N.Skill) < N.Level) Sk->AddXP(N.Skill, USkillComponent::XPForLevel(N.Skill, N.Level) - Sk->GetXPTotal(N.Skill) + 1);
+			if (!Beside(K, Q->Giver)) { NextQuest(false, TEXT("no giver")); return; }
+			Hp0 = Sk->GetXPTotal(ESkillType::Attack);
+			Stage = 1; Wait(2.f); return;
+		}
+		if (Stage == 1)
+		{
+			Shot(Q->Key.ToString() + TEXT("_giver"));
+			C->DoQuest(UQuestComponent::EOp::Accept, Q->Key);
+			P = C->Find(Q->Key);
+			Log(FString::Printf(TEXT("%s accept beside %s -> %s"), *Q->Key.ToString(), *Q->Giver.ToString(), *State(C, *Q)));
+			if (!P) { NextQuest(false, TEXT("the giver would not give it")); return; }
+			Stage = 2; StepAt = Clock; Wait(1.f); return;
+		}
+		if (!P) { NextQuest(false, TEXT("lost the quest")); return; }
+		if (P->bDone) { NextQuest(true, FString::Printf(TEXT("done in %.0f s"), Clock - StepAt)); return; }
+		if (!Q->Steps.IsValidIndex(P->Step)) { NextQuest(false, TEXT("step out of range")); return; }
+		if (int32(P->Step) != LastStep) { LastStep = P->Step; Tries = 0; Stage = 2; Log(FString::Printf(TEXT("%s now at step %d -> %s"), *Q->Key.ToString(), P->Step, *State(C, *Q))); }
+		if (++Tries > 40) { NextQuest(false, FString::Printf(TEXT("stuck at step %d"), P->Step)); return; }
+		const FStepDef& S = Q->Steps[P->Step];
+		switch (S.Type)
+		{
+		case EStep::Talk:
+			// (the last talk pays: a test character's pack is full of the test kit and the boss's loot, so make room as a player would)
+			if (P->Step == Q->Steps.Num() - 1 && !C->RewardFits(*Q))
+			{
+				int32 Freed = 0;
+				for (int32 i = Sk->Slots.Num() - 1; i >= 0 && !C->RewardFits(*Q) && Freed < 8; --i) if (Sk->Slots[i].Id != 0) { Sk->Slots[i] = FInvSlot(); ++Freed; }
+				Log(FString::Printf(TEXT("the pack was full: emptied %d slots for the reward"), Freed));
+			}
+			if (Beside(K, S.At)) { if (Tries == 1) { Wait(4.f); return; }   // (the camera and the person settle first)
+				if (Tries == 2) { Shot(FString::Printf(TEXT("%s_%d_%s"), *Q->Key.ToString(), P->Step, *S.At.ToString())); return; } C->DoQuest(UQuestComponent::EOp::Talk, S.At); }
+			Wait(1.f); return;
+		case EStep::Bring:
+			if (Tries == 1)
+			{
+				int32 Freed = 0;   // (a test pack full of the test kit and loot: make room)
+				for (int32 i = Sk->Slots.Num() - 1; i >= 0 && !Sk->CanAdd(S.ItemId, S.Count) && Freed < 8; --i) if (Sk->Slots[i].Id != 0) { Sk->Slots[i] = FInvSlot(); ++Freed; }
+				const bool bIn = Sk->AddInvItem(S.ItemId, S.Count);
+				Log(FString::Printf(TEXT("put %d of item %d in the pack: %s (%d slots emptied first)"), S.Count, S.ItemId, bIn ? TEXT("in") : TEXT("NO ROOM"), Freed));
+			}
+			if (Beside(K, S.At)) C->DoQuest(UQuestComponent::EOp::Talk, S.At);
+			Wait(1.f); return;
+		case EStep::Find:
+		case EStep::Visit:
+		{
+			FVector At; bool bDeep = false;
+			if (!PlaceOf(S, At, bDeep)) { NextQuest(false, FString::Printf(TEXT("step %d: no place"), P->Step)); return; }
+			if (Tries == 1)
+			{
+				// (stand 1.5 m short of it, looking at it: the picture shows what lies there)
+				// (first a few metres short of it, outside its radius, for the picture; then onto it)
+				// (toward the room's middle, so the spot to look from is in the room and not in its rock)
+				FVector Off = FVector(1.f, 0.4f, 0.f).GetSafeNormal() * (S.Radius + 150.f);
+				FString Room, Kind; S.Deep.Split(TEXT(":"), &Room, &Kind);
+				for (const JeebDeep::FRoom& R : JeebDeep::Rooms())
+					if (bDeep && Room.Equals(JeebDeep::RoomName(R.Kind), ESearchCase::IgnoreCase)) { const FVector2D D = FVector2D(R.C) - FVector2D(At); Off = FVector(D.GetSafeNormal() * FMath::Min(S.Radius + 150.f, D.Size() * 0.8f), 0.f); }
+				K->TeleportTo(At + Off + FVector(0.f, 0.f, 110.f), K->GetActorRotation(), false, true);
+				Face(K, At);
+				Log(FString::Printf(TEXT("%s step %d: looking at %.0f %.0f %.0f%s"), *Q->Key.ToString(), P->Step, At.X, At.Y, At.Z, bDeep ? TEXT(" (deep)") : TEXT("")));
+				Wait(4.f); return;
+			}
+			if (Tries == 2) { Shot(FString::Printf(TEXT("%s_%d_find"), *Q->Key.ToString(), P->Step)); Wait(1.f); return; }
+			if (Tries == 3) { K->TeleportTo(At + FVector(40.f, 0.f, 110.f), K->GetActorRotation(), false, true); Log(TEXT("standing on it")); }
+			Wait(1.f); return;
+		}
+		case EStep::Kill:
+		{
+			// a quest boss?
+			AQuestBoss* B = nullptr;
+			for (TActorIterator<AQuestBoss> It(K->GetWorld()); It; ++It) if (It->FoeKey().ToString().Equals(S.Target, ESearchCase::IgnoreCase)) B = *It;
+			if (B)
+			{
+				if (!B->Hp) { NextQuest(false, TEXT("boss has no health")); return; }
+				const FVector2D Away = (B->ArenaC - FVector2D(B->GetActorLocation())).GetSafeNormal();
+				const FVector2D Stand = B->InRoom(B->ArenaC + Away * (B->ArenaR * 0.3f), 200.f);
+				if (Tries == 1)
+				{
+					K->TeleportTo(FVector(Stand, B->FloorAt(Stand.X, Stand.Y) + 110.f), K->GetActorRotation(), false, true);
+					Face(K, B->GetActorLocation());
+					Log(FString::Printf(TEXT("%s: in %s's room (state %d, %d/%d)"), *Q->Key.ToString(), *B->BossName(), int32(B->StateNow()), B->Hp->Cur, B->Hp->Max));
+					Wait(5.f); return;
+				}
+				if (Tries == 2) { Shot(Q->Key.ToString() + TEXT("_boss_wake")); Wait(4.f); return; }
+				if (Tries == 3) { Shot(Q->Key.ToString() + TEXT("_boss_fight")); }
+				if (!B->InArena(K->GetActorLocation())) { K->TeleportTo(FVector(Stand, B->FloorAt(Stand.X, Stand.Y) + 110.f), K->GetActorRotation(), false, true); Face(K, B->GetActorLocation()); }
+				const int32 Was = B->Hp->Cur;
+				B->Hp->ApplyDamage(FMath::Max(1, B->Hp->Max / 7), K, false);
+				Log(FString::Printf(TEXT("%s: blow %d/%d -> %d (state %d, phase %d, my health %.0f)"), *B->BossName(), Was, B->Hp->Max, B->Hp->Cur, int32(B->StateNow()), B->PhaseNow(), K->GetHealth()));
+				Wait(2.5f); return;
+			}
+			if (S.Target.Equals(TEXT("Goblin"), ESearchCase::IgnoreCase))
+			{
+				// a real goblin, if any stand near Steele Creek on this machine; else the kill hook itself
+				AGoblin* G = nullptr;
+				for (TActorIterator<AGoblin> It(K->GetWorld()); It; ++It) if (It->Hp && It->Hp->IsAlive()) { G = *It; break; }
+				if (G && Tries < 12)
+				{
+					K->TeleportTo(G->GetActorLocation() + FVector(150.f, 0.f, 100.f), K->GetActorRotation(), false, true);
+					Face(K, G->GetActorLocation());
+					G->Hp->ApplyDamage(G->Hp->Max * 3, K, false);
+					Log(FString::Printf(TEXT("struck a goblin (%s alive %d) -> %s"), *G->GetName(), G->Hp->IsAlive() ? 1 : 0, *State(C, *Q)));
+				}
+				else { UQuestComponent::OnFoeBeaten(K, TEXT("Goblin")); Log(FString::Printf(TEXT("no goblin to strike: the kill hook -> %s"), *State(C, *Q))); }
+				Wait(1.f); return;
+			}
+			UQuestComponent::OnFoeBeaten(K, *S.Target);
+			Wait(1.f); return;
+		}
+		default:
+			NextQuest(false, FString::Printf(TEXT("step %d of a kind the run can't play"), P->Step)); return;
+		}
+	}
+};
+
 void UQuestComponent::TickTest(float Dt)
 {
+	static FString RunList;
+	static const bool bRun = FParse::Value(FCommandLine::Get(), TEXT("JeebQuestRun="), RunList);
+	if (bRun && GetOwner() && HasAuth() && Cast<APawn>(GetOwner()) && Cast<APlayerController>(Cast<APawn>(GetOwner())->GetController()))
+	{
+		static FQuestRunDriver Run;
+		if (Run.List.Num() == 0) { TArray<FString> L; RunList.ParseIntoArray(L, TEXT("+")); for (const FString& N : L) Run.List.Add(FName(*N)); Run.bShots = FParse::Param(FCommandLine::Get(), TEXT("QuestRunShots")); }
+		Run.Tick(this, Dt);
+		return;
+	}
 	static const bool bTest = FParse::Param(FCommandLine::Get(), TEXT("JeebQuestTest"));
 	if (!bTest || !GetOwner()) return;
 	const ENetMode NM = GetOwner()->GetNetMode();

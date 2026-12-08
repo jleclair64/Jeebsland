@@ -44,6 +44,14 @@ namespace JeebStore
 		W.Stock = 5;
 		return W;
 	}
+	// (2026-12-07) a random ring or amulet a shop may hold: the quest rewards (Accessories.csv Shop no) never are
+	inline int32 ShopAccessory(FRandomStream& R, int32 Kind)
+	{
+		const int32 N = (Kind == K_Ring) ? NumRings() : NumAmulets();
+		TArray<int32> Ok;
+		for (int32 v = 0; v < N; ++v) if (AccessoryRow(Kind, v).bShop) Ok.Add(v);
+		return Ok.Num() > 0 ? Ok[R.RandRange(0, Ok.Num() - 1)] : 0;
+	}
 
 	inline TArray<FWare> RollStock(int64 Hour)
 	{
@@ -76,7 +84,7 @@ namespace JeebStore
 		for (int32 Guard = 0; Out.Num() < 9 && Guard < 50; ++Guard)
 		{
 			const float P = R.FRand();
-			if (P < 0.30f) Push(GearWare(K_Ring, R.RandRange(0, FMath::Max(1, NumRings()) - 1)), 1, 2);
+			if (P < 0.30f) Push(GearWare(K_Ring, ShopAccessory(R, K_Ring)), 1, 2);
 			else if (P < 0.42f) { static const int32 Mid[] = { A_Broadhead, A_Bodkin, A_Heavy, A_Fire }; const int32 Rw = Mid[R.RandRange(0, 3)]; if (ArrowRow(Rw).bShop) Push(ArrowWare(Rw), 3, 3); }   // (2026-11-26: one of the bought arrows, Arrows.csv Shop)
 			else if (P < 0.52f) { const int32 T = R.RandRange(T_Tin, T_Iron); FWare W = GearWare(K_Shield, T); W.Id = ShieldId(R.RandRange(1, 2), T); Push(W, 1, 2); }   // a round or a tower shield
 			else if (P < 0.70f) Push(GearWare(AnyKind(false), T_Iron), 1, 2);
@@ -86,7 +94,7 @@ namespace JeebStore
 		for (int32 Guard = 0; Out.Num() < 12 && Guard < 50; ++Guard)
 		{
 			const float P = R.FRand();
-			if (P < 0.35f) Push(GearWare(K_Amulet, R.RandRange(0, FMath::Max(1, NumAmulets()) - 1)), 1, 1);
+			if (P < 0.35f) Push(GearWare(K_Amulet, ShopAccessory(R, K_Amulet)), 1, 1);
 			else if (P < 0.80f) Push(GearWare(AnyKind(true), T_Iron), 1, 1);
 			else Push(GearWare(AnyKind(R.FRand() < 0.5f), T_Silver, 1.25f), 1, 1);
 		}
@@ -178,8 +186,8 @@ namespace JeebStore
 		case 2: OutId = 0; OutCount = 40; break;
 		case 3: OutId = 0; OutCount = 25; break;
 		case 4: OutId = GearId(Pick(AnyGear, UE_ARRAY_COUNT(AnyGear)), T_Iron); break;
-		case 5: OutId = GearId(K_Ring, R.RandRange(0, FMath::Max(1, NumRings()) - 1)); break;
-		case 6: OutId = GearId(K_Amulet, R.RandRange(0, FMath::Max(1, NumAmulets()) - 1)); break;
+		case 5: OutId = GearId(K_Ring, ShopAccessory(R, K_Ring)); break;
+		case 6: OutId = GearId(K_Amulet, ShopAccessory(R, K_Amulet)); break;
 		case 7: OutId = GearId(Pick(AnyGear, UE_ARRAY_COUNT(AnyGear)), T_Silver); break;
 		default: OutId = GearId(Pick(AnyGear, UE_ARRAY_COUNT(AnyGear)), T_Gold); break;
 		}

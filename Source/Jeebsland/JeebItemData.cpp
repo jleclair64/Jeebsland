@@ -255,6 +255,7 @@ namespace JeebItems
 				Row.Mods.MaxHealthBonus = Tab.I(r, TEXT("MaxHealth"), 0);
 				Row.Band = Tab.Color(r, TEXT("Band"), Row.Band);
 				Row.Gem = Tab.Color(r, TEXT("Gem"), Row.Gem);
+				Row.bShop = !Tab.S(r, TEXT("Shop")).Equals(TEXT("no"), ESearchCase::IgnoreCase);
 				const FString K = Tab.S(r, TEXT("Kind")).ToLower();
 				if (K == TEXT("ring")) { if (T.Rings.Num() < MaxVariants) T.Rings.Add(Row); else Problem(TEXT("Accessories.csv: more than 10 rings")); }
 				else if (K == TEXT("amulet")) { if (T.Amulets.Num() < MaxVariants) T.Amulets.Add(Row); else Problem(TEXT("Accessories.csv: more than 10 amulets")); }
