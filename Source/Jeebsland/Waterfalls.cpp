@@ -7,6 +7,8 @@
 #include "WorldMap.h"
 #include "DayNight.h"
 #include "ProceduralMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -23,7 +25,7 @@
 // The waterfalls (Waterfalls.h): where they are found and how each is built.
 namespace
 {
-	TAutoConsoleVariable<int32> CVarFallShow(TEXT("jeeb.Fall.Show"), 1, TEXT("The waterfalls (2026-12-08, round 3: the set piece; Docs/Polish/Nature.md): 1 shown, 0 hidden. Live."), ECVF_Default);
+	TAutoConsoleVariable<int32> CVarFallShow(TEXT("jeeb.Fall.Show"), 0, TEXT("The waterfalls (2026-12-08, water round 2: hidden by default, the curtain still reads as a striped panel at 20 m and the cleft stones as piled helmets; Docs/Polish/Nature.md): 1 shown, 0 hidden. Live."), ECVF_Default);
 	TAutoConsoleVariable<float> CVarFallBright(TEXT("jeeb.Fall.Bright"), 1.15f, TEXT("How bright the falling water is (it is unlit: times the light of the hour). Live."), ECVF_Default);
 	TAutoConsoleVariable<float> CVarFallMist(TEXT("jeeb.Fall.Mist"), 1.f, TEXT("The spray mist at each waterfall's foot: 0 none, 1 as built. Live."), ECVF_Default);
 
@@ -446,12 +448,42 @@ void AWaterfalls::Build()
 		{
 			Rk.Add(Frame(X, U, Z), Ax, Ac, Up, R, RS.GetUnsignedInt(), Dark, DarkDir);
 		};
+		// (water round 2, 2026-12-08: the smooth procedural ovals read as eggs stuck on the face) The cheeks, the ribs down the face, the
+		// spill's lip and the pool stones are the game's own mossy boulder (/Game/TownDecor/SM_BoulderMossy, as in the forest), each
+		// turned and tipped at random and stretched to the size asked (R: half sizes along the fall's frame), with its middle where asked
+		static UStaticMesh* BoulderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/TownDecor/SM_BoulderMossy.SM_BoulderMossy"));
+		UInstancedStaticMeshComponent* Bould = nullptr;
+		if (BoulderMesh)
+		{
+			Bould = NewObject<UInstancedStaticMeshComponent>(this);
+			Bould->SetupAttachment(GetRootComponent());
+			Bould->SetStaticMesh(BoulderMesh);
+			Bould->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Bould->SetCullDistances(0, 60000);
+			Bould->RegisterComponent();
+			Boulders.Add(Bould);
+		}
+		const FBox MB = BoulderMesh ? BoulderMesh->GetBoundingBox() : FBox(FVector(-50.f), FVector(50.f));
+		const FMatrix Basis(Ax, Ac, Up, FVector::ZeroVector);
+		auto Boulder = [&](float X, float U, float Z, const FVector& R)
+		{
+			if (!Bould) { Rock(X, U, Z, R, 0.f, FVector::ZeroVector); return; }
+			const FQuat Q = Basis.ToQuat() * FRotator(RS.FRandRange(-12.f, 12.f), RS.FRandRange(0.f, 360.f), RS.FRandRange(-12.f, 12.f)).Quaternion();
+			// (the turn about its own up mixes the half sizes: take the stretch along the turned axes, so it stays about the size asked)
+			const FVector Ext = MB.GetExtent().ComponentMax(FVector(1.f));
+			const FVector Sc(FMath::Max(R.X, R.Y) / Ext.X, FMath::Max(R.X, R.Y) / Ext.Y, R.Z / Ext.Z);
+			const FVector C = Frame(X, U, Z);
+			const FVector At = C - Q.RotateVector(Sc * MB.GetCenter());
+			Bould->AddInstance(FTransform(Q, At - GetActorLocation(), Sc));
+		};
 		Rock(XE - 290.f, 0.f, ZE + 70.f, FVector(120.f, W + 110.f, MouthH * 0.75f), 0.6f, FVector::ZeroVector);           // back wall
 		Rock(XE - 90.f, 0.f, ZE - 82.f, FVector(120.f, W + 50.f, 70.f), 0.f, FVector::ZeroVector);                          // lip slab
 		// (round 3: no lintel; it read as a stone doorway. Two tall cheeks sunk into the slope make a cleft the spring comes out of)
-		Rock(XE - 110.f, -(W + 115.f), ZE + 120.f, FVector(210.f, 125.f, 330.f), 0.55f, Ac);                               // left cheek (shade inside)
-		Rock(XE - 130.f, W + 120.f, ZE + 170.f, FVector(200.f, 115.f, 300.f), 0.55f, -Ac);                                 // right cheek
-		Rock(XE - 40.f, W + 120.f, ZS - 70.f, FVector(110.f, 70.f, 60.f), 0.f, FVector::ZeroVector);                       // the spill's lip
+		Boulder(XE - 110.f, -(W + 115.f), ZE + 60.f, FVector(190.f, 150.f, 170.f));                                       // left cheek, two stones
+		Boulder(XE - 150.f, -(W + 95.f), ZE + 300.f, FVector(170.f, 140.f, 150.f));
+		Boulder(XE - 130.f, W + 120.f, ZE + 90.f, FVector(180.f, 140.f, 160.f));                                          // right cheek
+		Boulder(XE - 170.f, W + 100.f, ZE + 310.f, FVector(160.f, 130.f, 140.f));
+		Boulder(XE - 40.f, W + 120.f, ZS - 70.f, FVector(110.f, 90.f, 70.f));                                             // the spill's lip
 		// down the face either side of the curtain
 		for (int32 s = 0; s < 2; ++s)
 			for (int32 j = 0; j < 2; ++j)
@@ -463,7 +495,7 @@ void AWaterfalls::Build()
 				if (Fx < -1.0e8f) continue;
 				// (round 3: flat slabs read as shelf fungus; now upright ribs, mostly sunk into the face, as a cliff's rock shows)
 				const float Rx = RS.FRandRange(150.f, 200.f);
-				Rock(Fx - 0.72f * Rx, U, Z, FVector(Rx, RS.FRandRange(110.f, 160.f), RS.FRandRange(260.f, 380.f)), 0.f, FVector::ZeroVector);
+				Boulder(Fx - 0.6f * Rx, U, Z, FVector(Rx, RS.FRandRange(120.f, 170.f), RS.FRandRange(150.f, 210.f)));
 			}
 		// round the pool (beside and behind where it lands, half under the water)
 		const FVector2D LandXZ = Main.P.Last();
@@ -474,7 +506,7 @@ void AWaterfalls::Build()
 			const float A = (j % 2 ? 1.f : -1.f) * RS.FRandRange(55.f, 125.f) * PI / 180.f;
 			const float D = W * RS.FRandRange(1.5f, 2.2f);
 			const float R0 = RS.FRandRange(80.f, 160.f);
-			Rock(XLand + D * FMath::Cos(A), D * FMath::Sin(A), RiverLevel - 0.35f * R0, FVector(R0 * 1.2f, R0, R0 * 0.75f), 0.f, FVector::ZeroVector);
+			Boulder(XLand + D * FMath::Cos(A), D * FMath::Sin(A), RiverLevel - 0.35f * R0, FVector(R0 * 1.2f, R0, R0 * 0.75f));
 		}
 		{
 			UProceduralMeshComponent* RM = NewObject<UProceduralMeshComponent>(this);
@@ -608,6 +640,7 @@ void AWaterfalls::Tick(float DeltaSeconds)
 		ShowNow = Show;
 		for (UProceduralMeshComponent* M : Meshes) if (M) M->SetVisibility(Show != 0);
 		for (UProceduralMeshComponent* M : Rocks) if (M) M->SetVisibility(Show != 0);
+		for (UInstancedStaticMeshComponent* M : Boulders) if (M) M->SetVisibility(Show != 0);
 		MistNow = -1.f;
 	}
 	if (!Show) { for (ULocalFogVolumeComponent* M : Mists) if (M && M->IsVisible()) M->SetVisibility(false); return; }

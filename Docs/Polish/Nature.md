@@ -62,24 +62,23 @@ contact sheets with `Tools/nature_sheet.ps1`.
    again, and under the canopy at a low sun they are strengthened. Two rounds: the result is still subtle
    (`nature_shafts_before_after.jpg`, left off, right on: hard to tell apart in a still). Real shafts through leaves need volumetric fog
    (off for frame time) or a cheap fake: billboard beams placed in clearings facing the sun. Owner to say if it is worth it.
-8. **Birds** (third pass, 2026-12-08, agent water): our own model, made in Blender (`Tools/bird_build.py`, `Tools/BuildBirds.ps1`,
-   `/Game/Birds`: SM_BirdFly wings out, SM_BirdPerch folded on its legs, 1.4k triangles each; M_Bird beats the wings in the material
-   by the vertex alpha). Jackdaw-like crows (34 cm, 70 cm span) and, every other flock, small brown songbirds (0.55 size, faster beat).
-   20 flocks (14 wild, one over each town), 133 birds; they wheel, come down on paths, open level ground or roofs (towns more often),
-   hop and peck, and scatter from the camera or the pawn within 12 m. Close-ups from all sides (`jeeb.Birds.Test 3`, the model stand)
-   show no broken triangles; the crows read as glossy cartoon crows (`nature_birds_model.jpg`). Meshy credits spent: 0 (the community library had only perched crows).
-9. **Waterfall** (third pass, the set piece; on, `jeeb.Fall.Show 1`; `nature_waterfall_before_after.jpg`). Built from a measurement of the
-   cliff face at the finder's site (82081, 44974): a spring pours from a rock cleft 16 m up the 40 m face and falls free to a foaming pool
-   with spray and mist. Three layers (main sheet, thinner veil in front, a side spill from a notch 2.5 m lower), streaks that fall with
-   the water (speeding up and stretching), ragged sides, upright rock ribs sunk into the face, pool stones. Three rounds: round 1 a
-   cascade down the whole face (rocks like stuck-on potatoes), round 2 the free fall (a stone lintel read as a doorway, shelf-fungus
-   slabs), round 3 the cleft and ribs. Owner to judge: the curtain is a fairly even comb of white stripes close up, and the two cheek
-   rocks are smooth ovals; a hand-sculpted rock notch (Blender or Meshy) would be the next step, not more tuning.
-10. **Shores**: a damp dark band on the banks just above the water (209 deferred decals down 5.2 km of river, one over the lake;
-   `jeeb.Water.Wet`, `jeeb.Water.WetHeight` 28 cm); subtle on the muddy banks. Lapping shore foam is built but off
-   (`jeeb.Water.Foam 0.6` to try): like the owner's 2026-11-21 foam it draws a pale straight line along the water mesh's outer edge;
-   needs an edge fade in the river mesh (WorldTerrain, not this agent's file). Rapids (item 5) round 3: finer streakier small foam and
-   softer edges; still reads blotchy near; the real fix is a streak picture in the channel's own along/across UVs.
+8. **Birds** (water round 2, 2026-12-08): Meshy models with their own painted textures (`nature_birds_model.jpg`): a glossy crow in
+   flight made for us (picture 4 credits + image-to-3D 15 = 19 credits), a perched crow, a colourful songbird in flight and a perched
+   house sparrow from the CC0 community library (`Art/Birds/Sources.md`). `Tools/bird_meshy.py` turns, trims (4-5k triangles), sizes
+   them and writes the wing beat into the vertex alpha; `Tools/bird_import.py` makes `M_BirdTex` and one instance each. Flap, landing,
+   pecking and scattering unchanged. Round 1's Blender bird (clay-black body, wire wings) is gone. Cost: +0.05 ms GPU with a flock in view.
+9. **Waterfall** (water round 2; built but **hidden**, `jeeb.Fall.Show 1` shows it; `nature_waterfall_round2.jpg`). A spring from a cleft
+   16 m up the spring cliff east of Silver Point (82081, 44974), a layered curtain (six noise layers at unrelated sizes and speeds,
+   see-through gaps, glassy lip, aerated white sides, churning foam over the last 3.5 m into the pool), the game's mossy boulder for the
+   cheeks, ribs and pool stones. Hidden because it doesn't yet pass at 20 m: the sheet still reads as a striped panel and the boulders
+   stacked at the cleft read as piled helmets (60 m view blocked by trees; 5 m view landed inside the spray). After four rounds of tuning
+   the next step is a different method: a hand-sculpted cliff notch with the water channel (Blender or Meshy), not more noise.
+10. **Shores and rapids** (water round 2): the river sheets now carry the channel's own coordinates (UV0: across and down the river,
+   restarting only where its middle is calm, as UVs are half floats) and their outer ring (UV1.x; WorldTerrain.cpp, a small commented
+   change). Shore foam fades out on that ring, so the pale straight line along the sheet's edge is gone; the lapping foam is back on
+   (`jeeb.Water.Foam 0.6`). The rapids' white water is now mostly a streak picture laid down the channel, running downstream at
+   2.2-3 m/s (`nature_rapids_streaks.jpg`): streaks instead of cloud blobs. Damp bank band as before (`jeeb.Water.Wet`).
+   Cost (solo, HIGH, GPU): the rapids bank 4.59 ms (4.51 before the streak samples: about +0.1).
 
 Third pass frame cost (solo window, editor -game 1280x720 HIGH, GPU ms): waterfall view 5.11 on / 4.94 off / 5.08 on again (about
 +0.15 ms, 17 draws), rapids bank with the wet band 4.51 / 4.50 off (none), town meadow with the test flock 6.58 / 6.65 birds off (none).

@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/Texture.h"
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -48,10 +49,11 @@ void AAmbientBirds::BeginPlay()
 	Super::BeginPlay();
 	if (IsNetMode(NM_DedicatedServer)) { SetActorTickEnabled(false); return; }
 	using namespace JeebWorld;
-	FlyMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Birds/SM_BirdFly.SM_BirdFly"));
-	PerchMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Birds/SM_BirdPerch.SM_BirdPerch"));
-	if (!FlyMesh || !PerchMesh) { UE_LOG(LogTemp, Warning, TEXT("JEEBBIRDS no /Game/Birds (run Tools/BuildBirds.ps1): no birds")); SetActorTickEnabled(false); return; }
-	UMaterialInterface* Base = FlyMesh->GetMaterial(0);
+	FlyMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Birds/SM_CrowFly.SM_CrowFly"));
+	PerchMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Birds/SM_CrowPerch.SM_CrowPerch"));
+	SongFlyMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Birds/SM_SongFly.SM_SongFly"));
+	SongPerchMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Birds/SM_SongPerch.SM_SongPerch"));
+	if (!FlyMesh || !PerchMesh || !SongFlyMesh || !SongPerchMesh) { UE_LOG(LogTemp, Warning, TEXT("JEEBBIRDS no /Game/Birds (run Tools/BuildBirds.ps1): no birds")); SetActorTickEnabled(false); return; }
 	FRandomStream R(0xB1D5);
 	Homes.Reset();
 	auto AddFlock = [&](const FVector2D& H, bool bTown)
@@ -79,11 +81,14 @@ void AAmbientBirds::BeginPlay()
 			B.Tilt = R.FRandRange(-250.f, 250.f);
 			B.FlapPhase = R.FRand();
 			B.Rate = F.bSmall ? R.FRandRange(38.f, 46.f) : R.FRandRange(20.f, 26.f);
+			B.bSong = F.bSmall;
 			Birds.Add(B);
+			UStaticMesh* const Fly = F.bSmall ? SongFlyMesh : FlyMesh;
+			UMaterialInterface* const Base = Fly->GetMaterial(0);
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 			C->SetupAttachment(GetRootComponent());
 			C->SetMobility(EComponentMobility::Movable);
-			C->SetStaticMesh(FlyMesh);
+			C->SetStaticMesh(Fly);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCastShadow(false);
 			C->bAffectDistanceFieldLighting = false;
@@ -97,7 +102,6 @@ void AAmbientBirds::BeginPlay()
 				M->SetScalarParameterValue(TEXT("Phase"), B.FlapPhase * 6.2832f);
 				M->SetScalarParameterValue(TEXT("Rate"), B.Rate);
 				M->SetScalarParameterValue(TEXT("Amp"), 0.f);
-				M->SetScalarParameterValue(TEXT("Warm"), F.bSmall ? 1.f : 0.f);
 				C->SetMaterial(0, M);
 			}
 			Bodies.Add(C); Mats.Add(M);
@@ -128,7 +132,12 @@ void AAmbientBirds::SetPerched(int32 i, bool bPerched)
 	FBird& B = Birds[i];
 	if (B.bPerched == bPerched) return;
 	B.bPerched = bPerched;
-	if (Bodies[i]) Bodies[i]->SetStaticMesh(bPerched ? PerchMesh : FlyMesh);
+	UStaticMesh* const Mesh = B.bSong ? (bPerched ? SongPerchMesh : SongFlyMesh) : (bPerched ? PerchMesh : FlyMesh);
+	if (Bodies[i]) Bodies[i]->SetStaticMesh(Mesh);
+	// (each body has its own painted texture: the bird's material instance takes the new body's)
+	UTexture* Tex = nullptr;
+	if (Mats.IsValidIndex(i) && Mats[i] && Mesh && Mesh->GetMaterial(0) && Mesh->GetMaterial(0)->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Tex")), Tex) && Tex)
+		Mats[i]->SetTextureParameterValue(TEXT("Tex"), Tex);
 }
 
 // Where a flock comes down: a roof or other high perch now and then (towns more often), else open level ground (a road or path first,

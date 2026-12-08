@@ -12,10 +12,11 @@ class UMaterialInstanceDynamic;
 // Ambient birds (2026-12-08, agent lights; round 2 the same day, agent water). Small flocks wheel over the woods, meadows and towns by
 // day, and now and then come down: onto a roof or another high perch (a building, a wall, a big rock) or onto open ground (best a road
 // or path, where the grass is short), where they hop and peck for a while and then fly on. Come within 12 m of a flock on the ground
-// and it bursts up and away, beating hard, and wheels again. The birds are our own (Tools/BuildBirds.ps1: a jackdaw-like crow, about
-// 34 cm long, made in Blender: SM_BirdFly with its wings out, SM_BirdPerch folded on its legs; M_Bird beats the wings in the material
-// by Time, so the motion vectors carry it), half the flocks crows and half small brown songbirds (the same bird at 0.55 the size,
-// warmed brown, beating faster). Each bird steers toward where its flock wants it (a loop round the flock's middle when wheeling, its
+// and it bursts up and away, beating hard, and wheels again. The birds (round 2, Tools/BuildBirds.ps1, Art/Birds/Sources.md): Meshy
+// models, a glossy crow (SM_CrowFly made for us, SM_CrowPerch from the community library) and a songbird (SM_SongFly, a colourful
+// songbird in flight, and SM_SongPerch, a house sparrow; both CC0), each with its own painted texture (MI_<name> of M_BirdTex, which
+// beats the wings in the material by Time, so the motion vectors carry it); half the flocks crows and half songbirds (at 0.55 the
+// size, beating faster). Each bird steers toward where its flock wants it (a loop round the flock's middle when wheeling, its
 // own spot when landing, up and away when scared), so every change of mind is a smooth turn, never a jump; it banks into its turns.
 // Homes from a fixed seed plus one flock at each town (the same on every machine); flight, landing spots and scaring are this
 // machine's own (looks only: no collision, nothing to shoot, never on a dedicated server; the player's pawn is read null-checked, for
@@ -37,6 +38,7 @@ private:
 	struct FBird
 	{
 		float Radius = 500.f, Speed = 0.5f, Phase = 0.f, Bob = 0.f, Tilt = 0.f, FlapPhase = 0.f;
+		bool bSong = false;   // (a songbird: its own meshes)
 		FVector Pos = FVector::ZeroVector, Vel = FVector::ZeroVector, Slot = FVector::ZeroVector;
 		float Bank = 0.f, Flap = 0.f, Yaw = 0.f, Pitch = 0.f, Rate = 24.f;
 		float NextAct = 0.f, ActT = -1.f, ActLen = 0.f; int32 Act = 0; FVector HopFrom = FVector::ZeroVector, HopTo = FVector::ZeroVector;
@@ -57,5 +59,7 @@ private:
 	UPROPERTY() TArray<UMaterialInstanceDynamic*> Mats;
 	UPROPERTY() UStaticMesh* FlyMesh = nullptr;
 	UPROPERTY() UStaticMesh* PerchMesh = nullptr;
+	UPROPERTY() UStaticMesh* SongFlyMesh = nullptr;
+	UPROPERTY() UStaticMesh* SongPerchMesh = nullptr;
 	int32 LastTest = 0;
 };
