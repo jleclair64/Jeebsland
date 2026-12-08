@@ -107,7 +107,7 @@ Pictures: `forest_floor_before_after.jpg` (left before, right after: Oak Hill's 
 
 Checks: smear film (HIGH, 120 fps, camera sliding past a litter patch round a trunk): the dithered rim holds still frame to frame, no
 ghosts. Stone close-ups from 2.5 m, four sites, noon and low sun: solid, no cracks, flecks or see-through faces. Tiling: the litter
-from 30 m shows ragged patches of different sizes, no grid; it is gone by 90 m. Forest hash the same in every run (2789807a).
+from 30 m shows ragged patches of different sizes, no grid; it is gone by 90 m. Forest hash the same on a dedicated server and every client run (2789807a; the server looks at the same 2255 wild edge-bush spots).
 Frame cost (solo window, editor -game 1280x720, GPU ms, four forest views): litter and stones on / off / on, HIGH 6.69 / 6.73 / 6.77,
 LOW 3.39 / 3.37 / 3.41 (nothing past the noise). The woods' new shape (edge trees, clumps, more undergrowth: 29907 tree instances, was
 24157) against `-DPCVars=jeeb.Forest.Natural=0,jeeb.Bush.WildEdges=0`: HIGH 6.69 vs 6.47 (+0.2 ms on average, +0.3 to +0.45 in three
