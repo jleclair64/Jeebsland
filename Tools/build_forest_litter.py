@@ -145,7 +145,7 @@ LEAF_UV = "return W.xy / S + float2(0.13, 0.57);"
 luv = custom(LEAF_UV, ("W", "S"), unreal.CustomMaterialOutputType.CMOT_FLOAT2, "LeafUV")
 link(wp, luv, "W"); link(scalar("LeafSize", 90.0), luv, "S")
 lt = tex_sample("/Game/T_LeafLitter", luv)
-leaf_col = mul(lt, vector("LeafCardTint", (0.42, 0.22, 0.08)), "RGB")
+leaf_col = mul(lt, vector("LeafCardTint", (0.26, 0.19, 0.10)), "RGB")
 leaf_a = mul(lt, scalar("LeafCards", 0.7), "A")
 leaves = lerp(leaves, leaf_col, leaf_a)
 needle_share = node(unreal.MaterialExpressionComponentMask, r=False, g=True, b=False, a=False); link(vc, needle_share)

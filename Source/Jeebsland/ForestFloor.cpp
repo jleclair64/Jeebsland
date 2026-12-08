@@ -47,11 +47,11 @@ namespace
 		TEXT("The forest floor's litter (needles, leaves and moss on the ground under the trees): 1 on, 0 off. Live; looks only."), ECVF_Default);
 	TAutoConsoleVariable<float> CVarLitterReach(TEXT("jeeb.Floor.LitterReach"), 90.f,
 		TEXT("How far the litter is laid round the camera, metres (it shrinks away over the last 40%; LOW sets 55). Live."), ECVF_Default);
-	TAutoConsoleVariable<FString> CVarLitterNeedle(TEXT("jeeb.Floor.LitterNeedle"), TEXT("0.44 0.43 0.41"),
+	TAutoConsoleVariable<FString> CVarLitterNeedle(TEXT("jeeb.Floor.LitterNeedle"), TEXT("0.36 0.37 0.32"),
 		TEXT("The needle litter's colour under conifers, \"r g b\" times the pack's forest-floor photo. Live."), ECVF_Default);
-	TAutoConsoleVariable<FString> CVarLitterLeaf(TEXT("jeeb.Floor.LitterLeaf"), TEXT("0.52 0.44 0.36"),
+	TAutoConsoleVariable<FString> CVarLitterLeaf(TEXT("jeeb.Floor.LitterLeaf"), TEXT("0.40 0.37 0.29"),
 		TEXT("The leaf litter's colour under broadleaves, \"r g b\" times the pack's forest-floor photo. Live."), ECVF_Default);
-	TAutoConsoleVariable<FString> CVarLitterLook(TEXT("jeeb.Floor.LitterLook"), TEXT("0.7 0.35 0.6 0.5 0.3"),
+	TAutoConsoleVariable<FString> CVarLitterLook(TEXT("jeeb.Floor.LitterLook"), TEXT("0.65 0.4 0.5 0.42 0.45"),
 		TEXT("The litter: \"brightness moss leaves edge grey\" (brightness x; grey 0..1 pulls the colours toward grey; moss 0..1 share of moss patches; leaves 0..1 the fallen-leaf cards over broadleaf ground; edge: higher pulls the litter in toward the trunks). Live."), ECVF_Default);
 	TAutoConsoleVariable<float> CVarStones(TEXT("jeeb.Floor.Stones"), 1.f,
 		TEXT("Small mossy stones half sunk in the forest floor: 0 none, 1 as placed (2026-12-08), 2 twice as many. Rebuilds them live (clients only)."), ECVF_Default);
@@ -136,10 +136,10 @@ void AForestFloor::ClearLitter()
 void AForestFloor::ApplyLitterLook()
 {
 	if (!LitterMid) return;
-	LitterMid->SetVectorParameterValue(TEXT("NeedleTint"), JeebTreeLook::ParseRGB(CVarLitterNeedle.GetValueOnGameThread(), FLinearColor(0.44f, 0.43f, 0.41f)));
-	LitterMid->SetVectorParameterValue(TEXT("LeafTint"), JeebTreeLook::ParseRGB(CVarLitterLeaf.GetValueOnGameThread(), FLinearColor(0.52f, 0.44f, 0.36f)));
+	LitterMid->SetVectorParameterValue(TEXT("NeedleTint"), JeebTreeLook::ParseRGB(CVarLitterNeedle.GetValueOnGameThread(), FLinearColor(0.36f, 0.37f, 0.32f)));
+	LitterMid->SetVectorParameterValue(TEXT("LeafTint"), JeebTreeLook::ParseRGB(CVarLitterLeaf.GetValueOnGameThread(), FLinearColor(0.40f, 0.37f, 0.29f)));
 	TArray<FString> P; CVarLitterLook.GetValueOnGameThread().ParseIntoArrayWS(P);
-	const float Def[5] = { 0.7f, 0.35f, 0.6f, 0.5f, 0.3f };
+	const float Def[5] = { 0.65f, 0.4f, 0.5f, 0.42f, 0.45f };
 	float V[5];
 	for (int32 i = 0; i < 5; ++i) V[i] = P.IsValidIndex(i) ? FCString::Atof(*P[i]) : Def[i];
 	LitterMid->SetScalarParameterValue(TEXT("Bright"), V[0]);

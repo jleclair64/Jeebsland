@@ -114,3 +114,16 @@ LOW 3.39 / 3.37 / 3.41 (nothing past the noise). The woods' new shape (edge tree
 of the four views), LOW 3.39 vs 3.35 (+0.04). Litter pieces take 1-1.8 ms each to build on the game thread, at most 2.5 ms a tick.
 Open: the litter still a little reddish beside a lone trunk (`jeeb.Floor.LitterLeaf`); LowShade barely shows in stills; distant
 saturated crowns; the edge trees cost +0.3-0.45 ms on HIGH in thick woods (fewer would be a build-time change).
+
+### Forest pass round 2 (2026-12-08, from the coordinator's look at the pictures)
+- (a) Litter pulled to dark umber and olive (`jeeb.Floor.LitterNeedle` 0.36 0.37 0.32, `LitterLeaf` 0.40 0.37 0.29, LitterLook
+  0.65 0.4 0.5 0.42 0.45; the leaf-card picture a browner 0.26 0.19 0.10). Reads brown now, not terracotta.
+- (b) Red trees a deep russet (`jeeb.Trees.DzRed` 0.30 0.055 0.018, was crimson-magenta 0.3418 0.0113 0.0347) and aerial perspective
+  from 120 m (`jeeb.Look.AerialStart` 0.12, was 0.3; `jeeb.Look.Aerial` 24, was 18.35): far woods calm toward the sky.
+- (c) Low sun: the shade grade keeps green (`jeeb.Look.LowShade` gain 0.90 1.03 1.10) and the sky fill is cooler and 18% stronger at
+  the low sun (`jeeb.Look.LowFill`, new). In stills of an open meadow the change is small (the meadow is all sunlit): still
+  golden-mustard; try `jeeb.Look.LowShade 2` / `jeeb.Look.LowFill 2` live if it should go further.
+- (d) Under trees the grass thins more (`jeeb.Grass.UnderTrees` 0.85), so fewer sunlit yellow tufts and more floor show; grass in sun
+  flecks at a wood's edge is still bright (the grass pack's colour, not touched).
+Picture: `forest_round2_after.jpg` (the wilds' floor; the red trees over Oak Hill at noon; the meadow at the low sun; 60 m over the
+valley at the low sun). No frame-cost change expected (colours, light and fewer grass tufts); forest hash unchanged (2789807a).
