@@ -77,3 +77,30 @@ Frame cost (solo window, editor -game 1280x720 HIGH, GPU ms, all five additions 
 noise (about 0.1 ms). Switching RapidFoam to 0 keeps the shader's extra samples, so the rapids' shader cost (two foam samples on all
 river water) is in both numbers. Client build: ferns 1.1 s, rapids 36 ms, waterfall finder 0.05 s, birds under 10 ms.
 
+
+## Forest pass (2026-12-08, agent forest)
+
+Owner: "keep going to make it look AAA and more natural". Survey: the 12 open-land views above plus 12 forest views (interiors at
+noon, low sun, dawn and night; a wood's edge; 30 m and 60 m aerials; the far west wilds), beside `Docs/TownLab/Refs`.
+
+What read as unnatural, biggest first, and what was done:
+1. **The floor of every wood was a mown lawn** (bright grass right up to the trunks, even under red autumn crowns). FIXED: a litter
+   skin under the canopy (`AForestFloor` litter, `M_ForestLitter` from `Tools/build_forest_litter.py`): the Spruce Forest pack's own
+   forest-floor photo (needles, cones, twigs) sampled twice at unrelated sizes and angles, needles under conifers and leaf litter with
+   our fallen-leaf picture under broadleaves (`JeebCanopy` now knows which), moss patches, a ragged dithered rim from four noises, laid
+   on the drawn ground in 32 m pieces within 90 m of the camera (55 m on MEDIUM/LOW), never on rock, mud, sand, snow, roads or towns.
+   The grass thins more under trees (`jeeb.Grass.UnderTrees` 0.6, was 0.35). Round 1 was orange sand and lay on a rock slope; round 2
+   is darker, greyer brown and follows the grass mask. Client only, no collision.
+2. **Clean edges**: woods stopped at a line of grown trees, edge bushes only round Oak Hill. FIXED: 5395 young spruces, oaks, aspens
+   and saplings in front of 5636 edge trees (`EdgeBand`, own stream after everything else), edge bushes along every wood
+   (`jeeb.Bush.WildEdges`, 3437 forest-edge bushes now).
+3. **Evenly spaced, same-size trees** (hills read as orchards). FIXED: copses with open gaps (two noises), older and younger stands
+   (0.8-1.22x), each tree 0.86-1.18x taller or squatter. `jeeb.Forest.Natural` (build time, same on every machine).
+4. **No stones in the woods.** FIXED: 10985 small half-sunk mossy stones (the TownDecor boulder at 0.07-0.32), more in stony patches.
+5. **Few logs and stumps in the deep wilds.** More (about 60% more undergrowth rolls, a larger share logs and stumps).
+6. **Low sun all one sepia.** The shade now leans cool against the warm light (`jeeb.Look.LowShade`). Subtle in stills.
+7. Not done: saturated red/orange crowns at distance (the tree colours belong to the TREES look and the owner's picks); night blue
+   (owner-tuned sliders); wind the same everywhere (the trees' sway is in the pack materials).
+
+Pictures: `forest_floor_before_after.jpg` (left before, right after: Oak Hill's west woods, the wilds, the far west),
+`forest_aerial_lowsun_before_after.jpg` (30 m over a wood: litter under the crowns and clumped stands; a wood's edge at the low sun).

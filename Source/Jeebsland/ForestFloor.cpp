@@ -10,6 +10,7 @@
 #include "StoneCircle.h"
 #include "OpenWorld.h"
 #include "TreeLook.h"
+#include "GroundMask.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -46,12 +47,12 @@ namespace
 		TEXT("The forest floor's litter (needles, leaves and moss on the ground under the trees): 1 on, 0 off. Live; looks only."), ECVF_Default);
 	TAutoConsoleVariable<float> CVarLitterReach(TEXT("jeeb.Floor.LitterReach"), 90.f,
 		TEXT("How far the litter is laid round the camera, metres (it shrinks away over the last 40%; LOW sets 55). Live."), ECVF_Default);
-	TAutoConsoleVariable<FString> CVarLitterNeedle(TEXT("jeeb.Floor.LitterNeedle"), TEXT("0.95 0.85 0.75"),
+	TAutoConsoleVariable<FString> CVarLitterNeedle(TEXT("jeeb.Floor.LitterNeedle"), TEXT("0.44 0.43 0.41"),
 		TEXT("The needle litter's colour under conifers, \"r g b\" times the pack's forest-floor photo. Live."), ECVF_Default);
-	TAutoConsoleVariable<FString> CVarLitterLeaf(TEXT("jeeb.Floor.LitterLeaf"), TEXT("1.10 0.80 0.52"),
+	TAutoConsoleVariable<FString> CVarLitterLeaf(TEXT("jeeb.Floor.LitterLeaf"), TEXT("0.52 0.44 0.36"),
 		TEXT("The leaf litter's colour under broadleaves, \"r g b\" times the pack's forest-floor photo. Live."), ECVF_Default);
-	TAutoConsoleVariable<FString> CVarLitterLook(TEXT("jeeb.Floor.LitterLook"), TEXT("0.85 0.3 0.6 0.5"),
-		TEXT("The litter: \"brightness moss leaves edge\" (brightness x; moss 0..1 share of moss patches; leaves 0..1 the fallen-leaf cards over broadleaf ground; edge: higher pulls the litter in toward the trunks). Live."), ECVF_Default);
+	TAutoConsoleVariable<FString> CVarLitterLook(TEXT("jeeb.Floor.LitterLook"), TEXT("0.7 0.35 0.6 0.5 0.3"),
+		TEXT("The litter: \"brightness moss leaves edge grey\" (brightness x; grey 0..1 pulls the colours toward grey; moss 0..1 share of moss patches; leaves 0..1 the fallen-leaf cards over broadleaf ground; edge: higher pulls the litter in toward the trunks). Live."), ECVF_Default);
 	TAutoConsoleVariable<float> CVarStones(TEXT("jeeb.Floor.Stones"), 1.f,
 		TEXT("Small mossy stones half sunk in the forest floor: 0 none, 1 as placed (2026-12-08), 2 twice as many. Rebuilds them live (clients only)."), ECVF_Default);
 
@@ -120,8 +121,8 @@ void AForestFloor::BeginPlay()
 // canopy get triangles. Deterministic and visual only.
 namespace
 {
-	constexpr float LChunk = 6400.f, LStep = 200.f;
-	constexpr int32 LN = 32;   // squares across a piece
+	constexpr float LChunk = 3200.f, LStep = 200.f;
+	constexpr int32 LN = 16;   // squares across a piece (32 m pieces: about 1.5 ms each to build, so no hitch; 64 m pieces took 6 ms)
 	FVector2D ChunkOrigin(const FIntPoint& K) { return FVector2D(JeebWorld::MinX + K.X * LChunk, JeebWorld::MinY + K.Y * LChunk); }
 }
 
@@ -135,16 +136,17 @@ void AForestFloor::ClearLitter()
 void AForestFloor::ApplyLitterLook()
 {
 	if (!LitterMid) return;
-	LitterMid->SetVectorParameterValue(TEXT("NeedleTint"), JeebTreeLook::ParseRGB(CVarLitterNeedle.GetValueOnGameThread(), FLinearColor(0.95f, 0.85f, 0.75f)));
-	LitterMid->SetVectorParameterValue(TEXT("LeafTint"), JeebTreeLook::ParseRGB(CVarLitterLeaf.GetValueOnGameThread(), FLinearColor(1.1f, 0.8f, 0.52f)));
+	LitterMid->SetVectorParameterValue(TEXT("NeedleTint"), JeebTreeLook::ParseRGB(CVarLitterNeedle.GetValueOnGameThread(), FLinearColor(0.44f, 0.43f, 0.41f)));
+	LitterMid->SetVectorParameterValue(TEXT("LeafTint"), JeebTreeLook::ParseRGB(CVarLitterLeaf.GetValueOnGameThread(), FLinearColor(0.52f, 0.44f, 0.36f)));
 	TArray<FString> P; CVarLitterLook.GetValueOnGameThread().ParseIntoArrayWS(P);
-	const float Def[4] = { 0.85f, 0.3f, 0.6f, 0.5f };
-	float V[4];
-	for (int32 i = 0; i < 4; ++i) V[i] = P.IsValidIndex(i) ? FCString::Atof(*P[i]) : Def[i];
+	const float Def[5] = { 0.7f, 0.35f, 0.6f, 0.5f, 0.3f };
+	float V[5];
+	for (int32 i = 0; i < 5; ++i) V[i] = P.IsValidIndex(i) ? FCString::Atof(*P[i]) : Def[i];
 	LitterMid->SetScalarParameterValue(TEXT("Bright"), V[0]);
 	LitterMid->SetScalarParameterValue(TEXT("Moss"), V[1]);
 	LitterMid->SetScalarParameterValue(TEXT("LeafCards"), V[2]);
 	LitterMid->SetScalarParameterValue(TEXT("Edge"), V[3]);
+	LitterMid->SetScalarParameterValue(TEXT("Desat"), V[4]);
 	const float LReach = FMath::Max(10.f, CVarLitterReach.GetValueOnGameThread());
 	LitterMid->SetScalarParameterValue(TEXT("FadeNear"), 0.6f * LReach);
 	LitterMid->SetScalarParameterValue(TEXT("FadeFar"), LReach);
@@ -168,6 +170,7 @@ bool AForestFloor::BuildLitterChunk(const FIntPoint& K)
 	for (int32 a = 0; a <= LN / 4; ++a)
 		for (int32 b = 0; b <= LN / 4; ++b)
 			RoadFar[a][b] = JeebTerrain::PathClearance(O.X + (a + 0.5f) * 4.f * LStep, O.Y + (b + 0.5f) * 4.f * LStep) > 140.f + 570.f + 250.f;
+	TArray<float> GroundG; GroundG.Init(-1.f, (LN / 2 + 1) * (LN / 2 + 1));
 	int32 Live = 0;
 	for (int32 i = 0; i < NV; ++i)
 		for (int32 j = 0; j < NV; ++j)
@@ -177,7 +180,12 @@ bool AForestFloor::BuildLitterChunk(const FIntPoint& K)
 			const float C = JeebCanopy::CoverAndNeedles(X, Y, N);
 			if (C < 0.03f) continue;
 			if (Skip(X, Y, RoadFar[FMath::Min(i / 4, LN / 4)][FMath::Min(j / 4, LN / 4)])) continue;
-			Cov[i * NV + j] = C; Ndl[i * NV + j] = N; ++Live;
+			// (round 2: none on bare rock, mud, sand, snow or a cliff face, where the grass does not grow either: litter lay orange on a rock slope)
+			float& Gm = GroundG[(i / 2) * (LN / 2 + 1) + (j / 2)];   // (one mask per 4 m: the mask is the costly part of a piece)
+			if (Gm < 0.f) Gm = JeebGround::GrassAmount(JeebGround::At(O.X + (i / 2) * 2 * LStep, O.Y + (j / 2) * 2 * LStep, false));
+			const float G = Gm;
+			if (G < 0.05f) continue;
+			Cov[i * NV + j] = C * G; Ndl[i * NV + j] = N; ++Live;
 		}
 	if (Live == 0) return false;
 	TMap<uint64, float> GridZ;
@@ -273,7 +281,7 @@ void AForestFloor::Tick(float DeltaSeconds)
 	{
 		if (!BuildLitterChunk(Wk.Value)) LitterEmpty.Add(Wk.Value);
 		++LitterBuilt;
-		if (FPlatformTime::Seconds() - T0 > 0.004) break;   // (4 ms a tick at most)
+		if (FPlatformTime::Seconds() - T0 > 0.0025) break;   // (2.5 ms a tick at most)
 	}
 	LitterMs += (FPlatformTime::Seconds() - T0) * 1000.0;
 #if !UE_BUILD_SHIPPING
@@ -386,6 +394,7 @@ void AForestFloor::Rebuild()
 							const FVector Up = FVector(-(Ground(X + 50.f, Y) - Ground(X - 50.f, Y)) / 100.f, -(Ground(X, Y + 50.f) - Ground(X, Y - 50.f)) / 100.f, 1.f).GetSafeNormal();
 							const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Up) * FQuat(FVector::UpVector, FMath::DegreesToRadians(Yaw));
 							Xf[F_Stone].Add(FTransform(Q, FVector(X, Y, Z - 0.35f * Sq * Sz * 100.f), FVector(Sz * Sx, Sz, Sz * Sq)));
+							if (Xf[F_Stone].Num() % 1500 == 1) UE_LOG(LogTemp, Log, TEXT("JEEBFLOOR stone %.0f %.0f size %.2f (eye 2.5 m west: %.0f_%.0f_110_0_-22_0)"), X, Y, Sz, X - 250.f, Y);
 						}
 				}
 			}

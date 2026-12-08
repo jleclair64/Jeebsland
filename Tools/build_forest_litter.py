@@ -10,7 +10,7 @@
 # Parameters the game sets live (jeeb.Floor.Litter*): NeedleTint, LeafTint, MossTint, Bright, Moss, LeafCards, Edge, FadeNear, FadeFar.
 # Standalone (does not run build_materials.py's head, so the palette collection is never touched). Editor closed for this folder:
 #   UnrealEditor-Cmd.exe <project>.uproject -ExecutePythonScript=<this file, forward slashes> -unattended -nosplash -stdout
-# Also exports the pack pictures it uses to Saved/ForestWork/*.png once (to look at). Success logs "LITTERDIAG built".
+# Success logs "LITTERDIAG built".
 import os
 import unreal
 
@@ -153,21 +153,29 @@ col = lerp(leaves, needles, needle_share)
 # ---- moss patches (the pack's moss picture), by their own noise
 muv = custom("return W.xy / S + float2(0.29, 0.83);", ("W", "S"), unreal.CustomMaterialOutputType.CMOT_FLOAT2, "MossUV")
 link(wp, muv, "W"); link(scalar("MossSize", 260.0), muv, "S")
-moss = mul(tex_sample(PACK + "/CoverTextures/Moss_A", muv), vector("MossTint", (0.8, 0.9, 0.7)), "RGB")
+moss = mul(tex_sample(PACK + "/CoverTextures/Moss_A", muv), vector("MossTint", (0.42, 0.52, 0.30)), "RGB")
 MOSS_HLSL = "return saturate((N - (1.0 - A)) * 4.0);"
 moss_w = custom(MOSS_HLSL, ("N", "A"), unreal.CustomMaterialOutputType.CMOT_FLOAT1, "MossShare")
 link(mix_b, moss_w, "N"); link(scalar("Moss", 0.3), moss_w, "A")
 col = lerp(col, moss, moss_w)
-col = mul(col, scalar("Bright", 1.0))
+# (round 2: the pack photo is a bright orange; pulled toward its grey so the floor reads brown, not orange sand)
+desat = node(unreal.MaterialExpressionDesaturation)
+link(col, desat, "")
+link(scalar("Desat", 0.3), desat, "Fraction")
+col = mul(desat, scalar("Bright", 0.7))
 lib.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
 lib.connect_material_property(floor_n, "", unreal.MaterialProperty.MP_NORMAL)
 lib.connect_material_property(node(unreal.MaterialExpressionConstant, r=0.88), "", unreal.MaterialProperty.MP_ROUGHNESS)
 lib.connect_material_property(node(unreal.MaterialExpressionConstant, r=0.25), "", unreal.MaterialProperty.MP_SPECULAR)
 
-# ---- the edge: canopy depth + two noises, a soft band through a temporal dither, shrinking away with distance
+# ---- the edge: canopy depth + four noises (two broad, two small for a ragged rim: round 2, the rims read as circles round each
+# crown from above), a soft band through a temporal dither, shrinking away with distance
 EDGE_HLSL = ("float d = length(W - P) / 100.0;\n"
              "float fade = saturate((d - FN) / max(FF - FN, 1.0));\n"
-             "float keep = C * 1.3 + (S1 - 0.5) * 0.9 + (S2 - 0.5) * 0.5 - E - fade * 1.4;\n"
+             "float f1 = 0; float f2 = 0;\n"
+             + vnoise("f1", "W.xy / 330.0 + float2(3.3, -6.1)")
+             + vnoise("f2", "float2(W.y, -W.x) / 110.0 + float2(-2.9, 4.7)")
+             + "float keep = C * 1.3 + (S1 - 0.5) * 1.1 + (S2 - 0.5) * 0.6 + (f1 - 0.5) * 0.7 + (f2 - 0.5) * 0.35 - E - fade * 1.4;\n"
              "float band = saturate(keep / 0.18 + 0.5);\n"
              "#if SHADOW_DEPTH_SHADER\nreturn band;\n#endif\n"
              "float n = frac(52.9829189 * frac(dot(Parameters.SvPosition.xy + float(View.StateFrameIndexMod8) * float2(2.083, 4.867), float2(0.06711056, 0.00583715))));\n"
@@ -182,16 +190,4 @@ lib.recompile_material(mat)
 eal.save_asset(DST + "/" + NAME)
 unreal.log("LITTERDIAG built " + NAME)
 
-# ---- the pictures, to look at (once)
-out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Saved", "ForestWork").replace("\\", "/")
-os.makedirs(out_dir, exist_ok=True)
-for p in (PACK + "/GroundTextures/ground_A", PACK + "/CoverTextures/Moss_A", "/Game/T_LeafLitter"):
-    png = out_dir + "/" + p.split("/")[-1] + ".tga"
-    if os.path.exists(png):
-        continue
-    t = eal.load_asset(p)
-    task = unreal.AssetExportTask()
-    task.object = t; task.filename = png; task.automated = True; task.prompt = False; task.replace_identical = True
-    ok = unreal.Exporter.run_asset_export_task(task)
-    unreal.log("LITTERDIAG exported %s: %s" % (p, ok))
 unreal.log("LITTERDIAG done")
