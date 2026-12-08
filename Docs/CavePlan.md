@@ -71,8 +71,8 @@ Fall damage from the cliff mouths is the game's ordinary fall damage. Fast trave
 
 ## Open
 
-- A few tiny bright flecks (green or white, a hand's size) still show high in some tunnels and at the top edge of the frames. They are probably single missing triangles. The keep threshold was widened (Cf < 400), which mended the ramp walls, but a few remain.
-- The crystals render pale, not strongly coloured. The Library is small and its shelves read as dark slabs. The dark rooms (Lake, Lair, Collapsed, Mushroom apart from its caps, Crystal grottos apart from their crystals) are truly black without a light.
+- A few tiny bright flecks (green or white, a hand's size) still show high in some tunnels and at the top edge of the frames. They are probably single missing triangles. The keep threshold was widened (Cf < 400), which mended the ramp walls, but a few remain. (2026-12-08: they were holes: roof quads wound the wrong way, fixed in the rock builder, `JEEBDEEP winding`; Docs/Polish/Caves.md.)
+- The crystals rendered pale (2026-12-08: deeper tint, glow 1.0, darker foot). The Library is small and its shelves read as dark slabs. The dark rooms (Lake, Lair, Collapsed, Mushroom apart from its caps, Crystal grottos apart from their crystals) are truly black without a light.
 - The dark grey parallelograms on the summit knoll's snow are not the caves: they show with `-NoDeeps` too, so they belong to the mountain's terrain.
-- Each client builds the rock twice when joining (it builds the local map first, then the server's), about 1.5 s each time. The server's collision mesh takes about 7 s.
+- Joining (2026-12-08): the rock had grown to 24-27 s per build on a player and 3 minutes on a world server (one thread there), and a `-JeebAutoLogin` player built it twice; now the player builds it after the join on worker threads and the server in about 15 s (Docs/Polish/Caves.md).
 - A walk that starts on the south cliff lip can walk off it, because the lip is narrow. Players may enjoy that or fall by mistake; a low rock rim could be added.

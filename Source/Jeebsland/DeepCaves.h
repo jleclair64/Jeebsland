@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Async/Future.h"
 #include "DeepCaves.generated.h"
 
 class UProceduralMeshComponent;
@@ -61,6 +62,10 @@ namespace JeebDeep
 
 // The Deeps' rock (meshed here on every machine: with collision on the server, drawn on the others), the wall torches, the rooms' things
 // and chests, and the lights near this machine's camera (a small pool moved from torch to torch). Spawned by AKnightGameState.
+struct FDeepRockBuild;
+class UMaterialInstanceDynamic;
+class UStaticMeshComponent;
+
 UCLASS()
 class ADeepCaves : public AActor
 {
@@ -70,15 +75,37 @@ public:
 	virtual void Tick(float Dt) override;
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 private:
 	void BuildRock(bool bServer);
+	void MakeRock(FDeepRockBuild& B, bool bServer);   // (game thread: the meshes from a finished build)
+	void FinishRockNow(const TCHAR* Why);             // (wait for a build still on the worker threads, then make its meshes)
 	void BuildThings(bool bServer);
+	void TickLooks(float Dt);
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Rock;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Pool;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Sets;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DeepRockMat;
+	UPROPERTY() TObjectPtr<UMaterialInterface> GroundMat;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> CrystalMats;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HaloMat;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> DripBits;
 	TArray<FVector> RockCentres;
 	TArray<bool> RockInside;
 	TArray<JeebDeep::FLightSrc> Srcs;
 	TArray<int32> PoolSrc;
+	TArray<FLinearColor> CrystalCols;
 	float Clock = 0.f, PickIn = 0.f;
+	// (2026-12-08, join time) a player's machine builds the rock on worker threads after joining; Pending holds it until it is done
+	TSharedPtr<FDeepRockBuild, ESPMode::ThreadSafe> Pending;
+	TFuture<void> PendingTask;
+	double PendingStart = 0.0;
+	// (looks: the live settings last applied, drips falling)
+	float LookIn = 0.f, BounceNow = -1.f, WetNow = -1.f, HazeNow = -1.f, GlowNow = -1.f;
+	int32 NewRockNow = -1;
+	struct FFall { int32 Drip = -1; float T = 0.f, Wait = 0.f; };
+	TArray<FFall> Falls;
+	float DripPickIn = 0.f;
+	TArray<int32> DripNear;
+	bool bRockAllNow = false;
 };

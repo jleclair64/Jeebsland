@@ -689,7 +689,7 @@ if os.environ.get("JEEB_WORLD_ONLY") == "dirt":
     load = unreal.EditorAssetLibrary.load_asset
     build_dirt(load("/Game/T_Dirt"), load("/Game/T_Cobble"), load("/Game/T_CobbleN"), load("/Game/T_Patches"), load("/Game/T_GrassGround"))
     unreal.log("WORLDDIAG world ground material built")
-else:
+elif os.environ.get("JEEB_WORLD_ONLY") != "import":   # ("import": only the helpers, for Tools/deep_rock_material.py, 2026-12-08)
 
     palette.ensure_mpc()
     grass_tex = import_texture(ground_textures.grass_ground(), "T_GrassGround")

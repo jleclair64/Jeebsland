@@ -26,6 +26,14 @@
 #include "Misc/Parse.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Algo/Reverse.h"
+#include "Async/Async.h"
+#include "JeebGameInstance.h"
+#include "Engine/Engine.h"
+#include "Tasks/Task.h"
+#include "Misc/App.h"
+#include "Async/TaskGraphInterfaces.h"
+#include <atomic>
 
 // Docs/CavePlan.md. Nothing here reads anything but the finished height and fixed numbers: the same Deeps on every machine.
 
@@ -37,6 +45,14 @@ namespace
 	TAutoConsoleVariable<float> CVarDeepTorchReach(TEXT("jeeb.Deep.TorchReach"), 950.f, TEXT("The Deeps: each wall torch's reach (cm)."));
 	TAutoConsoleVariable<int32> CVarDeepLights(TEXT("jeeb.Deep.Lights"), 24, TEXT("The Deeps: how many of the nearest torches and glows light the rock at once (a pool of shadowless lights, lighting channel 1 only)."));
 	TAutoConsoleVariable<float> CVarDeepNear(TEXT("jeeb.Deep.LightsNear"), 3600.f, TEXT("The Deeps: torches and glows further than this from the camera (cm) give no light (their flames still burn)."));
+	// (2026-12-08, AAA cave pass, agent caves; Docs/Polish/Caves.md) live looks, this machine only
+	TAutoConsoleVariable<int32> CVarDeepNewRock(TEXT("jeeb.Deep.NewRock"), 1, TEXT("The Deeps: 1 the cave rock material (M_DeepRock: wet sheen, dark crevices, warm torch bounce, damp floors); 0 the old world ground material, to compare."));
+	TAutoConsoleVariable<float> CVarDeepBounce(TEXT("jeeb.Deep.Bounce"), 1.f, TEXT("The Deeps: warm torchlight bounce on the rock round each torch, so lit rooms' corners still read (0 none; dark passages never get any)."));
+	TAutoConsoleVariable<float> CVarDeepWet(TEXT("jeeb.Deep.Wet"), 1.f, TEXT("The Deeps: how wet the rock shines by the lake, under drips and down seeps (0 dry)."));
+	TAutoConsoleVariable<float> CVarDeepHaze(TEXT("jeeb.Deep.Haze"), 1.f, TEXT("The Deeps: the soft haze of light round each wall torch's flame (0 none)."));
+	TAutoConsoleVariable<float> CVarDeepCrystalGlow(TEXT("jeeb.Deep.CrystalGlow"), 1.f, TEXT("The Deeps: the crystals' own glow (2.5 until 2026-12-08, when it washed their colour out to pale)."));
+	TAutoConsoleVariable<int32> CVarDeepDrips(TEXT("jeeb.Deep.Drips"), 1, TEXT("The Deeps: water dripping from the roof near you where there is light (0 none)."));
+	TAutoConsoleVariable<int32> CVarDeepAsync(TEXT("jeeb.Deep.BuildLater"), 1, TEXT("The Deeps (players' machines; read at the world's build): 1 builds the rock on worker threads after joining (it is far from anywhere a player starts; finished at once if this player is near it), 0 builds it before joining as before."));
 
 	constexpr float VS = 75.f;           // the rock's grid (cm)
 	constexpr int32 CN = 16;             // cells along a chunk
@@ -91,6 +107,12 @@ namespace
 	TArray<FCrystal> GCrystals;
 	struct FChest { FTransform Xf; FVector RoomMid; int32 Room; };
 	TArray<FChest> GChests;
+	// (2026-12-08, AAA cave pass) drips from the roof (Top: the roof, FloorZ: the floor under it; lit: a torch near, so it can be seen),
+	// and little stalactites (Kind 0) and hanging roots (Kind 1) just inside the mouths: looks only (no collision, not in the hash)
+	struct FDrip { FVector Top; float FloorZ; bool bLit; };
+	TArray<FDrip> GDrips;
+	struct FHang { FVector At; float Len, Rad; uint8 Kind; uint32 Seed; };
+	TArray<FHang> GHangs;
 
 	FIntVector CellOf(const FVector& P) { return FIntVector(FMath::FloorToInt(P.X / GridC), FMath::FloorToInt(P.Y / GridC), FMath::FloorToInt(P.Z / GridC)); }
 
@@ -184,8 +206,17 @@ namespace
 			if (!M.Box.IsInside(P)) continue;
 			const FVector2D Q = XY(P) - XY(M.At);
 			const float A = FVector2D::DotProduct(Q, M.D), L = FVector2D::DotProduct(Q, M.Lat()), Z = P.Z - M.At.Z;
-			const float A0 = -M.Lip, A1 = M.HoodLen, Z0 = -M.Below, Z1 = 520.f + 170.f;
-			const float Hw = 260.f + 190.f - 0.35f * FMath::Max(0.f, Z - 300.f);
+			// (2026-12-08, mouths blending into the hillside: the frame's top and sides wander, only ever outward so its walls never thin,
+			// instead of running straight like a box's)
+#if !UE_BUILD_SHIPPING
+			static const bool bOldHood = FParse::Param(FCommandLine::Get(), TEXT("DeepOldHood"));   // (test: the frames as before, straight)
+#else
+			constexpr bool bOldHood = false;
+#endif
+			const float Wt = bOldHood ? 0.f : 0.5f + 0.5f * FMath::PerlinNoise2D(FVector2D(P.X, P.Y) / 300.f + FVector2D(-1.3f, 6.2f));
+			const float Ws = bOldHood ? 0.f : 0.5f + 0.5f * FMath::PerlinNoise3D(P / 340.f + FVector(2.7f, -4.1f, 1.6f));
+			const float A0 = -M.Lip, A1 = M.HoodLen, Z0 = -M.Below, Z1 = 520.f + 170.f + 170.f * Wt;
+			const float Hw = 260.f + 190.f + 120.f * Ws - 0.35f * FMath::Max(0.f, Z - 300.f);
 			constexpr float Rr = 150.f;
 			const FVector Qd(FMath::Abs(A - 0.5f * (A0 + A1)) - (0.5f * (A1 - A0) - Rr), FMath::Abs(L) - (Hw - Rr), FMath::Abs(Z - 0.5f * (Z0 + Z1)) - (0.5f * (Z1 - Z0) - Rr));
 			const float Sd = FVector(FMath::Max(Qd.X, 0.f), FMath::Max(Qd.Y, 0.f), FMath::Max(Qd.Z, 0.f)).Size() + FMath::Min(FMath::Max3(Qd.X, Qd.Y, Qd.Z), 0.f) - Rr
@@ -194,34 +225,104 @@ namespace
 		}
 		return Best;
 	}
+	// (2026-12-08, the mouths after the Silver Point terrain merge: the Road Mouth's lower half was buried under a hump of hillside 2 m over its
+	// floor, and the Summit Mouth stood 3.7 m over a hollow in front, so nobody could walk in or out. Each mouth now has an approach in front of
+	// its lip: a trench of air at the floor's height through any ground above it (Air < 0), and a rock ramp falling gently from the floor to
+	// fill any hollow below it (Rock > 0), only where the ground in front is near the floor (never a ledge out of a cliff).)
+	constexpr float ApproachLen = 900.f;
+	void Approach(const FVector& P, float GroundZ, float& Air, float& Rock, bool& bNear)
+	{
+		Air = 1.0e9f; Rock = -1.0e9f; bNear = false;
+		for (const FMouth& M : GMouths)
+		{
+			const FVector2D Q = XY(P) - XY(M.At);
+			if (Q.SizeSquared() > FMath::Square(ApproachLen + M.Lip + 900.f)) continue;
+			const float A = FVector2D::DotProduct(Q, M.D), L = FMath::Abs(FVector2D::DotProduct(Q, M.Lat()));
+			const float Out = -M.Lip - A;   // (how far out in front of the lip)
+			if (Out < -250.f || Out > ApproachLen + 300.f) continue;
+			const float Wp = 230.f + 0.12f * FMath::Max(0.f, Out) + 30.f * FMath::PerlinNoise3D(P / 230.f + FVector(-3.3f, 1.7f, 5.1f));
+			if (L < Wp + 550.f) bNear = true;
+			// (the way out falls from the floor to the ground at its far end, so it meets the ground there instead of ending in a step; none
+			// out of a cliff, where the ground below is far down)
+			const float Fall = float(M.At.Z) - H(XY(M.At) - M.D * (M.Lip + ApproachLen));
+			const float Drop = Fall < 700.f ? FMath::Clamp(Fall, 0.f, 600.f) : 0.f;
+			const float Ramp = M.At.Z - Drop * FMath::Clamp(Out / ApproachLen, 0.f, 1.f);
+			float Dig = Ramp;
+			// (the trench digs below the floor only through the bank in front of the lip: until the ground first falls below the ramp, and
+			// no further than 2.5 m past where it first falls below the floor; past that it cut a notch down the hillside below the Road
+			// Mouth's road)
+			if (Out > 0.f && L < Wp + 60.f && P.Z < M.At.Z && P.Z > Ramp - 60.f)
+			{
+				const float Ls = FVector2D::DotProduct(Q, M.Lat());
+				float SFloor = 1.0e9f;
+				for (float s = 0.f; s <= Out; s += 50.f)
+				{
+					const float G = H(XY(M.At) - M.D * (M.Lip + s) + M.Lat() * Ls);
+					if (G < M.At.Z && SFloor > 1.0e8f) SFloor = s;
+					if (G < M.At.Z - Drop * FMath::Clamp(s / ApproachLen, 0.f, 1.f) - 20.f || s > SFloor + 250.f) { Dig = M.At.Z; break; }
+				}
+			}
+			// (the trench: from just inside the lip, so the frame's own arch is never cut; down to the ramp, up to 1.5 m over the ground)
+			Air = FMath::Min(Air, FMath::Max(FMath::Max3(L - Wp, float(Dig - P.Z), FMath::Max(Out - ApproachLen, -60.f - Out)), float(P.Z - FMath::Max(double(GroundZ), M.At.Z)) - 150.f));
+			if (GroundZ > M.At.Z - 600.f)
+			{
+				// (the rock under it fills any hollow, its sides falling away at 0.8 to the ground beside it, and never more than 4 m over the
+				// ground at the lip, tapering to none 6.7 m out: a spill that settles into the slope, not a block standing over a falling hillside;
+				// a hollow with the ground rising to the floor again beyond it (the Summit Mouth's) is filled whole)
+				const float Spill = Fall <= 100.f ? 1.0e4f : FMath::Max(0.f, 400.f - 0.6f * FMath::Max(0.f, Out));
+				const float Top = FMath::Min(Ramp - 2.f - 0.8f * FMath::Max(0.f, L - Wp) + 12.f * FMath::PerlinNoise3D(P / 140.f + FVector(2.2f, -6.1f, 0.9f)),
+					GroundZ + Spill);
+				// (a slab 4 m deep under the ground, so it never fills a cave further down)
+				Rock = FMath::Max(Rock, FMath::Min(FMath::Min3(float(Top - P.Z), Wp + 500.f - L, FMath::Min(ApproachLen + 100.f - Out, Out + 100.f)), float(P.Z - FMath::Min(GroundZ, Top)) + 400.f));
+			}
+		}
+	}
 	// the whole rock as meshed: the caves cut out of (the ground 1.5 m under the real ground, or a frame)
 	// (2026-12-02, the owner: holes in the cave walls showing the sky) away from the mouths, the caves' air never comes nearer the ground
 	// than SealRock, measured down and sideways (a passage by a cliff's face broke out through it), so the rock closes over every breach
 	constexpr float SealRock = 160.f, SealSide = 220.f;
 	bool GSealOff = false;   // (-OldDeepRock, test builds: the old open rock, for before-and-after pictures)
 	int32 GSealed = 0;       // (grid points the seal turned to rock, logged)
-	inline float Sealed(const FVector& P, float GroundZ, float Cf)
+	bool GOldWinding = false;   // (-DeepOldNormals, test builds: the old geometric winding too, for before-and-after pictures)
+	// (2026-12-08, join time: what the seal needs depends only on a point's X and Y, so it is worked out once per grid column (SealColumn) instead
+	// of at every grid point up the column: the same numbers, so the same mesh and hash, with about a tenth of the height look-ups)
+	struct FSealCol { float G = 0.f, Fade = 0.f, Soil = 150.f; };
+	inline FSealCol SealColumn(float X, float Y, float GroundZ)
 	{
-		if (GSealOff || Cf > 240.f) return Cf;
+		FSealCol S;
 		// (no seal in a mouth's frame box, eased in over 8 m past it, so every mouth still opens)
 		float Fade = 1.f;
 		for (const FMouth& M : GMouths)
 		{
-			const FVector2D Q = XY(P), Lo = XY(M.Box.Min), Hi = XY(M.Box.Max);
+			const FVector2D Q(X, Y), Lo = XY(M.Box.Min), Hi = XY(M.Box.Max);
 			const float Dx = FMath::Max3(float(Lo.X - Q.X), 0.f, float(Q.X - Hi.X)), Dy = FMath::Max3(float(Lo.Y - Q.Y), 0.f, float(Q.Y - Hi.Y));
 			Fade = FMath::Min(Fade, Sm(0.f, 800.f, FMath::Sqrt(Dx * Dx + Dy * Dy)));
 		}
-		if (Fade <= 0.f) return Cf;
+		S.Fade = Fade;
+		// (2026-12-08, the Foot Mouth's pit: where the ground is cut away for a mouth, the rock's own hidden ground under it was 1.5 m down, a
+		// step nobody could climb back out of in front of the lip; by the mouths it lies just under the real ground instead)
+		S.Soil = FMath::Lerp(35.f, Soil, Fade);
+		if (GSealOff) { S.Fade = 0.f; return S; }
+		if (Fade <= 0.f) return S;
 		float G = GroundZ;
-		for (int32 k = 0; k < 8; ++k) { const FVector2D O = Dir(k * PI / 4.f) * SealSide; G = FMath::Min(G, H(P.X + O.X, P.Y + O.Y)); }
-		const float Room = G - Soil - SealRock - P.Z;   // > 0: rock enough over this point
-		const float Out = FMath::Max(Cf, -Room * Fade);
+		for (int32 k = 0; k < 8; ++k) { const FVector2D O = Dir(k * PI / 4.f) * SealSide; G = FMath::Min(G, H(X + O.X, Y + O.Y)); }
+		S.G = G;
+		return S;
+	}
+	inline float Sealed(const FVector& P, const FSealCol& S, float Cf)
+	{
+		if (GSealOff || Cf > 240.f) return Cf;
+		if (S.Fade <= 0.f) return Cf;
+		const float Room = S.G - Soil - SealRock - P.Z;   // > 0: rock enough over this point
+		const float Out = FMath::Max(Cf, -Room * S.Fade);
 		if (Cf < 0.f && Out >= 0.f) FPlatformAtomics::InterlockedIncrement(&GSealed);
 		return Out;
 	}
-	inline float Full(const FVector& P, float GroundZ)
+	inline float Full(const FVector& P, float GroundZ, const FSealCol& S)
 	{
-		return FMath::Min(Sealed(P, GroundZ, CaveField(P)), FMath::Max(GroundZ - Soil - P.Z, HoodIn(P)));
+		float Air, Rock; bool bNear;
+		Approach(P, GroundZ, Air, Rock, bNear);
+		return FMath::Min(FMath::Max(FMath::Min(Sealed(P, S, CaveField(P)), FMath::Max(GroundZ - S.Soil - P.Z, HoodIn(P))), Rock), Air);
 	}
 
 	// ------------------------------------------------------------------------------------------------ placing it
@@ -731,6 +832,115 @@ namespace
 			}
 			GCrystals.RemoveAll([](const FCrystal& C) { return C.Size <= 0.f; });
 			UE_LOG(LogTemp, Log, TEXT("JEEBDEEP crystals seated: %d moved onto the rock, %d with no rock near left out"), Seated, Lost);
+		}
+		// (2026-12-08, AAA cave pass) drips: from the tip of every stalactite in the rooms, and from the roof every 30 m or so along the passages;
+		// lit when a torch or candle is within 7 m (only those are ever shown falling; every one wets the rock round it)
+		{
+			GDrips.Reset();
+			auto LitNear = [&](const FVector& P) { for (const FLightSrc& L : GLights) if (L.bFlicker && FVector::DistSquared(L.At, P) < FMath::Square(700.f)) return true; return false; };
+			auto AddDrip = [&](const FVector& Top)
+			{
+				const float Fz = FloorUnder(Top - FVector(0.f, 0.f, 30.f));
+				if (Top.Z - Fz < 150.f || Top.Z - Fz > 1400.f) return;
+				GDrips.Add({ Top, Fz, LitNear(FVector(Top.X, Top.Y, 0.5f * (Top.Z + Fz))) });
+			};
+			for (const FSolid& S : GSolids) if (S.T == 2) { const FVector Below = S.C - FVector(0.f, 0.f, S.R.Z + 150.f); if (CaveField(Below) < -20.f) AddDrip(FVector(Below.X, Below.Y, RoofOver(Below) + 2.f)); }   // (from the stalactite's real tip)
+			FRandomStream Rd(5150);
+			for (const FTunnel& T : GTun)
+			{
+				float Run = 0.f, Next = Rd.FRandRange(600.f, 2400.f);
+				for (int32 i = 1; i < T.P.Num(); ++i)
+				{
+					Run += FVector::Dist(T.P[i], T.P[i - 1]);
+					if (Run < Next) continue;
+					Next = Run + Rd.FRandRange(2000.f, 4200.f);
+					const FVector2D Tg = XY(T.P[i] - T.P[i - 1]).GetSafeNormal();
+					const FVector P = T.P[i] + V3(FVector2D(-Tg.Y, Tg.X) * Rd.FRandRange(-0.5f, 0.5f) * T.W, 200.f);
+					if (CaveField(P) > -40.f) continue;
+					AddDrip(FVector(P.X, P.Y, RoofOver(P) + 2.f));
+				}
+			}
+		}
+		// (2026-12-08, AAA cave pass, the brief: "a few hanging roots and stalactites near the mouths") along the first 18 m of each mouth's
+		// passage: small stalactites at the roof's sides, and in the first 9 m, where the hill's soil is near over the roof, roots hanging through
+		{
+			GHangs.Reset();
+			for (int32 m = 0; m < GMouths.Num(); ++m)
+			{
+				const FMouth& M = GMouths[m];
+				const FTunnel* Tm = nullptr;
+				for (const FTunnel& T : GTun) if (T.Kind == 2 && M.Node >= 0 && (T.A == M.Node || T.B == M.Node)) { Tm = &T; break; }
+				if (!Tm || Tm->P.Num() < 3) continue;
+				TArray<FVector> P = Tm->P;
+				if (FVector::DistSquared(P.Last(), M.At) < FVector::DistSquared(P[0], M.At)) Algo::Reverse(P);
+				FRandomStream Rhs(8800 + m * 131);
+				float Run = 0.f, NextS = Rhs.FRandRange(120.f, 260.f), NextR = Rhs.FRandRange(100.f, 220.f);
+				for (int32 i = 1; i < P.Num() && Run < 1800.f; ++i)
+				{
+					const float Sl = FVector::Dist(P[i], P[i - 1]);
+					const FVector2D Tg = XY(P[i] - P[i - 1]).GetSafeNormal(), Lt(-Tg.Y, Tg.X);
+					for (float s = 0.f; s < Sl; s += 25.f)
+					{
+						const float At = Run + s;
+						if (At > 1800.f) break;
+						const FVector C = FMath::Lerp(P[i - 1], P[i], s / Sl);
+						const bool bStal = At >= NextS, bRoot = At >= NextR && At < 900.f;
+						if (!bStal && !bRoot) continue;
+						const float Side = Rhs.FRandRange(0.2f, 0.85f) * (Rhs.FRand() < 0.5f ? -1.f : 1.f);
+						const FVector Q = C + V3(Lt * Side * Tm->W, 220.f);
+						if (bStal) NextS = At + Rhs.FRandRange(110.f, 260.f);
+						if (bRoot) NextR = At + Rhs.FRandRange(90.f, 200.f);
+						if (CaveField(Q) > -30.f) continue;
+						const float Roof = RoofOver(Q);
+						if (Roof - C.Z > 900.f) continue;
+						const FVector Top(Q.X, Q.Y, Roof + 4.f);
+						if (bStal)
+						{
+							const float Len = Rhs.FRandRange(30.f, 70.f) + 70.f * FMath::Abs(Side) * Rhs.FRand();
+							if (Roof - Len - C.Z > 260.f) GHangs.Add({ Top, Len, float(Rhs.FRandRange(0.14f, 0.22f) * Len + 4.f), 0, Rhs.GetUnsignedInt() });
+						}
+						else if (H(Q.X, Q.Y) - Roof < 450.f)
+							for (int32 n = Rhs.RandRange(3, 7); n > 0; --n)
+							{
+								// (each strand from the roof right over it, a few cm into the rock: the roof is never flat)
+								const FVector Qs = Q + FVector(Rhs.FRandRange(-45.f, 45.f), Rhs.FRandRange(-45.f, 45.f), 0.f);
+								const float Ln = Rhs.FRandRange(35.f, 190.f), Rd = Rhs.FRandRange(1.2f, 3.6f);
+								const uint32 Sd = Rhs.GetUnsignedInt();
+								if (CaveField(Qs) > -30.f) continue;
+								const float Rs = RoofOver(Qs);
+								if (Rs - Ln - C.Z < 230.f) continue;
+								GHangs.Add({ FVector(Qs.X, Qs.Y, Rs + 6.f), Ln, Rd, 1, Sd });
+							}
+					}
+					Run += Sl;
+				}
+			}
+			int32 NLit = 0; for (const FDrip& D : GDrips) NLit += D.bLit ? 1 : 0;
+			UE_LOG(LogTemp, Log, TEXT("JEEBDEEP looks: %d drips (%d lit), %d stalactites and %d roots by the mouths"), GDrips.Num(), NLit,
+				GHangs.FilterByPredicate([](const FHang& Hh) { return Hh.Kind == 0; }).Num(), GHangs.FilterByPredicate([](const FHang& Hh) { return Hh.Kind == 1; }).Num());
+			// (test pictures: an eye 3 m from each of the first few lit drips, looking at it)
+			int32 Eyes = 0;
+			for (const FDrip& D : GDrips)
+			{
+				if (!D.bLit || Eyes >= 4) continue;
+				for (int32 k = 0; k < 8; ++k)
+				{
+					const FVector2D Dd = Dir(k * PI / 4.f);
+					const FVector E(D.Top.X - Dd.X * 300.f, D.Top.Y - Dd.Y * 300.f, D.FloorZ + 170.f);
+					if (CaveField(E) > -60.f) continue;
+					const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(0.5f * (D.Top.Z + D.FloorZ) - E.Z, 300.f));
+					UE_LOG(LogTemp, Log, TEXT("JEEBDEEP drip eye %.0f_%.0f_A%.0f_%.0f_%.0f_0 (fall %.1f m)"), E.X, E.Y, E.Z, FMath::RadiansToDegrees(FMath::Atan2(Dd.Y, Dd.X)), Pitch, (D.Top.Z - D.FloorZ) / 100.f);
+					++Eyes;
+					break;
+				}
+			}
+			// (and the stalactites and roots at each mouth)
+			for (const FMouth& M : GMouths)
+			{
+				const FVector2D In = M.D;
+				const FVector E = M.At + V3(In * 150.f, 170.f);
+				UE_LOG(LogTemp, Log, TEXT("JEEBDEEP hang eye %s %.0f_%.0f_A%.0f_%.0f_25_0"), *M.Name, E.X, E.Y, E.Z, FMath::RadiansToDegrees(FMath::Atan2(In.Y, In.X)));
+			}
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBDEEP things:%d wall torches, %d lights in all, %d props, %d crystals, %d spots (%d chests); passages %d m, %d m of them lit (%.0f%%)"),
 			GTorches.Num(), GLights.Num(), GProps.Num(), GCrystals.Num(), GSpots.Num(), GChests.Num(), AllLen, LitLen, 100.f * LitLen / FMath::Max(AllLen, 1));
@@ -1325,6 +1535,13 @@ float JeebDeep::Field(const FVector& P) { return GOk ? CaveField(P) : 1.0e9f; }
 bool JeebDeep::CutsTri(const FVector& A, const FVector& B, const FVector& C)
 {
 	if (!GOk) return false;
+	// (2026-12-08: any triangle with a corner in the trench of air dug in front of a mouth through a hump of ground; Approach)
+	for (const FVector& V : { A, B, C })
+	{
+		float Air, Rock; bool bNear;
+		Approach(V, H(V.X, V.Y), Air, Rock, bNear);
+		if (Air < 30.f) return true;   // (a margin: the rock floor under the trench lies up to 14 cm lower in places, and a ground corner just over it showed through as a pale patch)
+	}
 	for (const FMouth& M : GMouths)
 	{
 		// (2026-12-02: a triangle with any corner over the frame's box, not only all three: a cliff's wide face triangle straddling the box's
@@ -1353,6 +1570,8 @@ bool JeebDeep::Covered(float X, float Y)
 		const FVector2D Q = FVector2D(X, Y) - XY(M.At);
 		const float A = FVector2D::DotProduct(Q, M.D), L = FVector2D::DotProduct(Q, M.Lat());
 		if (A > -M.Lip - 200.f && A < M.HoodLen + 200.f && FMath::Abs(L) < 650.f) return true;
+		// (2026-12-08: and the approach dug or ramped in front of it, where the ground there is near the floor; Approach)
+		if (A > -M.Lip - ApproachLen - 100.f && A < M.HoodLen && FMath::Abs(L) < 550.f && H(X, Y) > M.At.Z - 600.f) return true;
 	}
 	return false;
 }
@@ -1401,6 +1620,432 @@ bool JeebDeep::Route(int32 FromMouth, int32 ToMouth, TArray<FVector>& Out)
 	return true;
 }
 
+// ------------------------------------------------------------------------------------------------ the rock's build
+// (2026-12-08, join time and the Mushroom cavern's specks, agent caves; Docs/Polish/Caves.md) the rock is worked out here, with no engine
+// objects touched, so a player's machine can run it on worker threads after joining (ADeepCaves::BuildRock); MakeRock turns it into meshes.
+struct FDeepRockBuild
+{
+	// S[0]: the world's ground material (the frames' outsides and the first 2.5 m of each passage, so the mouth matches the hill; all of it
+	// on a server); S[1]: the cave rock (M_DeepRock)
+	struct FSec { TArray<FVector> V, N; TArray<FLinearColor> C; TArray<FVector2D> U0, U1, U2; TArray<int32> T; };
+	struct FBlock { FSec S[2]; bool bHood = false; FBox Box = FBox(ForceInit); };
+	TArray<FBlock> Blocks;
+	uint32 MeshHash = 0;
+	int32 AllTris = 0, Specks = 0, ChunksAll = 0, ChunksUsed = 0, Made = 0;
+	// the normals check (players' machines): faces with a corner's normal against the face, before and after; corners reset; corners split
+	int32 Faces = 0, BadBefore = 0, Reset = 0, Split = 0, Flat = 0, BadAfter = 0, MossDown = 0, Twisted = 0;
+	bool bBackground = false;   // (worked out behind play: the worker threads at low priority, so the join's own world build is not slowed)
+	double MsWall = 0.0, MsField = 0.0, MsMesh = 0.0, MsVerts = 0.0, MsBlocks = 0.0, MsMake = 0.0;
+};
+
+namespace
+{
+	// the torches' warm bounce, the wet rock, the dark crevices: per point of the rock (players' machines only)
+	struct FLookGrid
+	{
+		TMap<FIntVector, TArray<FVector>> Torches;   // 10 m cells
+		TMap<FIntVector, TArray<int32>> Drips;       // 4 m cells
+		static FIntVector C10(const FVector& P) { return FIntVector(FMath::FloorToInt(P.X / 1000.f), FMath::FloorToInt(P.Y / 1000.f), FMath::FloorToInt(P.Z / 1000.f)); }
+		static FIntVector C4(const FVector& P) { return FIntVector(FMath::FloorToInt(P.X / 400.f), FMath::FloorToInt(P.Y / 400.f), 0); }
+		void Make()
+		{
+			for (const FLightSrc& L : GLights) if (L.bFlicker) Torches.FindOrAdd(C10(L.At)).Add(L.At);
+			for (int32 i = 0; i < GDrips.Num(); ++i) Drips.FindOrAdd(C4(GDrips[i].Top)).Add(i);
+		}
+		float Warm(const FVector& P) const
+		{
+			float Best = 1.0e9f;
+			const FIntVector C = C10(P);
+			for (int32 x = -1; x <= 1; ++x) for (int32 y = -1; y <= 1; ++y) for (int32 z = -1; z <= 1; ++z)
+				if (const TArray<FVector>* L = Torches.Find(C + FIntVector(x, y, z))) for (const FVector& T : *L) Best = FMath::Min(Best, float(FVector::DistSquared(T, P)));
+			return FMath::Square(1.f - Sm(120.f, 950.f, FMath::Sqrt(Best)));
+		}
+		float Wet(const FVector& P, const FVector& N) const
+		{
+			float W = 0.f;
+			// by the lake: the basin's rim and the walls just over the water
+			for (const FRoom& R : GRooms)
+			{
+				if (R.Kind != ERoom::Lake || !R.Box.ExpandBy(300.f).IsInside(P)) continue;
+				const FVector Q = P - R.C;
+				const float Cy = FMath::Cos(R.Yaw), Sy = FMath::Sin(R.Yaw);
+				const float X = Q.X * Cy + Q.Y * Sy, Y = -Q.X * Sy + Q.Y * Cy;
+				const float E = FMath::Sqrt(FMath::Square(X / R.Rx) + FMath::Square(Y / R.Ry));
+				W = FMath::Max(W, Sm(1.3f, 0.75f, E) * Sm(320.f, 60.f, Q.Z));
+			}
+			// under each drip (a puddle's sheen) and round its tip
+			const FIntVector C = C4(P);
+			for (int32 x = -1; x <= 1; ++x) for (int32 y = -1; y <= 1; ++y)
+				if (const TArray<int32>* L = Drips.Find(C + FIntVector(x, y, 0)))
+					for (const int32 i : *L)
+					{
+						const FDrip& D = GDrips[i];
+						const float Dh = FVector2D::Distance(XY(P), XY(D.Top));
+						if (FMath::Abs(P.Z - D.FloorZ) < 90.f) W = FMath::Max(W, Sm(150.f, 35.f, Dh));
+						W = FMath::Max(W, 0.8f * Sm(140.f, 30.f, FVector::Dist(P, D.Top)));
+					}
+			// seeps: water down the walls in long streaks, here and there
+			const float Sn = FMath::PerlinNoise3D(FVector(P.X / 240.f, P.Y / 240.f, P.Z / 1600.f) + FVector(2.7f, -4.1f, 8.3f));
+			const float Big = FMath::PerlinNoise3D(P / 3100.f + FVector(-1.3f, 6.6f, 0.4f));
+			W = FMath::Max(W, Sm(0.3f, 0.52f, Sn) * Sm(-0.25f, 0.2f, Big) * (1.f - Sm(0.55f, 0.8f, FMath::Abs(N.Z))) * 0.85f);
+			return W;
+		}
+	};
+	// how shut in a point of the rock is (0 an open wall, 1 deep in a crevice or a corner): the air's room 0.7 and 1.8 m out along its normal
+	float Crevice(const FVector& P, const FVector& N)
+	{
+		const float A = FMath::Clamp(-CaveField(P + N * 70.f) / 70.f, 0.f, 1.f), B = FMath::Clamp(-CaveField(P + N * 180.f) / 180.f, 0.f, 1.f);
+		return Sm(0.12f, 0.7f, 1.f - 0.4f * A - 0.6f * B);
+	}
+
+	// (2026-12-08, the Mushroom cavern's specks, owner: "lit as if their normals point up") each point's normal is the field's slope over its
+	// grid cell; where the rock folds thinner than a cell, that slope can point the other way from the faces round the point: a roof face
+	// looking down got a normal looking up, took the moss colour and the light from above. Here every face is checked against its corners'
+	// normals; a corner that disagrees gets the mean of its faces (welded across chunk seams), and one that still disagrees is split, so
+	// each side of the fold gets its own. Logged as JEEBDEEP normals; BadAfter must stay 0.
+	void FixNormals(TArray<FVector>& V, TArray<FVector>& N, TArray<int32>& T, const TArray<int32>& Weld, int32 NWeld, TArray<int32>& DupOf, FDeepRockBuild& B)
+	{
+		const int32 NT = T.Num() / 3;
+		TArray<FVector> Fa; Fa.SetNumUninitialized(NT);   // (the face's normal times twice its area, out of the rock)
+		for (int32 t = 0; t < NT; ++t) Fa[t] = -FVector::CrossProduct(V[T[3 * t + 1]] - V[T[3 * t]], V[T[3 * t + 2]] - V[T[3 * t]]);
+		auto Against = [&](int32 t, int32 v) { return FVector::DotProduct(Fa[t], N[v]) < 0.f; };
+		TArray<FVector> Acc; Acc.SetNumZeroed(NWeld);
+		TArray<uint8> Fix; Fix.SetNumZeroed(V.Num());
+		for (int32 t = 0; t < NT; ++t)
+		{
+			if (Fa[t].SizeSquared() < 1.f) continue;
+			++B.Faces;
+			bool bBad = false;
+			for (int32 c = 0; c < 3; ++c) { const int32 v = T[3 * t + c]; Acc[Weld[v]] += Fa[t]; if (Against(t, v)) { Fix[v] = 1; bBad = true; } }
+			B.BadBefore += bBad ? 1 : 0;
+		}
+		for (int32 v = 0; v < V.Num(); ++v)
+			if (Fix[v]) { const FVector M = Acc[Weld[v]].GetSafeNormal(); if (!M.IsNearlyZero()) { N[v] = M; ++B.Reset; } }
+		// (a corner whose faces lie on both sides of a thin fold: one copy of the point per side)
+		TArray<FVector> Side; Side.SetNumZeroed(V.Num());
+		for (int32 t = 0; t < NT; ++t) for (int32 c = 0; c < 3; ++c) { const int32 v = T[3 * t + c]; if (Fa[t].SizeSquared() >= 1.f && Against(t, v)) Side[v] += Fa[t]; }
+		TMap<int32, int32> Dup;
+		const int32 NV0 = V.Num();
+		for (int32 v = 0; v < NV0; ++v)
+			if (!Side[v].IsNearlyZero()) { Dup.Add(v, V.Num()); const FVector P = V[v]; V.Add(P); N.Add(Side[v].GetSafeNormal()); DupOf.Add(v); ++B.Split; }
+		for (int32 t = 0; t < NT; ++t)
+			for (int32 c = 0; c < 3; ++c)
+			{
+				const int32 v = T[3 * t + c];
+				if (v < NV0 && Fa[t].SizeSquared() >= 1.f && FVector::DotProduct(Fa[t], N[v]) < 0.f) if (const int32* D = Dup.Find(v)) T[3 * t + c] = *D;
+			}
+		// (the last few: a corner whose faces still fan round too far for one normal per side takes, for that face only, the face's own)
+		for (int32 t = 0; t < NT; ++t)
+			for (int32 c = 0; c < 3; ++c)
+			{
+				const int32 v = T[3 * t + c];
+				if (Fa[t].SizeSquared() < 1.f || FVector::DotProduct(Fa[t], N[v]) >= 0.f) continue;
+				const FVector P = V[v];
+				const int32 Src = v < NV0 ? v : int32(DupOf[v - NV0]);
+				T[3 * t + c] = V.Add(P); N.Add(Fa[t].GetSafeNormal()); DupOf.Add(Src); ++B.Flat;
+			}
+		for (int32 t = 0; t < NT; ++t)
+		{
+			if (Fa[t].SizeSquared() < 1.f) continue;
+			bool bBad = false;
+			for (int32 c = 0; c < 3; ++c) bBad |= FVector::DotProduct(Fa[t], N[T[3 * t + c]]) < 0.f;
+			B.BadAfter += bBad ? 1 : 0;
+		}
+	}
+
+	// (2026-12-08) a dedicated server runs ParallelFor on one thread (FApp::ShouldUseThreadingForPerformance is false there): the world
+	// server's rock took 3 minutes. It is worked out once, at start-up, so here the chunks are shared out over the task workers by hand.
+	void DeepParallel(int32 Num, TFunctionRef<void(int32)> Body, bool bBackground)
+	{
+		if (FApp::ShouldUseThreadingForPerformance()) { ParallelFor(Num, Body, bBackground ? EParallelForFlags::BackgroundPriority : EParallelForFlags::None); return; }
+		std::atomic<int32> Next{ 0 };
+		auto Work = [&Next, Num, &Body]() { for (int32 i = Next++; i < Num; i = Next++) Body(i); };
+		TArray<UE::Tasks::FTask> Ts;
+		const int32 NT = FMath::Clamp(FTaskGraphInterface::Get().GetNumWorkerThreads(), 1, 8);
+		for (int32 k = 0; k < NT; ++k) Ts.Add(UE::Tasks::Launch(TEXT("DeepRock"), [&Work]() { Work(); }));
+		Work();
+		UE::Tasks::Wait(Ts);
+	}
+
+	void ComputeRock(FDeepRockBuild& B, bool bServer)
+	{
+		const double T0 = FPlatformTime::Seconds();
+#if !UE_BUILD_SHIPPING
+		GOldWinding = FParse::Param(FCommandLine::Get(), TEXT("DeepOldNormals"));
+#endif
+		// the chunks any piece of the caves reaches
+		TSet<FIntVector> Want;
+		const float CS = VS * CN;
+		auto AddBox = [&](const FBox& Bx)
+		{
+			const FIntVector A(FMath::FloorToInt(Bx.Min.X / CS), FMath::FloorToInt(Bx.Min.Y / CS), FMath::FloorToInt(Bx.Min.Z / CS));
+			const FIntVector Z(FMath::FloorToInt(Bx.Max.X / CS), FMath::FloorToInt(Bx.Max.Y / CS), FMath::FloorToInt(Bx.Max.Z / CS));
+			for (int32 x = A.X; x <= Z.X; ++x) for (int32 y = A.Y; y <= Z.Y; ++y) for (int32 z = A.Z; z <= Z.Z; ++z) Want.Add(FIntVector(x, y, z));
+		};
+		for (const FSeg& S : GSegs) { FBox Bx(ForceInit); Bx += S.A; Bx += S.B; Bx.Min -= FVector(S.W + 200.f, S.W + 200.f, 200.f); Bx.Max += FVector(S.W + 200.f, S.W + 200.f, S.Ht + 200.f); AddBox(Bx); }
+		for (const FRoom& R : GRooms) AddBox(R.Box);
+		for (const FMouth& M : GMouths)
+		{
+			AddBox(M.Box);
+			// (the approach in front of the lip, Approach)
+			FBox Ap(ForceInit);
+			for (const float A : { -M.Lip, -M.Lip - ApproachLen - 300.f })
+				for (const float X : { -1000.f, 1000.f })
+					for (const float Z : { -1000.f, 1500.f }) Ap += V3(XY(M.At) + M.D * A + M.Lat() * X, M.At.Z + Z);
+			AddBox(Ap);
+		}
+		TArray<FIntVector> Chunks = Want.Array();
+		Chunks.Sort([](const FIntVector& A, const FIntVector& Bb) { return A.X != Bb.X ? A.X < Bb.X : A.Y != Bb.Y ? A.Y < Bb.Y : A.Z < Bb.Z; });
+		// per point: V, N (the field's slope), Kind (0 the hidden ground, 1 the caves' wall, 2 a frame's outside), D (floor-able, wet, crevice,
+		// torch warmth), U1 (snow on a frame), U2 (how deep inside)
+		struct FOut { TArray<FVector> V, N; TArray<uint8> K; TArray<FLinearColor> D; TArray<FVector2D> U1, U2; TArray<int32> T; bool bHood = false; };
+		TArray<FOut> Outs; Outs.SetNum(Chunks.Num());
+		FLookGrid Looks;
+		if (!bServer) Looks.Make();
+		volatile int64 CyField = 0, CyMesh = 0, CyVerts = 0;
+		volatile int32 Twisted = 0;
+		DeepParallel(Chunks.Num(), [&](int32 ci)
+		{
+			const uint64 C0 = FPlatformTime::Cycles64();
+			const FIntVector Ck = Chunks[ci];
+			constexpr int32 NP = CN + 3;   // grid points -1 .. CN+1
+			const FIntVector I0(Ck.X * CN - 1, Ck.Y * CN - 1, Ck.Z * CN - 1);
+			TArray<float> Gz; Gz.SetNumUninitialized(NP * NP);
+			TArray<FSealCol> Sc; Sc.SetNumUninitialized(NP * NP);
+			for (int32 a = 0; a < NP; ++a) for (int32 b = 0; b < NP; ++b)
+			{
+				const float X = (I0.X + a) * VS, Y = (I0.Y + b) * VS;
+				Gz[a * NP + b] = H(X, Y);
+				Sc[a * NP + b] = SealColumn(X, Y, Gz[a * NP + b]);
+			}
+			TArray<float> F; F.SetNumUninitialized(NP * NP * NP);
+			bool bAir = false, bRock = false;
+			auto Ix = [](int32 a, int32 b, int32 c) { return (a * NP + b) * NP + c; };
+			for (int32 a = 0; a < NP; ++a) for (int32 b = 0; b < NP; ++b) for (int32 c = 0; c < NP; ++c)
+			{
+				const float V = Full(FVector((I0.X + a) * VS, (I0.Y + b) * VS, (I0.Z + c) * VS), Gz[a * NP + b], Sc[a * NP + b]);
+				F[Ix(a, b, c)] = V; (V < 0.f ? bAir : bRock) = true;
+			}
+			const uint64 C1 = FPlatformTime::Cycles64();
+			FPlatformAtomics::InterlockedAdd(&CyField, int64(C1 - C0));
+			if (!bAir || !bRock) return;
+			FOut& O = Outs[ci];
+			constexpr int32 NCl = NP - 1;
+			TArray<int32> CellV; CellV.Init(-1, NCl * NCl * NCl);
+			auto Cx = [](int32 a, int32 b, int32 c) { return (a * NCl + b) * NCl + c; };
+			static const int32 E[12][2] = { {0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7} };
+			for (int32 a = 0; a < NCl; ++a) for (int32 b = 0; b < NCl; ++b) for (int32 c = 0; c < NCl; ++c)
+			{
+				float Cv[8]; int32 Mask = 0;
+				for (int32 k = 0; k < 8; ++k) { Cv[k] = F[Ix(a + (k & 1), b + ((k >> 1) & 1), c + ((k >> 2) & 1))]; if (Cv[k] < 0.f) Mask |= 1 << k; }
+				if (Mask == 0 || Mask == 255) continue;
+				FVector Acc = FVector::ZeroVector; int32 Nn = 0;
+				for (int32 e = 0; e < 12; ++e)
+				{
+					const int32 p = E[e][0], q = E[e][1];
+					if ((Cv[p] < 0.f) == (Cv[q] < 0.f)) continue;
+					const float T = Cv[p] / (Cv[p] - Cv[q]);
+					const FVector Pp(p & 1, (p >> 1) & 1, (p >> 2) & 1), Pq(q & 1, (q >> 1) & 1, (q >> 2) & 1);
+					Acc += FMath::Lerp(Pp, Pq, T); ++Nn;
+				}
+				const FVector Lp = Acc / Nn;
+				const FVector W((I0.X + a + Lp.X) * VS, (I0.Y + b + Lp.Y) * VS, (I0.Z + c + Lp.Z) * VS);
+				// (the normal: the field's slope over the cell, out of the rock)
+				FVector G(
+					(Cv[1] - Cv[0]) + (Cv[3] - Cv[2]) + (Cv[5] - Cv[4]) + (Cv[7] - Cv[6]),
+					(Cv[2] - Cv[0]) + (Cv[3] - Cv[1]) + (Cv[6] - Cv[4]) + (Cv[7] - Cv[5]),
+					(Cv[4] - Cv[0]) + (Cv[5] - Cv[1]) + (Cv[6] - Cv[2]) + (Cv[7] - Cv[3]));
+				const FVector N = (-G).GetSafeNormal();
+				CellV[Cx(a, b, c)] = O.V.Add(W);
+				O.N.Add(N.IsNearlyZero() ? FVector::UpVector : N);
+			}
+			// faces: one per crossed grid edge owned by this chunk (its low end inside the chunk), between the four cells round it
+			TArray<int32> Tri;
+			for (int32 a = 1; a <= CN; ++a) for (int32 b = 1; b <= CN; ++b) for (int32 c = 1; c <= CN; ++c)
+			{
+				const float F0 = F[Ix(a, b, c)];
+				for (int32 Axis = 0; Axis < 3; ++Axis)
+				{
+					const int32 a1 = a + (Axis == 0), b1 = b + (Axis == 1), c1 = c + (Axis == 2);
+					const float F1 = F[Ix(a1, b1, c1)];
+					if ((F0 < 0.f) == (F1 < 0.f)) continue;
+					int32 Q[4];
+					if (Axis == 0) { Q[0] = CellV[Cx(a, b - 1, c - 1)]; Q[1] = CellV[Cx(a, b, c - 1)]; Q[2] = CellV[Cx(a, b, c)]; Q[3] = CellV[Cx(a, b - 1, c)]; }
+					else if (Axis == 1) { Q[0] = CellV[Cx(a - 1, b, c - 1)]; Q[1] = CellV[Cx(a - 1, b, c)]; Q[2] = CellV[Cx(a, b, c)]; Q[3] = CellV[Cx(a, b, c - 1)]; }
+					else { Q[0] = CellV[Cx(a - 1, b - 1, c)]; Q[1] = CellV[Cx(a, b - 1, c)]; Q[2] = CellV[Cx(a, b, c)]; Q[3] = CellV[Cx(a - 1, b, c)]; }
+					if (Q[0] < 0 || Q[1] < 0 || Q[2] < 0 || Q[3] < 0) continue;
+					// (wound with the cross product into the rock, as the ground's. 2026-12-08, the Mushroom cavern's specks: the turn was judged
+					// from the first triangle's shape, which on a quad twisted by a thin fold points the other way, so the whole quad was wound into
+					// the air, culled from below, and the roof showed a hole onto the mountain's grass seen from underneath. The order of the four
+					// cells round the grid edge already gives the turn: their cross product runs along +Axis, so a quad turns round exactly when its
+					// edge's low end is rock.)
+					FVector Rock = FVector::ZeroVector; Rock[Axis] = F0 >= 0.f ? -1.f : 1.f;
+					const FVector Cr = FVector::CrossProduct(O.V[Q[1]] - O.V[Q[0]], O.V[Q[2]] - O.V[Q[0]]);
+					if ((FVector::DotProduct(Cr, Rock) < 0.f) != (F0 >= 0.f)) FPlatformAtomics::InterlockedIncrement(&Twisted);   // (the old rule's mistakes, logged)
+					if (GOldWinding ? FVector::DotProduct(Cr, Rock) < 0.f : F0 >= 0.f) { Swap(Q[1], Q[3]); }
+					if (FVector::DistSquared(O.V[Q[0]], O.V[Q[2]]) <= FVector::DistSquared(O.V[Q[1]], O.V[Q[3]])) Tri.Append({ Q[0], Q[1], Q[2], Q[0], Q[2], Q[3] });
+					else Tri.Append({ Q[1], Q[2], Q[3], Q[1], Q[3], Q[0] });
+				}
+			}
+			const uint64 C2 = FPlatformTime::Cycles64();
+			FPlatformAtomics::InterlockedAdd(&CyMesh, int64(C2 - C1));
+			// what each point is: the caves' wall, a frame's outside, or the hidden ground (left out)
+			O.K.SetNumZeroed(O.V.Num());
+			O.D.SetNumZeroed(O.V.Num()); O.U1.SetNumZeroed(O.V.Num()); O.U2.SetNumZeroed(O.V.Num());
+			for (int32 v = 0; v < O.V.Num(); ++v)
+			{
+				const FVector P = O.V[v];
+				const float Cf = CaveField(P), Hd = HoodIn(P);
+				const bool bCave = Cf < 400.f;   // (wide: the wall noise put some surface vertices past 150 and single triangles went missing)
+				float ApAir, ApRock; bool bApproach;
+				Approach(P, H(P.X, P.Y), ApAir, ApRock, bApproach);
+				const bool bHood = !bCave && (Hd > -400.f || bApproach);   // (wide: the shelf where the frame meets the ground under the grass stays whole); the approach in front of a mouth too
+				O.K[v] = bCave ? 1 : bHood ? 2 : 0;
+				if (bHood) O.bHood = true;
+				float Near = 1.0e9f;
+				for (const FMouth& M : GMouths) Near = FMath::Min(Near, FVector::Dist(P, M.At + FVector(0.f, 0.f, 200.f)));
+				O.U2[v] = FVector2D(bCave ? Sm(250.f, 900.f, Near) : 0.f, 0.f);
+				if (bServer) continue;
+				if (bHood) O.U1[v] = FVector2D(JeebOpen::SnowRaw(P.X, P.Y, P.Z, O.N[v].Z) + 1.f, 0.f);
+				if (bCave) O.D[v] = FLinearColor(Cf > -150.f ? 1.f : 0.f, Looks.Wet(P, O.N[v]), Crevice(P, O.N[v]), Looks.Warm(P));
+			}
+			for (int32 t = 0; t + 2 < Tri.Num(); t += 3) if (O.K[Tri[t]] || O.K[Tri[t + 1]] || O.K[Tri[t + 2]]) O.T.Append({ Tri[t], Tri[t + 1], Tri[t + 2] });
+			FPlatformAtomics::InterlockedAdd(&CyVerts, int64(FPlatformTime::Cycles64() - C2));
+		}, B.bBackground);
+		B.MsField = FPlatformTime::ToMilliseconds64(CyField); B.MsMesh = FPlatformTime::ToMilliseconds64(CyMesh); B.MsVerts = FPlatformTime::ToMilliseconds64(CyVerts); B.Twisted = Twisted;
+		const double T1 = FPlatformTime::Seconds();
+		// one mesh per 48 m block
+		TMap<FIntVector, TArray<int32>> Blocks;
+		for (int32 ci = 0; ci < Chunks.Num(); ++ci) if (Outs[ci].T.Num()) Blocks.FindOrAdd(FIntVector(FMath::FloorToInt(Chunks[ci].X / 4.f), FMath::FloorToInt(Chunks[ci].Y / 4.f), FMath::FloorToInt(Chunks[ci].Z / 4.f))).Add(ci);
+		TArray<FIntVector> Keys; Blocks.GetKeys(Keys);
+		Keys.Sort([](const FIntVector& A, const FIntVector& Bb) { return A.X != Bb.X ? A.X < Bb.X : A.Y != Bb.Y ? A.Y < Bb.Y : A.Z < Bb.Z; });
+		B.ChunksAll = Chunks.Num(); B.ChunksUsed = Outs.FilterByPredicate([](const FOut& O) { return O.T.Num() > 0; }).Num();
+		for (const FIntVector& Key : Keys)
+		{
+			TArray<FVector> V, N; TArray<uint8> K; TArray<FLinearColor> D; TArray<FVector2D> U1, U2; TArray<int32> T;
+			bool bHood = false;
+			for (const int32 ci : Blocks[Key])
+			{
+				const FOut& O = Outs[ci];
+				const int32 Base = V.Num();
+				V.Append(O.V); N.Append(O.N); K.Append(O.K); D.Append(O.D); U1.Append(O.U1); U2.Append(O.U2);
+				for (const int32 t : O.T) T.Add(Base + t);
+				bHood |= O.bHood;
+				B.MeshHash = FCrc::MemCrc32(O.V.GetData(), O.V.Num() * sizeof(FVector), B.MeshHash);
+				B.MeshHash = FCrc::MemCrc32(O.T.GetData(), O.T.Num() * sizeof(int32), B.MeshHash);   // (2026-12-08: the faces too, so the winding is checked across machines)
+			}
+			// (2026-12-06 polish, the "cave specks": a triangle is kept when any of its corners is cave rock, which left little islands of a few
+			// triangles hanging alone in the dark rooms, lit at their tips like floating flakes. Every piece of fewer than 16 triangles that
+			// does not reach this block's edge (where it may carry on in the next block) is dropped, on the server too, so collision matches.)
+			TMap<FIntVector, int32> WeldMap; TArray<int32> Id; Id.SetNum(V.Num());
+			for (int32 i = 0; i < V.Num(); ++i) Id[i] = WeldMap.FindOrAdd(FIntVector(FMath::RoundToInt(V[i].X * 0.5f), FMath::RoundToInt(V[i].Y * 0.5f), FMath::RoundToInt(V[i].Z * 0.5f)), WeldMap.Num());
+			{
+				FBox Bb(ForceInit); for (const FVector& P : V) Bb += P;
+				TArray<int32> Up; Up.SetNum(WeldMap.Num()); for (int32 i = 0; i < Up.Num(); ++i) Up[i] = i;
+				auto Find = [&](int32 a) { while (Up[a] != a) { Up[a] = Up[Up[a]]; a = Up[a]; } return a; };
+				for (int32 t = 0; t + 2 < T.Num(); t += 3) { const int32 a = Find(Id[T[t]]), b = Find(Id[T[t + 1]]), c = Find(Id[T[t + 2]]); Up[b] = a; Up[Find(c)] = a; }
+				TMap<int32, int32> Count; TSet<int32> Edge;
+				for (int32 t = 0; t + 2 < T.Num(); t += 3) Count.FindOrAdd(Find(Id[T[t]]))++;
+				for (int32 i = 0; i < V.Num(); ++i)
+					if (V[i].X < Bb.Min.X + 60.f || V[i].Y < Bb.Min.Y + 60.f || V[i].Z < Bb.Min.Z + 60.f || V[i].X > Bb.Max.X - 60.f || V[i].Y > Bb.Max.Y - 60.f || V[i].Z > Bb.Max.Z - 60.f) Edge.Add(Find(Id[i]));
+				TArray<int32> Kept; Kept.Reserve(T.Num()); int32 Dropped = 0;
+				for (int32 t = 0; t + 2 < T.Num(); t += 3)
+				{
+					const int32 Root = Find(Id[T[t]]);
+					if (Count[Root] < 16 && !Edge.Contains(Root)) { ++Dropped; continue; }
+					Kept.Append({ T[t], T[t + 1], T[t + 2] });
+				}
+				if (Dropped) { T = MoveTemp(Kept); B.Specks += Dropped; }
+			}
+			FDeepRockBuild::FBlock& Out = B.Blocks.AddDefaulted_GetRef();
+			Out.bHood = bHood;
+			for (const FVector& P : V) Out.Box += P;
+			B.AllTris += T.Num() / 3;
+			auto Proj = [](const FVector& P, const FVector& Nn)
+			{
+				// (2026-12-02, the owner: "wires strung together" on the cave walls) the rock was textured straight down from above, so on every steep
+				// wall the texture ran out into long stripes; now each point takes the plane it faces most (above, east-west or north-south)
+				const FVector An = Nn.GetAbs();
+				return (GSealOff || (An.Z >= An.X && An.Z >= An.Y)) ? FVector2D(P.X / 1000.f, P.Y / 1000.f) : An.X >= An.Y ? FVector2D(P.Y / 1000.f, P.Z / 1000.f) : FVector2D(P.X / 1000.f, P.Z / 1000.f);
+			};
+			if (bServer)
+			{
+				// (the server: collision only, one section, no looks)
+				FDeepRockBuild::FSec& S = Out.S[0];
+				S.V = MoveTemp(V); S.N = MoveTemp(N); S.T = MoveTemp(T);
+				continue;
+			}
+			// the normals (above), then which faces each point touches
+			TArray<int32> DupOf;
+			const int32 NV0 = V.Num();
+			// (the old moss rule's mistakes, for the log: points the moss would have taken on a face looking down)
+			{
+				TArray<float> MinFz; MinFz.Init(1.f, V.Num());
+				for (int32 t = 0; t + 2 < T.Num(); t += 3)
+				{
+					const float Fz = (-FVector::CrossProduct(V[T[t + 1]] - V[T[t]], V[T[t + 2]] - V[T[t]])).GetSafeNormal().Z;
+					for (int32 c = 0; c < 3; ++c) MinFz[T[t + c]] = FMath::Min(MinFz[T[t + c]], Fz);
+				}
+				for (int32 v = 0; v < V.Num(); ++v) if (K[v] == 1 && D[v].R > 0.f && N[v].Z > 0.72f && MinFz[v] < -0.2f) ++B.MossDown;
+			}
+#if !UE_BUILD_SHIPPING
+			static const bool bOldNormals = FParse::Param(FCommandLine::Get(), TEXT("DeepOldNormals"));   // (test: the normals as they were, for before-and-after pictures)
+#else
+			constexpr bool bOldNormals = false;
+#endif
+			if (!bOldNormals) FixNormals(V, N, T, Id, WeldMap.Num(), DupOf, B);
+			for (const int32 s : DupOf) { const uint8 Ks = K[s]; const FLinearColor Ds = D[s]; const FVector2D A = U1[s], Bs = U2[s]; K.Add(Ks); D.Add(Ds); U1.Add(A); U2.Add(Bs); }   // (copies first: adding an array's own element can move it)
+			TArray<float> MinFz; MinFz.Init(1.f, V.Num());
+			for (int32 t = 0; t + 2 < T.Num(); t += 3)
+			{
+				const float Fz = (-FVector::CrossProduct(V[T[t + 1]] - V[T[t]], V[T[t + 2]] - V[T[t]])).GetSafeNormal().Z;
+				for (int32 c = 0; c < 3; ++c) MinFz[T[t + c]] = FMath::Min(MinFz[T[t + c]], Fz);
+			}
+			// the two sections: a face is cave rock when a corner is the caves' wall, 2.5 m or more inside (U2 > 0)
+			TArray<int32> Map[2]; Map[0].Init(-1, V.Num()); Map[1].Init(-1, V.Num());
+			for (int32 t = 0; t + 2 < T.Num(); t += 3)
+			{
+				bool bCave = false;
+				for (int32 c = 0; c < 3; ++c) { const int32 v = T[t + c]; bCave |= K[v] == 1 && U2[v].X > 0.001f; }
+				const int32 s = bCave ? 1 : 0;
+				FDeepRockBuild::FSec& S = Out.S[s];
+				for (int32 c = 0; c < 3; ++c)
+				{
+					const int32 v = T[t + c];
+					if (Map[s][v] < 0)
+					{
+						Map[s][v] = S.V.Add(V[v]);
+						S.N.Add(N[v]);
+						S.U0.Add(Proj(V[v], N[v]));
+						S.U2.Add(U2[v]);
+						// (floors: the moss on the world's ground material, the damp floor on the cave rock; only where the point and every face
+						// round it look up, never on a roof)
+						const bool bFloor = K[v] == 1 && D[v].R > 0.f && (bOldNormals || MinFz[v] > 0.2f);
+						if (s == 0)
+						{
+							S.U1.Add(U1[v]);
+							// (2026-12-08, mouths blending into the hillside: a frame's faces looking up grow the hill's grass, in ragged patches with
+							// trampled edges, instead of a bare grey slab with a straight top)
+							float Gr = 0.f;
+							if (K[v] == 2) Gr = Sm(0.5f, 0.85f, N[v].Z) * Sm(-0.45f, 0.15f, FMath::PerlinNoise3D(V[v] / 260.f + FVector(1.3f, -2.9f, 0.4f)));
+							S.C.Add((bFloor && N[v].Z > 0.72f) ? FLinearColor(0.55f, 0.75f, 0.f, 0.f) : FLinearColor(0.35f * Gr * (1.f - Gr) * 4.f * 0.5f, 1.f - Gr, 0.f, 0.f));
+						}
+						else
+						{
+							S.U1.Add(FVector2D::ZeroVector);
+							S.C.Add(FLinearColor(bFloor ? Sm(0.55f, 0.85f, N[v].Z) : 0.f, D[v].G, D[v].B, D[v].A));
+						}
+					}
+					S.T.Add(Map[s][v]);
+				}
+			}
+			(void)NV0;
+		}
+		B.MsBlocks = (FPlatformTime::Seconds() - T1) * 1000.0;
+		B.MsWall = (FPlatformTime::Seconds() - T0) * 1000.0;
+	}
+}
+
 // ------------------------------------------------------------------------------------------------ the actor
 ADeepCaves::ADeepCaves()
 {
@@ -1412,198 +2057,118 @@ void ADeepCaves::BeginPlay()
 {
 	Super::BeginPlay();
 	if (!JeebDeep::Ready()) { SetActorTickEnabled(false); return; }
+	// (2026-12-08, join time: the starting screen's world is only a backdrop circling the old village, 6 km from the mountain, and is thrown
+	// away on joining a world: the rock is never seen there, so it is not built, about 25 s off every start)
+	if (UJeebGameInstance::InMenu(this))
+	{
+		UE_LOG(LogTemp, Log, TEXT("JEEBDEEP menu: behind the starting screen; the rock and its things are built on joining a world"));
+		SetActorTickEnabled(false);
+		return;
+	}
 	const bool bServer = IsNetMode(NM_DedicatedServer);
 	BuildRock(bServer);
 	BuildThings(bServer);
 	if (bServer) SetActorTickEnabled(false);
 }
 
+void ADeepCaves::EndPlay(const EEndPlayReason::Type Why)
+{
+	if (PendingTask.IsValid()) PendingTask.Wait();   // (never leave the worker threads reading a world that is gone)
+	Pending.Reset();
+	Super::EndPlay(Why);
+}
+
 void ADeepCaves::BuildRock(bool bServer)
 {
+	if (!bServer)
+	{
+		GroundMat = AWorldTerrain::SharedGround(GetWorld());
+		if (UMaterialInterface* Dm = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Caves/M_DeepRock.M_DeepRock"))) DeepRockMat = UMaterialInstanceDynamic::Create(Dm, this);
+		else UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP no /Game/Caves/M_DeepRock (Tools/BuildDeepRock.ps1): the cave rock takes the world's ground material"));
+	}
+	// (2026-12-08, join time, the brief: building the rock was 21-25 s of a 54 s join, close to the server's 60 s cut-off) a player joining a
+	// world builds it on worker threads after the join: the caves are far from anywhere a player starts, and Tick finishes it at once if this
+	// player is near them. A server (collision for everyone) and a standalone game (tests, pictures) build it here, before play.
+	if (IsNetMode(NM_Client) && CVarDeepAsync.GetValueOnGameThread() != 0)
+	{
+		Pending = MakeShared<FDeepRockBuild, ESPMode::ThreadSafe>();
+		PendingStart = FPlatformTime::Seconds();
+		TSharedPtr<FDeepRockBuild, ESPMode::ThreadSafe> P = Pending;
+		P->bBackground = true;
+		PendingTask = Async(EAsyncExecution::Thread, [P]() { ComputeRock(*P, false); });
+		UE_LOG(LogTemp, Log, TEXT("JEEBDEEP rock: building on worker threads after the join"));
+		return;
+	}
+	FDeepRockBuild B;
+	ComputeRock(B, bServer);
+	MakeRock(B, bServer);
+}
+
+void ADeepCaves::FinishRockNow(const TCHAR* Why)
+{
+	if (!Pending.IsValid()) return;
+	const double W0 = FPlatformTime::Seconds();
+	if (PendingTask.IsValid()) PendingTask.Wait();
+	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP rock: finished now (%s): waited %.0f ms"), Why, (FPlatformTime::Seconds() - W0) * 1000.0);
+	bRockAllNow = true;
+	MakeRock(*Pending, false);
+}
+
+void ADeepCaves::MakeRock(FDeepRockBuild& B, bool bServer)
+{
 	const double T0 = FPlatformTime::Seconds();
-	// the chunks any piece of the caves reaches
-	TSet<FIntVector> Want;
-	const float CS = VS * CN;
-	auto AddBox = [&](const FBox& B)
+	// (a build made after the join is turned into meshes a few blocks a frame, so the game does not stop for it; FinishRockNow makes the rest)
+	const int32 Last = B.Blocks.Num();
+	for (; B.Made < Last; ++B.Made)
 	{
-		const FIntVector A(FMath::FloorToInt(B.Min.X / CS), FMath::FloorToInt(B.Min.Y / CS), FMath::FloorToInt(B.Min.Z / CS));
-		const FIntVector Z(FMath::FloorToInt(B.Max.X / CS), FMath::FloorToInt(B.Max.Y / CS), FMath::FloorToInt(B.Max.Z / CS));
-		for (int32 x = A.X; x <= Z.X; ++x) for (int32 y = A.Y; y <= Z.Y; ++y) for (int32 z = A.Z; z <= Z.Z; ++z) Want.Add(FIntVector(x, y, z));
-	};
-	for (const FSeg& S : GSegs) { FBox B(ForceInit); B += S.A; B += S.B; B.Min -= FVector(S.W + 200.f, S.W + 200.f, 200.f); B.Max += FVector(S.W + 200.f, S.W + 200.f, S.Ht + 200.f); AddBox(B); }
-	for (const FRoom& R : GRooms) AddBox(R.Box);
-	for (const FMouth& M : GMouths) AddBox(M.Box);
-	TArray<FIntVector> Chunks = Want.Array();
-	Chunks.Sort([](const FIntVector& A, const FIntVector& B) { return A.X != B.X ? A.X < B.X : A.Y != B.Y ? A.Y < B.Y : A.Z < B.Z; });
-	struct FOut { TArray<FVector> V, N; TArray<FLinearColor> C; TArray<FVector2D> U1, U2; TArray<int32> T; bool bHood = false; };
-	TArray<FOut> Outs; Outs.SetNum(Chunks.Num());
-	ParallelFor(Chunks.Num(), [&](int32 ci)
-	{
-		const FIntVector Ck = Chunks[ci];
-		constexpr int32 NP = CN + 3;   // grid points -1 .. CN+1
-		const FIntVector I0(Ck.X * CN - 1, Ck.Y * CN - 1, Ck.Z * CN - 1);
-		TArray<float> Gz; Gz.SetNumUninitialized(NP * NP);
-		for (int32 a = 0; a < NP; ++a) for (int32 b = 0; b < NP; ++b) Gz[a * NP + b] = H((I0.X + a) * VS, (I0.Y + b) * VS);
-		TArray<float> F; F.SetNumUninitialized(NP * NP * NP);
-		bool bAir = false, bRock = false;
-		auto Ix = [](int32 a, int32 b, int32 c) { return (a * NP + b) * NP + c; };
-		for (int32 a = 0; a < NP; ++a) for (int32 b = 0; b < NP; ++b) for (int32 c = 0; c < NP; ++c)
-		{
-			const float V = Full(FVector((I0.X + a) * VS, (I0.Y + b) * VS, (I0.Z + c) * VS), Gz[a * NP + b]);
-			F[Ix(a, b, c)] = V; (V < 0.f ? bAir : bRock) = true;
-		}
-		if (!bAir || !bRock) return;
-		FOut& O = Outs[ci];
-		constexpr int32 NCl = NP - 1;
-		TArray<int32> CellV; CellV.Init(-1, NCl * NCl * NCl);
-		auto Cx = [](int32 a, int32 b, int32 c) { return (a * NCl + b) * NCl + c; };
-		static const int32 E[12][2] = { {0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7} };
-		for (int32 a = 0; a < NCl; ++a) for (int32 b = 0; b < NCl; ++b) for (int32 c = 0; c < NCl; ++c)
-		{
-			float Cv[8]; int32 Mask = 0;
-			for (int32 k = 0; k < 8; ++k) { Cv[k] = F[Ix(a + (k & 1), b + ((k >> 1) & 1), c + ((k >> 2) & 1))]; if (Cv[k] < 0.f) Mask |= 1 << k; }
-			if (Mask == 0 || Mask == 255) continue;
-			FVector Acc = FVector::ZeroVector; int32 Nn = 0;
-			for (int32 e = 0; e < 12; ++e)
-			{
-				const int32 p = E[e][0], q = E[e][1];
-				if ((Cv[p] < 0.f) == (Cv[q] < 0.f)) continue;
-				const float T = Cv[p] / (Cv[p] - Cv[q]);
-				const FVector Pp(p & 1, (p >> 1) & 1, (p >> 2) & 1), Pq(q & 1, (q >> 1) & 1, (q >> 2) & 1);
-				Acc += FMath::Lerp(Pp, Pq, T); ++Nn;
-			}
-			const FVector Lp = Acc / Nn;
-			const FVector W((I0.X + a + Lp.X) * VS, (I0.Y + b + Lp.Y) * VS, (I0.Z + c + Lp.Z) * VS);
-			// (the normal: the field's slope over the cell, out of the rock)
-			FVector G(
-				(Cv[1] - Cv[0]) + (Cv[3] - Cv[2]) + (Cv[5] - Cv[4]) + (Cv[7] - Cv[6]),
-				(Cv[2] - Cv[0]) + (Cv[3] - Cv[1]) + (Cv[6] - Cv[4]) + (Cv[7] - Cv[5]),
-				(Cv[4] - Cv[0]) + (Cv[5] - Cv[1]) + (Cv[6] - Cv[2]) + (Cv[7] - Cv[3]));
-			const FVector N = (-G).GetSafeNormal();
-			CellV[Cx(a, b, c)] = O.V.Add(W);
-			O.N.Add(N.IsNearlyZero() ? FVector::UpVector : N);
-		}
-		// faces: one per crossed grid edge owned by this chunk (its low end inside the chunk), between the four cells round it
-		TArray<int32> Tri;
-		for (int32 a = 1; a <= CN; ++a) for (int32 b = 1; b <= CN; ++b) for (int32 c = 1; c <= CN; ++c)
-		{
-			const float F0 = F[Ix(a, b, c)];
-			for (int32 Axis = 0; Axis < 3; ++Axis)
-			{
-				const int32 a1 = a + (Axis == 0), b1 = b + (Axis == 1), c1 = c + (Axis == 2);
-				const float F1 = F[Ix(a1, b1, c1)];
-				if ((F0 < 0.f) == (F1 < 0.f)) continue;
-				int32 Q[4];
-				if (Axis == 0) { Q[0] = CellV[Cx(a, b - 1, c - 1)]; Q[1] = CellV[Cx(a, b, c - 1)]; Q[2] = CellV[Cx(a, b, c)]; Q[3] = CellV[Cx(a, b - 1, c)]; }
-				else if (Axis == 1) { Q[0] = CellV[Cx(a - 1, b, c - 1)]; Q[1] = CellV[Cx(a - 1, b, c)]; Q[2] = CellV[Cx(a, b, c)]; Q[3] = CellV[Cx(a, b, c - 1)]; }
-				else { Q[0] = CellV[Cx(a - 1, b - 1, c)]; Q[1] = CellV[Cx(a, b - 1, c)]; Q[2] = CellV[Cx(a, b, c)]; Q[3] = CellV[Cx(a - 1, b, c)]; }
-				if (Q[0] < 0 || Q[1] < 0 || Q[2] < 0 || Q[3] < 0) continue;
-				// (wound with the cross product into the rock, as the ground's)
-				FVector Rock = FVector::ZeroVector; Rock[Axis] = F0 >= 0.f ? -1.f : 1.f;
-				const FVector Cr = FVector::CrossProduct(O.V[Q[1]] - O.V[Q[0]], O.V[Q[2]] - O.V[Q[0]]);
-				if (FVector::DotProduct(Cr, Rock) < 0.f) { Swap(Q[1], Q[3]); }
-				if (FVector::DistSquared(O.V[Q[0]], O.V[Q[2]]) <= FVector::DistSquared(O.V[Q[1]], O.V[Q[3]])) Tri.Append({ Q[0], Q[1], Q[2], Q[0], Q[2], Q[3] });
-				else Tri.Append({ Q[1], Q[2], Q[3], Q[1], Q[3], Q[0] });
-			}
-		}
-		// what each point is: the caves' wall, a frame's outside, or the hidden ground (left out)
-		TArray<uint8> Kind; Kind.SetNumZeroed(O.V.Num());
-		O.C.SetNum(O.V.Num()); O.U1.SetNumZeroed(O.V.Num()); O.U2.SetNumZeroed(O.V.Num());
-		for (int32 v = 0; v < O.V.Num(); ++v)
-		{
-			const FVector P = O.V[v];
-			const float Cf = CaveField(P), Hd = HoodIn(P);
-			const bool bCave = Cf < 400.f;   // (wide: the wall noise put some surface vertices past 150 and single triangles went missing)
-			const bool bHood = !bCave && Hd > -400.f;   // (wide: the shelf where the frame meets the ground under the grass stays whole)
-			Kind[v] = bCave ? 1 : bHood ? 2 : 0;
-			if (bHood) O.bHood = true;
-			float Near = 1.0e9f;
-			for (const FMouth& M : GMouths) Near = FMath::Min(Near, FVector::Dist(P, M.At + FVector(0.f, 0.f, 200.f)));
-			O.C[v] = (bCave && Cf > -150.f && O.N[v].Z > 0.72f) ? FLinearColor(0.55f, 0.75f, 0.f, 0.f) : FLinearColor(0.f, 1.f, 0.f, 0.f);
-			O.U2[v] = FVector2D(bCave ? Sm(250.f, 900.f, Near) : 0.f, 0.f);
-			if (!bServer && bHood) O.U1[v] = FVector2D(JeebOpen::SnowRaw(P.X, P.Y, P.Z, O.N[v].Z) + 1.f, 0.f);
-		}
-		for (int32 t = 0; t + 2 < Tri.Num(); t += 3) if (Kind[Tri[t]] || Kind[Tri[t + 1]] || Kind[Tri[t + 2]]) O.T.Append({ Tri[t], Tri[t + 1], Tri[t + 2] });
-	});
-	// one mesh per 48 m block
-	TMap<FIntVector, TArray<int32>> Blocks;
-	for (int32 ci = 0; ci < Chunks.Num(); ++ci) if (Outs[ci].T.Num()) Blocks.FindOrAdd(FIntVector(FMath::FloorToInt(Chunks[ci].X / 4.f), FMath::FloorToInt(Chunks[ci].Y / 4.f), FMath::FloorToInt(Chunks[ci].Z / 4.f))).Add(ci);
-	TArray<FIntVector> Keys; Blocks.GetKeys(Keys);
-	Keys.Sort([](const FIntVector& A, const FIntVector& B) { return A.X != B.X ? A.X < B.X : A.Y != B.Y ? A.Y < B.Y : A.Z < B.Z; });
-	UMaterialInterface* Mat = bServer ? nullptr : AWorldTerrain::SharedGround(GetWorld());
-	uint32 MeshHash = 0; int32 AllTris = 0; int32 GSpecksDropped = 0;
-	for (const FIntVector& K : Keys)
-	{
-		TArray<FVector> V, N; TArray<FLinearColor> C; TArray<FVector2D> U0, U1, U2; TArray<int32> T;
-		bool bHood = false;
-		for (const int32 ci : Blocks[K])
-		{
-			const FOut& O = Outs[ci];
-			const int32 Base = V.Num();
-			V.Append(O.V); N.Append(O.N); C.Append(O.C); U1.Append(O.U1); U2.Append(O.U2);
-			for (const int32 t : O.T) T.Add(Base + t);
-			bHood |= O.bHood;
-			MeshHash = FCrc::MemCrc32(O.V.GetData(), O.V.Num() * sizeof(FVector), MeshHash);
-		}
-		// (2026-12-06 polish, the "cave specks": a triangle is kept when any of its corners is cave rock, which left little islands of a few
-		// triangles hanging alone in the dark rooms, lit at their tips like floating flakes. Every piece of fewer than 16 triangles that
-		// does not reach this block's edge (where it may carry on in the next block) is dropped, on the server too, so collision matches.)
-		{
-			TMap<FIntVector, int32> Weld; TArray<int32> Id; Id.SetNum(V.Num());
-			FBox Bb(ForceInit); for (const FVector& P : V) Bb += P;
-			for (int32 i = 0; i < V.Num(); ++i) Id[i] = Weld.FindOrAdd(FIntVector(FMath::RoundToInt(V[i].X * 0.5f), FMath::RoundToInt(V[i].Y * 0.5f), FMath::RoundToInt(V[i].Z * 0.5f)), Weld.Num());
-			TArray<int32> Up; Up.SetNum(Weld.Num()); for (int32 i = 0; i < Up.Num(); ++i) Up[i] = i;
-			auto Find = [&](int32 a) { while (Up[a] != a) { Up[a] = Up[Up[a]]; a = Up[a]; } return a; };
-			for (int32 t = 0; t + 2 < T.Num(); t += 3) { const int32 a = Find(Id[T[t]]), b = Find(Id[T[t + 1]]), c = Find(Id[T[t + 2]]); Up[b] = a; Up[Find(c)] = a; }
-			TMap<int32, int32> Count; TSet<int32> Edge;
-			for (int32 t = 0; t + 2 < T.Num(); t += 3) Count.FindOrAdd(Find(Id[T[t]]))++;
-			for (int32 i = 0; i < V.Num(); ++i)
-				if (V[i].X < Bb.Min.X + 60.f || V[i].Y < Bb.Min.Y + 60.f || V[i].Z < Bb.Min.Z + 60.f || V[i].X > Bb.Max.X - 60.f || V[i].Y > Bb.Max.Y - 60.f || V[i].Z > Bb.Max.Z - 60.f) Edge.Add(Find(Id[i]));
-			TArray<int32> Kept; Kept.Reserve(T.Num()); int32 Dropped = 0;
-			for (int32 t = 0; t + 2 < T.Num(); t += 3)
-			{
-				const int32 Root = Find(Id[T[t]]);
-				if (Count[Root] < 16 && !Edge.Contains(Root)) { ++Dropped; continue; }
-				Kept.Append({ T[t], T[t + 1], T[t + 2] });
-			}
-			if (Dropped) { T = MoveTemp(Kept); GSpecksDropped += Dropped; }
-		}
-		U0.SetNum(V.Num());
-		// (2026-12-02, the owner: "wires strung together" on the cave walls) the rock was textured straight down from above, so on every steep
-		// wall the texture ran out into long stripes; now each point takes the plane it faces most (above, east-west or north-south)
-		for (int32 i = 0; i < V.Num(); ++i)
-		{
-			const FVector An = N[i].GetAbs();
-			U0[i] = (GSealOff || (An.Z >= An.X && An.Z >= An.Y)) ? FVector2D(V[i].X / 1000.f, V[i].Y / 1000.f) : An.X >= An.Y ? FVector2D(V[i].Y / 1000.f, V[i].Z / 1000.f) : FVector2D(V[i].X / 1000.f, V[i].Z / 1000.f);
-		}
+		FDeepRockBuild::FBlock& Bk = B.Blocks[B.Made];
 		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
 		PM->SetupAttachment(RootComponent);
 		PM->bUseAsyncCooking = true;
 		PM->RegisterComponent();
-		PM->CreateMeshSection_LinearColor(0, V, T, N, U0, U1, U2, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), true);
+		for (int32 s = 0; s < 2; ++s)
+		{
+			FDeepRockBuild::FSec& S = Bk.S[s];
+			if (S.T.Num() == 0) continue;
+			PM->CreateMeshSection_LinearColor(s, S.V, S.T, S.N, S.U0, S.U1, S.U2, TArray<FVector2D>(), S.C, TArray<FProcMeshTangent>(), true);
+		}
 		PM->SetCollisionProfileName(TEXT("BlockAll"));
 		PM->ComponentTags.Add(FName(TEXT("JeebCave")));
 		// (lighting channels below: channel 1, the torches and glows, light only the rock, the things in it and people)
 		// (the sun gets in only at the mouths: the ground over the rest shadows it, so the rock deeper in casts none, which saves the sun's
 		// shadow maps drawing 800 thousand hidden triangles)
 		bool bNearMouth = false;
-		for (const FMouth& M : GMouths) bNearMouth |= PM->Bounds.GetBox().Intersect(M.Box.ExpandBy(3000.f));
+		for (const FMouth& M : GMouths) bNearMouth |= Bk.Box.Intersect(M.Box.ExpandBy(3000.f));
 		PM->SetCastShadow(bNearMouth);
 		// (2026-12-07 polish: rock away from the mouths casts no shadow, so it no longer takes the sun either (channel 0 off); see SunReaches)
-		PM->SetLightingChannels(SunReaches(PM->Bounds.GetBox()), true, false);
+		PM->SetLightingChannels(SunReaches(Bk.Box), true, false);
 		PM->bCastShadowAsTwoSided = true;
 		if (!bServer)
 		{
-			if (Mat) PM->SetMaterial(0, Mat);
-			if (!bHood) { PM->SetCachedMaxDrawDistance(14000.f); PM->LDMaxDrawDistance = 14000.f; }
+			if (GroundMat) PM->SetMaterial(0, GroundMat);
+			UMaterialInterface* Cave = (DeepRockMat && CVarDeepNewRock.GetValueOnGameThread() != 0) ? static_cast<UMaterialInterface*>(DeepRockMat) : GroundMat.Get();
+			if (Cave) PM->SetMaterial(1, Cave);
+			if (!Bk.bHood) { PM->SetCachedMaxDrawDistance(14000.f); PM->LDMaxDrawDistance = 14000.f; }
 		}
 		else PM->SetVisibility(false);
 		Rock.Add(PM);
 		RockCentres.Add(PM->Bounds.Origin);
-		AllTris += T.Num() / 3;
+		Bk = FDeepRockBuild::FBlock();   // (its arrays are in the mesh now)
+		if (Pending.IsValid() && B.Made + 1 < Last && FPlatformTime::Seconds() - T0 > 0.012 && !bRockAllNow) { ++B.Made; B.MsMake += (FPlatformTime::Seconds() - T0) * 1000.0; return; }
 	}
+	B.MsMake += (FPlatformTime::Seconds() - T0) * 1000.0;
 	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP seal: %d grid points of passage air near the ground closed to rock%s"), GSealed, GSealOff ? TEXT(" (OFF: -OldDeepRock)") : TEXT(""));
-	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP mesh: %d chunks of %d, %d meshes, %d triangles, in %.0f ms; hash=%08x; %d speck triangles dropped"), Outs.FilterByPredicate([](const FOut& O) { return O.T.Num() > 0; }).Num(), Chunks.Num(), Rock.Num(), AllTris, (FPlatformTime::Seconds() - T0) * 1000.0, MeshHash, GSpecksDropped);
+	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP mesh: %d chunks of %d, %d meshes, %d triangles, in %.0f ms; hash=%08x; %d speck triangles dropped"), B.ChunksUsed, B.ChunksAll, Rock.Num(), B.AllTris, B.MsWall + B.MsMake, B.MeshHash, B.Specks);
+	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP winding: %d quads wound by their cells' order where the old shape test turned them into the air (holes seen from below)%s"), B.Twisted, GOldWinding ? TEXT("; -DeepOldNormals: the old winding kept") : TEXT(""));
+	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP time: worked out in %.0f ms (cpu: field %.0f, surface %.0f, points %.0f ms; blocks %.0f ms), meshes made in %.0f ms on the game thread%s"),
+		B.MsWall, B.MsField, B.MsMesh, B.MsVerts, B.MsBlocks, B.MsMake, Pending.IsValid() ? *FString::Printf(TEXT(", %.1f s after the join's world build"), FPlatformTime::Seconds() - PendingStart) : TEXT(""));
+	if (!bServer)
+	{
+		UE_LOG(LogTemp, Log, TEXT("JEEBDEEP normals: %d faces checked; %d had a corner's normal against the face (%d corners given their faces' mean, %d split at folds, %d given the face's own); after: %d; %d moss points on faces looking down (old rule)"),
+			B.Faces, B.BadBefore, B.Reset, B.Split, B.Flat, B.BadAfter, B.MossDown);
+		if (B.BadAfter > 0) UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP normals: %d faces still have a corner's normal against them: the cave rock will show lit specks"), B.BadAfter);
+	}
+	Pending.Reset();
 }
 
 void ADeepCaves::BuildThings(bool bServer)
@@ -1709,24 +2274,31 @@ void ADeepCaves::BuildThings(bool bServer)
 			if (Fm) { Fm->AddInstance(Xf, true); Fm->SetCachedMaxDrawDistance(9000.f); Fm->LDMaxDrawDistance = 9000.f; }
 		}
 		// the crystals: six-sided prisms with a pointed tip (as the old caves')
+		// (2026-12-08, AAA pass, the brief: "the pale crystals should glow with rich colour") they glowed at 2.5, which the cave's raised
+		// exposure took past white: pale. Now a deeper tint (each channel of CrystalTint to the power 1.6), a gentler glow
+		// (jeeb.Deep.CrystalGlow, live) and a glow that runs from dim at the foot to bright at the tip (vertex red 0.3 .. 1), so each
+		// crystal holds its colour and reads as lit from inside.
 		TMap<FString, int32> ByCol;
-		TArray<TArray<FVector>> Vs, Ns; TArray<TArray<int32>> Ts; TArray<FLinearColor> Cols; TArray<bool> Suns;
+		TArray<TArray<FVector>> Vs, Ns; TArray<TArray<int32>> Ts; TArray<TArray<FLinearColor>> Cs; TArray<FLinearColor> Cols; TArray<bool> Suns;
 		FRandomStream R(919);
 		for (const FCrystal& Cr : GCrystals)
 		{
 			const bool bSun = SunAt(Cr.At);
 			const FString K = Cr.Col.ToString() + (bSun ? TEXT("|sun") : TEXT(""));
 			int32* Gi = ByCol.Find(K);
-			if (!Gi) { Gi = &ByCol.Add(K, Vs.Num()); Vs.AddDefaulted(); Ns.AddDefaulted(); Ts.AddDefaulted(); Cols.Add(Cr.Col); Suns.Add(bSun); }
-			TArray<FVector>& V = Vs[*Gi]; TArray<FVector>& N = Ns[*Gi]; TArray<int32>& T = Ts[*Gi];
+			if (!Gi) { Gi = &ByCol.Add(K, Vs.Num()); Vs.AddDefaulted(); Ns.AddDefaulted(); Ts.AddDefaulted(); Cs.AddDefaulted(); Cols.Add(Cr.Col); Suns.Add(bSun); }
+			TArray<FVector>& V = Vs[*Gi]; TArray<FVector>& N = Ns[*Gi]; TArray<int32>& T = Ts[*Gi]; TArray<FLinearColor>& Cc = Cs[*Gi];
 			const FVector Up = Cr.Up, Ax = FVector::CrossProduct(Up, FMath::Abs(Up.Z) < 0.9f ? FVector::UpVector : FVector::ForwardVector).GetSafeNormal(), Ay = FVector::CrossProduct(Up, Ax);
 			const float Rad = 14.f * Cr.Size * R.FRandRange(0.8f, 1.2f), Ln = 70.f * Cr.Size * R.FRandRange(0.8f, 1.3f), Tip = Ln * R.FRandRange(0.28f, 0.4f);
 			const FVector Foot = Cr.At - Up * 12.f * Cr.Size, TopP = Foot + Up * Ln, Point = TopP + Up * Tip;
+			const float Own = R.FRandRange(0.75f, 1.f);
+			auto Lum = [&](const FVector& P) { return Own * FMath::Lerp(0.3f, 1.f, FMath::Clamp(float(FVector::DotProduct(P - Foot, Up)) / (Ln + Tip), 0.f, 1.f)); };
 			auto Face = [&](const FVector& A, const FVector& B, const FVector& C)
 			{
 				const FVector Nn = -FVector::CrossProduct(B - A, C - A).GetSafeNormal();
 				const int32 I = V.Num();
 				V.Append({ A, B, C }); N.Append({ Nn, Nn, Nn }); T.Append({ I, I + 1, I + 2 });
+				Cc.Append({ FLinearColor(Lum(A), 0.f, 0.f, 1.f), FLinearColor(Lum(B), 0.f, 0.f, 1.f), FLinearColor(Lum(C), 0.f, 0.f, 1.f) });
 			};
 			const float Tw = R.FRandRange(0.f, PI);
 			for (int32 k = 0; k < 6; ++k)
@@ -1741,13 +2313,135 @@ void ADeepCaves::BuildThings(bool bServer)
 			UProceduralMeshComponent* G = NewObject<UProceduralMeshComponent>(this);
 			G->SetupAttachment(RootComponent);
 			G->RegisterComponent();
-			TArray<FLinearColor> Cc; Cc.Init(FLinearColor(0.85f, 0.f, 0.f, 1.f), Vs[g].Num());
-			G->CreateMeshSection_LinearColor(0, Vs[g], Ts[g], Ns[g], TArray<FVector2D>(), Cc, TArray<FProcMeshTangent>(), false);
+			G->CreateMeshSection_LinearColor(0, Vs[g], Ts[g], Ns[g], TArray<FVector2D>(), Cs[g], TArray<FProcMeshTangent>(), false);
 			G->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			G->SetCastShadow(false);
 			G->SetLightingChannels(Suns[g], true, false);
-			if (GlowBase) { UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GlowBase, this); M->SetVectorParameterValue(TEXT("Tint"), JeebCaves::CrystalTint(Cols[g])); M->SetVectorParameterValue(TEXT("Color"), JeebCaves::CrystalTint(Cols[g])); M->SetScalarParameterValue(TEXT("Glow"), 2.5f); G->SetMaterial(0, M); }
+			if (GlowBase)
+			{
+				const FLinearColor Ti = JeebCaves::CrystalTint(Cols[g]);
+				const FLinearColor Deep(FMath::Pow(Ti.R, 1.6f), FMath::Pow(Ti.G, 1.6f), FMath::Pow(Ti.B, 1.6f), 1.f);
+				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GlowBase, this);
+				M->SetVectorParameterValue(TEXT("Tint"), Deep); M->SetVectorParameterValue(TEXT("Color"), Deep);
+				M->SetScalarParameterValue(TEXT("Glow"), CVarDeepCrystalGlow.GetValueOnGameThread());
+				G->SetMaterial(0, M);
+				CrystalMats.Add(M);
+			}
 		}
+		// (2026-12-08, AAA pass) a soft haze of light round each wall torch's flame (the game has no volumetric fog: a ball of soft glow,
+		// brightest in its middle and gone at its rim, M_GlimmerOrb, 70 cm across, clear of the wall)
+		if (UMaterialInterface* Orb = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Effects/M_GlimmerOrb.M_GlimmerOrb")))
+			if (UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")))
+			{
+				HaloMat = UMaterialInstanceDynamic::Create(Orb, this);
+				HaloMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.f, 0.42f, 0.13f));
+				HaloMat->SetScalarParameterValue(TEXT("Intensity"), 0.22f * CVarDeepHaze.GetValueOnGameThread());
+				UInstancedStaticMeshComponent* Hz = NewObject<UInstancedStaticMeshComponent>(this);
+				Hz->SetupAttachment(RootComponent);
+				Hz->SetStaticMesh(Ball);
+				Hz->SetMobility(EComponentMobility::Static);
+				Hz->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Hz->SetCastShadow(false);
+				Hz->SetMaterial(0, HaloMat);
+				Hz->SetCachedMaxDrawDistance(5000.f); Hz->LDMaxDrawDistance = 5000.f;
+				Hz->RegisterComponent();
+				for (const FTransform& Xf : GTorches) Hz->AddInstance(FTransform(FRotator::ZeroRotator, Xf.TransformPosition(FVector(0.f, 50.f, 104.f)), FVector(0.66f, 0.66f, 0.8f)), true);
+				Sets.Add(Hz);
+			}
+		// (2026-12-08, AAA pass) little stalactites and hanging roots just inside the mouths (looks only, high over the floor: no collision)
+		{
+			TArray<FVector> Sv, Sn, Rv, Rn; TArray<int32> St, Rt; TArray<FLinearColor> Sc; TArray<FVector2D> Su, Ru, Su2;
+			for (const FHang& Hg : GHangs)
+			{
+				FRandomStream Rs(int32(Hg.Seed & 0x7fffffff));
+				const bool bRoot = Hg.Kind == 1;
+				const int32 Sides = bRoot ? 5 : 8, Rings = bRoot ? 9 : 6;
+				// (a root wanders as it hangs; a stalactite leans a little)
+				const FVector2D Lean(Rs.FRandRange(-0.12f, 0.12f), Rs.FRandRange(-0.12f, 0.12f));
+				const float Ph = Rs.FRandRange(0.f, 2.f * PI), Wv = bRoot ? Rs.FRandRange(3.f, 9.f) : 0.f;
+				float Near = 1.0e9f; for (const FMouth& M : GMouths) Near = FMath::Min(Near, FVector::Dist(Hg.At, M.At + FVector(0.f, 0.f, 200.f)));
+				const float In = Sm(250.f, 900.f, Near);   // (how deep inside, as the rock's U2)
+				TArray<FVector>& V = bRoot ? Rv : Sv; TArray<FVector>& N = bRoot ? Rn : Sn; TArray<int32>& T = bRoot ? Rt : St;
+				const int32 Base = V.Num();
+				for (int32 r = 0; r <= Rings; ++r)
+				{
+					const float F = float(r) / Rings;   // 0 at the roof (15 cm into the rock), 1 at the tip
+					const float Z = -15.f + F * (Hg.Len + 15.f);
+					const FVector C = Hg.At + FVector(Lean.X * Z + Wv * FMath::Sin(Ph + F * 5.f), Lean.Y * Z + Wv * FMath::Cos(Ph * 1.3f + F * 4.f), -Z);
+					const float Rr = bRoot ? Hg.Rad * FMath::Lerp(1.f, 0.35f, F) : Hg.Rad * FMath::Pow(1.f - 0.93f * F, 1.4f) * (1.f + 0.12f * FMath::Sin(Ph + F * 9.f));
+					for (int32 k = 0; k < Sides; ++k)
+					{
+						const float A = 2.f * PI * k / Sides;
+						const FVector Rd(FMath::Cos(A), FMath::Sin(A), 0.f);
+						const float Bump = bRoot ? 1.f : 1.f + 0.1f * FMath::Sin(A * 3.f + Ph);
+						V.Add(C + Rd * Rr * Bump);
+						N.Add((Rd + FVector(0.f, 0.f, bRoot ? 0.f : -0.35f)).GetSafeNormal());
+						if (bRoot) Ru.Add(FVector2D(float(k) / Sides, F * Hg.Len / 40.f));
+						else { Sc.Add(FLinearColor(0.f, FMath::Lerp(0.15f, 0.9f, F * F), 0.f, 0.f)); Su.Add(FVector2D::ZeroVector); Su2.Add(FVector2D(In, 0.f)); }
+					}
+				}
+				// (the tip)
+				const FVector TipAt = Hg.At + FVector(Lean.X * Hg.Len + Wv * FMath::Sin(Ph + 5.f), Lean.Y * Hg.Len + Wv * FMath::Cos(Ph * 1.3f + 4.f), -Hg.Len - (bRoot ? 1.f : 6.f));
+				const int32 TipI = V.Add(TipAt); N.Add(FVector(0.f, 0.f, -1.f));
+				if (bRoot) Ru.Add(FVector2D(0.5f, Hg.Len / 40.f)); else { Sc.Add(FLinearColor(0.f, 1.f, 0.f, 0.f)); Su.Add(FVector2D::ZeroVector); Su2.Add(FVector2D(In, 0.f)); }
+				auto Tri = [&](int32 a, int32 b, int32 c, const FVector& Out)
+				{
+					// (wound so the face looks outward, as every mesh here: its normal is minus the cross product)
+					if (FVector::DotProduct(-FVector::CrossProduct(V[b] - V[a], V[c] - V[a]), Out) < 0.f) Swap(b, c);
+					T.Append({ a, b, c });
+				};
+				for (int32 r = 0; r < Rings; ++r)
+					for (int32 k = 0; k < Sides; ++k)
+					{
+						const int32 a = Base + r * Sides + k, b = Base + r * Sides + (k + 1) % Sides, c = a + Sides, d = b + Sides;
+						const FVector Out = N[a] + N[b];
+						Tri(a, c, d, Out); Tri(a, d, b, Out);
+					}
+				for (int32 k = 0; k < Sides; ++k) Tri(Base + Rings * Sides + k, TipI, Base + Rings * Sides + (k + 1) % Sides, N[Base + Rings * Sides + k] + FVector(0.f, 0.f, -1.f));
+			}
+			auto Hang = [&](TArray<FVector>& V, TArray<int32>& T, TArray<FVector>& N, const TArray<FVector2D>& U, const TArray<FVector2D>& U2, const TArray<FLinearColor>& C, UMaterialInterface* Mat)
+			{
+				if (T.Num() == 0) return;
+				UProceduralMeshComponent* G = NewObject<UProceduralMeshComponent>(this);
+				G->SetupAttachment(RootComponent);
+				G->RegisterComponent();
+				G->CreateMeshSection_LinearColor(0, V, T, N, U, TArray<FVector2D>(), U2, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
+				G->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				G->SetCastShadow(true);
+				G->SetLightingChannels(true, true, false);
+				G->SetCachedMaxDrawDistance(6000.f); G->LDMaxDrawDistance = 6000.f;
+				if (Mat) G->SetMaterial(0, Mat);
+			};
+			// (the stalactites in the cave rock's own material, wet toward the tip; the roots in the logs' bark, else a dark root brown)
+			Hang(Sv, St, Sn, Su, Su2, Sc, DeepRockMat ? static_cast<UMaterialInterface*>(DeepRockMat) : GroundMat.Get());
+			UMaterialInterface* Bark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_LogBark.M_LogBark"));
+			if (!Bark && ColorBase) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(ColorBase, this); D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.06f, 0.04f, 0.025f)); Bark = D; }
+			Hang(Rv, Rt, Rn, Ru, TArray<FVector2D>(), TArray<FLinearColor>(), Bark);
+		}
+		// (2026-12-08, AAA pass) drips: a few drops falling near this machine's camera where there is light (TickLooks moves them; each a
+		// moving component, so TSR has its motion and draws no ghost trail)
+		if (UMaterialInterface* Orb = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Effects/M_GlimmerOrb.M_GlimmerOrb")))
+			if (UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")))
+			{
+				UMaterialInstanceDynamic* Dm = UMaterialInstanceDynamic::Create(Orb, this);
+				Dm->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.75f, 0.85f, 1.f));
+				Dm->SetScalarParameterValue(TEXT("Intensity"), 1.2f);
+				for (int32 i = 0; i < 10; ++i)
+				{
+					UStaticMeshComponent* Dc = NewObject<UStaticMeshComponent>(this);
+					Dc->SetupAttachment(RootComponent);
+					Dc->SetStaticMesh(Ball);
+					Dc->SetMobility(EComponentMobility::Movable);
+					Dc->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Dc->SetCastShadow(false);
+					Dc->SetMaterial(0, Dm);
+					Dc->SetVisibility(false);
+					Dc->SetWorldScale3D(FVector(0.014f, 0.014f, 0.03f));
+					Dc->RegisterComponent();
+					DripBits.Add(Dc);
+					Falls.AddDefaulted();
+				}
+			}
 		// the pool of lights
 		Srcs = GLights;
 		const int32 NP = FMath::Clamp(CVarDeepLights.GetValueOnGameThread(), 0, 64);
@@ -1772,7 +2466,26 @@ void ADeepCaves::Tick(float Dt)
 	Super::Tick(Dt);
 	Clock += Dt;
 	const double FireT = GetWorld()->GetGameState() ? GetWorld()->GetGameState()->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
-	const APlayerController* Pc = GetWorld()->GetFirstPlayerController();   // (this machine's own view: looks only)
+	const APlayerController* Pc = GetWorld()->GetFirstPlayerController();   // (this machine's own view: looks, and when its own rock must be ready)
+	// (2026-12-08, join time) the rock built after the join: its meshes a few blocks a frame once the worker threads are done; at once if this
+	// player is near the caves (inside them, or within 90 m of a mouth) so its own collision is there before it can get in
+	if (Pending.IsValid())
+	{
+		const APawn* Me = Pc ? Pc->GetPawn() : nullptr;
+		bool bNear = false;
+		if (Me)
+		{
+			const FVector P = Me->GetActorLocation();
+			if (GAll.ExpandBy(9000.f).IsInside(P))
+			{
+				bNear = P.Z < H(P.X, P.Y) - 250.f;
+				for (const FMouth& M : GMouths) bNear |= FVector::DistSquared(P, M.At) < FMath::Square(9000.f);
+			}
+		}
+		if (bNear) FinishRockNow(TEXT("this player is near the caves"));
+		else if (PendingTask.IsReady()) MakeRock(*Pending, false);
+	}
+	TickLooks(Dt);
 	if (!Pc || !Pc->PlayerCameraManager || Pool.Num() == 0) return;
 	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
 	const float Near = CVarDeepNear.GetValueOnGameThread();
@@ -1812,5 +2525,67 @@ void ADeepCaves::Tick(float Dt)
 		const float Fl = S.bFlicker ? Fire : 1.f + 0.5f * (Fire - 1.f);   // (2026-12-06, owner: firelight flicker; the torches fully, the crystal lights half as much)
 		const float Fade = 1.f - Sm(Near * 0.7f, Near, FVector::Dist(S.At, Cam));
 		Pool[i]->SetIntensity(Lm * S.Lumens * Fl * Fade);
+	}
+}
+
+// (2026-12-08, AAA cave pass) this machine's looks: the live settings (jeeb.Deep.*) into the materials, and the drips near the camera
+void ADeepCaves::TickLooks(float Dt)
+{
+	if (IsNetMode(NM_DedicatedServer)) return;
+	LookIn -= Dt;
+	if (LookIn <= 0.f)
+	{
+		LookIn = 0.5f;
+		const float Bo = FMath::Max(0.f, CVarDeepBounce.GetValueOnGameThread()), We = FMath::Max(0.f, CVarDeepWet.GetValueOnGameThread());
+		const float Hz = FMath::Max(0.f, CVarDeepHaze.GetValueOnGameThread()), Gl = FMath::Max(0.f, CVarDeepCrystalGlow.GetValueOnGameThread());
+		const int32 Nr = CVarDeepNewRock.GetValueOnGameThread() != 0 ? 1 : 0;
+		if (DeepRockMat && (Bo != BounceNow || We != WetNow)) { DeepRockMat->SetScalarParameterValue(TEXT("Bounce"), Bo); DeepRockMat->SetScalarParameterValue(TEXT("Wet"), We); BounceNow = Bo; WetNow = We; }
+		if (HaloMat && Hz != HazeNow) { HaloMat->SetScalarParameterValue(TEXT("Intensity"), 0.22f * Hz); HazeNow = Hz; }
+		if (Gl != GlowNow) { for (UMaterialInstanceDynamic* M : CrystalMats) if (M) M->SetScalarParameterValue(TEXT("Glow"), Gl); GlowNow = Gl; }
+		if (NewRockNow >= 0 && Nr != NewRockNow)
+			for (UProceduralMeshComponent* PM : Rock) if (PM && PM->GetNumSections() > 1) PM->SetMaterial(1, (Nr && DeepRockMat) ? static_cast<UMaterialInterface*>(DeepRockMat) : GroundMat.Get());
+		NewRockNow = Nr;
+	}
+	if (DripBits.Num() == 0) return;
+	const APlayerController* Pc = GetWorld()->GetFirstPlayerController();   // (this machine's own view: looks only)
+	if (!Pc || !Pc->PlayerCameraManager) return;
+	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
+	const bool bOn = CVarDeepDrips.GetValueOnGameThread() != 0 && GAll.ExpandBy(2000.f).IsInside(Cam);
+	DripPickIn -= Dt;
+	if (DripPickIn <= 0.f)
+	{
+		DripPickIn = 0.5f;
+		DripNear.Reset();
+		if (bOn) for (int32 i = 0; i < GDrips.Num(); ++i) if (GDrips[i].bLit && FVector::DistSquared(GDrips[i].Top, Cam) < FMath::Square(1500.f)) DripNear.Add(i);
+	}
+	constexpr float Hang = 0.7f, Splash = 0.09f;
+	for (int32 i = 0; i < DripBits.Num(); ++i)
+	{
+		FFall& F = Falls[i];
+		UStaticMeshComponent* Dc = DripBits[i];
+		if (!Dc) continue;
+		if (F.Drip < 0)
+		{
+			if (Dc->IsVisible()) Dc->SetVisibility(false);
+			if (!bOn) continue;
+			F.Wait -= Dt;
+			if (F.Wait > 0.f || DripNear.Num() == 0) continue;
+			const int32 Pick = DripNear[FMath::RandRange(0, DripNear.Num() - 1)];
+			bool bTaken = false; for (const FFall& O : Falls) bTaken |= O.Drip == Pick;
+			if (bTaken) { F.Wait = 0.3f; continue; }
+			F.Drip = Pick; F.T = 0.f;
+		}
+		const FDrip& D = GDrips[F.Drip];
+		F.T += Dt;
+		const float Drop = D.Top.Z - 4.f - D.FloorZ, Tf = FMath::Sqrt(FMath::Max(Drop, 1.f) / 490.f);
+		FVector At(D.Top.X, D.Top.Y, D.Top.Z - 4.f);
+		FVector Sc(0.014f, 0.014f, 0.022f);
+		if (F.T < Hang) { const float G = F.T / Hang; Sc *= FMath::Lerp(0.3f, 1.f, G); At.Z -= 1.5f * G; }   // (swelling at the tip)
+		else if (F.T < Hang + Tf) { const float Tt = F.T - Hang; At.Z -= 490.f * Tt * Tt; Sc.Z *= 1.f + FMath::Min(2.f, Tt * 3.f); }   // (falling, drawn out a little)
+		else if (F.T < Hang + Tf + Splash) { At.Z = D.FloorZ + 1.f; const float G = (F.T - Hang - Tf) / Splash; Sc = FVector(0.03f + 0.05f * G, 0.03f + 0.05f * G, 0.004f); }   // (a flat splash)
+		else { F.Drip = -1; F.Wait = FMath::FRandRange(0.4f, 2.2f); Dc->SetVisibility(false); continue; }
+		Dc->SetWorldLocationAndRotation(At, FRotator::ZeroRotator);
+		Dc->SetWorldScale3D(Sc);
+		if (!Dc->IsVisible()) Dc->SetVisibility(true);
 	}
 }

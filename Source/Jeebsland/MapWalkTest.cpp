@@ -129,9 +129,17 @@ namespace
 					float Len = 0.f; for (int32 i = 1; i < Pts.Num(); ++i) Len += FVector::Dist(Pts[i], Pts[i - 1]);
 					UE_LOG(LogTemp, Log, TEXT("JEEBMAPWALK deep %s: %d points, %.0f m"), *R, Pts.Num(), Len / 100.f);
 					FLeg T; T.P = FVector2D(Pts[0].X, Pts[0].Y); T.Z = Pts[0].Z; T.bTele = true; T.Tag = FString::Printf(TEXT("deep %s start"), *R); Legs.Add(T);
+					// (-DeepWalkEnds=N, 2026-12-08: only each route's first and last N points, with a teleport between: a quick check that every
+					// mouth can be walked into and out of, without the whole maze)
+					int32 Ends = 0; FParse::Value(FCommandLine::Get(), TEXT("DeepWalkEnds="), Ends);
 					for (int32 i = 1; i < Pts.Num(); ++i)
 					{
-						if (i + 1 < Pts.Num() && FVector::Dist2D(Pts[i], Legs.Last().bTele ? Pts[0] : FVector(Legs.Last().P.X, Legs.Last().P.Y, 0.f)) < 200.f) continue;
+						if (Ends > 0 && Pts.Num() > 2 * Ends + 4 && i > Ends && i < Pts.Num() - Ends)
+						{
+							if (i == Pts.Num() - Ends - 1) { FLeg T2; T2.P = FVector2D(Pts[i].X, Pts[i].Y); T2.Z = Pts[i].Z; T2.bTele = true; T2.Tag = FString::Printf(TEXT("deep %s end"), *R); Legs.Add(T2); }
+							continue;
+						}
+						if (i + 1 < Pts.Num() && FVector::Dist2D(Pts[i], FVector(Legs.Last().P.X, Legs.Last().P.Y, 0.f)) < 200.f) continue;
 						FLeg L; L.P = FVector2D(Pts[i].X, Pts[i].Y); L.Tag = FString::Printf(TEXT("deep %s %d/%d z %.0f"), *R, i, Pts.Num() - 1, Pts[i].Z); Legs.Add(L);
 					}
 				}

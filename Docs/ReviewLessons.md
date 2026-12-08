@@ -611,6 +611,14 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - `#if UE_BUILD_SHIPPING return false; #endif` followed by more code is "unreachable code", an error in Shipping (HitBoxes.cpp): use `#else ... #endif`.
 - Run `prop_clean.py` with absolute folders (BuildProps.ps1 does): given relative ones, Blender writes the model but its pictures go elsewhere, and the prop imports with no textures (the first Tusk Crown: tinted grey and orange blotches).
 
+## The Deeps AAA pass (2026-12-08, agent caves; Docs/Polish/Caves.md)
+- Surface nets: take each quad's winding from the grid (the cells' order round the edge and which end is rock), never from the quad's shape: a quad twisted by a thin fold gets wound into the air and shows as a hole from inside (the Deeps' "specks" were the mountain's grass seen through such holes). And normals from the field's slope disagree with their faces at folds: count them (log it) and mend them in the builder. Two rounds of lighting fixes missed both because nobody measured: when a speck survives a lighting change, hide the mesh and look at what is behind it.
+- A dedicated server runs `ParallelFor` on one thread (`FApp::ShouldUseThreadingForPerformance` is false there): heavy start-up work on a server needs its own task fan-out (DeepCaves' `DeepParallel`).
+- `Arr.Add(Arr[i])` asserts (or reads freed memory) when the add grows the array: copy the element first. It only shows when the array happens to grow, so a quick test can miss it.
+- Join time is the client's busy game thread from Browse to the world built, not the server's "Join succeeded" (logged at once): measure that, and with `-JeebAutoLogin` remember the starting screen used to build the whole world first.
+- Give every queued Unreal process its own `uqueue.sh` name: a build's `release caves` also dropped a picture run still waiting as `caves`, which then waited forever for a slot that no longer existed.
+- After any terrain change near a cave mouth, walk every mouth in and out (`-DeepWalk=... -DeepWalkEnds=6`) before judging pictures: the Road Mouth looked open in its picture but a 2 m bank blocked it. And fix the ground at the source (flatten the terrain at the mouth) rather than retuning trenches and ramps in the rock field: five rounds of field tweaks made every mouth walkable but left visible cuts.
+
 ## Forest floor and edges (2026-12-08, agent forest; Docs/Polish/Nature.md "Forest pass")
 - Build.bat called straight from Git Bash with a quoted path containing spaces fails at once ("'C:\Program' is not recognized"): cmd re-splits it. Call it through `powershell -Command "& '...\Build.bat' ..."` as `Tools/kn_build.sh` does, and check the log for `Result:` before going on.
 - A pack's ground photo is graded for its own scene: multiplied by our light and exposure it read as orange sand. Pull it toward grey and darken it (the litter needed about 0.45x and 30% grey), and judge it beside the grass in the same picture.
