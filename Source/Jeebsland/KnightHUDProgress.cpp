@@ -572,8 +572,8 @@ void AKnightHUD::ProgressShotSequence(AKnightCharacter* Knight)
 		else if (N == TEXT("journal") || N == TEXT("quest_complete"))
 		{
 			auto Prog = [](const TCHAR* K, uint8 S, bool bD) { FQuestProgress P; P.Key = K; P.Step = S; P.bDone = bD; return P; };
-			Qc->Quests = { Prog(TEXT("Kindling"), 1, true), Prog(TEXT("Hearth"), 2, true), Prog(TEXT("Ruins"), 1, true), Prog(TEXT("Thieves"), 1, true), Prog(TEXT("Supper"), 0, false) };
-			if (N == TEXT("journal")) { Knight->ToggleSettings(); SettingsTab = 6; bSettingsWasOpen = true; QuestTab = 2; QuestSel = TEXT("Thieves"); }
+			Qc->Quests = { Prog(TEXT("Kindling"), 1, true), Prog(TEXT("Hearth"), 2, true), Prog(TEXT("Ruins"), 1, true), Prog(TEXT("Thieves"), 1, true), Prog(TEXT("Supper"), 0, false), Prog(TEXT("HollowWarden"), 2, false) };   // (Hollow Warden on its find step, 2026-12-08)
+			if (N == TEXT("journal")) { Knight->ToggleSettings(); SettingsTab = 6; bSettingsWasOpen = true; QuestTab = 0; QuestSel = TEXT("HollowWarden"); }
 			else { const JeebQuests::FQuestDef* Q = JeebQuests::FindQuest(TEXT("Thieves")); Qc->DoneTitle = Q ? Q->Title : FString(TEXT("Thieves")); Qc->DoneTime = FPlatformTime::Seconds() - 0.6; }
 		}
 		else if (N == TEXT("settings")) { Knight->ToggleSettings(); SettingsTab = 1; bSettingsWasOpen = true; }

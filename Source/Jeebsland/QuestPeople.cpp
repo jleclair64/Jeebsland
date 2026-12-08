@@ -7,6 +7,10 @@
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 #include "WorldCollision.h"
+#include "QuestBoss.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/StaticMesh.h"
 
 AQuestPeople::AQuestPeople()
 {
@@ -26,7 +30,10 @@ void AQuestPeople::BeginPlay()
 {
 	Super::BeginPlay();
 	UWorld* World = GetWorld();
-	if (!World || !JeebOakHill::Enabled()) return;
+	if (!World) return;
+	// (2026-12-07) people at Silver Point, Steele Creek and in The Deeps: their spots now the world is built (the same on every machine)
+	JeebQuests::ResolvePeople();
+	const bool bOak = JeebOakHill::Enabled();
 	const double T0 = FPlatformTime::Seconds();
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(QuestPeople), false);
 	auto GroundAt = [&](const FVector2D& P) -> float
@@ -47,6 +54,23 @@ void AQuestPeople::BeginPlay()
 	FString Report;
 	for (const JeebQuests::FPersonDef& P : JeebQuests::People())
 	{
+		if (P.bLate) { Report += FString::Printf(TEXT(" %s NOT PLACED"), *P.Key.ToString()); continue; }
+		const bool bAway = !P.Anchor.IsEmpty() && !P.Anchor.Equals(TEXT("plaza"), ESearchCase::IgnoreCase);
+		if (!bAway && !bOak) continue;
+		if (P.bDeep)
+		{
+			// (in The Deeps: on the cave floor at the spot, never the ground far above; the rock is everyone's, so no stepping aside)
+			FActorSpawnParameters SP;
+			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			ANpc* N = World->SpawnActor<ANpc>(FVector(P.Pos.X, P.Pos.Y, P.Z + 92.f), FRotator(0.f, P.Yaw, 0.f), SP);
+			if (!N) continue;
+			N->SetFloorZ(P.Z);
+			FNpcLook L;
+			L.Name = P.Name; L.Tunic = P.Tunic; L.Hair = P.Hair; L.Hat = P.Hat; L.bApron = P.bApron; L.Scale = P.Scale;
+			N->SetupPerson(P.Key, L);
+			Report += FString::Printf(TEXT(" %s %.0f,%.0f floor %.0f"), *P.Key.ToString(), P.Pos.X, P.Pos.Y, P.Z);
+			continue;
+		}
 		// Their spot, or the nearest free one on rings 50 cm apart (12 directions each, starting north), up to 3 m off
 		FVector2D At = P.Pos;
 		bool bFree = Free(At);
@@ -67,9 +91,39 @@ void AQuestPeople::BeginPlay()
 		Report += FString::Printf(TEXT(" %s %.0f,%.0f(moved %.0f%s)"), *P.Key.ToString(), At.X, At.Y, FVector2D::Distance(At, P.Pos), bFree ? TEXT("") : TEXT(", NO FREE SPOT"));
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBQUEST people (%.1f ms):%s"), (FPlatformTime::Seconds() - T0) * 1000.0, *Report);
+	// (2026-12-07) what the find steps send you for: lying at its spot on every machine but the dedicated server (a look only; finding is the
+	// server's check of where you stand, UQuestComponent::TickVisits), with a small warm light so it shows in a dark cave
+	if (World->GetNetMode() != NM_DedicatedServer)
+		for (const JeebQuests::FQuestDef& QD : JeebQuests::Quests())
+			for (const JeebQuests::FStepDef& S : QD.Steps)
+			{
+				if (S.Type != JeebQuests::EStep::Find || S.Prop.IsEmpty()) continue;
+				FVector At; bool bDeep = false;
+				if (!JeebQuests::PlaceOf(S, At, bDeep)) { UE_LOG(LogTemp, Warning, TEXT("JEEBQUEST find prop for %s: no place (%s)"), *QD.Key.ToString(), *S.Deep); continue; }
+				UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *S.Prop);
+				if (!M) { UE_LOG(LogTemp, Warning, TEXT("JEEBQUEST find prop for %s: no mesh %s"), *QD.Key.ToString(), *S.Prop); continue; }
+				UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+				C->SetStaticMesh(M);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				C->SetMobility(EComponentMobility::Static);
+				C->SetupAttachment(GetRootComponent());
+				const float Lift = -M->GetBounds().GetBox().Min.Z;   // (its lowest point on the floor)
+				C->SetWorldLocationAndRotation(At + FVector(0.f, 0.f, Lift), FRotator(0.f, float(GetTypeHash(QD.Key) % 360), 0.f));
+				C->RegisterComponent();
+				UPointLightComponent* Li = NewObject<UPointLightComponent>(this);
+				Li->SetupAttachment(GetRootComponent());
+				Li->SetWorldLocation(At + FVector(0.f, 0.f, 90.f));
+				Li->SetIntensityUnits(ELightUnits::Candelas);
+				Li->SetIntensity(6.f); Li->SetAttenuationRadius(420.f); Li->SetCastShadows(false);
+				Li->SetLightColor(FLinearColor(1.f, 0.78f, 0.5f));
+				Li->RegisterComponent();
+				UE_LOG(LogTemp, Log, TEXT("JEEBQUEST find prop %s at %.0f,%.0f,%.0f"), *FPaths::GetBaseFilename(S.Prop), At.X, At.Y, At.Z);
+			}
+	// (2026-12-07) the quest bosses in The Deeps (QuestBoss.h): the server spawns them, they replicate
+	if (World->GetNetMode() != NM_Client) AQuestBoss::SpawnAll(World);
 #if !UE_BUILD_SHIPPING
 	// (test runs, -JeebQuestTest: where the shops' counters are, to choose spots for the people)
-	if (FParse::Param(FCommandLine::Get(), TEXT("JeebQuestTest")))
+	if (bOak && FParse::Param(FCommandLine::Get(), TEXT("JeebQuestTest")))
 		for (const JeebOakHill::FCounter& C : JeebOakHill::Counters())
 			UE_LOG(LogTemp, Log, TEXT("JEEBQUEST counter %s shop %d at north %.1f east %.1f m from the plaza, facing %.0f"), C.Name, int32(C.Shop),
 				(C.At.X - JeebOakHill::PosX) / 100.f, (C.At.Y - JeebOakHill::PosY) / 100.f, C.Facing);

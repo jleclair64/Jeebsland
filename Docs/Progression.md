@@ -32,8 +32,8 @@ developing this game to be like a AAA game." In the spirit of RuneScape, but our
    unlock by level (reached ones ticked, the next one gold, later ones grey), and for steady skills a table of what it gives at levels
    1, 5, 10, 15, 20, 25 and 29. Below the board: **Next goals**, the three nearest unlocks across your skills. Clicking a skill tile
    in the Tab side panel opens its guide.
-5. **Quest points.** `Content/Data/QuestPoints.csv` (Key, Points; a quest not listed is worth 1). The journal header shows
-   "Quest points 7 / 12", the reading pane each quest's points, QUEST COMPLETE adds "+2 quest points", the skills screen shows the total.
+5. **Quest points.** The `Points` column of `Content/Data/Quests.csv` (FQuestDef::Points, an empty cell is worth 1; QuestPoints.csv, used first, was folded into it on 2026-12-08). The journal header shows
+   "Quest points 7 / 24", the reading pane's rewards line names them (RewardText), QUEST COMPLETE adds "+2 quest points", the skills screen shows the total.
    Display only (from the replicated quest state); nothing is gated on points yet.
 6. **Skill-gated hints.** Facing a rock or tree above your level within a few metres: "Needs Mining 20 (you have 12)" over it
    before you click. The guide lists the quests a skill opens ("Quest: ... needs Mining 10").

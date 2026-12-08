@@ -89,6 +89,7 @@ namespace JeebItems
 		int32 Price = 100;
 		FMods Mods;
 		FLinearColor Band = FLinearColor::White, Gem = FLinearColor::White;
+		bool bShop = true;   // (2026-12-07, Accessories.csv Shop: no = a quest reward, never in a shop's stock)
 	};
 	struct FShieldStyleRow { FString Name, Note; float GuardMul = 1.f, MoveMul = 1.f, RecoverDelay = 6.25f, HealMul = 1.f, Weight = 5.f; };
 	struct FArmourStyleRow { FString Name, Note; float StopMul = 1.f, WeightMul = 1.f, PriceMul = 1.f; bool bVaulted = false; };

@@ -1,4 +1,4 @@
-Quest,Type,At,Target,Count,Radius,Mark,Log,Lines,Waiting
+Quest,Type,At,Target,Count,Radius,Mark,Log,Lines,Waiting,Prop
 # The steps of each quest in Quests.csv, in order (rows of one quest must stay in their order; quests may be in any order).
 # Saves remember which step a player is on by its number, so add new steps at the END of a quest that players already have.
 # Type: talk (talk to At), bring (take Count of the item Target to At: they are taken from the pack), kill (beat Count of Target: PenKnight, or a Key or Group from Foes.csv: Bandit = any bandit, RedHal = Red Hal),
@@ -34,3 +34,20 @@ StableHorse,tame,,,1,,16 165,Ride a wild horse on the meadow east of the stable 
 StableHorse,talk,Bram,,,,,Go back to Bram with your calmed horse.,"",
 CaveTroll,kill,,TrollBoss,1,,trollcave,"Go into Trollmaw Cave in the hills near Oak Hill and kill Grumlok the Cave Troll.",,
 CaveTroll,talk,Edda,,,,,Tell Edda Marsh the troll is dead.,"I felt it stop. The ground has not been this still since spring.",
+# (2026-12-07) find: walk up to a thing lying at Target (deep:Room:kind, a spot of CaveSpots.csv in The Deeps; within Radius metres, 3 if empty, height counted). Prop: the mesh drawn there.
+# visit may also name deep:Room:kind. Mark may name deep:Room:kind, silver (Silver Point) or steele (Steele Creek). Kill Goblin: Steele Creek's pickpocket goblins.
+HollowWarden,talk,Quill,,,,,"Find Brother Quill in the old library, deep in the caves under Silver Point.","A bell? Then it's the Warden. He kept the shrine below when the town was young, and swore to watch over its dead.|When the roof came down his lantern went out. Now he calls the dead up to keep the watch with him.|I'll need light to bind him. Coal, for my vigil lamp. Three lumps.",,
+HollowWarden,bring,Quill,Coal,3,,,Mine 3 coal and bring it to Brother Quill in the old library of the Deeps.,"That'll burn till morning. Now: his lantern fell in the Collapsed Hall. Find it, and carry it to the Shrine. He'll come for it.|Mind his wail. And when the floor goes cold round him, stand close. He never could bear to strike the near ones.","Three lumps of coal for the lamp, friend. The dark rocks in the hills have it.",
+HollowWarden,find,,deep:Collapsed:item,,3,,Find the Warden's lantern under the rubble of the Collapsed Hall.,"Under the rubble: an old iron lantern, cold as a gravestone. Something below is waiting for it.",,/Game/TownDecor/SM_LanternOil.SM_LanternOil
+HollowWarden,kill,,HollowWarden,1,,deep:Shrine:boss,Carry the lantern to the Shrine and lay the Hollow Warden to rest.,,,
+HollowWarden,talk,Tobiah,,,,,Tell Tobiah the graves will stay shut.,"He's gone? Laid down, at last? Then I can stop sleeping in the bell tower.",,
+Shardheart,talk,Pip,,,,,"Find Pip in the great cavern of the Deeps, by the old camp.","Oh, thank the stars, a grown-up! It isn't little any more. It ate my lamp. And my lunch. And very nearly me.|It went for the crystal grotto. It's feeding.|Iron drinks magic. Bring me four lumps of iron ore and I'll make a spike that keeps its heart from mending.",,
+Shardheart,bring,Pip,IronOre,4,,,Mine 4 iron ore and bring it to Pip in the great cavern.,"Lovely, lovely. Spike's done.|One more thing: my notebook. I dropped it in the old library, running away. It says how to stop it. I think. I wrote it very fast.","Four lumps of iron ore, please. Iron. Not tin. I know the difference. Mostly.",
+Shardheart,find,,deep:Library:item,,3,,Fetch Pip's notebook from the old library.,"Pip's notebook, scorched at the edges. The last page: WHEN HEART GOES RED IT IS COOLING. HIT IT THEN. ALSO RUN FROM THE PURPLE LINE.",,/Game/Props/SM_OpenBook.SM_OpenBook
+Shardheart,kill,,ShardheartConstruct,1,,deep:Crystal:item,Shatter the Shardheart Construct in the crystal grotto.,,,
+Shardheart,talk,Fennick,,,,,Tell Magister Fennick his prism heart is safe.,"Pip told me everything. Twice. Loudly.",,
+GoblinGrab,kill,,Goblin,3,,steele,Catch 3 of the goblin pickpockets round Steele Creek.,,,
+GoblinGrab,talk,Wenzel,,,,,"The last goblin dropped a greasy scrap of map: a mine cart, and a cave mouth at the foot of Silver Point's mountain. Find whoever is in the old mine of the Deeps.","You're not a goblin! Good. They had me digging for a month.|Their king's Grubnik. Calls himself 'the Gilded'. Wears a soup pot.|He throws bombs, so watch where the floor glows. And if he goes up in smoke, turn round. He likes your back best.|His throne room's the old lair, down here on the lowest level. Go easy. Or don't.",,
+GoblinGrab,kill,,GoblinKing,1,,deep:Lair:boss,Beat Grubnik the Gilded in his lair.,,,
+GoblinGrab,find,,deep:Lair:item,,3,,Take the Tusk Crown back from Grubnik's hoard in the lair.,"On top of a heap of stolen spoons, buckles and one boot: the Tusk Crown, two great tusks bound in bronze.",,/Game/Props/SM_TuskCrown.SM_TuskCrown
+GoblinGrab,talk,Hruna,,,,,Bring the Tusk Crown back to Mother Hruna in Steele Creek.,"You have it. Hrm. Give, give.",,

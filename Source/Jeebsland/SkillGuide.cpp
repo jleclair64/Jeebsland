@@ -235,37 +235,11 @@ namespace JeebGuide
 		return T;
 	}
 
-	namespace
-	{
-		const TMap<FName, int32>& PointsTable()
-		{
-			static TMap<FName, int32> Map;
-			static bool bRead = false;
-			if (bRead) return Map;
-			bRead = true;
-			FString Text;
-			const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / TEXT("QuestPoints.csv");
-			if (!FFileHelper::LoadFileToString(Text, *Path)) { UE_LOG(LogTemp, Warning, TEXT("Jeebsland quests: cannot read %s (every quest is worth 1 point)"), *Path); return Map; }
-			TArray<FString> Lines;
-			Text.ParseIntoArrayLines(Lines);
-			for (int32 i = 1; i < Lines.Num(); ++i)   // (line 0: the column names)
-			{
-				const FString L = Lines[i].TrimStartAndEnd();
-				if (L.IsEmpty() || L.StartsWith(TEXT("#"))) continue;
-				FString K, V;
-				if (!L.Split(TEXT(","), &K, &V)) { UE_LOG(LogTemp, Warning, TEXT("Jeebsland quests: QuestPoints.csv line %d has no comma"), i + 1); continue; }
-				V = V.TrimStartAndEnd();
-				int32 Comma; if (V.FindChar(TEXT(','), Comma)) V.LeftInline(Comma);
-				Map.Add(FName(*K.TrimStartAndEnd()), FMath::Max(0, FCString::Atoi(*V)));
-			}
-			return Map;
-		}
-	}
-
+	// (2026-12-08) a quest's points are its Quests.csv Points cell (FQuestDef::Points; no cell: 1). An unknown quest is worth nothing.
 	int32 QuestPointsOf(FName Quest)
 	{
-		const int32* P = PointsTable().Find(Quest);
-		return P ? *P : 1;
+		const JeebQuests::FQuestDef* Q = JeebQuests::FindQuest(Quest);
+		return Q ? Q->Points : 0;
 	}
 
 	int32 QuestPoints(const UQuestComponent* Q)

@@ -36,7 +36,7 @@ namespace JeebGuide
 	int64 TotalXP(const USkillComponent* S);
 	inline int32 MaxTotalLevel() { return JeebNumSkills * USkillComponent::MaxLevel; }
 
-	// Quest points (Content/Data/QuestPoints.csv: Key, Points; a quest not listed there is worth 1)
+	// Quest points (Quests.csv Points, FQuestDef::Points; a quest with no Points cell is worth 1)
 	int32 QuestPointsOf(FName Quest);
 	int32 QuestPoints(const UQuestComponent* Q);   // the points of the quests this character has finished
 	int32 QuestPointsMax();                         // every quest in Quests.csv

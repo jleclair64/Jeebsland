@@ -37,3 +37,10 @@ Sir Dunmore,Guard,0.16 0.22 0.36
 Sir Kell of the Ridge,Guard,0.16 0.22 0.36
 Dame Rhosyn,Guard,0.16 0.22 0.36
 Sir Oswin,Guard,0.16 0.22 0.36
+# The quest givers of The Deeps' three quests (2026-12-07, Docs/Quests/NewQuests.md)
+Tobiah,Townsman,0.05 0.05 0.06
+Quill,Wizard,0.14 0.10 0.06
+Fennick,Wizard,0.04 0.05 0.22
+Pip,Wizard,0.20 0.08 0.26,0.88
+Hruna,TrollShaman,,1
+Wenzel,Smith,0.18 0.14 0.10

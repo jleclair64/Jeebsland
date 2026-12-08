@@ -101,5 +101,6 @@ private:
 	int32 TestStage = 0;
 #endif
 	friend struct FQuestTestDriver;
+	friend struct FQuestRunDriver;   // (-JeebQuestRun, QuestTest.cpp)
 	friend struct FFoeTestDriver;   // (-JeebFoeTest, FoeCamps.cpp)
 };

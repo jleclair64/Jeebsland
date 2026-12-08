@@ -15,7 +15,7 @@
 // ===================================================================================================
 namespace JeebQuests
 {
-	enum class EStep : uint8 { Talk, Bring, Kill, Visit, Tame };   // (Tame, 2026-11-22: ride a wild horse until it calms, Horse.cpp)
+	enum class EStep : uint8 { Talk, Bring, Kill, Visit, Tame, Find };   // (Tame, 2026-11-22: ride a wild horse until it calms, Horse.cpp; Find, 2026-12-07: pick up a quest thing lying at a spot)
 
 	struct FNeed
 	{
@@ -32,7 +32,9 @@ namespace JeebQuests
 		FString Target;           // kill: what (PenKnight); visit: "Ruin" or a place
 		bool bRuin = false;       // visit: any forest ruin
 		FVector2D Place = FVector2D::ZeroVector;   // visit a place: world cm
-		float Radius = 1200.f;    // visit: cm
+		FString Deep;             // (2026-12-07) visit or find a spot in The Deeps: "Room:kind" (CaveSpots.csv; the spot's height counts too)
+		FString Prop;             // find: what lies there (a mesh path, drawn on every machine by AQuestPeople)
+		float Radius = 1200.f;    // visit, find: cm
 		int32 Count = 1;
 		FString Mark;             // where the map points while the step isn't ready (see QuestsSteps.csv)
 		FString Log;
@@ -50,6 +52,7 @@ namespace JeebQuests
 		TArray<TPair<ESkillType, int32>> RewardXP;
 		int32 RewardIngots = 0;
 		TArray<FInvSlot> RewardItems;
+		int32 Points = 0;         // (2026-12-07) quest points for finishing it (Quests.csv Points; the journal adds them up)
 		TArray<FStepDef> Steps;
 	};
 
@@ -64,6 +67,11 @@ namespace JeebQuests
 		bool bApron = false;
 		float Scale = 1.f;
 		TArray<FString> Greeting;
+		// (2026-12-07) people outside Oak Hill: Anchor "silver:<plot>" / "steele:<plot>" (in front of that building's door; North along the
+		// door's way out, East to its right) or "deep:<Room>:<kind>" (a spot in The Deeps, CaveSpots.csv). Worked out once the world is built
+		// (ResolvePeople); bDeep: they stand at Z on the cave's floor, not on the ground above
+		FString Anchor; float North = 0.f, East = 0.f; FString FacingS;
+		float Z = 0.f; bool bDeep = false, bLate = false;
 	};
 
 	const TArray<FQuestDef>& Quests();
@@ -76,6 +84,15 @@ namespace JeebQuests
 
 	// A mark (QuestsSteps.csv Mark) as a world spot; false if it names nothing known (people are found by the caller)
 	bool MarkSpot(const FString& Mark, FVector2D& Out);
+	// (2026-12-07) people anchored to Silver Point, Steele Creek or The Deeps: their spots once the world is built (AQuestPeople::BeginPlay,
+	// the same on every machine); false if any of them could not be placed
+	bool ResolvePeople();
+	// A spot of The Deeps by "Room:kind" (CaveSpots.csv room and kind); false if there is none (no Deeps)
+	bool DeepSpot(const FString& RoomKind, FVector& Out, float* OutYaw = nullptr);
+	// Where a visit or find step is (bDeep: in The Deeps, Z counts), false if nowhere known
+	bool PlaceOf(const FStepDef& S, FVector& Out, bool& bDeep);
+	// Is Who at a visit or find step's place (in The Deeps within Radius in 3D, so the levels above and below don't count)
+	bool AtPlace(const FStepDef& S, const FVector& Who);
 	// How close to a quest giver the server lets a request count (cm; players talk from 2.3 m, the rest is lag)
 	constexpr float TalkReach = 650.f;
 	// An item by its name or key as the CSV files write it ("Healing Potion", "Iron Arrows", "TinOre", or a number); 0 empty, -1 unknown

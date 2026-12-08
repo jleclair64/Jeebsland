@@ -4,6 +4,10 @@
 #include "Terrain.h"
 #include "FoeData.h"
 #include "Caves.h"
+#include "DeepCaves.h"
+#include "SilverPoint.h"
+#include "SteeleCreek.h"
+#include "OpenWorld.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -116,6 +120,7 @@ namespace JeebQuests
 					else Ids.Add(GearId(k, t));
 				}
 			for (int32 v = 0; v < NumAmulets(); ++v) Ids.Add(GearId(K_Amulet, v));   // (every amulet row, past the tiers too: the Leather Saddle, 2026-11-22)
+			for (int32 v = 0; v < NumRings(); ++v) Ids.Add(GearId(K_Ring, v));       // (and every ring row: the quest rings, 2026-12-07)
 			for (int32 Id : Ids) if (ItemName(Id).Equals(Name, ESearchCase::IgnoreCase)) return Id;
 			return -1;
 		}
@@ -149,6 +154,15 @@ namespace JeebQuests
 				if (P.Key.IsNone() || P.Name.IsEmpty()) { Problem(FString::Printf(TEXT("QuestsPeople.csv row %d has no Key or Name"), r + 2)); continue; }
 				FVector2D Anchor = Plaza();
 				const FString AnchorName = T.S(r, TEXT("Anchor")).ToLower();
+				if (AnchorName.StartsWith(TEXT("silver:")) || AnchorName.StartsWith(TEXT("steele:")) || AnchorName.StartsWith(TEXT("deep:")))
+				{
+					// (2026-12-07) placed once the world is built (ResolvePeople): Silver Point's plots and The Deeps don't exist before it
+					P.Anchor = T.S(r, TEXT("Anchor")); P.North = T.F(r, TEXT("North"), 0.f); P.East = T.F(r, TEXT("East"), 0.f); P.FacingS = T.S(r, TEXT("Facing"));
+					P.bLate = true; P.bDeep = AnchorName.StartsWith(TEXT("deep:"));
+					P.Pos = Plaza();
+				}
+				else
+				{
 				if (AnchorName == TEXT("smith") || AnchorName == TEXT("store") || AnchorName == TEXT("bank"))
 				{
 					const JeebOakHill::EShop Shop = AnchorName == TEXT("smith") ? JeebOakHill::EShop::Smith : AnchorName == TEXT("bank") ? JeebOakHill::EShop::Bank : JeebOakHill::EShop::Store;
@@ -161,6 +175,7 @@ namespace JeebQuests
 				const FString Face = T.S(r, TEXT("Facing"));
 				const FVector2D ToOak = Plaza() - P.Pos;
 				P.Yaw = (Face.IsEmpty() || Face.Equals(TEXT("oak"), ESearchCase::IgnoreCase)) ? FMath::RadiansToDegrees(FMath::Atan2(ToOak.Y, ToOak.X)) : FCString::Atof(*Face);
+				}
 				P.Tunic = T.Color(r, TEXT("Tunic"), P.Tunic);
 				P.Hair = T.Color(r, TEXT("Hair"), P.Hair);
 				const FString Hat = T.S(r, TEXT("Hat")).ToLower();
@@ -217,6 +232,7 @@ namespace JeebQuests
 					else Problem(FString::Printf(TEXT("quest %s: cannot read the XP reward \"%s\""), *Q.Key.ToString(), *P));
 				}
 				Q.RewardIngots = FMath::Max(0, T.I(r, TEXT("RewardIngots"), 0));
+				Q.Points = FMath::Clamp(T.I(r, TEXT("Points"), 1), 0, 10);   // (2026-12-07; a quest with no Points cell is worth 1, as in RuneScape)
 				Parts.Reset();
 				T.S(r, TEXT("RewardItems")).ParseIntoArray(Parts, TEXT(";"), true);
 				for (FString P : Parts)
@@ -248,8 +264,8 @@ namespace JeebQuests
 				if (!Q) { Problem(FString::Printf(TEXT("QuestsSteps.csv row %d: no quest \"%s\""), r + 2, *QKey.ToString())); continue; }
 				FStepDef S;
 				const FString Type = T.S(r, TEXT("Type")).ToLower();
-				S.Type = Type == TEXT("bring") ? EStep::Bring : Type == TEXT("kill") ? EStep::Kill : Type == TEXT("visit") ? EStep::Visit : Type == TEXT("tame") ? EStep::Tame : EStep::Talk;
-				if (Type != TEXT("talk") && Type != TEXT("bring") && Type != TEXT("kill") && Type != TEXT("visit") && Type != TEXT("tame")) Problem(FString::Printf(TEXT("QuestsSteps.csv row %d: unknown type \"%s\" (talk, bring, kill, visit or tame); read as talk"), r + 2, *Type));
+				S.Type = Type == TEXT("bring") ? EStep::Bring : Type == TEXT("kill") ? EStep::Kill : Type == TEXT("visit") ? EStep::Visit : Type == TEXT("tame") ? EStep::Tame : Type == TEXT("find") ? EStep::Find : EStep::Talk;
+				if (Type != TEXT("talk") && Type != TEXT("bring") && Type != TEXT("kill") && Type != TEXT("visit") && Type != TEXT("tame") && Type != TEXT("find")) Problem(FString::Printf(TEXT("QuestsSteps.csv row %d: unknown type \"%s\" (talk, bring, kill, visit, tame or find); read as talk"), r + 2, *Type));
 				S.At = FName(*T.S(r, TEXT("At")));
 				S.Target = T.S(r, TEXT("Target"));
 				S.Count = FMath::Clamp(T.I(r, TEXT("Count"), 1), 1, 999);
@@ -266,10 +282,17 @@ namespace JeebQuests
 					S.ItemId = ItemFrom(S.Target);
 					if (S.ItemId <= 0 || JeebItems::ItemName(S.ItemId).IsEmpty()) { Problem(FString::Printf(TEXT("QuestsSteps.csv row %d: no item called \"%s\""), r + 2, *S.Target)); bOk = false; }
 				}
-				if (S.Type == EStep::Visit)
+				S.Prop = T.S(r, TEXT("Prop"));
+				if (S.Target.StartsWith(TEXT("deep:"), ESearchCase::IgnoreCase) && (S.Type == EStep::Visit || S.Type == EStep::Find))
+				{
+					S.Deep = S.Target.Mid(5);   // (worked out when asked: The Deeps are built after this file is read, PlaceOf)
+					if (T.S(r, TEXT("Radius")).IsEmpty()) S.Radius = 300.f;
+				}
+				else if (S.Type == EStep::Find) { Problem(FString::Printf(TEXT("QuestsSteps.csv row %d: find \"%s\" is not deep:Room:kind"), r + 2, *S.Target)); bOk = false; }
+				else if (S.Type == EStep::Visit)
 				{
 					S.bRuin = S.Target.Equals(TEXT("Ruin"), ESearchCase::IgnoreCase);
-					if (!S.bRuin && !PlaceFrom(S.Target, S.Place)) { Problem(FString::Printf(TEXT("QuestsSteps.csv row %d: visit \"%s\" is neither Ruin nor \"north east\" metres"), r + 2, *S.Target)); bOk = false; }
+					if (!S.bRuin && !PlaceFrom(S.Target, S.Place)) { Problem(FString::Printf(TEXT("QuestsSteps.csv row %d: visit \"%s\" is neither Ruin, deep:Room:kind nor \"north east\" metres"), r + 2, *S.Target)); bOk = false; }
 				}
 				if (S.Type == EStep::Kill && !JeebFoes::IsFoeTarget(S.Target)) Problem(FString::Printf(TEXT("QuestsSteps.csv row %d: kill \"%s\": not PenKnight, nor a Key or Group in Foes.csv"), r + 2, *S.Target));
 				if (bOk) Q->Steps.Add(S);
@@ -335,6 +358,7 @@ namespace JeebQuests
 		for (const TPair<ESkillType, int32>& X : Q.RewardXP) Parts.Add(FString::Printf(TEXT("%d %s XP"), X.Value, *USkillComponent::SkillName(X.Key).Replace(TEXT("Defense"), TEXT("Defence"))));
 		if (Q.RewardIngots > 0) Parts.Add(FString::Printf(TEXT("%d ingots"), Q.RewardIngots));
 		for (const FInvSlot& I : Q.RewardItems) Parts.Add(I.Count > 1 ? FString::Printf(TEXT("%d %s"), I.Count, *JeebItems::ItemName(I.Id)) : JeebItems::ItemName(I.Id));
+		if (Q.Points > 0) Parts.Add(FString::Printf(TEXT("%d quest point%s"), Q.Points, Q.Points > 1 ? TEXT("s") : TEXT("")));
 		return FString::Join(Parts, TEXT(", "));
 	}
 
@@ -349,6 +373,89 @@ namespace JeebQuests
 		if (M == TEXT("trollcave")) { if (const JeebCaves::FCave* C = JeebCaves::Boss()) { Out = C->Mouth; return true; } return false; }   // (Trollmaw Cave's mouth, Caves.cpp)
 		if (M == TEXT("pond")) { Out = JeebTerrain::PondCenter(); return true; }
 		if (M == TEXT("rocks")) { Out = FVector2D(900.f, -100.f); return true; }   // (the tin rocks by the old starting point, east of the old village site: KnightGameState.cpp)
+		if (M == TEXT("steele")) { Out = FVector2D(JeebSteele::PosX, JeebSteele::PosY); return true; }   // (2026-12-07: Steele Creek's middle, where its goblins run)
+		if (M == TEXT("silver")) { Out = JeebOpen::SilverMid(); return true; }
+		if (M.StartsWith(TEXT("deep:"))) { FVector P; if (DeepSpot(Mark.TrimStartAndEnd().Mid(5), P)) { Out = FVector2D(P); return true; } return false; }
 		return PlaceFrom(Mark, Out);
+	}
+
+	bool DeepSpot(const FString& RoomKind, FVector& Out, float* OutYaw)
+	{
+		FString Room, Kind;
+		if (!RoomKind.Split(TEXT(":"), &Room, &Kind)) { Room = RoomKind; Kind = TEXT("quest"); }
+		Room.TrimStartAndEndInline(); Kind.TrimStartAndEndInline();
+		for (const JeebDeep::FSpot& S : JeebDeep::Spots())
+			if (S.Room.Equals(Room, ESearchCase::IgnoreCase) && S.Kind.Equals(Kind, ESearchCase::IgnoreCase))
+			{
+				Out = S.At;
+				if (OutYaw) *OutYaw = S.Yaw;
+				return true;
+			}
+		return false;
+	}
+
+	bool PlaceOf(const FStepDef& S, FVector& Out, bool& bDeep)
+	{
+		bDeep = !S.Deep.IsEmpty();
+		if (bDeep) return DeepSpot(S.Deep, Out);
+		if (S.Type != EStep::Visit || S.bRuin) return false;
+		Out = FVector(S.Place, JeebTerrain::HeightAt(S.Place.X, S.Place.Y));
+		return true;
+	}
+
+	bool AtPlace(const FStepDef& S, const FVector& Who)
+	{
+		FVector P; bool bDeep = false;
+		if (!PlaceOf(S, P, bDeep)) return false;
+		if (!bDeep) return FVector::Dist2D(P, Who) < S.Radius;
+		// (The Deeps' levels lie 40-50 m apart; the knight's middle stands about 1 m over the floor)
+		return FVector::Dist2D(P, Who) < S.Radius && FMath::Abs(Who.Z - 90.f - P.Z) < 400.f;
+	}
+
+	bool ResolvePeople()
+	{
+		bool bAll = true;
+		FString Report;
+		for (const FPersonDef& Pc : People())
+		{
+			if (!Pc.bLate) continue;
+			FPersonDef& P = const_cast<FPersonDef&>(Pc);   // (the table is read once; these few spots are filled in once the world is built)
+			const FString A = P.Anchor.ToLower();
+			FVector2D At = FVector2D::ZeroVector; float Face = 0.f; bool bOk = false;
+			auto Along = [&](const FVector2D& Door, float OutYaw)
+			{
+				const FVector2D Fwd(FMath::Cos(FMath::DegreesToRadians(OutYaw)), FMath::Sin(FMath::DegreesToRadians(OutYaw)));
+				const FVector2D Right(-Fwd.Y, Fwd.X);
+				At = Door + Fwd * (P.North * 100.f) + Right * (P.East * 100.f);
+				Face = OutYaw; bOk = true;
+			};
+			if (A.StartsWith(TEXT("silver:")))
+			{
+				if (const JeebSilver::FPlot* Pl = JeebSilver::FindPlot(P.Anchor.Mid(7))) { float Y = 0.f; const FVector2D D = JeebSilver::DoorSpot(*Pl, 150.f, &Y); Along(D, Y); }
+			}
+			else if (A.StartsWith(TEXT("steele:")))
+			{
+				if (const JeebSteele::FPlot* Pl = JeebSteele::FindPlot(*P.Anchor.Mid(7))) { float Y = 0.f; const FVector2D D = JeebSteele::DoorSpot(*Pl, 150.f, &Y); Along(D, Y); }
+			}
+			else if (A.StartsWith(TEXT("deep:")))
+			{
+				FVector S; float Y = 0.f;
+				if (DeepSpot(P.Anchor.Mid(5), S, &Y))
+				{
+					// (they face their room's middle, not the spot's own way: that is the room's long axis, often a wall)
+					FString Room, Kind; P.Anchor.Mid(5).Split(TEXT(":"), &Room, &Kind);
+					for (const JeebDeep::FRoom& R : JeebDeep::Rooms())
+						if (Room.Equals(JeebDeep::RoomName(R.Kind), ESearchCase::IgnoreCase) && FVector::Dist2D(R.C, S) > 80.f) Y = FMath::RadiansToDegrees(FMath::Atan2(R.C.Y - S.Y, R.C.X - S.X));
+					Along(FVector2D(S), Y); P.Z = S.Z;
+				}
+			}
+			if (!bOk) { bAll = false; Report += FString::Printf(TEXT(" %s: NOT FOUND (%s)"), *P.Key.ToString(), *P.Anchor); continue; }
+			P.Pos = At;
+			P.Yaw = (P.FacingS.IsEmpty() || P.FacingS.Equals(TEXT("door"), ESearchCase::IgnoreCase) || P.FacingS.Equals(TEXT("spot"), ESearchCase::IgnoreCase)) ? Face : FCString::Atof(*P.FacingS);
+			P.bLate = false;
+			Report += FString::Printf(TEXT(" %s %.0f,%.0f%s"), *P.Key.ToString(), At.X, At.Y, P.bDeep ? *FString::Printf(TEXT(" floor %.0f"), P.Z) : TEXT(""));
+		}
+		if (!Report.IsEmpty()) UE_LOG(LogJeebQuests, Log, TEXT("JEEBQUEST late people:%s"), *Report);
+		return bAll;
 	}
 }

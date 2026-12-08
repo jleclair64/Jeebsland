@@ -1,6 +1,7 @@
 ﻿#include "Goblins.h"
 #include "KnightCharacter.h"
 #include "SkillComponent.h"
+#include "QuestComponent.h"
 #include "HealthComponent.h"
 #include "NpcBody.h"
 #include "Projectile.h"
@@ -431,6 +432,7 @@ void AGoblin::Die(AActor* From)
 	{
 		if (Pay > 0) K->GetSkills()->AddIngots(Pay);
 		K->GetSkills()->Say(5.f, FColor(255, 215, 90), Pay > 0 ? FString::Printf(TEXT("You caught a goblin! +%d ingots"), Pay) : FString(TEXT("You caught a goblin! Its pockets were empty.")));
+		UQuestComponent::OnFoeBeaten(K, TEXT("Goblin"));   // (2026-12-07: "The Great Goblin Grab", Docs/Quests/NewQuests.md)
 	}
 	Stolen = 0;
 	Speed = 0.f;
