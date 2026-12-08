@@ -117,6 +117,9 @@ struct FNpcAnimProxy : public FAnimInstanceProxy
 	bool bToe[2] = { false, false };   // (the pin is the ball of the foot, not the ankle)
 	bool bLock[2] = { false, false }; FVector LockAt[2] = { FVector::ZeroVector, FVector::ZeroVector };   // (world)
 	FVector LiftOff[2] = { FVector::ZeroVector, FVector::ZeroVector }; float LiftT[2] = { 9.f, 9.f };
+	float LockYaw[2] = { 1e9f, 1e9f }, YawOff[2] = { 0.f, 0.f };   // (a pinned foot's held heading, world radians; what is left to ease out after it lifts)
+	float PinSlack[2] = { 0.f, 0.f };
+	bool bSpent[2] = { false, false };   // (let go for reach this stance)   // (how far from the clip's foot a pin began: the reach allows for it)
 	float HipOff = 0.f, ReachDrop = 0.f, WarpNow = 1.f;
 	const UAnimSequence* FeetClip[5] = { nullptr, nullptr, nullptr, nullptr, nullptr };
 	TSharedPtr<struct FNpcClipFeet, ESPMode::ThreadSafe> FeetData[5];   // (each moving clip's measured feet, NpcBody.cpp)

@@ -395,6 +395,8 @@ struct FNpcClipFeet
 	TArray<FVector> P[2];
 	TArray<uint8> C[2];
 	TArray<uint8> CT[2];   // (the ball of the foot, LeftToeBase: still down after the heel has lifted)
+	TArray<float> SW[2];   // (how far through its swing the foot is, 0 lift-off to 1 touch-down; -1 while down)
+	float Lo[2] = { 0.f, 0.f };   // (the ankle's lowest in the clip)
 	int32 Frame(float T) const { return N > 0 ? FMath::Clamp(FMath::FloorToInt(T / FMath::Max(Len, 0.001f) * N), 0, N - 1) : 0; }
 };
 
@@ -402,6 +404,13 @@ namespace
 {
 	FCriticalSection GFeetLock;
 	TMap<TPair<const UAnimSequence*, const UObject*>, TSharedPtr<FNpcClipFeet, ESPMode::ThreadSafe>> GFeetMap;
+#if !UE_BUILD_SHIPPING
+	// (the gait lab, -GaitLab: which feet are pinned now, per body, for the slide log to tell a pinned foot's slide from a free one's)
+	FCriticalSection GFeetDbgLock;
+	struct FFeetDbg { uint8 Fl = 0; float Miss[2] = { 0.f, 0.f }; FVector Pin[2]; int32 Locks = 0, Reach = 0; float W = 0.f; };
+	TMap<const USkeletalMeshComponent*, FFeetDbg> GFeetDbg;
+	bool FeetDbgOn() { static const bool b = FCString::Strifind(FCommandLine::Get(), TEXT("-GaitLab")) != nullptr; return b; }
+#endif
 
 	FCompactPoseBoneIndex PoseBone(const FBoneContainer& BC, const TCHAR* N)
 	{
@@ -491,6 +500,20 @@ namespace
 			F->Fwd = (-Sum).GetSafeNormal2D();   // (an in-place clip: the planted foot goes back under the body)
 			if (F->Fwd.IsNearlyZero()) F->Fwd = FVector(0.f, 1.f, 0.f);
 			F->bOk = F->Speed > 2.f && Share[0] > 0.05f && Share[1] > 0.05f && Share[0] < 0.95f && Share[1] < 0.95f;
+			// the swing: how far through it each foot is, for the lift below (a squashed clip's foot skims the ground through it)
+			for (int32 i = 0; i < 2; ++i)
+			{
+				F->Lo[i] = 1e9f; for (const FVector& V : F->P[i]) F->Lo[i] = FMath::Min(F->Lo[i], float(V.Z));
+				F->SW[i].Init(-1.f, F->N);
+				for (int32 s = 0; s < F->N; ++s)
+				{
+					if (F->C[i][s] || F->CT[i][s]) continue;
+					int32 k = 1, m = 1;
+					while (k < F->N && !(F->C[i][(s - k + F->N) % F->N] || F->CT[i][(s - k + F->N) % F->N])) ++k;
+					while (m < F->N && !(F->C[i][(s + m) % F->N] || F->CT[i][(s + m) % F->N])) ++m;
+					if (k < F->N) F->SW[i][s] = float(k) / float(k + m);
+				}
+			}
 			// (2026-12-08, tried and dropped: also counting the foot as down while it is low and going back at about the clip's pace
 			// pinned it longer but raised every goblin gait's slide by 5-7 points; the touch is judged by height alone)
 		}
@@ -616,7 +639,7 @@ void FNpcAnimProxy::FeetPass(FPoseContext& Output)
 	// the moving clips' measured feet, mixed like the pose
 	float Sum = 0.f;
 	for (int32 k = 0; k < 5; ++k) if (Clip[k]) Sum += Weight[k];
-	float MW = 0.f, CSp = 0.f, Con[2] = { 0.f, 0.f }, ConT[2] = { 0.f, 0.f }, CycleT = 0.f, Leg = 0.f;
+	float MW = 0.f, CSp = 0.f, Con[2] = { 0.f, 0.f }, ConT[2] = { 0.f, 0.f }, CycleT = 0.f, Leg = 0.f, Arc[2] = { 0.f, 0.f }, LoC[2] = { 0.f, 0.f };
 	FVector Fwd = FVector::ZeroVector;
 	for (int32 k : { 1, 3, 4 })
 	{
@@ -626,9 +649,10 @@ void FNpcAnimProxy::FeetPass(FPoseContext& Output)
 		const float W = Weight[k];
 		const int32 f = C.Frame(Time[k]);
 		MW += W; CSp += W * C.Speed * Rate; Con[0] += W * C.C[0][f]; Con[1] += W * C.C[1][f]; ConT[0] += W * C.CT[0][f]; ConT[1] += W * C.CT[1][f]; CycleT += W * C.Len; Fwd += W * C.Fwd;
+		for (int32 i = 0; i < 2; ++i) { Arc[i] += W * (C.SW[i][f] >= 0.f ? FMath::Sin(PI * C.SW[i][f]) : 0.f); LoC[i] += W * C.Lo[i]; }
 		Leg = FMath::Max(Leg, C.Leg);
 	}
-	if (MW > 0.f) { CSp /= MW; Con[0] /= MW; Con[1] /= MW; ConT[0] /= MW; ConT[1] /= MW; CycleT /= MW; }
+	if (MW > 0.f) { CSp /= MW; Con[0] /= MW; Con[1] /= MW; ConT[0] /= MW; ConT[1] /= MW; CycleT /= MW; for (int32 i = 0; i < 2; ++i) { Arc[i] /= MW; LoC[i] /= MW; } }
 	MW = Sum > 0.f ? MW / Sum : 0.f;
 	MW *= 1.f - ActW;   // (a boss's blow or roar plays over the legs: no stepping)
 	Fwd = Fwd.GetSafeNormal2D();
@@ -666,24 +690,42 @@ void FNpcAnimProxy::FeetPass(FPoseContext& Output)
 	}
 
 	// 2. the planted-foot lock
+	int32 DbgLocks = 0, DbgReach = 0;   // (gait lab log: new pins and reach let-gos this pass)
 	const bool bCanLock = (Bits & 2) && MW > 0.5f && SpeedC > 10.f && Rate > 0.05f;
 	const float SwingT = 0.3f * FMath::Max(CycleT, 0.2f) / FMath::Max(Rate, 0.2f);
 	// standing (idle, talking): both feet stay where they stand while the body turns on the spot; when one has been twisted out of place by
 	// more than 6% of the leg it takes a short step back under the body (0.3 s, lifted a little), one foot at a time (no more gliding round)
 	const bool bIdle = (Bits & 2) && MW < 0.15f && SpeedC < 10.f && ActW < 0.5f;
-	if (bIdle)
+	// the foot's heading (ankle to ball, in the world) is held while it is pinned, so it no longer turns on its planted heel as the clip
+	// twists it (2026-12-08, gait lab: the troll run's pinned ankle moved 13 cm/s but its toe 129), and eased back to the clip's after it lifts
+	float Dy[2] = { 0.f, 0.f }, YawNow[2] = { 0.f, 0.f };
+	bool bYaw[2] = { false, false };
+	for (int32 s = 0; s < 2; ++s)
+	{
+		const FVector Tw = CompT.TransformVectorNoScale(ToeV[s]);
+		bYaw[s] = (Bits & 2) && Tb[s] != INDEX_NONE && Tw.Size() > 0.01f && FVector2D(Tw.X, Tw.Y).Size() > 0.5f * Tw.Size();
+		if (!bYaw[s]) continue;
+		YawNow[s] = FMath::Atan2(float(Tw.Y), float(Tw.X));
+		if (bLock[s]) Dy[s] = LockYaw[s] < 100.f ? FMath::FindDeltaAngleRadians(YawNow[s], LockYaw[s]) : 0.f;
+		else { const float T = bIdle ? 0.3f : SwingT; Dy[s] = LiftT[s] < T ? YawOff[s] * (1.f - FMath::SmoothStep(0.f, 1.f, LiftT[s] / T)) : 0.f; }
+		Dy[s] = FMath::Clamp(Dy[s], -1.2f, 1.2f);
+		const FQuat DQ(FVector::UpVector, Dy[s]);
+		ToeV[s] = DQ.RotateVector(ToeV[s]); FtQ[s] = (DQ * FtQ[s]).GetNormalized();
+	}
+	auto PinYaw = [&](int32 s) { LockYaw[s] = bYaw[s] ? YawNow[s] + Dy[s] : 1e9f; };
+	auto FreeYaw = [&](int32 s) { YawOff[s] = Dy[s]; };	if (bIdle)
 	{
 		constexpr float StepT = 0.3f;
 		float Pull[2] = { 0.f, 0.f };
 		FVector G[2] = { Goal[0], Goal[1] };
 		for (int32 s = 0; s < 2; ++s)
 		{
-			if (!bLock[s] && LiftT[s] >= StepT) { LockAt[s] = CompT.TransformPosition(Goal[s]); bLock[s] = true; bToe[s] = false; }
+			if (!bLock[s] && LiftT[s] >= StepT) { LockAt[s] = CompT.TransformPosition(Goal[s]); bLock[s] = true; bToe[s] = false; PinYaw(s); }
 			if (bLock[s] && bToe[s]) { LockAt[s] = CompT.TransformPosition(CompT.InverseTransformPosition(LockAt[s]) - ToeV[s]); bToe[s] = false; }   // (stopped on the ball of a foot: the pin back to its ankle)
-			if (bLock[s]) { G[s] = CompT.InverseTransformPosition(LockAt[s]); G[s].Z = Goal[s].Z; Pull[s] = float(FVector::Dist2D(G[s], Goal[s])); }
+			if (bLock[s]) { G[s] = CompT.InverseTransformPosition(LockAt[s]); G[s].Z = Goal[s].Z; Pull[s] = FMath::Max(float(FVector::Dist2D(G[s], Goal[s])), 0.06f * Leg * FMath::Abs(Dy[s]) / 0.5f); }   // (or turned 30 degrees from the body's way)
 		}
 		const int32 Far = Pull[0] >= Pull[1] ? 0 : 1;
-		if (bLock[0] && bLock[1] && Pull[Far] > 0.06f * Leg) { bLock[Far] = false; LiftOff[Far] = G[Far] - Goal[Far]; LiftOff[Far].Z = 0.f; LiftT[Far] = 0.f; }
+		if (bLock[0] && bLock[1] && Pull[Far] > 0.06f * Leg) { bLock[Far] = false; LiftOff[Far] = G[Far] - Goal[Far]; LiftOff[Far].Z = 0.f; LiftT[Far] = 0.f; FreeYaw(Far); }
 		for (int32 s = 0; s < 2; ++s)
 		{
 			if (bLock[s]) { Goal[s] = G[s]; continue; }
@@ -695,16 +737,22 @@ void FNpcAnimProxy::FeetPass(FPoseContext& Output)
 	}
 	else for (int32 s = 0; s < 2; ++s)
 	{
-		// the pin is the ankle while the heel is down, then the ball of the foot while the heel lifts (the foot rolls over it), so neither slides
-		const bool bHeel = Con[s] > 0.5f, bBall = !bHeel && ConT[s] > 0.5f;
-		if (bCanLock && (bHeel || bBall))
+		// the pin is the ball of the foot whenever it is down (the foot rolls over it as the heel lifts), the ankle only while the heel alone is
+		// down (2026-12-08: the ankle pinned through a flat foot left the toe, the lowest point, sliding 60-130 cm/s as the foot pitched)
+		const bool bBall = ConT[s] > 0.5f, bHeel = !bBall && Con[s] > 0.5f;
+		if (!bHeel && !bBall) bSpent[s] = false;   // (a foot let go for reach stays free until its next touch-down: no pin, let go, pin again every frame)
+		if (bCanLock && (bHeel || bBall) && !bSpent[s])
 		{
 			const FVector PinV = bBall ? ToeV[s] : FVector::ZeroVector;
 			if (!bLock[s])   // (touch-down: pinned where it is shown, with whatever of the last lift-off is still being eased out: no jump)
 			{
 				const float A = LiftT[s] < SwingT ? 1.f - FMath::SmoothStep(0.f, 1.f, LiftT[s] / SwingT) : 0.f;
-				LockAt[s] = CompT.TransformPosition(Goal[s] + LiftOff[s] * A + PinV);
-				bLock[s] = true; bToe[s] = bBall;
+				const FVector Carry = LiftOff[s] * A;
+				LockAt[s] = CompT.TransformPosition(Goal[s] + Carry + PinV);
+				// (the pin holds that leftover now: it is not eased out again, and the reach allows for it. 2026-12-08: measured in the gait lab, a
+				// leftover already past the reach let the foot go at once, carried it into the next pin, and so on every frame: the foot skated)
+				PinSlack[s] = float(FVector2D(Carry.X, Carry.Y).Size()); LiftOff[s] = FVector::ZeroVector; LiftT[s] = 9.f;
+				bLock[s] = true; bToe[s] = bBall; ++DbgLocks; PinYaw(s);
 			}
 			else if (bToe[s] != bBall)   // (heel to ball or back: the new pin where it is now, so the foot does not move)
 			{
@@ -713,18 +761,20 @@ void FNpcAnimProxy::FeetPass(FPoseContext& Output)
 				bToe[s] = bBall;
 			}
 			FVector G = CompT.InverseTransformPosition(LockAt[s]) - PinV; G.Z = Goal[s].Z;
-			if (FVector::Dist2D(G, Goal[s]) > 0.3f * Leg) { bLock[s] = false; LiftOff[s] = G - Goal[s]; LiftOff[s].Z = 0.f; LiftT[s] = 0.f; }   // (out of reach: let go, eased out)
+			if (FVector::Dist2D(G, Goal[s]) > 0.3f * Leg + PinSlack[s]) { ++DbgReach; bSpent[s] = true; bLock[s] = false; LiftOff[s] = G - Goal[s]; LiftOff[s].Z = 0.f; LiftT[s] = 0.f; FreeYaw(s); }   // (out of reach: let go, eased out)
 			else Goal[s] = G;
 		}
 		else if (bLock[s])
 		{
 			FVector G = CompT.InverseTransformPosition(LockAt[s]) - (bToe[s] ? ToeV[s] : FVector::ZeroVector);
-			LiftOff[s] = G - Goal[s]; LiftOff[s].Z = 0.f; LiftT[s] = 0.f; bLock[s] = false;
+			LiftOff[s] = G - Goal[s]; LiftOff[s].Z = 0.f; LiftT[s] = 0.f; bLock[s] = false; FreeYaw(s);
 		}
 		if (!bLock[s])
 		{
 			LiftT[s] = FMath::Min(LiftT[s] + Dt, 9.f);
 			if (LiftT[s] < SwingT) Goal[s] += LiftOff[s] * (1.f - FMath::SmoothStep(0.f, 1.f, LiftT[s] / SwingT));
+			// a swinging foot clears the ground by at least a tenth of the leg at mid-swing (squashed walk clips skim along it, which reads as skating)
+			if ((Bits & 2) && MW > 0.f && Arc[s] > 0.f) Goal[s].Z = FMath::Max(float(Goal[s].Z), float(Goal[s].Z) + (LoC[s] + 0.1f * Leg * Arc[s] - float(Goal[s].Z)) * FMath::Clamp(MW, 0.f, 1.f));
 		}
 	}
 
@@ -777,13 +827,23 @@ void FNpcAnimProxy::FeetPass(FPoseContext& Output)
 		const FQuat PaQ = Pa != INDEX_NONE ? PoseCS(Output.Pose, Pa).GetRotation() : FQuat::Identity;
 		Output.Pose[Ft[s]].SetRotation((PaQ.Inverse() * Q).GetNormalized());
 	}
+#if !UE_BUILD_SHIPPING
+	if (FeetDbgOn())
+	{
+		FFeetDbg D; { FScopeLock L0(&GFeetDbgLock); if (const FFeetDbg* Was = GFeetDbg.Find(GetSkelMeshComponent())) { D.Locks = Was->Locks; D.Reach = Was->Reach; } }
+		D.Locks += DbgLocks; D.Reach += DbgReach; D.Pin[0] = LockAt[0]; D.Pin[1] = LockAt[1]; D.W = Wt;
+		D.Fl = uint8((bLock[0] ? 1 : 0) | (bLock[1] ? 2 : 0) | (bToe[0] ? 4 : 0) | (bToe[1] ? 8 : 0));
+		for (int32 s = 0; s < 2; ++s) D.Miss[s] = float(FVector::Dist(PoseCS(Output.Pose, Ft[s]).GetLocation(), FMath::Lerp(FtP[s], Goal[s], Wt))) * Sc;
+		FScopeLock L(&GFeetDbgLock); GFeetDbg.FindOrAdd(GetSkelMeshComponent()) = D;
+	}
+#endif
 }
 
 void JeebSlip::Sample(const UObject* Key, USkeletalMeshComponent* Body, const FString& Label, float BodySpeed, float Rate, float Dt)
 {
 #if !UE_BUILD_SHIPPING
 	if (!Body || Dt <= 0.f) return;
-	struct FSlip { TArray<FName> Bones; FVector Last = FVector::ZeroVector; FName LastBone; double Sum = 0.0, SumBody = 0.0; float N = 0.f; float Floor = 1e9f; };
+	struct FSlip { TArray<FName> Bones; FVector Last = FVector::ZeroVector; FName LastBone; double Sum = 0.0, SumBody = 0.0; float N = 0.f; float Floor = 1e9f; double SumLk = 0.0, SumFr = 0.0, SumAnk = 0.0, SumMiss = 0.0; float NLk = 0.f, NToe = 0.f, NBall = 0.f; FVector AnkLast = FVector::ZeroVector; int32 AnkSide = -1; double SumPin = 0.0, SumW = 0.0; FVector PinLast = FVector::ZeroVector; int32 Locks0 = -1, Reach0 = 0, LocksNow = 0, ReachNow = 0; float T = 0.f; };
 	static TMap<const UObject*, FSlip> GSlip;
 	FSlip& Sl = GSlip.FindOrAdd(Key);
 	// (measured bodies update their bones every frame: with the update-rate optimisation a far body's pose lags its moving root, which reads as slide)
@@ -799,15 +859,32 @@ void JeebSlip::Sample(const UObject* Key, USkeletalMeshComponent* Body, const FS
 	// only frames with the foot on the ground count (within 3 cm of the lowest it has been lately; the floor rises 30 cm/s for slopes): a run's
 	// flight phase has no planted foot
 	Sl.Floor = FMath::Min(float(LowP.Z), Sl.Floor + 30.f * Dt);
+	Sl.T += Dt;
 	if (!Low.IsNone() && Low == Sl.LastBone && LowP.Z < Sl.Floor + 3.f)
 	{
 		Sl.Sum += FVector2D(LowP - Sl.Last).Size() / Dt; Sl.SumBody += BodySpeed; Sl.N += 1.f;
+		{
+			const float V = float(FVector2D(LowP - Sl.Last).Size() / Dt);
+			const FString Bs = Low.ToString();
+			const int32 Side = Bs.Contains(TEXT("Left")) ? 0 : 1;
+			FFeetDbg Db; { FScopeLock L(&GFeetDbgLock); if (const FFeetDbg* D = GFeetDbg.Find(Body)) Db = *D; }
+			const uint8 Fl = Db.Fl;
+			const FVector Ank = Body->GetBoneLocation(Side ? FName(TEXT("RightFoot")) : FName(TEXT("LeftFoot")));
+			if (Fl & (1 << Side)) { Sl.SumLk += V; Sl.NLk += 1.f; if (Fl & (4 << Side)) Sl.NBall += 1.f; if (Sl.AnkSide == Side) Sl.SumAnk += FVector2D(Ank - Sl.AnkLast).Size() / Dt; Sl.SumMiss += Db.Miss[Side]; } else Sl.SumFr += V;
+			if ((Fl & (1 << Side)) && Sl.AnkSide == Side) Sl.SumPin += FVector2D(Db.Pin[Side] - Sl.PinLast).Size() / Dt;
+			Sl.PinLast = Db.Pin[Side]; Sl.SumW += Db.W;
+			Sl.AnkLast = Ank; Sl.AnkSide = Side;
+			if (Sl.Locks0 < 0) { Sl.Locks0 = Db.Locks; Sl.Reach0 = Db.Reach; Sl.T = 0.f; }
+			Sl.LocksNow = Db.Locks; Sl.ReachNow = Db.Reach;
+			if (Bs.Contains(TEXT("Toe"))) Sl.NToe += 1.f;
+		}
 		if (Sl.N >= 30.f)
 		{
 			// (2026-12-08) "/old" while jeeb.Npc.Feet is 0 (the legs as before), and a running median per label every 5 lines (JEEBSLIPSUM)
 			const FString Lb = CVarNpcFeet.GetValueOnGameThread() == 0 ? Label + TEXT("/old") : Label;
 			const float Pct = float(100.0 * Sl.Sum / FMath::Max(1.0, Sl.SumBody));
-			UE_LOG(LogTemp, Log, TEXT("JEEBNPCSLIP %s planted %.0f cm/s body %.0f cm/s slide %.0f%% rate %.2f"), *Lb, Sl.Sum / Sl.N, Sl.SumBody / Sl.N, Pct, Rate);
+			UE_LOG(LogTemp, Log, TEXT("JEEBNPCSLIP %s planted %.0f cm/s body %.0f cm/s slide %.0f%% rate %.2f | pinned %.0f%% of frames at %.0f cm/s (on the ball %.0f%%), free at %.0f cm/s, toe lowest %.0f%% | pinned ankle %.0f cm/s, IK miss %.1f cm | pin moves %.0f cm/s, pins %.1f/s, reach let-gos %.1f/s, shown %.2f"), *Lb, Sl.Sum / Sl.N, Sl.SumBody / Sl.N, Pct, Rate,
+				100.f * Sl.NLk / Sl.N, Sl.NLk > 0.f ? Sl.SumLk / Sl.NLk : 0.0, Sl.NLk > 0.f ? 100.f * Sl.NBall / Sl.NLk : 0.f, Sl.N > Sl.NLk ? Sl.SumFr / (Sl.N - Sl.NLk) : 0.0, 100.f * Sl.NToe / Sl.N, Sl.NLk > 0.f ? Sl.SumAnk / Sl.NLk : 0.0, Sl.NLk > 0.f ? Sl.SumMiss / Sl.NLk : 0.0, Sl.NLk > 0.f ? Sl.SumPin / Sl.NLk : 0.0, (Sl.LocksNow - Sl.Locks0) / FMath::Max(Sl.T, 0.01f), (Sl.ReachNow - Sl.Reach0) / FMath::Max(Sl.T, 0.01f), Sl.SumW / Sl.N);
 			static TMap<FString, TArray<float>> GAll;
 			TArray<float>& All = GAll.FindOrAdd(Lb);
 			All.Add(Pct);
@@ -816,7 +893,7 @@ void JeebSlip::Sample(const UObject* Key, USkeletalMeshComponent* Body, const FS
 				TArray<float> S = All; S.Sort();
 				UE_LOG(LogTemp, Log, TEXT("JEEBSLIPSUM %s lines %d median %.0f%% (quartiles %.0f-%.0f%%)"), *Lb, S.Num(), S[S.Num() / 2], S[S.Num() / 4], S[(3 * S.Num()) / 4]);
 			}
-			Sl.Sum = Sl.SumBody = 0.0; Sl.N = 0.f;
+			Sl.Sum = Sl.SumBody = Sl.SumLk = Sl.SumFr = Sl.SumAnk = Sl.SumMiss = Sl.SumPin = Sl.SumW = 0.0; Sl.Locks0 = -1; Sl.N = Sl.NLk = Sl.NToe = Sl.NBall = 0.f;
 		}
 	}
 	Sl.Last = LowP; Sl.LastBone = Low;
