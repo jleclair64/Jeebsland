@@ -562,7 +562,7 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - A level pad eased back over a fixed 2 m makes a wall wherever the ground beside it falls far: make the ease as wide as the drop needs.
 
 ## Polish lead (2026-12-07, agent knockdown)
-- A speck in a picture that two rounds of guessing did not explain: trace the pixel (`-ShotEyesSet=<eye>:pick=<x>,<y>`, on an eye that repeats the one before) before hiding things in turn. The Mushroom cavern's specks were the cave rock's own roof, lit by the sun through the shadow's bias.
-- Rock far underground should not take the sun at all (lighting channel 0 off); shadows from a hill 5-60 m above leak onto small up-facing folds.
+- A speck in a picture that two rounds of guessing did not explain: trace the pixel (`-ShotEyesSet=<eye>:pick=<x>,<y>`, on an eye that repeats the one before), then turn the show flags off one per eye (`exec=ShowFlag.DirectionalLights~0`, then back on) in one run: that names the light kind. The Mushroom cavern's specks are the rock's own roof, lit by a directional light.
+- When a fix does not change a picture, prove the fix took before stacking another on the same guess: two lighting-channel rounds on the cave changed nothing (still open; Docs/Polish/Interiors.md).
 - A hand-placed fill row in a town whose road line runs to the middle of the plaza is skipped as "road" even where no road is drawn: read the JEEBFILL OAKROW skip lines after every new set.
 - Removing corner posts can open the wall seam they hid: look into the corner from close up after taking a post away.
