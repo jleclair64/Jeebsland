@@ -120,6 +120,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Caves.h"
 #include "DeepCaves.h"
+#include "JeebGameInstance.h"
 #if !UE_BUILD_SHIPPING
 namespace JeebPlayTest { void Tick(UWorld* W, float Dt); }
 #endif
@@ -171,6 +172,14 @@ void AKnightGameState::BuildWorld()
 #if !UE_BUILD_SHIPPING
 	JeebHills::LogStats();   // (about 30 ms of checks: slopes, heights, the finished ground's hash)
 	JeebOpen::LogStats();
+	// (2026-12-08, agent caves: a test client with -JeebAutoLogin built the whole world twice, first as the starting screen's backdrop, which
+	// it leaves on its first frame, then again on joining. With the switch the backdrop keeps only the plans above, which the joined world
+	// reuses; nothing is spawned. Real players still see the backdrop.)
+	if (UJeebGameInstance::InMenu(this) && FCString::Strifind(FCommandLine::Get(), TEXT("JeebAutoLogin=")))
+	{
+		UE_LOG(LogTemp, Log, TEXT("JEEBWORLD starting screen skipped by -JeebAutoLogin: its backdrop world is not built"));
+		return;
+	}
 #endif
 
 	// Cosy autumn evening: low golden sun, cool dusky shadows, soft haze
