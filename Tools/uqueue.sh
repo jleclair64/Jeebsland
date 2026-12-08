@@ -111,6 +111,7 @@ case "$CMD" in
 			ahead=0   # does anyone older than me have a chance right now?
 			for t in $(ls "$Q" | sort); do
 				[ "$Q/$t" = "$T" ] && break
+				[ "$(field kind "$Q/$t")" = solo ] && { ahead=1; break; }   # an older solo waits for every slot: nobody newer jumps it
 				can_go "$(field kind "$Q/$t")" "$(field folder "$Q/$t")" && { ahead=1; break; }
 			done
 			if [ $ahead -eq 0 ] && can_go "$CMD" "$HERE" && take "$CMD"; then
