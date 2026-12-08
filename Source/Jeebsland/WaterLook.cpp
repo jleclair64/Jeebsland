@@ -9,6 +9,10 @@
 #include "Containers/Ticker.h"
 #include "DayNight.h"
 #include "Palette.h"
+#include "WorldMap.h"
+#include "Components/DecalComponent.h"
+#include "GameFramework/Actor.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -23,7 +27,7 @@ namespace
 	TAutoConsoleVariable<float> CVarRoughFar(TEXT("jeeb.Water.RoughFar"), -1.f, TEXT("Roughness far away (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarSpec(TEXT("jeeb.Water.Spec"), 0.2521f, TEXT("Specular (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarFlow(TEXT("jeeb.Water.Flow"), 42.8571f, TEXT("River flow speed, cm/s (negative: M_Water's, 55)"));
-	TAutoConsoleVariable<float> CVarFoam(TEXT("jeeb.Water.Foam"), 0.f, TEXT("Shore foam strength (negative: M_Water's)"));
+	TAutoConsoleVariable<float> CVarFoam(TEXT("jeeb.Water.Foam"), 0.f, TEXT("Shore foam strength (0 none, as the owner chose 2026-11-21; 0.6 tries the 2026-12-08 broken lapping edge, which still draws a pale line along the water mesh's straight outer edge; negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarFoamDepth(TEXT("jeeb.Water.FoamDepth"), -1.f, TEXT("Depth in cm under which the foam line runs (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarRapidFoam(TEXT("jeeb.Water.RapidFoam"), -1.f, TEXT("White water in the rapids (2026-12-08): 0 none, 1 as built, 2 twice as much (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarPhase(TEXT("jeeb.Water.PhaseG"), -2.f, TEXT("Scattering phase -1..1 (below -1: M_Water's)"));
@@ -32,7 +36,11 @@ namespace
 	TAutoConsoleVariable<FString> CVarGlow(TEXT("jeeb.Water.Glow"), TEXT("0 0 0"), TEXT("The water's own faint slate light at noon, linear R G B (emissive: no shadow stripes; empty: the palette's WaterGlow)"));
 	TAutoConsoleVariable<FString> CVarGlowDusk(TEXT("jeeb.Water.GlowDusk"), TEXT("0 0 0"), TEXT("The same at the low sun, so the water stays a dim slate there and never goes black (empty: the palette's WaterGlowDusk)"));
 
+	TAutoConsoleVariable<float> CVarWet(TEXT("jeeb.Water.Wet"), 1.f, TEXT("The wet bank band where water meets land (2026-12-08): 0 none, 1 as built, 2 twice as dark. Live."));
+	TAutoConsoleVariable<float> CVarWetHeight(TEXT("jeeb.Water.WetHeight"), 28.f, TEXT("How high the wet bank band reaches over the water on average, cm (its top edge wanders about +-12). Live."));
+
 	TWeakObjectPtr<UMaterialInstanceDynamic> Shared;
+	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> ShoreMids;
 	FLinearColor BaseScatter(-1.f, -1.f, -1.f, 1.f);   // the scattering before the low sun takes its share (negative: not known yet)
 	float LastDusk = -1.f;   // the sun's height the water was last set for
 
@@ -131,9 +139,73 @@ void JeebWaterLook::Apply(UPrimitiveComponent* C, int32 Slot, const FLinearColor
 	if (!C) return;
 	if (UMaterialInterface* M = Material())
 	{
+		C->SetReceivesDecals(false);   // (2026-12-08: the wet bank band's decals darken by height over the water's level; never the water itself)
 		C->SetMaterial(Slot, M);
 		return;
 	}
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
 	if (UMaterialInstanceDynamic* Mi = C->CreateDynamicMaterialInstance(Slot, Base)) Mi->SetVectorParameterValue(TEXT("Color"), OldColor);
+}
+
+void JeebWaterLook::BuildShore(AActor* Owner, TArray<UDecalComponent*>& Out)
+{
+	using namespace JeebWorld;
+	if (!Owner || !Owner->GetWorld() || Owner->GetWorld()->GetNetMode() == NM_DedicatedServer) return;
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_ShoreWet.M_ShoreWet"), nullptr, LOAD_Quiet | LOAD_NoWarn);
+	if (!Base) { UE_LOG(LogTemp, Warning, TEXT("JEEBWATER no /Game/M_ShoreWet (run Tools/BuildWater.ps1): no wet bank band")); return; }
+	// one instance for the rivers (their decals overlap 5 m at each end, faded across it: EdgeFrac), one for the lake (one big decal)
+	auto MakeMid = [&](float EdgeFrac)
+	{
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Owner);
+		M->SetScalarParameterValue(TEXT("WaterZ"), RiverLevel);
+		M->SetScalarParameterValue(TEXT("EdgeFrac"), EdgeFrac);
+		ShoreMids.Add(M);
+		return M;
+	};
+	constexpr float Step = 2500.f, Len = 3000.f;
+	UMaterialInstanceDynamic* RiverMid = MakeMid((Len - Step) / Len);
+	UMaterialInstanceDynamic* LakeMid = MakeMid(0.06f);
+	Push();
+	auto Lay = [&](const FVector2D& P, const FVector2D& Dir, float HalfAlong, float HalfAcross, UMaterialInstanceDynamic* M)
+	{
+		UDecalComponent* D = NewObject<UDecalComponent>(Owner);
+		D->SetupAttachment(Owner->GetRootComponent());
+		D->SetDecalMaterial(M);
+		// (a decal projects along its own X: pitched straight down; its Y then runs across the river and its Z along it)
+		D->DecalSize = FVector(320.f, HalfAcross, HalfAlong);
+		D->SetWorldLocationAndRotation(FVector(P.X, P.Y, RiverLevel + 40.f), FRotator(-90.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), 0.f));
+		D->SetFadeScreenSize(0.004f);
+		D->RegisterComponent();
+		Out.Add(D);
+	};
+	int32 NRiver = 0;
+	float Total = 0.f;
+	for (const FRiver& R : Rivers())
+	{
+		if (R.Pts.Num() < 2) continue;
+		float Along = 0.f, Next = 0.f;
+		for (int32 i = 1; i < R.Pts.Num(); ++i)
+		{
+			const FVector2D A = R.Pts[i - 1], B = R.Pts[i];
+			const float L = FVector2D::Distance(A, B);
+			while (Next <= Along + L)
+			{
+				const float T = L > 1.f ? (Next - Along) / L : 0.f;
+				const FVector2D P = FMath::Lerp(A, B, T), Dir = (B - A).GetSafeNormal();
+				const float Half = R.Halfs.IsValidIndex(i) ? R.Halfs[i] : R.HalfWidth;
+				Lay(P, Dir, 0.5f * Len, Half + 1000.f, RiverMid);
+				++NRiver;
+				Next += Step;
+			}
+			Along += L;
+		}
+		Total += Along;
+	}
+	const FBox2D LB = Lake().Box;
+	if (LB.bIsValid)
+	{
+		const FVector2D C = LB.GetCenter(), E = LB.GetExtent();
+		Lay(C, FVector2D(1.f, 0.f), E.X + 1500.f, E.Y + 1500.f, LakeMid);
+	}
+	UE_LOG(LogTemp, Log, TEXT("JEEBWATER wet bank band: %d decals down %.1f km of river, %s over the lake"), NRiver, Total / 100000.f, LB.bIsValid ? TEXT("one") : TEXT("none"));
 }
