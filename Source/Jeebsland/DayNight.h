@@ -74,6 +74,10 @@ private:
 	float ContactNow = -1.f;   // the sun's contact shadow length last set (it is only re-sent when it changes)
 	float DfNow = -1.f;        // the sun's distance field shadow reach last set, m (jeeb.Shadow.DF)
 	float FarNow = -1.f;      // the sun's far shadow cascade reach last set, m (jeeb.Shadow.Far)
+	float TransAt = -999.f;   // (2026-12-08) the sun height the atmosphere's reddening toward the sun (SunTrans) was last worked out at
+	FLinearColor SunTrans = FLinearColor::White;
+	float AtmoBase[4] = { 1.f, 1.f, 1.f, 0.f };   // the map sky atmosphere's Rayleigh, Mie, Mie absorption and ozone scales
+	float AtmoSent[4] = { 1.f, 1.f, 1.f, 1.f };   // jeeb.Sky.* multipliers last sent
 	int32 ShaftsNow = -1;      // the sun's light shafts last set (jeeb.Look.Shafts)
 	void SetShafts(int32 On);
 	// (2026-12-08, agent lights) shafts of sunlight through the forest canopy at the low sun, and the morning mist in the valleys

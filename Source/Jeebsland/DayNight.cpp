@@ -86,8 +86,26 @@ namespace JeebLook
 	static TAutoConsoleVariable<int32> Shafts(TEXT("jeeb.Look.Shafts"), 1, TEXT("Gentle light shafts round the sun (bloom shafts only, no occlusion pass): 1 on, 0 off"));
 	// (2026-12-08 forest polish) at the golden low sun the whole picture went one sepia: the shade now leans a touch cool (blue-green)
 	// while the sunlit parts keep the warm gain, the warm-light / cool-shade split of a real evening. 0 off (the old look), 1 as set.
-	static TAutoConsoleVariable<float> LowShade(TEXT("jeeb.Look.LowShade"), 1.f, TEXT("Cool shade at the low sun against the warm light (0 off, 1 as set, 2 twice). Live."));
-	static TAutoConsoleVariable<float> LowFill(TEXT("jeeb.Look.LowFill"), 1.f, TEXT("A cooler, slightly stronger sky fill at the low sun, so the shade under a golden sun reads blue-green instead of the meadow going flat sepia (0 off: the old fill, 1 as set, 2 twice). Live."));
+	static TAutoConsoleVariable<float> LowShade(TEXT("jeeb.Look.LowShade"), 0.f, TEXT("Cool shade at the low sun against the warm light (0 off, 1 as set, 2 twice). 0 since 2026-12-08: it made up for the orange sun (jeeb.Light.SunTemp); with the sky blue again it turned the shade teal. Live."));
+	static TAutoConsoleVariable<float> LowFill(TEXT("jeeb.Look.LowFill"), 0.f, TEXT("A cooler, slightly stronger sky fill at the low sun (0 off: the fill before 2026-12-08, 1 as set, 2 twice). 0 since 2026-12-08: the sky light takes the blue sky now (jeeb.Light.SunTemp), so this pushed the shade teal. Live."));
+	// (2026-12-08, agent light; Docs/Polish/Light.md) the cause of the mustard low sun, measured: the sun was given a hand-picked golden
+	// colour (1, 0.62, 0.34 at the low sun) AND the sky atmosphere reddens the sun's light by itself (its transmittance, which the engine
+	// multiplies into the sun's light on every surface), so the meadow got about 2400 K light and the green grass went mustard (hue 78
+	// against noon's 107). The same golden light colour also lit the sky atmosphere, so the sky went yellow-grey too. Now the low sun
+	// keeps the noon colour, the air alone reddens it, and a small capped nudge holds its light on the ground to jeeb.Light.SunKelvin.
+	static TAutoConsoleVariable<int32> SunTempOn(TEXT("jeeb.Light.SunTemp"), 1, TEXT("1: the low sun keeps the noon colour and the sky atmosphere reddens it, nudged toward jeeb.Light.SunKelvin; 0: the hand-picked golden colours before 2026-12-08 (reddened by the air on top). Live."));
+	static TAutoConsoleVariable<FString> SunKelvin(TEXT("jeeb.Light.SunKelvin"), TEXT("25:4500,15:3800,8:3200,3:2700,0:2300"), TEXT("The sun's light on the ground at the low sun as a colour temperature by its height: \"degrees:kelvin,...\" (straight lines between, the end values held past the ends; noon keeps its colour). Live."));
+	static TAutoConsoleVariable<float> SunCap(TEXT("jeeb.Light.SunCap"), 1.6f, TEXT("How far the sun's colour may be nudged from the physical one toward jeeb.Light.SunKelvin, per channel (1: none, the air alone reddens it). Live."));
+	static TAutoConsoleVariable<FString> NightSkyCol(TEXT("jeeb.Night.SkyColor"), TEXT("0.78 0.84 1.0"), TEXT("The sky light's colour at full night, \"r g b\" (the soft fill in the shade; 0.62 0.72 1.0 until 2026-12-08). Live."));
+	static TAutoConsoleVariable<float> LowSat(TEXT("jeeb.Look.LowSat"), 1.0f, TEXT("Overall colour saturation at the low sun (jeeb.Look.Sat is noon's; was always 1.0). Live."));
+	static TAutoConsoleVariable<float> LowWB(TEXT("jeeb.Look.LowWB"), 6500.f, TEXT("White balance at the low sun, kelvin (6500 none; lower takes some of the golden cast off everything, as the eye adapts). Live."));
+	static TAutoConsoleVariable<float> LowWarm(TEXT("jeeb.Look.LowWarm"), 1.f, TEXT("The warm highlight grade (jeeb.Look.Warm) at the low sun, times this (1: the same as noon). Live."));
+	static TAutoConsoleVariable<FString> LowSky(TEXT("jeeb.Light.LowSky"), TEXT("0.76 0.75 0.74"), TEXT("The sky light's colour at the low sun, \"r g b\" (noon's is 0.88 0.88 0.96; 0.66 0.66 0.86 until 2026-12-08). The sky light already takes the sky's own colour; a blue here cooled the old yellow sky and now turns the shade blue-grey. Live."));
+	static TAutoConsoleVariable<float> SunsetLift(TEXT("jeeb.Look.SunsetLift"), 0.8f, TEXT("Extra exposure in stops while the sun is a few degrees up (most at 4 degrees, none above 12 or below the horizon, where jeeb.Night.Twilight and DuskLift take over): the meadow under a sun just over the hills went murky dark (2026-12-08). Live."));
+	static TAutoConsoleVariable<float> Rayleigh(TEXT("jeeb.Sky.Rayleigh"), 1.f, TEXT("The sky atmosphere's Rayleigh scattering (the blue of the sky, the reddening of a low sun) times the map's own. Live."));
+	static TAutoConsoleVariable<float> Mie(TEXT("jeeb.Sky.Mie"), 1.f, TEXT("The sky atmosphere's Mie scattering (the white-yellow haze round the sun) times the map's own. Live."));
+	static TAutoConsoleVariable<float> MieAbsorb(TEXT("jeeb.Sky.MieAbsorb"), 1.f, TEXT("The sky atmosphere's Mie absorption times the map's own. Live."));
+	static TAutoConsoleVariable<float> Ozone(TEXT("jeeb.Sky.Ozone"), 1.f, TEXT("The sky atmosphere's ozone absorption (keeps the sky blue overhead at sunset) times the map's own (a map with none: 2 is the engine default). Live."));
 	// (2026-11-15, owner: "a slider for me to move the sun in the sky"; the LOOK tab's SKY + HAZE group. This machine's view only.)
 	static TAutoConsoleVariable<float> SunPhase(TEXT("jeeb.Sun.Phase"), -1.f, TEXT("Holds the sun at a point of its daily loop: 0 noon (41 degrees up), 0.26 sunset glow (5 up), 0.29 sunset, 0.34 10 degrees down, 0.5 midnight (25 down), 0.71 sunrise; negative: the clock moves it"));
 	// (2026-11-23, owner: a SKY + HAZE slider for the sun's speed, fastest a full day in 60 s.) This machine's view only: the extra time is added locally, so other players keep the normal sun.
@@ -124,6 +142,49 @@ namespace JeebLook
 		return bOld || On.GetValueOnGameThread() == 0;
 #endif
 	}
+
+	// (2026-12-08) "degrees:value,..." curves (jeeb.Light.SunKelvin): straight lines between, the end values held past the ends
+	float CurveAt(const FString& S, float E, float Def)
+	{
+		static TMap<FString, TArray<FVector2f>> Cache;   // (a few curves, each parsed once)
+		TArray<FVector2f>* Found = Cache.Find(S);
+		if (!Found)
+		{
+			if (Cache.Num() > 32) Cache.Reset();   // (a slider being dragged makes many strings)
+			TArray<FVector2f>& New = Cache.Add(S);
+			TArray<FString> Items; S.ParseIntoArray(Items, TEXT(","));
+			for (const FString& It : Items) { FString A, B; if (It.Split(TEXT(":"), &A, &B)) New.Add(FVector2f(FCString::Atof(*A), FCString::Atof(*B))); }
+			New.Sort([](const FVector2f& X, const FVector2f& Y) { return X.X > Y.X; });
+			Found = &New;
+		}
+		const TArray<FVector2f>& Pts = *Found;
+		if (Pts.Num() == 0) return Def;
+		if (E >= Pts[0].X) return Pts[0].Y;
+		if (E <= Pts.Last().X) return Pts.Last().Y;
+		for (int32 i = 1; i < Pts.Num(); ++i)
+			if (E >= Pts[i].X) return FMath::Lerp(Pts[i].Y, Pts[i - 1].Y, (E - Pts[i].X) / FMath::Max(Pts[i - 1].X - Pts[i].X, 1e-3f));
+		return Def;
+	}
+	// a colour temperature as a linear colour, brightest channel 1
+	FLinearColor KelvinRgb(float K)
+	{
+		const FLinearColor C = FLinearColor::MakeFromColorTemperature(FMath::Clamp(K, 1000.f, 15000.f));
+		const float M = FMath::Max3(C.R, C.G, C.B);
+		return M > 1e-4f ? C / M : FLinearColor::White;
+	}
+	// (for the JEEBLIGHT log) the colour temperature nearest a colour, by its blue-to-red ratio, 1000-15000 K
+	float KelvinOf(const FLinearColor& C)
+	{
+		const float Want = C.B / FMath::Max(C.R, 1e-4f);
+		float Lo = 1000.f, Hi = 15000.f;
+		for (int32 i = 0; i < 30; ++i)
+		{
+			const float Mid = 0.5f * (Lo + Hi);
+			const FLinearColor M = KelvinRgb(Mid);
+			if (M.B / FMath::Max(M.R, 1e-4f) < Want) Lo = Mid; else Hi = Mid;
+		}
+		return 0.5f * (Lo + Hi);
+	}
 }
 
 // The night (2026-11-17, owner: "not pitch black when the sun goes down"). Like most stylised games (Zelda, Sea of Thieves,
@@ -133,11 +194,11 @@ namespace JeebNight
 {
 	static TAutoConsoleVariable<float> SunLow(TEXT("jeeb.Sun.Low"), -7.5882f, TEXT("The sun's height at midnight, degrees (negative: below the horizon). Noon stays 41; the loop grows, it is not shifted (11 until 2026-11-17: it never set)"));
 	static TAutoConsoleVariable<float> Moon(TEXT("jeeb.Night.Moon"), 0.5f, TEXT("The moonlight's strength at full night (the sun is 6.2 at noon). It also lights the night sky and clouds"));
-	static TAutoConsoleVariable<FString> MoonColor(TEXT("jeeb.Night.MoonColor"), TEXT("0.5924 0.72 1"), TEXT("The moonlight's colour, \"r g b\" (a cool blue)"));
+	static TAutoConsoleVariable<FString> MoonColor(TEXT("jeeb.Night.MoonColor"), TEXT("0.75 0.84 1"), TEXT("The moonlight's colour, \"r g b\" (a cool silver-blue; 0.5924 0.72 1 until 2026-12-08, which with the blue grade and sky light turned the meadow cyan)"));
 	static TAutoConsoleVariable<int32> MoonShadows(TEXT("jeeb.Night.MoonShadows"), 1, TEXT("1: the moonlight casts shadows (it takes over the sun's, never both at once); 0 none"));
 	static TAutoConsoleVariable<float> Ambient(TEXT("jeeb.Night.Ambient"), 1.9664f, TEXT("The sky light (the soft fill in the shade) times this at full night: lifts the night's floor so nothing goes black"));
 	static TAutoConsoleVariable<float> Exposure(TEXT("jeeb.Night.Exposure"), 0.479f, TEXT("Extra exposure at full night, in stops, on top of jeeb.Look.Exposure and LowLift (the eye adapting to the dark)"));
-	static TAutoConsoleVariable<float> Tint(TEXT("jeeb.Night.Tint"), 0.4979f, TEXT("The night's blue grade: 0 none, 1 strong (blue up, red down, colours a little paler: the eye's night vision)"));
+	static TAutoConsoleVariable<float> Tint(TEXT("jeeb.Night.Tint"), 0.25f, TEXT("The night's blue grade: 0 none, 1 strong (blue up, red down, colours a little paler: the eye's night vision; 0.4979 until 2026-12-08)"));
 	static TAutoConsoleVariable<float> ShadowLift(TEXT("jeeb.Night.ShadowLift"), 0.0113f, TEXT("A blue lift in the darkest shadows at full night (added to jeeb.Look.ShadowCool's)"));
 	static TAutoConsoleVariable<float> Twilight(TEXT("jeeb.Night.Twilight"), 0.605f, TEXT("Extra exposure in stops right round sunset and sunrise (most with the sun on the horizon, none 7 degrees either side): the short handover, when neither the sun nor the moon lights the ground much, never sinks into a murky dip"));
 	// (2026-11-20, owner: "the sun goes from normal, to almost set and it gets bright, then to just past set and it gets really dark, and
@@ -250,6 +311,10 @@ void ADayNight::BeginPlay()
 			SA->SetMobility(EComponentMobility::Movable);   // (a static one would refuse the haze changes at run time)
 			Atmosphere = SA;
 			OldAerialStart = SA->AerialPerspectiveStartDepth;
+			AtmoBase[0] = SA->RayleighScatteringScale; AtmoBase[1] = SA->MieScatteringScale; AtmoBase[2] = SA->MieAbsorptionScale; AtmoBase[3] = SA->OtherAbsorptionScale;
+			UE_LOG(LogTemp, Log, TEXT("JEEBLIGHT sky atmosphere: Rayleigh %.4f x (%.3f %.3f %.3f) over %.1f km, Mie %.4f x (%.3f %.3f %.3f) absorption %.4f anisotropy %.2f over %.1f km, ozone %.5f x (%.3f %.3f %.3f), multi-scattering %.2f, ground albedo %s, luminance factor %s, transmittance min elevation %.1f"),
+				SA->RayleighScatteringScale, SA->RayleighScattering.R, SA->RayleighScattering.G, SA->RayleighScattering.B, SA->RayleighExponentialDistribution, SA->MieScatteringScale, SA->MieScattering.R, SA->MieScattering.G, SA->MieScattering.B, SA->MieAbsorptionScale, SA->MieAnisotropy, SA->MieExponentialDistribution,
+				SA->OtherAbsorptionScale, SA->OtherAbsorption.R, SA->OtherAbsorption.G, SA->OtherAbsorption.B, SA->MultiScatteringFactor, *SA->GroundAlbedo.ToString(), *SA->SkyAndAerialPerspectiveLuminanceFactor.ToString(), SA->TransmittanceMinLightElevationAngle);
 			UE_LOG(LogTemp, Log, TEXT("JEEBLOOK sky atmosphere found, aerial perspective scale %.2f"), SA->AerialPespectiveViewDistanceScale);
 			break;
 		}
@@ -379,7 +444,44 @@ void ADayNight::Tick(float DeltaSeconds)
 		const FLinearColor Ember(1.0f, 0.50f, 0.26f), Golden(1.0f, 0.62f, 0.34f), NoonCol(1.0f, 0.94f, 0.84f);
 		const FLinearColor LowCol = FMath::Lerp(Ember, Golden, FMath::SmoothStep(11.f, 20.f, E));   // a little redder right down by the horizon
 		L->SetIntensity((3.5f + 2.7f * High) * SunSky);   // 6.2 at noon: bright, but not glaring (fades out in the late twilight, 8 to 16 degrees down)
-		L->SetLightColor(FMath::Lerp(LowCol, NoonCol, High));
+		// (2026-12-08, jeeb.Light.SunTemp) the atmosphere's reddening toward the sun, as the engine applies it to the sun's light on the
+		// ground; worked out again only when the sun has moved a quarter of a degree
+		if (USkyAtmosphereComponent* SA = Atmosphere.Get())
+			if (FMath::Abs(E - TransAt) > 0.25f) { TransAt = E; SunTrans = SA->GetAtmosphereTransmitanceOnGroundAtPlanetTop(L); }
+		const float TMax = FMath::Max3(SunTrans.R, SunTrans.G, SunTrans.B);
+		const FLinearColor TN = TMax > 1e-4f ? SunTrans / TMax : FLinearColor::White;
+		FLinearColor SunCol = FMath::Lerp(LowCol, NoonCol, High);
+		if (JeebLook::SunTempOn.GetValueOnGameThread() != 0)
+		{
+			// The physical sun is the noon colour all day, reddened by the air on its way down (P). The wanted colour on the ground (K, a
+			// colour temperature by height) differs from it a little; the light is nudged by K / P, each channel at most jeeb.Light.SunCap
+			// either way, because the same light colour also lights the sky atmosphere: a big nudge turns the sky green or violet. Once
+			// the sun is under the horizon it lights only the sky, so the nudge fades out with its light on the ground. Noon is unchanged.
+			const FLinearColor K = JeebLook::KelvinRgb(JeebLook::CurveAt(JeebLook::SunKelvin.GetValueOnGameThread(), E, 4700.f));
+			const FLinearColor P = NoonCol * TN;
+			FLinearColor R(K.R / FMath::Max(P.R, 1e-3f), K.G / FMath::Max(P.G, 1e-3f), K.B / FMath::Max(P.B, 1e-3f));
+			R /= FMath::Max(R.R, 1e-3f);
+			const float Cap = FMath::Clamp(JeebLook::SunCap.GetValueOnGameThread(), 1.f, 4.f);
+			R = FLinearColor(1.f, FMath::Clamp(R.G, 1.f / Cap, Cap), FMath::Clamp(R.B, 1.f / Cap, Cap));
+			R = FMath::Lerp(FLinearColor::White, R, SunGround);
+			FLinearColor C = NoonCol * R;
+			C /= FMath::Max3(C.R, C.G, C.B);
+			SunCol = FMath::Lerp(C, NoonCol, High);
+		}
+		L->SetLightColor(SunCol);
+#if !UE_BUILD_SHIPPING
+		{
+			static double LightLogAt = 0.0;
+			if (FPlatformTime::Seconds() - LightLogAt > 2.0)
+			{
+				LightLogAt = FPlatformTime::Seconds();
+				const FLinearColor G = SunCol * TN; const float Gm = FMath::Max3(G.R, G.G, G.B);
+				const FLinearColor Gn = Gm > 1e-4f ? G / Gm : G;
+				UE_LOG(LogTemp, Log, TEXT("JEEBLIGHT sun %.1f deg phase %.3f: colour set %.2f %.2f %.2f, atmosphere reddening %.2f %.2f %.2f, on the ground %.2f %.2f %.2f (about %.0f K), intensity %.2f, exposure bias %.2f"),
+					E, Phase, SunCol.R, SunCol.G, SunCol.B, TN.R, TN.G, TN.B, Gn.R, Gn.G, Gn.B, JeebLook::KelvinOf(Gn), L->Intensity, Post ? Post->Settings.AutoExposureBias : 0.f);
+			}
+		}
+#endif
 		// (2026-11-17) below the horizon the sun lights only the sky: its light on the ground is faded through the horizon, and its
 		// shadows stop once that is out (the moon's start there); in deep night the light is hidden altogether (no light pass)
 		// (in steps of 1/20: each change rebuilds the light's render state, so it happens about 20 times a sunset, not every frame)
@@ -423,8 +525,8 @@ void ADayNight::Tick(float DeltaSeconds)
 	{
 		USkyLightComponent* C = SL->GetLightComponent();
 		const float LF = FMath::Clamp(JeebLook::LowFill.GetValueOnGameThread(), 0.f, 2.f) * (1.f - Night) * (1.f - Storm);   // (jeeb.Look.LowFill, 2026-12-08)
-		const FLinearColor SkyCol = FMath::Lerp(FMath::Lerp(FLinearColor(0.66f, 0.66f, 0.86f), FLinearColor(0.50f, 0.64f, 1.0f), FMath::Min(LF, 1.f)), FLinearColor(0.88f, 0.88f, 0.96f), High);
-		C->SetLightColor(FMath::Lerp(SkyCol, FLinearColor(0.62f, 0.72f, 1.0f), Night * Night));   // (a moonlit blue at night)
+		const FLinearColor SkyCol = FMath::Lerp(FMath::Lerp(JeebNight::Rgb(JeebLook::LowSky.GetValueOnGameThread(), FLinearColor(0.76f, 0.75f, 0.74f)), FLinearColor(0.50f, 0.64f, 1.0f), FMath::Min(LF, 1.f)), FLinearColor(0.88f, 0.88f, 0.96f), High);
+		C->SetLightColor(FMath::Lerp(SkyCol, JeebNight::Rgb(JeebLook::NightSkyCol.GetValueOnGameThread(), FLinearColor(0.78f, 0.84f, 1.0f)), Night * Night));   // (a moonlit blue at night)
 		// generous sky light: shade stays soft and readable, never black; at night times jeeb.Night.Ambient (the night's floor)
 		C->SetIntensity((1.7f + 0.5f * High) * (1.f + 0.18f * LF * (1.f - High)) * FMath::Lerp(1.f, FMath::Max(0.f, JeebNight::Ambient.GetValueOnGameThread()), Night) * FMath::Lerp(1.f, JeebCaves::SkyKeep(), ACaves::CameraInside));   // (inside a cave, Caves.h: the sky does not reach)
 		{   // (2026-11-15) what the sky light gives from below the horizon: black left polished plate mirroring black wherever it faced down
@@ -553,6 +655,14 @@ void ADayNight::TickLook(float High)
 	{
 		SA->SetAerialPespectiveViewDistanceScale(Aerial.GetValueOnGameThread());
 		SA->SetAerialPerspectiveStartDepth(AerialStart.GetValueOnGameThread());
+		{   // (2026-12-08, jeeb.Sky.Rayleigh/Mie/MieAbsorb/Ozone: the air itself, times the map's own; sent only when changed)
+			const float M[4] = { Rayleigh.GetValueOnGameThread(), Mie.GetValueOnGameThread(), MieAbsorb.GetValueOnGameThread(), Ozone.GetValueOnGameThread() };
+			if (M[0] != AtmoSent[0]) SA->SetRayleighScatteringScale(AtmoBase[0] * FMath::Max(0.f, M[0]));
+			if (M[1] != AtmoSent[1]) SA->SetMieScatteringScale(AtmoBase[1] * FMath::Max(0.f, M[1]));
+			if (M[2] != AtmoSent[2]) SA->SetMieAbsorptionScale(AtmoBase[2] * FMath::Max(0.f, M[2]));
+			if (M[3] != AtmoSent[3]) SA->SetOtherAbsorptionScale(AtmoBase[3] > 0.f ? AtmoBase[3] * FMath::Max(0.f, M[3]) : 0.001881f * FMath::Max(0.f, M[3] - 1.f));   // (a map with no ozone: 2 gives the engine's default ozone)
+			if (M[0] != AtmoSent[0] || M[1] != AtmoSent[1] || M[2] != AtmoSent[2] || M[3] != AtmoSent[3]) { TransAt = -999.f; for (int32 k = 0; k < 4; ++k) AtmoSent[k] = M[k]; }
+		}
 		// (jeeb.Night.Sky: the moonlit night sky brighter or darker; in steps of 0.02, sent only when it changes, 1 = untouched)
 		const float SkyF = FMath::RoundToFloat(FMath::Lerp(1.f, FMath::Max(0.f, JeebNight::Sky.GetValueOnGameThread()), Night) * 50.f) / 50.f;
 		if (!FMath::IsNearlyEqual(SA->SkyLuminanceFactor.R, SkyF, 0.001f)) SA->SetSkyLuminanceFactor(FLinearColor(SkyF, SkyF, SkyF));
@@ -564,8 +674,14 @@ void ADayNight::TickLook(float High)
 		// (2026-11-17) the night's grade, eased in with Night: a blue shift and paler colours (jeeb.Night.Tint, the eye's night
 		// vision, as in Ghost of Tsushima's Purkinje shift), no warm highlights, and a blue lift in the darkest shadows
 		const float Nt = Night * Night * FMath::Clamp(JeebNight::Tint.GetValueOnGameThread(), 0.f, 2.f);
-		const float Sa = FMath::Lerp(1.f, Sat.GetValueOnGameThread(), High) * (1.f - 0.3f * Nt) * (1.f - 0.35f * Storm);   // (a storm greys the colours)
-		const float Co = Contrast.GetValueOnGameThread(), Wa = Warm.GetValueOnGameThread() * (1.f - Night * Night), Sh = ShadowCool.GetValueOnGameThread();
+		const float Sa = FMath::Lerp(LowSat.GetValueOnGameThread(), Sat.GetValueOnGameThread(), High) * (1.f - 0.3f * Nt) * (1.f - 0.35f * Storm);   // (a storm greys the colours)
+		const float Co = Contrast.GetValueOnGameThread(), Sh = ShadowCool.GetValueOnGameThread();
+		const float Wa = Warm.GetValueOnGameThread() * FMath::Lerp(FMath::Max(0.f, LowWarm.GetValueOnGameThread()), 1.f, High) * (1.f - Night * Night);
+		{   // (2026-12-08, jeeb.Look.LowWB) white balance at the low sun: the eye adapts to the golden light a little
+			const float Wb = FMath::Lerp(FMath::Clamp(LowWB.GetValueOnGameThread(), 2000.f, 12000.f), 6500.f, FMath::Max(High, Night));
+			S.bOverride_WhiteTemp = !FMath::IsNearlyEqual(Wb, 6500.f, 1.f);
+			S.WhiteTemp = Wb;
+		}
 		const float NL = Night * FMath::Max(0.f, JeebNight::ShadowLift.GetValueOnGameThread());
 		S.bOverride_ColorSaturation = true;
 		S.ColorSaturation = FVector4(1.f, 1.f, 1.f, Sa);
@@ -592,7 +708,8 @@ void ADayNight::TickLook(float High)
 		const float SkyShare = 1.f - FMath::Clamp(ACaves::CameraInside, 0.f, 1.f);
 		S.AutoExposureBias = Exposure.GetValueOnGameThread() + SkyShare * (LowLift.GetValueOnGameThread() * (1.f - High) + JeebNight::Exposure.GetValueOnGameThread() * Night
 			+ JeebNight::Twilight.GetValueOnGameThread() * (1.f - FMath::SmoothStep(0.f, 7.f, FMath::Abs(SunElevation)))
-			+ FMath::Max(0.f, JeebNight::DuskLift.GetValueOnGameThread()) * JeebNight::DuskShapeAt(SunElevation) - 0.3f * Storm) + IndoorBias + JeebCaves::ExposureLift() * ACaves::CameraInside;   // (a storm is a little darker)
+			+ FMath::Max(0.f, JeebNight::DuskLift.GetValueOnGameThread()) * JeebNight::DuskShapeAt(SunElevation) - 0.3f * Storm
+			+ FMath::Max(0.f, SunsetLift.GetValueOnGameThread()) * CurveAt(TEXT("12:0,8:0.55,4:1,1:0.4,-1:0"), SunElevation, 0.f)) + IndoorBias + JeebCaves::ExposureLift() * ACaves::CameraInside;   // (a storm is a little darker)
 		{   // (LOW is the level without volumetric clouds, set by ApplyGraphics)
 			static IConsoleVariable* VC = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricCloud"));
 			if (VC && VC->GetInt() == 0) S.AutoExposureBias += LowTrim.GetValueOnGameThread();
@@ -651,7 +768,7 @@ void ADayNight::TickMoon(float MoonW)
 	if (Moonlight->IsVisible() != bOn) Moonlight->SetVisibility(bOn);
 	if (!bOn) return;
 	Moonlight->SetIntensity(FMath::Max(0.f, JeebNight::Moon.GetValueOnGameThread()) * MoonW);
-	Moonlight->SetLightColor(JeebNight::Rgb(JeebNight::MoonColor.GetValueOnGameThread(), FLinearColor(0.60f, 0.72f, 1.f)));
+	Moonlight->SetLightColor(JeebNight::Rgb(JeebNight::MoonColor.GetValueOnGameThread(), FLinearColor(0.75f, 0.84f, 1.f)));
 	const int32 Sh = JeebNight::MoonShadows.GetValueOnGameThread() != 0 ? 1 : 0;
 	if (Sh != MoonShadowNow) { MoonShadowNow = Sh; Moonlight->SetCastShadows(Sh != 0); }
 }

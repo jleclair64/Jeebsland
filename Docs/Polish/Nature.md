@@ -110,7 +110,7 @@ What read as unnatural, biggest first, and what was done:
    (0.8-1.22x), each tree 0.86-1.18x taller or squatter. `jeeb.Forest.Natural` (build time, same on every machine).
 4. **No stones in the woods.** FIXED: 10985 small half-sunk mossy stones (the TownDecor boulder at 0.07-0.32), more in stony patches.
 5. **Few logs and stumps in the deep wilds.** More (about 60% more undergrowth rolls, a larger share logs and stumps).
-6. **Low sun all one sepia.** The shade now leans cool against the warm light (`jeeb.Look.LowShade`). Subtle in stills.
+6. **Low sun all one sepia.** The shade now leans cool against the warm light (`jeeb.Look.LowShade`). Subtle in stills. (Superseded 2026-12-08: the cause was the sun reddened twice; fixed at the source and LowShade/LowFill set to 0, see `Docs/Polish/Light.md`.)
 7. Not done: saturated red/orange crowns at distance (the tree colours belong to the TREES look and the owner's picks); night blue
    (owner-tuned sliders); wind the same everywhere (the trees' sway is in the pack materials).
 
