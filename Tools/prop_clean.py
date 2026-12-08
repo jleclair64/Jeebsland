@@ -139,7 +139,7 @@ PROPS = {
     "Torch":       dict(file="Torch.glb", axes=("X", "Y", "Z"), length=58.0, grip=("Z", 0.17), mask="none", wood=(25.0, 0.74, 0.28, 60.0), clean=True, reduce=4000, bake=True),
     # Grubnik the Gilded's tusk crown (2026-12-07, agent creatures; Meshy text-to-image then image-to-3D, 19 credits): the find step of "The Great
     # Goblin Grab" lies on the Lair's floor (QuestsSteps.csv Prop), base down, origin at its lowest point.
-    "TuskCrown":   dict(file="TuskCrown.glb", axes=("X", "Y", "Z"), length=40.0, grip=("Z", 0.0), mask="none", clean=True, reduce=6000, bake=True),
+    "TuskCrown":   dict(file="TuskCrown.glb", axes=("X", "Y", "Z"), length=40.0, grip=("Z", 0.0), mask="none", bake=False),   # (6000 triangles as Meshy made it: no reduction, so its own UVs and pictures; a re-bake left it blotchy)
     "Broom":       dict(file="Broom.glb", axes=("X", "Y", "Z"), length=175.0, grip=("X", 0.55), mask="none", reduce=8000, bake=True),
     "AmuletRune":       dict(AMULET, file="AmuletRune.glb",       axes=("-Y", "X", "Z")),
     "AmuletEmberHeart": dict(AMULET, file="AmuletEmberHeart.glb", axes=("-Y", "X", "Z")),

@@ -893,7 +893,14 @@ void AQuestBoss::Tick(float DeltaSeconds)
 
 namespace
 {
-	UMaterialInterface* GhostMat() { static UMaterialInterface* M = nullptr; static bool bTried = false; if (!bTried) { bTried = true; M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_QuestGhost.M_QuestGhost")); if (!M) UE_LOG(LogJeebQBoss, Warning, TEXT("JEEBQBOSS /Game/M_QuestGhost is missing (Tools/build_quest_fx.py)")); } return M; }
+	// (a weak cache: a raw static pointer outlived the garbage collector on a client that built one boss long after another, and crashed)
+	UMaterialInterface* GhostMat()
+	{
+		static TWeakObjectPtr<UMaterialInterface> M; static bool bWarned = false;
+		if (!M.IsValid()) M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_QuestGhost.M_QuestGhost"));
+		if (!M.IsValid() && !bWarned) { bWarned = true; UE_LOG(LogJeebQBoss, Warning, TEXT("JEEBQBOSS /Game/M_QuestGhost is missing (Tools/build_quest_fx.py)")); }
+		return M.Get();
+	}
 	UStaticMesh* Shape(const TCHAR* Name)
 	{
 		static TMap<FString, TWeakObjectPtr<UStaticMesh>> Cache;

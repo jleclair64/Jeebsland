@@ -16,6 +16,9 @@ case "$MODE" in
     EYES="$W_FRONT+$W_SIDE+$W_CLOSE+$W_HIGH+$W_HIGH+$W_HIGH+$C_FRONT+$C_SIDE+$C_CLOSE+$C_HIGH+$C_HIGH+$C_HIGH+$G_FRONT+$G_SIDE+$G_CLOSE+$G_HIGH+$G_HIGH+$G_WATCH"
     SET="0:jeeb.Test.QBossDo=99;3:jeeb.Test.QBossDo=1;4:jeeb.Test.QBossDo=2;5:jeeb.Test.QBossDo=3;6:jeeb.Test.QBossDo=99;9:jeeb.Test.QBossDo=5;10:jeeb.Test.QBossDo=6;11:jeeb.Test.QBossDo=7;12:jeeb.Test.QBossDo=99;15:jeeb.Test.QBossDo=8;16:jeeb.Test.QBossDo=10;17:jeeb.Test.QBossDo=11"
     ARGS="-ShotName=qboss -ShotEyes=$EYES -ShotEyesSet=$SET -ShotEyesStart=16 -ShotEyesGap=6 -ShotEyesFilm=2.4_6 -ShotEyesFilmEvery=12 -benchmark -fps=30 -ResX=1280 -ResY=720"; SECS=320; NAME=qbossstills ;;
+  crown)
+    EYES="$CROWN_A+$CROWN_B+$CROWN_C+$CROWN_D"
+    ARGS="-ShotName=qbcrown -ShotEyes=$EYES -ShotEyesSet=0:jeeb.Test.QBossDo=99 -ShotEyesStart=16 -ShotEyesGap=3 -ResX=1280 -ResY=720"; SECS=200; NAME=qbcrown ;;
   check)
     EYES="$CROWN_A+$CROWN_B+$CROWN_C+$CROWN_D+$G_HIGH+$G_HIGH+$G_HIGH+$G_HIGH+$G_HIGH"
     SET="0:jeeb.Test.QBossDo=99;4:jeeb.Test.QBossDo=50;4:jeeb.QBoss.KingGait=0.8;5:jeeb.QBoss.KingGait=1;6:jeeb.QBoss.KingGait=1.25;7:jeeb.QBoss.KingGait=1.5;8:jeeb.Test.QBossDo=8;8:jeeb.QBoss.KingGait=1"
