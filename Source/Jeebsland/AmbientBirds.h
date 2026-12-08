@@ -2,18 +2,26 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Math/RandomStream.h"
 #include "AmbientBirds.generated.h"
 
 class UStaticMeshComponent;
+class UStaticMesh;
 class UMaterialInstanceDynamic;
 
-// Ambient birds (2026-12-08, agent lights; the owner's nature list: "birds or ambient life, if it's cheap"). Small flocks (5 to 8 birds
-// each) wheel over the woods and meadows by day: each flock drifts round its own home on a slow looping path 12 to 26 m over the
-// ground, every bird circling the flock's middle on its own loop, banking into its turns and beating its wings in short bursts between
-// glides. They are the eagle's flying model at 0.28 of its size (crow-sized) (/Game/Animals/SM_EagleFly with its wing-beat material, each bird its
-// own phase), so no new asset. Homes from a fixed seed (the same on every machine); the flight is this machine's own (looks only: no
-// collision, nothing to shoot, never on a dedicated server). Only flocks within 300 m of the camera are drawn and moved; none at night.
-// Live: jeeb.Birds (0 none, 1 on), jeeb.Birds.Size. Log JEEBBIRDS.
+// Ambient birds (2026-12-08, agent lights; round 2 the same day, agent water). Small flocks wheel over the woods, meadows and towns by
+// day, and now and then come down: onto a roof or another high perch (a building, a wall, a big rock) or onto open ground (best a road
+// or path, where the grass is short), where they hop and peck for a while and then fly on. Come within 12 m of a flock on the ground
+// and it bursts up and away, beating hard, and wheels again. The birds are our own (Tools/BuildBirds.ps1: a jackdaw-like crow, about
+// 34 cm long, made in Blender: SM_BirdFly with its wings out, SM_BirdPerch folded on its legs; M_Bird beats the wings in the material
+// by Time, so the motion vectors carry it), half the flocks crows and half small brown songbirds (the same bird at 0.55 the size,
+// warmed brown, beating faster). Each bird steers toward where its flock wants it (a loop round the flock's middle when wheeling, its
+// own spot when landing, up and away when scared), so every change of mind is a smooth turn, never a jump; it banks into its turns.
+// Homes from a fixed seed plus one flock at each town (the same on every machine); flight, landing spots and scaring are this
+// machine's own (looks only: no collision, nothing to shoot, never on a dedicated server; the player's pawn is read null-checked, for
+// looks only). Only flocks within 300 m of the camera are drawn and moved; none at night.
+// Live: jeeb.Birds (0 none), jeeb.Birds.Size, jeeb.Birds.Scare (m), jeeb.Birds.Land (0 never land), jeeb.Birds.Test (1 a flock wheels in
+// front of the camera, 2 it lands 14 m ahead). Log JEEBBIRDS.
 UCLASS()
 class AAmbientBirds : public AActor
 {
@@ -25,10 +33,29 @@ public:
 protected:
 	virtual void BeginPlay() override;
 private:
-	struct FBird { float Radius = 500.f, Speed = 0.5f, Phase = 0.f, Bob = 0.f, Tilt = 0.f, FlapPhase = 0.f; FVector Last = FVector::ZeroVector; float Bank = 0.f; float Flap = 0.f; bool bFresh = true; };
-	struct FFlock { FVector2D Home; float Height = 2500.f, Ground = 0.f, R1 = 6000.f, R2 = 4000.f, W = 0.03f, Phase = 0.f; int32 First = 0, Num = 0; bool bOn = false; };
+	enum class EState : uint8 { Fly, Land, Ground, Scatter };
+	struct FBird
+	{
+		float Radius = 500.f, Speed = 0.5f, Phase = 0.f, Bob = 0.f, Tilt = 0.f, FlapPhase = 0.f;
+		FVector Pos = FVector::ZeroVector, Vel = FVector::ZeroVector, Slot = FVector::ZeroVector;
+		float Bank = 0.f, Flap = 0.f, Yaw = 0.f, Pitch = 0.f, Rate = 24.f;
+		float NextAct = 0.f, ActT = -1.f, ActLen = 0.f; int32 Act = 0; FVector HopFrom = FVector::ZeroVector, HopTo = FVector::ZeroVector;
+		bool bFresh = true, bPerched = false;
+	};
+	struct FFlock
+	{
+		FVector2D Home; float Height = 2500.f, Ground = 0.f, R1 = 6000.f, R2 = 4000.f, W = 0.03f, Phase = 0.f;
+		int32 First = 0, Num = 0; bool bOn = false, bSmall = false, bTown = false;
+		EState State = EState::Fly; float Until = 0.f; FVector Spot = FVector::ZeroVector; FVector Away = FVector::ZeroVector; bool bRoof = false;
+		FRandomStream Rs;
+	};
+	bool ChooseSpot(FFlock& F, const FVector& Mid, const FVector& Cam, const FRotator& CamRot, bool bTestSpot);
+	void SetPerched(int32 Bird, bool bPerched);
 	TArray<FFlock> Flocks;
 	TArray<FBird> Birds;
 	UPROPERTY() TArray<UStaticMeshComponent*> Bodies;
 	UPROPERTY() TArray<UMaterialInstanceDynamic*> Mats;
+	UPROPERTY() UStaticMesh* FlyMesh = nullptr;
+	UPROPERTY() UStaticMesh* PerchMesh = nullptr;
+	int32 LastTest = 0;
 };

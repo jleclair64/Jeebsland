@@ -52,7 +52,7 @@ namespace JeebLook
 	static TAutoConsoleVariable<float> ShadowCool(TEXT("jeeb.Look.ShadowCool"), 0.f, TEXT("How much the shadows are lifted, a little blue (0.012 was the old lift)"));
 	static TAutoConsoleVariable<float> Bloom(TEXT("jeeb.Look.Bloom"), 0.9076f, TEXT("Bloom intensity (was 0.95 on every pixel)"));
 	static TAutoConsoleVariable<float> BloomThreshold(TEXT("jeeb.Look.BloomThreshold"), -1.f, TEXT("Bloom threshold: -1 every pixel blooms a little; above 0 only what is brighter blooms"));
-	static TAutoConsoleVariable<float> Aerial(TEXT("jeeb.Look.Aerial"), 18.3529f, TEXT("Sky atmosphere aerial perspective distance scale: far hills fade toward the sky's blue (engine default 1)"));
+	static TAutoConsoleVariable<float> Aerial(TEXT("jeeb.Look.Aerial"), 24.f, TEXT("Sky atmosphere aerial perspective distance scale: far hills fade toward the sky's blue (engine default 1; 18.35 until 2026-12-08, raised with AerialStart so far autumn crowns calm with distance instead of reading as plastic)"));
 	static TAutoConsoleVariable<float> HazeBlue(TEXT("jeeb.Look.HazeBlue"), 0.85f, TEXT("0: the old warm grey height fog; 1: a soft blue-grey haze at noon, a warm peach-lilac at the low sun"));
 	static TAutoConsoleVariable<float> HazeStart(TEXT("jeeb.Look.HazeStart"), 1238.24f, TEXT("Height fog start distance in cm (was 600): the town around you stays clear"));
 	// (2026-11-17, owner: "why does the distant horizon glow grey at sunset?") The height fog's colour glows by itself: it was the
@@ -68,7 +68,7 @@ namespace JeebLook
 	static TAutoConsoleVariable<float> SunStep(TEXT("jeeb.Sun.Step"), 0.f, TEXT("The sun's direction moves in steps of this many degrees (0: every frame), so cached sun shadows stay valid between steps. Live; looks only."));
 	static TAutoConsoleVariable<float> ShadowDF(TEXT("jeeb.Shadow.DF"), 0.f, TEXT("Distance field sun shadows past the ordinary ones out to this many metres (0 off). Needs mesh distance fields (r.GenerateMeshDistanceFields, off in this project). Live; looks only."));
 	static TAutoConsoleVariable<float> Contact(TEXT("jeeb.Look.Contact"), 0.f, TEXT("The sun's screen-space contact shadow length (share of the screen; 0 off: at 0.03 it cost 0.07 ms and barely showed, 2026-11-13)"));
-	static TAutoConsoleVariable<float> AerialStart(TEXT("jeeb.Look.AerialStart"), 0.3f, TEXT("Where the aerial perspective haze begins, in km (engine default 0.1)"));
+	static TAutoConsoleVariable<float> AerialStart(TEXT("jeeb.Look.AerialStart"), 0.12f, TEXT("Where the aerial perspective haze begins, in km (engine default 0.1; 0.3 until 2026-12-08: woods 120-300 m off kept their full colour)"));
 	static TAutoConsoleVariable<float> Exposure(TEXT("jeeb.Look.Exposure"), 0.1f, TEXT("Exposure bias at noon, in stops (0.35 until 2026-11-13, owner: \"the whole game lower by 15%\": about -0.19 stops gives 15% less light on screen, through the tone curve)"));
 	// (2026-11-20, owner: "why does the game look so much lighter on the low setting?") Measured on one forest-edge view, LOW's land was
 	// about 14% brighter than HIGH's at noon and 27% at the low sun: no far tree shadows (now given a shorter far cascade in ApplyGraphics),
@@ -84,6 +84,10 @@ namespace JeebLook
 	// 0.5, was 3; bottom 0.8 km, was 1.6), glossy rippled water (Ripple 1, Rough 0.02, no noon glow), grass tint 1.01 0.83 1.0 in
 	// Palette.ini; the rest were within a hair of the old defaults. Its held sun, 0.49, was left out: the clock still moves the sun.)
 	static TAutoConsoleVariable<int32> Shafts(TEXT("jeeb.Look.Shafts"), 1, TEXT("Gentle light shafts round the sun (bloom shafts only, no occlusion pass): 1 on, 0 off"));
+	// (2026-12-08 forest polish) at the golden low sun the whole picture went one sepia: the shade now leans a touch cool (blue-green)
+	// while the sunlit parts keep the warm gain, the warm-light / cool-shade split of a real evening. 0 off (the old look), 1 as set.
+	static TAutoConsoleVariable<float> LowShade(TEXT("jeeb.Look.LowShade"), 1.f, TEXT("Cool shade at the low sun against the warm light (0 off, 1 as set, 2 twice). Live."));
+	static TAutoConsoleVariable<float> LowFill(TEXT("jeeb.Look.LowFill"), 1.f, TEXT("A cooler, slightly stronger sky fill at the low sun, so the shade under a golden sun reads blue-green instead of the meadow going flat sepia (0 off: the old fill, 1 as set, 2 twice). Live."));
 	// (2026-11-15, owner: "a slider for me to move the sun in the sky"; the LOOK tab's SKY + HAZE group. This machine's view only.)
 	static TAutoConsoleVariable<float> SunPhase(TEXT("jeeb.Sun.Phase"), -1.f, TEXT("Holds the sun at a point of its daily loop: 0 noon (41 degrees up), 0.26 sunset glow (5 up), 0.29 sunset, 0.34 10 degrees down, 0.5 midnight (25 down), 0.71 sunrise; negative: the clock moves it"));
 	// (2026-11-23, owner: a SKY + HAZE slider for the sun's speed, fastest a full day in 60 s.) This machine's view only: the extra time is added locally, so other players keep the normal sun.
@@ -418,10 +422,11 @@ void ADayNight::Tick(float DeltaSeconds)
 	if (ASkyLight* SL = Sky.Get())
 	{
 		USkyLightComponent* C = SL->GetLightComponent();
-		const FLinearColor SkyCol = FMath::Lerp(FLinearColor(0.66f, 0.66f, 0.86f), FLinearColor(0.88f, 0.88f, 0.96f), High);
+		const float LF = FMath::Clamp(JeebLook::LowFill.GetValueOnGameThread(), 0.f, 2.f) * (1.f - Night) * (1.f - Storm);   // (jeeb.Look.LowFill, 2026-12-08)
+		const FLinearColor SkyCol = FMath::Lerp(FMath::Lerp(FLinearColor(0.66f, 0.66f, 0.86f), FLinearColor(0.50f, 0.64f, 1.0f), FMath::Min(LF, 1.f)), FLinearColor(0.88f, 0.88f, 0.96f), High);
 		C->SetLightColor(FMath::Lerp(SkyCol, FLinearColor(0.62f, 0.72f, 1.0f), Night * Night));   // (a moonlit blue at night)
 		// generous sky light: shade stays soft and readable, never black; at night times jeeb.Night.Ambient (the night's floor)
-		C->SetIntensity((1.7f + 0.5f * High) * FMath::Lerp(1.f, FMath::Max(0.f, JeebNight::Ambient.GetValueOnGameThread()), Night) * FMath::Lerp(1.f, JeebCaves::SkyKeep(), ACaves::CameraInside));   // (inside a cave, Caves.h: the sky does not reach)
+		C->SetIntensity((1.7f + 0.5f * High) * (1.f + 0.18f * LF * (1.f - High)) * FMath::Lerp(1.f, FMath::Max(0.f, JeebNight::Ambient.GetValueOnGameThread()), Night) * FMath::Lerp(1.f, JeebCaves::SkyKeep(), ACaves::CameraInside));   // (inside a cave, Caves.h: the sky does not reach)
 		{   // (2026-11-15) what the sky light gives from below the horizon: black left polished plate mirroring black wherever it faced down
 			// (the map's sky light takes the sky atmosphere's own planet ground below the horizon, nearly black: jeeb.Sky.Ground > 0 puts a meadow colour there instead)
 			const float Gd = FMath::Max(JeebLook::SkyGround.GetValueOnGameThread(), 0.f);
@@ -469,7 +474,7 @@ void ADayNight::TickLook(float High)
 			S.bOverride_BloomThreshold = false;
 			S.ColorContrast = FVector4(0.9f, 0.9f, 0.9f, 1.f);
 			S.ColorOffsetShadows = FVector4(0.012f, 0.012f, 0.016f, 0.f);
-			S.bOverride_ColorSaturation = S.bOverride_ColorGainHighlights = S.bOverride_ColorGain = false;
+			S.bOverride_ColorSaturation = S.bOverride_ColorGainHighlights = S.bOverride_ColorGain = S.bOverride_ColorGainShadows = false;
 			S.bOverride_AmbientOcclusionIntensity = S.bOverride_AmbientOcclusionRadius = false;
 			S.AutoExposureBias = 0.35f;
 			S.bOverride_VignetteIntensity = false;
@@ -570,6 +575,10 @@ void ADayNight::TickLook(float High)
 		S.ColorGainHighlights = FVector4(1.f + Wa, 1.f + 0.3f * Wa, 1.f - Wa, 1.f);
 		S.bOverride_ColorGain = true;
 		S.ColorGain = FVector4(1.f - 0.28f * Nt, 1.f - 0.08f * Nt, 1.f + 0.18f * Nt, 1.f);
+		// (jeeb.Look.LowShade) the shade a touch blue-green at the low sun, so the golden light reads against cooler shadow
+		const float LS = FMath::Clamp(LowShade.GetValueOnGameThread(), 0.f, 2.f) * (1.f - High) * (1.f - Night) * (1.f - Storm);
+		S.bOverride_ColorGainShadows = LS > 0.f;
+		S.ColorGainShadows = FVector4(1.f - 0.10f * LS, 1.f + 0.03f * LS, 1.f + 0.10f * LS, 1.f);   // (round 2: the shade keeps some green, was 0.94 0.99 1.08)
 		S.BloomIntensity = Bloom.GetValueOnGameThread();
 		const float Th = BloomThreshold.GetValueOnGameThread();
 		S.bOverride_BloomThreshold = Th >= 0.f;

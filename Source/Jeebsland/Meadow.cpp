@@ -33,6 +33,7 @@ static TAutoConsoleVariable<float> CVarGrassDensity1(TEXT("jeeb.Grass.Density1")
 static TAutoConsoleVariable<float> CVarGrassDensity2(TEXT("jeeb.Grass.Density2"), 11.0f, TEXT("Open World Foliage clumps per square metre close by"));
 static TAutoConsoleVariable<float> CVarGrassPackFade(TEXT("jeeb.Grass.PackFade"), 5000.f, TEXT("cm: the realistic grass has sunk into the ground by here (it starts 8 m nearer; 50 m since 2026-11-15, owner: twice as far)"));
 static TAutoConsoleVariable<int32> CVarGrassFarCards(TEXT("jeeb.Grass.FarCards"), 0, TEXT("1: our painted cards rise where the realistic grass sinks, carrying the meadow to 50 m; 0: painted ground only beyond it"));
+static TAutoConsoleVariable<float> CVarGrassUnderTrees(TEXT("jeeb.Grass.UnderTrees"), 0.85f, TEXT("How much the grass thins under the trees' crowns (2026-12-08 round 2: 0.85, the sunlit tufts under trees read too yellow-bright; round 1 0.6, deep under a crown about 60% of the tufts go, so the forest floor's litter shows; 0.35 before). Applies as the grass regrows round you."));
 static TAutoConsoleVariable<FString> CVarGrassTint1(TEXT("jeeb.Grass.Tint1"), TEXT("0.9261 0.8294 1"), TEXT("Grass Library blades' colour multiplier, \"r g b\" (live; empty: the palette's GrassPack1, Content/Data/Palette.ini)"));
 static TAutoConsoleVariable<FString> CVarGrassTint2(TEXT("jeeb.Grass.Tint2"), TEXT(""), TEXT("Open World Foliage blades' colour multiplier, \"r g b\" (live; empty: the palette's GrassPack2)"));
 static TAutoConsoleVariable<float> CVarGrassField(TEXT("jeeb.Grass.PackField"), 1.f, TEXT("How much of our field colour (patches, swathes, dry patches) the realistic blades take, 0..1 (live)"));
@@ -894,7 +895,7 @@ void AMeadow::StepJob(double BudgetSeconds)
 				// under a tree the grass is short, so the fallen leaves show through it
 				const float Cov = JeebCanopy::Cover(X, Y);
 				Short *= 1.f - 0.72f * Cov;                                          // about ankle height under the crown
-				const bool bThin = Cov > 0.f && JobRand.FRand() < 0.35f * Cov;     // and a little sparser
+				const bool bThin = Cov > 0.f && JobRand.FRand() < FMath::Clamp(CVarGrassUnderTrees.GetValueOnAnyThread(), 0.f, 1.f) * Cov;     // and sparser (jeeb.Grass.UnderTrees, 2026-12-08: the litter shows between)
 				// beside every building (huts, stalls, the castle, the village inside its palisade, the forts) the grass is a little shorter,
 				// easing back up to full height over about 7 m so it never reads as tall-then-suddenly-short
 				const float Near = Nearness(X, Y);

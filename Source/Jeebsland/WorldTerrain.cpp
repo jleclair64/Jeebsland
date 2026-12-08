@@ -1,5 +1,6 @@
 ﻿#include "WorldTerrain.h"
 namespace JeebRoadSlope { void Report(); }
+namespace JeebOpen { float SilverWallRough(const FVector& Q); }   // (OpenWorld.cpp, 2026-12-08: the wall stone on Silver Point's mountain)
 #include "Terrain.h"
 #include "StoneWeight.h"
 #include "JagScan.h"
@@ -142,6 +143,7 @@ void AWorldTerrain::BeginPlay()
 	Super::BeginPlay();
 	BuildLand();
 	if (FParse::Param(FCommandLine::Get(), TEXT("JagScan"))) { JeebJagScan::Run(); FPlatformMisc::RequestExit(false); return; }   // (the ground's creases, then quit: JagScan.cpp)
+	if (FParse::Param(FCommandLine::Get(), TEXT("MountScan"))) { JeebMountScan::Run(); FPlatformMisc::RequestExit(false); return; }   // (the ground's heights for Tools/mount_profile.js, then quit: MountScan.cpp)
 	if (FParse::Param(FCommandLine::Get(), TEXT("PoseCheck"))) { JeebPoseCheck::Run(GetWorld()); FPlatformMisc::RequestExit(false); return; }   // (every pose measured, then quit: PoseCheck.cpp)
 	if (!IsNetMode(NM_DedicatedServer)) BuildWater();
 	else SetActorTickEnabled(false);
@@ -568,7 +570,7 @@ void AWorldTerrain::BuildFine()
 							// (2026-11-26: a face never gains more than WallLean outward per cm of height, measured up this edge from its foot and
 							// down from its top, so no bulge hangs over a climber or a swimmer at its foot: he could not climb out of the sea at
 							// X 56,000, stuck under a bulge, nor at X 60,000, under a rock lip)
-							auto Raw = [&](float Zq) { return JeebRework::WallRough(A + (B - A) * ((Zq - A.Z) / (B.Z - A.Z))) * JeebRework::Ramp(0.f, 220.f, FMath::Min(Zq - A.Z, B.Z - Zq)); };
+							auto Raw = [&](float Zq) { return JeebOpen::SilverWallRough(A + (B - A) * ((Zq - A.Z) / (B.Z - A.Z))) * JeebRework::Ramp(0.f, 220.f, FMath::Min(Zq - A.Z, B.Z - Zq)); };
 							float Push = Raw(Z);
 							for (int32 k = 1; k <= 24; ++k)
 							{

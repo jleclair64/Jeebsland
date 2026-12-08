@@ -1,4 +1,8 @@
 #include "Waterfalls.h"
+#include "WorldTerrain.h"
+#include "WaterLook.h"
+#include "Components/DecalComponent.h"
+#include "Math/RandomStream.h"
 #include "Terrain.h"
 #include "WorldMap.h"
 #include "DayNight.h"
@@ -19,8 +23,8 @@
 // The waterfalls (Waterfalls.h): where they are found and how each is built.
 namespace
 {
-	TAutoConsoleVariable<int32> CVarFallShow(TEXT("jeeb.Fall.Show"), 0, TEXT("The waterfalls (2026-12-08): 0 hidden (the default: after two rounds the curtain still ran into the rock in places and read as flat white panels; Docs/Polish/Nature.md), 1 shown. Live."), ECVF_Default);
-	TAutoConsoleVariable<float> CVarFallBright(TEXT("jeeb.Fall.Bright"), 1.4f, TEXT("How bright the falling water is (it is unlit: times the light of the hour). Live."), ECVF_Default);
+	TAutoConsoleVariable<int32> CVarFallShow(TEXT("jeeb.Fall.Show"), 1, TEXT("The waterfalls (2026-12-08, round 3: the set piece; Docs/Polish/Nature.md): 1 shown, 0 hidden. Live."), ECVF_Default);
+	TAutoConsoleVariable<float> CVarFallBright(TEXT("jeeb.Fall.Bright"), 1.15f, TEXT("How bright the falling water is (it is unlit: times the light of the hour). Live."), ECVF_Default);
 	TAutoConsoleVariable<float> CVarFallMist(TEXT("jeeb.Fall.Mist"), 1.f, TEXT("The spray mist at each waterfall's foot: 0 none, 1 as built. Live."), ECVF_Default);
 
 	constexpr float MinDrop = 600.f;     // the least height a fall drops (cm)
@@ -99,10 +103,86 @@ namespace
 		C.Steep = C.Drop / FMath::Max(C.LipD - C.EdgeD, Step);
 		C.bValid = C.Drop >= MinDrop && C.Steep >= MinSteep;
 	}
+
+	// Chiselled rocks for the waterfall's set piece (round 3): an ellipsoid cut by six planes at random (flat faces and crisp edges, as
+	// Breath of the Wild's stone) and roughened a little, from one shared icosphere. M_Ground's rock (vertex green; up-facing tops take some
+	// grass, as moss), its third UV the shade inside the spring's mouth (M_Ground: 1 takes no sky light). Front faces as the ground's: a
+	// triangle's cross product points into the rock
+	struct FRockBuilder
+	{
+		TArray<FVector> V, N; TArray<int32> T; TArray<FVector2D> UV0, UV2; TArray<FLinearColor> C;
+		static void Sphere(TArray<FVector>& SV, TArray<int32>& ST)
+		{
+			static TArray<FVector> CV; static TArray<int32> CT;
+			if (CV.Num() == 0)
+			{
+				const float P = (1.f + FMath::Sqrt(5.f)) * 0.5f;
+				const FVector Base[12] = { FVector(-1, P, 0), FVector(1, P, 0), FVector(-1, -P, 0), FVector(1, -P, 0), FVector(0, -1, P), FVector(0, 1, P), FVector(0, -1, -P), FVector(0, 1, -P), FVector(P, 0, -1), FVector(P, 0, 1), FVector(-P, 0, -1), FVector(-P, 0, 1) };
+				for (const FVector& B : Base) CV.Add(B.GetSafeNormal());
+				CT = { 0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11, 1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8, 3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9, 4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1 };
+				for (int32 Lv = 0; Lv < 3; ++Lv)
+				{
+					TMap<uint64, int32> Midp; TArray<int32> NT;
+					auto M = [&](int32 A, int32 B)
+					{
+						const uint64 K = (uint64(FMath::Min(A, B)) << 32) | uint64(FMath::Max(A, B));
+						if (const int32* F = Midp.Find(K)) return *F;
+						const int32 I = CV.Add(((CV[A] + CV[B]) * 0.5f).GetSafeNormal());
+						Midp.Add(K, I);
+						return I;
+					};
+					for (int32 t = 0; t + 2 < CT.Num(); t += 3)
+					{
+						const int32 A = CT[t], B = CT[t + 1], Cc = CT[t + 2], Ab = M(A, B), Bc = M(B, Cc), Ca = M(Cc, A);
+						NT.Append({ A, Ab, Ca, B, Bc, Ab, Cc, Ca, Bc, Ab, Bc, Ca });
+					}
+					CT = MoveTemp(NT);
+				}
+				for (int32 t = 0; t + 2 < CT.Num(); t += 3)   // (wound so the cross product points in)
+					if (FVector::DotProduct(FVector::CrossProduct(CV[CT[t + 1]] - CV[CT[t]], CV[CT[t + 2]] - CV[CT[t]]), CV[CT[t]] + CV[CT[t + 1]] + CV[CT[t + 2]]) > 0.f) Swap(CT[t + 1], CT[t + 2]);
+			}
+			SV = CV; ST = CT;
+		}
+		void Add(const FVector& Centre, const FVector& Ax, const FVector& Ac, const FVector& Up, const FVector& R, uint32 Seed, float Dark, const FVector& DarkDir)
+		{
+			FRandomStream Rs(int32(Seed & 0x7fffffff));
+			TArray<FVector> SV; TArray<int32> ST; Sphere(SV, ST);
+			FVector Pn[6]; float Po[6];
+			for (int32 k = 0; k < 6; ++k) { Pn[k] = Rs.VRand(); Po[k] = Rs.FRandRange(0.62f, 0.9f); }
+			const FVector Off(Rs.FRandRange(-60.f, 60.f), Rs.FRandRange(-60.f, 60.f), Rs.FRandRange(-60.f, 60.f));
+			const int32 B = V.Num();
+			for (const FVector& D : SV)
+			{
+				float Rr = 1.f;
+				for (int32 k = 0; k < 6; ++k) { const float Dp = FVector::DotProduct(D, Pn[k]); if (Dp > 0.01f) Rr = FMath::Min(Rr, Po[k] / Dp); }
+				Rr *= 1.f + 0.07f * FMath::PerlinNoise3D(D * 2.1f + Off) + 0.03f * FMath::PerlinNoise3D(D * 5.3f + Off * 1.7f);
+				const FVector L = D * Rr * R;
+				V.Add(Centre + Ax * L.X + Ac * L.Y + Up * L.Z);
+			}
+			for (int32 i : ST) T.Add(B + i);
+			TArray<FVector> Nn; Nn.SetNumZeroed(SV.Num());
+			for (int32 t = 0; t + 2 < ST.Num(); t += 3)
+			{
+				const FVector Cr = FVector::CrossProduct(V[B + ST[t + 1]] - V[B + ST[t]], V[B + ST[t + 2]] - V[B + ST[t]]);
+				for (int32 q = 0; q < 3; ++q) Nn[ST[t + q]] -= Cr;
+			}
+			for (int32 i = 0; i < SV.Num(); ++i)
+			{
+				const FVector Nv = Nn[i].IsNearlyZero() ? FVector::UpVector : Nn[i].GetSafeNormal();
+				N.Add(Nv);
+				const float Moss = JeebWorld::Smooth01(0.55f, 0.9f, Nv.Z) * (0.5f + 0.5f * FMath::PerlinNoise3D(V[B + i] / 90.f + Off));
+				C.Add(FLinearColor(0.f, 1.f - 0.6f * Moss, 0.f, 0.f));
+				UV0.Add(FVector2D::ZeroVector);
+				const float Dk = DarkDir.IsNearlyZero() ? Dark : Dark * JeebWorld::Smooth01(0.1f, 0.6f, FVector::DotProduct(Nv, DarkDir));
+				UV2.Add(FVector2D(Dk, 0.f));
+			}
+		}
+	};
 }
 
 TArray<FVector> AWaterfalls::Feet;
 TArray<FVector> AWaterfalls::Lips;
+TArray<FVector2D> AWaterfalls::Downs;
 
 AWaterfalls::AWaterfalls()
 {
@@ -122,7 +202,7 @@ void AWaterfalls::Build()
 {
 	using namespace JeebWorld;
 	const double T0 = FPlatformTime::Seconds();
-	Feet.Reset(); Lips.Reset();
+	Feet.Reset(); Lips.Reset(); Downs.Reset();
 #if !UE_BUILD_SHIPPING
 	const bool bDump = FParse::Param(FCommandLine::Get(), TEXT("FallDump"));
 #else
@@ -187,81 +267,245 @@ void AWaterfalls::Build()
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Waterfall.M_Waterfall"));
 	if (Base) Mid = UMaterialInstanceDynamic::Create(Base, this);
 	else UE_LOG(LogTemp, Warning, TEXT("JEEBFALL no /Game/M_Waterfall (run Tools/BuildWater.ps1): falls not drawn"));
+	UMaterialInterface* RockMat = AWorldTerrain::SharedGround(GetWorld());
 
 	uint32 Hash = 0;
-	for (const FCandidate& C : Picked)
+	for (int32 FallIdx = 0; FallIdx < Picked.Num(); ++FallIdx)
 	{
-		const FVector2D Up = -C.Down, Across(-C.Down.Y, C.Down.X);
-		const float W = FMath::Clamp(0.5f * C.Half, 220.f, 420.f);   // half the curtain's width
-		const FVector2D LipP = C.Foot + Up * C.LipD;
-		// The curtain: it leaves the lip at 1.5 m/s and falls under gravity, never inside the rock (20 cm off the face where the face is
-		// less steep than its fall), down to 60 cm under the water. Rows every 40 cm along it (marched in 5 cm steps), 7 columns across.
-		constexpr float V0 = 150.f, Grav = 980.f, Off = 20.f;
-		static const float Us[7] = { -1.f, -0.66f, -0.33f, 0.f, 0.33f, 0.66f, 1.f };
-		static const float Rs7[7] = { 0.f, 0.6f, 0.95f, 1.f, 0.95f, 0.6f, 0.f };
-		auto ZAt = [&](float X, float Uc)
-		{
-			const FVector2D Q = LipP + C.Down * X + Across * (Uc * W);
-			const float Tf = FMath::Max(X, 0.f) / V0;
-			const float Top = Surface(Q.X, Q.Y) + Off;
-			return FVector(Q.X, Q.Y, X < 0.f ? Top : FMath::Max(C.LipZ + Off - 0.5f * Grav * Tf * Tf, Top));   // (before the lip: running over the top to it)
-		};
-		TArray<FVector> V; TArray<int32> Tri; TArray<FVector2D> UV; TArray<FLinearColor> Col;
-		float Arc = 0.f, SinceRow = 1.0e9f;
-		constexpr float Before = 300.f;   // (it starts 3 m back from the lip, running over the top to it, so it never begins in thin air)
-		FVector Prev = ZAt(-Before, 0.f);
-		FVector2D Land = C.Foot;
-		const float XMax = C.LipD + 400.f;
-		int32 Rows = 0;
-		for (float X = -Before; X <= XMax; X += 5.f)
-		{
-			const FVector Cc = ZAt(X, 0.f);
-			Arc += FVector::Dist(Cc, Prev); SinceRow += FVector::Dist(Cc, Prev); Prev = Cc;
-			const bool bEnd = Cc.Z < RiverLevel - 60.f || X + 5.f > XMax;
-			if (SinceRow < 40.f && !bEnd) continue;
-			SinceRow = 0.f;
-			const float Top = Smooth01(0.f, 150.f, Arc);   // (it appears over the lip's first 1.5 m)
-			for (int32 k = 0; k < 7; ++k)
-			{
-				V.Add(ZAt(X, Us[k]));
-				UV.Add(FVector2D(Us[k] * W / 100.f, Arc / 100.f));
-				Col.Add(FLinearColor(Rs7[k], Top, 1.f, 0.9f));
-			}
-			if (Rows > 0)
-			{
-				const int32 B0 = (Rows - 1) * 7, B1 = Rows * 7;
-				for (int32 k = 0; k < 6; ++k) Tri.Append({ B0 + k, B1 + k, B0 + k + 1, B0 + k + 1, B1 + k, B1 + k + 1 });
-			}
-			++Rows;
-			if (Cc.Z > RiverLevel) Land = FVector2D(Cc.X, Cc.Y);
-			if (bEnd) break;
-		}
-		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
-		PM->SetupAttachment(GetRootComponent());
-		PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		PM->SetCastShadow(false);
-		PM->bAffectDistanceFieldLighting = false;
-		PM->RegisterComponent();
-		TArray<FVector> Nm; Nm.Init(FVector(C.Down, 0.f).GetSafeNormal(), V.Num());
-		PM->CreateMeshSection_LinearColor(0, V, Tri, Nm, UV, Col, TArray<FProcMeshTangent>(), false);
-		if (Mid) PM->SetMaterial(0, Mid);
-		PM->SetCachedMaxDrawDistance(70000.f);
-		Meshes.Add(PM);
+		const FCandidate& C = Picked[FallIdx];
+		const FVector2D Dn = C.Down, Across(-C.Down.Y, C.Down.X);
+		const float W = FMath::Clamp(0.55f * C.Half, 250.f, 450.f);   // half the curtain's width at the mouth
+		const FVector2D O = C.Foot - Dn * C.LipD;                      // the frame's origin: the top of the face; x runs downstream
+		auto World = [&](float X, float U, float Z) { const FVector2D Q = O + Dn * X + Across * U; return FVector(Q.X, Q.Y, Z); };
 
-		// The white water round its foot: a disc on the river, its foam streaming outward slowly (B 0.15), fading out to its rim
+		// 1. The face, measured: the drawn ground every 25 cm downstream, in columns 50 cm apart across; for each column and height (every
+		// 25 cm) the face's front, the farthest point downstream where the ground still stands that high
+		constexpr float DX = 25.f, DZ = 25.f, DU = 50.f;
+		const float X0 = -800.f, X1 = C.LipD + 800.f;
+		const int32 NXs = int32((X1 - X0) / DX) + 1;
+		const float ZTop = C.LipZ + 300.f;
+		const int32 NZ = int32((ZTop - RiverLevel) / DZ) + 1;
+		const float UReach = W * 1.3f + 400.f;
+		const int32 NU = 2 * int32(UReach / DU) + 1;
+		TArray<float> Front; Front.Init(-1.0e9f, NU * NZ);   // [column * NZ + height]
 		{
-			const float Rp = 1.7f * W;
-			const FVector2D Cp = Land + C.Down * 60.f;
+			TArray<float> S; S.SetNumUninitialized(NXs);
+			for (int32 ui = 0; ui < NU; ++ui)
+			{
+				const float U = (ui - NU / 2) * DU;
+				for (int32 xi = 0; xi < NXs; ++xi) { const FVector P = World(X0 + xi * DX, U, 0.f); S[xi] = Surface(P.X, P.Y); }
+				for (int32 zi = 0; zi < NZ; ++zi)
+				{
+					const float Z = RiverLevel + zi * DZ;
+					for (int32 xi = NXs - 1; xi >= 0; --xi) if (S[xi] >= Z) { Front[ui * NZ + zi] = X0 + xi * DX; break; }
+				}
+			}
+		}
+		// the face's front over a span of columns at a height (the most downstream of them)
+		auto FrontAtLevel = [&](int32 zi, float ULo, float UHi)
+		{
+			zi = FMath::Clamp(zi, 0, NZ - 1);
+			float Best = -1.0e9f;
+			for (int32 ui = FMath::Max(0, FMath::FloorToInt(ULo / DU) + NU / 2); ui <= FMath::Min(NU - 1, FMath::CeilToInt(UHi / DU) + NU / 2); ++ui)
+				Best = FMath::Max(Best, Front[ui * NZ + zi]);
+			return Best;
+		};
+		auto FrontAt = [&](float Z, float ULo, float UHi)   // (between the measured heights, the nearer two blended: no 25 cm stairs)
+		{
+			const float Fz = FMath::Clamp((Z - RiverLevel) / DZ, 0.f, float(NZ - 1));
+			const int32 z0 = FMath::FloorToInt(Fz);
+			const float A = FrontAtLevel(z0, ULo, UHi), B = FrontAtLevel(z0 + 1, ULo, UHi);
+			return (A < -1.0e8f || B < -1.0e8f) ? FMath::Max(A, B) : FMath::Lerp(A, B, Fz - z0);
+		};
+		if (bDump)
+			for (float Z = RiverLevel; Z <= ZTop; Z += 200.f)
+				UE_LOG(LogTemp, Log, TEXT("JEEBFALL face %.0f m up: front %.1f m (left edge %.1f, right edge %.1f)"), (Z - RiverLevel) / 100.f, FrontAt(Z, -W, W) / 100.f, FrontAt(Z, -W - 300.f, -W) / 100.f, FrontAt(Z, W, W + 300.f) / 100.f);
+
+		// 2. The water's path down from a spring mouth at height ZE: in the mouth for 1.5 m, over the lip, then falling free at VH sideways;
+		// wherever the face (plus Clear) stands further out the water is pushed out to clear it, and never moves back toward the rock
+		constexpr float G = 980.f, Clear = 55.f;
+		struct FPath { TArray<FVector2D> P; float Push = 0.f, MaxPush = 0.f; };   // (x, z)
+		auto MakePath = [&](float ZE, float ULo, float UHi, float VH, float Back)
+		{
+			FPath R;
+			const float XE = FrontAt(ZE, ULo, UHi);
+			R.P.Add(FVector2D(XE - Back, ZE)); R.P.Add(FVector2D(XE + 30.f, ZE));
+			float XPrev = XE + 30.f, Sum = 0.f; int32 N = 0;
+			for (float Z = ZE - 10.f; Z > RiverLevel - 80.f; Z -= 10.f)
+			{
+				const float T = FMath::Sqrt(2.f * (ZE - Z) / G);
+				const float Free = XE + 30.f + VH * T;
+				// (the face a little above and below too, so one jutting cell never kinks the sheet)
+				const float Need = Z > RiverLevel + 20.f ? FMath::Max3(FrontAt(Z, ULo, UHi), FrontAt(Z + 60.f, ULo, UHi), FrontAt(Z - 60.f, ULo, UHi)) + Clear : -1.0e9f;
+				const float X = FMath::Max3(XPrev, Free, Need);
+				const float Pushed = FMath::Max(0.f, Need - Free);   // (how far the face holds it out from a free fall)
+				Sum += Pushed; ++N; R.MaxPush = FMath::Max(R.MaxPush, Pushed);
+				R.P.Add(FVector2D(X, Z)); XPrev = X;
+			}
+			// smoothed (twice over 70 cm), never back toward the rock and never into it
+			for (int32 Pass = 0; Pass < 2; ++Pass)
+			{
+				TArray<FVector2D> Q = R.P;
+				for (int32 i = 3; i + 3 < R.P.Num(); ++i) { float Sx = 0.f; for (int32 k = -3; k <= 3; ++k) Sx += Q[i + k].X; R.P[i].X = Sx / 7.f; }
+			}
+			for (int32 i = 2; i < R.P.Num(); ++i)
+			{
+				const float Z = R.P[i].Y;
+				if (Z > RiverLevel + 20.f) R.P[i].X = FMath::Max(R.P[i].X, FrontAt(Z, ULo, UHi) + 0.6f * Clear);
+				R.P[i].X = FMath::Max(R.P[i].X, R.P[i - 1].X);
+			}
+			R.Push = N ? Sum / N : 0.f;
+			return R;
+		};
+		// the spring's height: the highest from which the water falls (almost) free; where the whole face leans back (today's fall: about 53
+		// degrees all the way, so nothing falls free) the top, and the water comes down it as a cascade held just off the rock
+		constexpr float VHMain = 240.f;
+		const float ZMax = FMath::Min(C.LipZ - 40.f, RiverLevel + MaxDrop);
+		float ZE = ZMax;
+		bool bFree = false;
+		for (float Z = ZMax; Z >= RiverLevel + 800.f; Z -= 50.f)
+		{
+			const FPath P = MakePath(Z, -W, W, VHMain, 150.f);
+			if (P.Push <= 25.f && P.MaxPush <= 160.f) { ZE = Z; bFree = true; break; }
+		}
+		const FPath Main = MakePath(ZE, -W, W, VHMain, 150.f);
+		const float XE = FrontAt(ZE, -W, W);
+		UE_LOG(LogTemp, Log, TEXT("JEEBFALL spring %.1f m over the river (%s; face top %.1f m), %.1f m out from the top of the face; the face pushed the curtain %.0f cm on average, %.0f at most"),
+			(ZE - RiverLevel) / 100.f, bFree ? TEXT("falls free") : TEXT("no height falls free: a cascade from the top"), (C.LipZ - RiverLevel) / 100.f, XE / 100.f, Main.Push, Main.MaxPush);
+
+		// 3. A sheet along a path: rows every 35 cm of its length, columns across, bowed out in the middle, widening as it falls.
+		// UV: U metres across (plus a per-layer offset), V metres along from the lip (negative in the mouth). Colour: R edge, G ends, B 1 = falling
+		// water, A the layer's share
+		auto Sheet = [&](const FPath& Pth, float UMid, float HalfW, float Out, float Widen, float Share, float UOff, float Bow)
+		{
+			// resample the path by its length
+			TArray<FVector2D> Pts; TArray<float> Arc;
+			float L = 0.f; Pts.Add(Pth.P[0]); Arc.Add(0.f);
+			for (int32 i = 1; i < Pth.P.Num(); ++i)
+			{
+				const float Seg = FVector2D::Distance(Pth.P[i], Pth.P[i - 1]);
+				float A0 = L; L += Seg;
+				const float Next = Arc.Last() + 35.f;
+				for (float S = Next; S <= L; S += 35.f) { const float T = (S - A0) / FMath::Max(Seg, 0.01f); Pts.Add(FMath::Lerp(Pth.P[i - 1], Pth.P[i], T)); Arc.Add(S); }
+			}
+			const float LipArc = FVector2D::Distance(Pth.P[0], Pth.P[1]);
+			const float ZLip = Pth.P[0].Y, Fall = FMath::Max(ZLip - RiverLevel, 100.f);
+			constexpr int32 NC = 11;
+			TArray<FVector> V; TArray<int32> Tri; TArray<FVector2D> UV; TArray<FLinearColor> Col; TArray<FVector> Nm;
+			for (int32 r = 0; r < Pts.Num(); ++r)
+			{
+				const FVector2D Tn = (Pts[FMath::Min(r + 1, Pts.Num() - 1)] - Pts[FMath::Max(r - 1, 0)]).GetSafeNormal();
+				const FVector2D Nrm(-Tn.Y, Tn.X);   // away from the rock (up on the lip, downstream on the fall)
+				const float Fr = FMath::Clamp((ZLip - Pts[r].Y) / Fall, 0.f, 1.f);
+				// (wider as it falls, and its sides wander a little at two lengths, so they are never ruler lines)
+				const float HW = HalfW * (1.f + Widen * Fr) * (1.f + 0.07f * FMath::Sin(Arc[r] / 370.f + UOff) + 0.04f * FMath::Sin(Arc[r] / 130.f + 2.1f + 1.7f * UOff)) * FMath::Lerp(0.82f, 1.f, Smooth01(0.f, 400.f, Arc[r]));
+				const float GEnd = Smooth01(0.f, 60.f, Arc[r]) * Smooth01(RiverLevel - 70.f, RiverLevel + 50.f, Pts[r].Y);
+				for (int32 k = 0; k < NC; ++k)
+				{
+					const float Uc = -1.f + 2.f * k / (NC - 1);
+					const float Bulge = Bow * (1.f - Uc * Uc) * Smooth01(0.f, 120.f, Arc[r]);
+					const FVector2D Q = Pts[r] + Nrm * (Out + Bulge);
+					V.Add(World(Q.X, UMid + Uc * HW, Q.Y));
+					UV.Add(FVector2D((Uc * HW) / 100.f + UOff, (Arc[r] - LipArc) / 100.f));
+					Col.Add(FLinearColor(1.f - Smooth01(0.55f, 1.f, FMath::Abs(Uc)), GEnd, 1.f, Share));
+					Nm.Add(FVector(Dn * Nrm.X, Nrm.Y).GetSafeNormal());
+				}
+				if (r > 0)
+				{
+					const int32 B0 = (r - 1) * NC, B1 = r * NC;
+					for (int32 k = 0; k + 1 < NC; ++k) Tri.Append({ B0 + k, B1 + k, B0 + k + 1, B0 + k + 1, B1 + k, B1 + k + 1 });
+				}
+			}
+			UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
+			PM->SetupAttachment(GetRootComponent());
+			PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			PM->SetCastShadow(false);
+			PM->bAffectDistanceFieldLighting = false;
+			PM->SetReceivesDecals(false);
+			PM->RegisterComponent();
+			PM->CreateMeshSection_LinearColor(0, V, Tri, Nm, UV, Col, TArray<FProcMeshTangent>(), false);
+			if (Mid) PM->SetMaterial(0, Mid);
+			PM->SetCachedMaxDrawDistance(80000.f);
+			Meshes.Add(PM);
+			return Pts.Num();
+		};
+		const int32 Rows = Sheet(Main, 0.f, W, 0.f, 0.16f, 0.95f, 0.f, 35.f);
+		Sheet(Main, 0.f, W * 1.06f, 32.f, 0.22f, 0.42f, 7.31f, 45.f);   // the veil, in front: thinner, wider, a different pattern
+		// the side spill: out of a notch 2.5 m lower, beside the right cheek
+		const float US = W + 115.f, ZS = ZE - 250.f;
+		const FPath Spill = MakePath(ZS, US - 60.f, US + 60.f, 120.f, 60.f);
+		Sheet(Spill, US, 48.f, 0.f, 0.5f, 0.8f, 3.77f, 8.f);
+
+		// 4. Rocks: the spring's mouth (back wall in shade, lip slab, two cheeks, lintel), a few down the face's sides and round the pool
+		FRockBuilder Rk;
+		FRandomStream RS(0xFA11 + FallIdx * 977);
+		const float MouthH = FMath::Max(W * 0.55f, 160.f) + 120.f;
+		auto Frame = [&](float X, float U, float Z) { return World(X, U, Z); };
+		const FVector Ax(Dn, 0.f), Ac(Across, 0.f), Up(0.f, 0.f, 1.f);
+		auto Rock = [&](float X, float U, float Z, const FVector& R, float Dark, const FVector& DarkDir)
+		{
+			Rk.Add(Frame(X, U, Z), Ax, Ac, Up, R, RS.GetUnsignedInt(), Dark, DarkDir);
+		};
+		Rock(XE - 290.f, 0.f, ZE + 70.f, FVector(120.f, W + 110.f, MouthH * 0.75f), 0.6f, FVector::ZeroVector);           // back wall
+		Rock(XE - 90.f, 0.f, ZE - 82.f, FVector(120.f, W + 50.f, 70.f), 0.f, FVector::ZeroVector);                          // lip slab
+		// (round 3: no lintel; it read as a stone doorway. Two tall cheeks sunk into the slope make a cleft the spring comes out of)
+		Rock(XE - 110.f, -(W + 115.f), ZE + 120.f, FVector(210.f, 125.f, 330.f), 0.55f, Ac);                               // left cheek (shade inside)
+		Rock(XE - 130.f, W + 120.f, ZE + 170.f, FVector(200.f, 115.f, 300.f), 0.55f, -Ac);                                 // right cheek
+		Rock(XE - 40.f, W + 120.f, ZS - 70.f, FVector(110.f, 70.f, 60.f), 0.f, FVector::ZeroVector);                       // the spill's lip
+		// down the face either side of the curtain
+		for (int32 s = 0; s < 2; ++s)
+			for (int32 j = 0; j < 2; ++j)
+			{
+				const float Z = ZE - (ZE - RiverLevel) * (0.3f + 0.35f * j) + RS.FRandRange(-150.f, 150.f);
+				const float Side = s == 0 ? -1.f : 1.f;
+				const float U = Side * (W * (1.25f + 0.2f * j) + RS.FRandRange(90.f, 170.f)) + (s == 1 ? 60.f : 0.f);
+				const float Fx = FrontAt(Z, U - 80.f, U + 80.f);
+				if (Fx < -1.0e8f) continue;
+				// (round 3: flat slabs read as shelf fungus; now upright ribs, mostly sunk into the face, as a cliff's rock shows)
+				const float Rx = RS.FRandRange(150.f, 200.f);
+				Rock(Fx - 0.72f * Rx, U, Z, FVector(Rx, RS.FRandRange(110.f, 160.f), RS.FRandRange(260.f, 380.f)), 0.f, FVector::ZeroVector);
+			}
+		// round the pool (beside and behind where it lands, half under the water)
+		const FVector2D LandXZ = Main.P.Last();
+		float XLand = LandXZ.X;
+		for (const FVector2D& P : Main.P) if (P.Y >= RiverLevel) XLand = P.X;
+		for (int32 j = 0; j < 6; ++j)
+		{
+			const float A = (j % 2 ? 1.f : -1.f) * RS.FRandRange(55.f, 125.f) * PI / 180.f;
+			const float D = W * RS.FRandRange(1.5f, 2.2f);
+			const float R0 = RS.FRandRange(80.f, 160.f);
+			Rock(XLand + D * FMath::Cos(A), D * FMath::Sin(A), RiverLevel - 0.35f * R0, FVector(R0 * 1.2f, R0, R0 * 0.75f), 0.f, FVector::ZeroVector);
+		}
+		{
+			UProceduralMeshComponent* RM = NewObject<UProceduralMeshComponent>(this);
+			RM->SetupAttachment(GetRootComponent());
+			RM->SetCollisionEnabled(ECollisionEnabled::NoCollision);   // (clients only: a rock the server never built would fight its movement)
+			RM->SetCastShadow(true);
+			RM->bAffectDistanceFieldLighting = false;
+			RM->RegisterComponent();
+			RM->CreateMeshSection_LinearColor(0, Rk.V, Rk.T, Rk.N, Rk.UV0, Rk.UV0, Rk.UV2, TArray<FVector2D>(), Rk.C, TArray<FProcMeshTangent>(), false);
+			if (RockMat) RM->SetMaterial(0, RockMat);
+			RM->SetCachedMaxDrawDistance(90000.f);
+			Rocks.Add(RM);
+		}
+
+		// 5. The pool: foam where it lands, streaming away downstream (an egg-shaped disc on the water, longer downstream). UV: U metres round,
+		// V metres out; R fades to its rim; B 0 = pool
+		const FVector2D LandP = O + Dn * (XLand + 40.f);
+		{
 			TArray<FVector> Vd; TArray<int32> Td; TArray<FVector2D> UVd; TArray<FLinearColor> Cd;
-			static const float Rings[7] = { 0.f, 0.12f, 0.27f, 0.45f, 0.63f, 0.82f, 1.f };
-			constexpr int32 Seg = 32;
-			for (int32 ri = 0; ri < 7; ++ri)
+			constexpr int32 Ring = 9, Seg = 40;
+			const float Rp = 1.7f * W;
+			for (int32 ri = 0; ri < Ring; ++ri)
 				for (int32 si = 0; si <= Seg; ++si)
 				{
-					const float A = 2.f * PI * si / Seg, Rr = Rings[ri] * Rp;
-					Vd.Add(FVector(Cp.X + Rr * FMath::Cos(A), Cp.Y + Rr * FMath::Sin(A), RiverLevel + 3.f));
-					UVd.Add(FVector2D(19.2f * si / Seg, Rr / 100.f));
-					Cd.Add(FLinearColor(1.f - Smooth01(0.4f, 1.f, Rings[ri]), 1.f, 0.15f, 0.85f));
+					const float A = 2.f * PI * si / Seg, Fr = float(ri) / (Ring - 1);
+					const float Ca = FMath::Cos(A);   // 1 downstream
+					const float Rr = Fr * Rp * (Ca > 0.f ? 1.f + 2.4f * Ca * Ca : 1.f - 0.35f * Ca * Ca);
+					const FVector2D Q = LandP + (Dn * Ca + Across * FMath::Sin(A)) * Rr;
+					Vd.Add(FVector(Q.X, Q.Y, RiverLevel + 3.f));
+					UVd.Add(FVector2D(Rp * 2.f * PI / 100.f * si / Seg, Rr / 100.f));
+					Cd.Add(FLinearColor(1.f - Smooth01(0.3f, 1.f, Fr), 1.f, 0.f, 0.9f));
 					if (ri > 0 && si > 0)
 					{
 						const int32 a = (ri - 1) * (Seg + 1) + si - 1, b = a + 1, c = ri * (Seg + 1) + si - 1, d = c + 1;
@@ -273,19 +517,65 @@ void AWaterfalls::Build()
 			Pool->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Pool->SetCastShadow(false);
 			Pool->bAffectDistanceFieldLighting = false;
+			Pool->SetReceivesDecals(false);
 			Pool->RegisterComponent();
 			TArray<FVector> Nd; Nd.Init(FVector::UpVector, Vd.Num());
 			Pool->CreateMeshSection_LinearColor(0, Vd, Td, Nd, UVd, Cd, TArray<FProcMeshTangent>(), false);
 			if (Mid) Pool->SetMaterial(0, Mid);
-			Pool->SetCachedMaxDrawDistance(50000.f);
+			Pool->SetCachedMaxDrawDistance(60000.f);
 			Meshes.Add(Pool);
-
-			// spray: a soft local fog round the foot
+		}
+		// 6. Spray: a ring of soft upright sheets round where it lands, facing out (B 0.5 = spray; UV 0..1 across and up)
+		{
+			TArray<FVector> Vs; TArray<int32> Ts; TArray<FVector2D> UVs; TArray<FLinearColor> Cs; TArray<FVector> Ns;
+			const float H = FMath::Clamp(0.22f * (ZE - RiverLevel), 450.f, 950.f);
+			constexpr int32 NQ = 12;
+			for (int32 q = 0; q < NQ; ++q)
+			{
+				const float A = 2.f * PI * (q + RS.FRandRange(-0.3f, 0.3f)) / NQ;
+				const FVector2D Dir = Dn * FMath::Cos(A) + Across * FMath::Sin(A);
+				const FVector2D Side(-Dir.Y, Dir.X);
+				const FVector2D Cq = LandP + Dir * W * RS.FRandRange(0.35f, 0.75f);
+				const float Hw = W * RS.FRandRange(0.55f, 0.85f), Hq = H * RS.FRandRange(0.7f, 1.1f), U0 = RS.FRand();
+				const int32 B = Vs.Num();
+				static const float Rv[3] = { 0.f, 0.3f, 1.f }, Gv[3] = { 0.45f, 1.f, 0.f };
+				for (int32 r = 0; r < 3; ++r)
+					for (int32 c = 0; c < 3; ++c)
+					{
+						const float Uc = c * 0.5f;
+						const FVector2D P = Cq + Side * (Uc * 2.f - 1.f) * Hw;
+						Vs.Add(FVector(P.X, P.Y, RiverLevel - 30.f + Rv[r] * Hq));
+						UVs.Add(FVector2D(U0 + Uc * Hw / 300.f, Rv[r] * Hq / 300.f));
+						Cs.Add(FLinearColor(c == 1 ? 1.f : 0.f, Gv[r], 0.5f, 0.55f));
+						Ns.Add(FVector(Dir, 0.f));
+					}
+				for (int32 r = 0; r < 2; ++r)
+					for (int32 c = 0; c < 2; ++c)
+					{
+						const int32 a = B + r * 3 + c, b = a + 1, d = a + 3, e = d + 1;
+						Ts.Append({ a, d, b, b, d, e });
+					}
+			}
+			UProceduralMeshComponent* Sp = NewObject<UProceduralMeshComponent>(this);
+			Sp->SetupAttachment(GetRootComponent());
+			Sp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Sp->SetCastShadow(false);
+			Sp->bAffectDistanceFieldLighting = false;
+			Sp->SetReceivesDecals(false);
+			Sp->RegisterComponent();
+			Sp->CreateMeshSection_LinearColor(0, Vs, Ts, Ns, UVs, Cs, TArray<FProcMeshTangent>(), false);
+			if (Mid) Sp->SetMaterial(0, Mid);
+			Sp->SetCachedMaxDrawDistance(40000.f);
+			Meshes.Add(Sp);
+		}
+		// spray mist: a soft local fog round the foot
+		{
+			const float Rp = 1.7f * W;
 			ULocalFogVolumeComponent* Mist = NewObject<ULocalFogVolumeComponent>(this);
 			Mist->SetupAttachment(GetRootComponent());
 			Mist->RegisterComponent();
-			const float S = FMath::Max(1.2f * Rp, 600.f) / 500.f;   // (a unit sphere of 5 m)
-			Mist->SetWorldLocation(FVector(Cp.X, Cp.Y, RiverLevel + 0.5f * S * 500.f));
+			const float S = FMath::Max(1.3f * Rp, 700.f) / 500.f;   // (a unit sphere of 5 m)
+			Mist->SetWorldLocation(FVector(LandP.X, LandP.Y, RiverLevel + 0.45f * S * 500.f));
 			Mist->SetWorldScale3D(FVector(S, S, S));
 			Mist->SetHeightFogExtinction(0.f);
 			Mist->SetFogAlbedo(FLinearColor(0.88f, 0.91f, 0.95f));
@@ -293,15 +583,20 @@ void AWaterfalls::Build()
 			Mist->SetRadialFogExtinction(0.f);
 			Mist->SetVisibility(false);
 			Mists.Add(Mist);
-			Feet.Add(FVector(Cp.X, Cp.Y, RiverLevel));
-			Lips.Add(FVector(LipP.X, LipP.Y, C.LipZ));
 		}
-		Hash = HashCombine(Hash, GetTypeHash(FMath::RoundToInt(C.Foot.X)) ^ (GetTypeHash(FMath::RoundToInt(C.Foot.Y)) << 1) ^ GetTypeHash(FMath::RoundToInt(C.LipZ)));
-		UE_LOG(LogTemp, Log, TEXT("JEEBFALL fall on river %d at %.0f %.0f: drop %.1f m, lip at %.0f %.0f %.0f, %d rows, %.1f m long, %.1f m wide"),
-			C.River, C.Foot.X, C.Foot.Y, C.Drop / 100.f, LipP.X, LipP.Y, C.LipZ, Rows, Arc / 100.f, 2.f * W / 100.f);
+		const FVector MouthW = World(XE, 0.f, ZE);
+		Feet.Add(FVector(LandP.X, LandP.Y, RiverLevel));
+		Lips.Add(MouthW);
+		Downs.Add(Dn);
+		Hash = HashCombine(Hash, GetTypeHash(FMath::RoundToInt(MouthW.X)) ^ (GetTypeHash(FMath::RoundToInt(MouthW.Y)) << 1) ^ GetTypeHash(FMath::RoundToInt(ZE)));
+		UE_LOG(LogTemp, Log, TEXT("JEEBFALL fall on river %d: spring mouth at %.0f %.0f %.0f, lands at %.0f %.0f, drop %.1f m, %d rows, %.1f m wide, %d rock triangles"),
+			C.River, MouthW.X, MouthW.Y, ZE, LandP.X, LandP.Y, (ZE - RiverLevel) / 100.f, Rows, 2.f * W / 100.f, Rk.T.Num() / 3);
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBFALL built %d falls of %d candidates in %.2f s; hash=%08x (first drawn ground off the heights by over 1 m: %s)"), Picked.Num(), Cands.Num(), FPlatformTime::Seconds() - T0, Hash, GFirstHit.IsEmpty() ? TEXT("none") : *GFirstHit);
 	GFallWorld = nullptr;
+
+	// the rivers' and lake's wet bank band (WaterLook.cpp)
+	JeebWaterLook::BuildShore(this, Shore);
 }
 
 void AWaterfalls::Tick(float DeltaSeconds)
@@ -312,6 +607,7 @@ void AWaterfalls::Tick(float DeltaSeconds)
 	{
 		ShowNow = Show;
 		for (UProceduralMeshComponent* M : Meshes) if (M) M->SetVisibility(Show != 0);
+		for (UProceduralMeshComponent* M : Rocks) if (M) M->SetVisibility(Show != 0);
 		MistNow = -1.f;
 	}
 	if (!Show) { for (ULocalFogVolumeComponent* M : Mists) if (M && M->IsVisible()) M->SetVisibility(false); return; }

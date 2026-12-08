@@ -11,10 +11,11 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_textures import Noise, cached, clamp01, fbm, to8   # noqa: E402  (shared helpers only; gen_textures is not changed)
+from gen_textures import Noise, NoiseXY, cached, clamp01, fbm, to8   # noqa: E402  (shared helpers only; gen_textures is not changed)
 
 NORMAL_VERSION = 2   # (2026-12-07: a narrower spread, so the ripples run in long crests and the sky's reflection streaks instead of breaking into blotches)
 FOAM_VERSION = 1
+STREAK_VERSION = 1
 
 
 def paint_water_normal():
@@ -81,6 +82,29 @@ def paint_water_foam():
             px[o] = px[o + 1] = px[o + 2] = to8(v)
             px[o + 3] = 255
     return N, N, px
+
+
+def paint_fall_streak():
+    """T_FallStreak (2026-12-08, the waterfall): long soft streaks running down (tiles both ways), for M_Waterfall's falling water. Noise
+    with many cells across and few down, three octaves, plus a little round lumpiness so the streaks break up along their length."""
+    W, H = 256, 256
+    octs = [(NoiseXY(4101, 14, 2), 0.5), (NoiseXY(4102, 31, 4), 0.3), (NoiseXY(4103, 67, 9), 0.2)]
+    lump = [Noise(4111 + i, 6 << i) for i in range(2)]
+    px = bytearray(W * H * 4)
+    for j in range(H):
+        for i in range(W):
+            u, v = i / W, j / H
+            x = sum(n.at01(u, v) * a for n, a in octs)
+            x = 0.8 * x + 0.2 * fbm(lump, u, v)
+            x = clamp01((x - 0.28) * 2.3)
+            o = (j * W + i) * 4
+            px[o] = px[o + 1] = px[o + 2] = to8(x)
+            px[o + 3] = 255
+    return W, H, px
+
+
+def fall_streak():
+    return cached("T_FallStreak", STREAK_VERSION, paint_fall_streak)
 
 
 def water_normal():

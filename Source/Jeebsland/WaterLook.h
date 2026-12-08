@@ -4,6 +4,8 @@
 
 class UMaterialInterface;
 class UPrimitiveComponent;
+class UDecalComponent;
+class AActor;
 
 // The water's look (2026-11-13): every water sheet (the sea and rivers in WorldTerrain.cpp, the pond in Pond.cpp, the castle's
 // moat, MoveLab's pond) wears M_Water, Unreal's Single Layer Water shading built by Tools/water_material.py (see its top for
@@ -19,6 +21,13 @@ namespace JeebWaterLook
 
 	// Puts the water on a component's material slot; without M_Water it falls back to the old flat colour in M_Color.
 	void Apply(UPrimitiveComponent* C, int32 Slot, const FLinearColor& OldColor);
+
+	// (2026-12-08, agent water) The wet bank band: where water meets land the ground (and anything else there) is darker and a little shiny
+	// for a few tens of centimetres above the waterline, its top edge ragged. Deferred decals laid down the rivers every 25 m and one over
+	// the lake, M_ShoreWet (Tools/water_material.py): it darkens by world height over the water's level (RiverLevel), so it fits any bank
+	// the terrain draws without knowing its shape. The water sheets themselves take no decals (Apply). Clients only; called once by
+	// AWaterfalls. Live: jeeb.Water.Wet (0 none, 1 as built), jeeb.Water.WetHeight (cm).
+	void BuildShore(AActor* Owner, TArray<UDecalComponent*>& Out);
 
 	// A river's flow for its sheet's vertex colours (M_Water reads R, G = direction x 0.5 + 0.5, B = 0; still water is white).
 	inline FLinearColor FlowColor(const FVector2D& Dir)

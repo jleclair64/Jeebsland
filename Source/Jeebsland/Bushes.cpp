@@ -10,6 +10,8 @@
 #include "SightCover.h"
 #include "TreeLook.h"
 #include "JeebWater.h"
+#include "OpenWorld.h"
+#include "Caves.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -32,6 +34,11 @@ namespace
 		TEXT("The bushes' leaf colour: the trees' green (jeeb.Trees.DzGreen) times this (1 = exactly the trees' colour). Reaches the fill's town bushes too. Live."), ECVF_Default);
 	TAutoConsoleVariable<int32> CVarBushShadows(TEXT("jeeb.Bush.Shadows"), 0,
 		TEXT("Shadows from the wild bushes: 0 none (cheap, as the old bushes), 1 on. Live."), ECVF_Default);
+	// (2026-12-08, agent forest) the wilds' woods ended in a clean line of grown trees: the forest-edge bushes grew only round Oak Hill,
+	// Steele Creek and the land between. Now every wood's edge over the whole map gets them (only edges out there: no banks or under-tree
+	// bushes, and only where some canopy is, which is quick to test). The bushes round Oak Hill keep their places (the same lattice and seeds).
+	TAutoConsoleVariable<int32> CVarBushWildEdges(TEXT("jeeb.Bush.WildEdges"), 1,
+		TEXT("1: forest-edge bushes along every wood's edge over the whole map (2026-12-08); 0 only round Oak Hill, Steele Creek and between, as before. Rebuilds with jeeb.Bush.Density. Online every machine must use the same value (the bushes are sight cover)."), ECVF_Default);
 
 	TWeakObjectPtr<ABushes> GBushes;
 
@@ -132,15 +139,29 @@ void ABushes::Rebuild()
 	const FVector2D Lo(JeebSteele::PosX - 27000.f, -JeebOakForest::Reach + JeebOakHill::PosY - 1500.f);
 	const FVector2D Hi(JeebOakHill::PosX + JeebOakForest::Reach + 1500.f, JeebOakHill::PosY + JeebOakForest::Reach + 1500.f);
 	const int32 NI = FMath::CeilToInt((Hi.X - Lo.X) / Cell), NJ = FMath::CeilToInt((Hi.Y - Lo.Y) / Cell);
+	// (wild edges) the same lattice carried out over the whole map: cell (i, j) here is cell (i - Ki, j - Kj) of the wide one
+	const bool bWild = CVarBushWildEdges.GetValueOnGameThread() != 0;
+	const int32 Ki = bWild ? FMath::CeilToInt((Lo.X - JeebWorld::MinX) / Cell) : 0, Kj = bWild ? FMath::CeilToInt((Lo.Y - JeebWorld::MinY) / Cell) : 0;
+	const int32 WI = bWild ? FMath::CeilToInt((JeebWorld::MaxX - Lo.X) / Cell) + Ki : NI, WJ = bWild ? FMath::CeilToInt((JeebWorld::MaxY - Lo.Y) / Cell) + Kj : NJ;
+	int32 WildEdge = 0;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(JeebBush), false);
 	const FVector2D Ring6[6] = { {1.f, 0.f}, {0.5f, 0.866f}, {-0.5f, 0.866f}, {-1.f, 0.f}, {-0.5f, -0.866f}, {0.5f, -0.866f} };
-	for (int32 i = 0; i < NI && Density > 0.f; ++i)
-		for (int32 j = 0; j < NJ; ++j)
+	for (int32 wi = 0; wi < WI && Density > 0.f; ++wi)
+		for (int32 wj = 0; wj < WJ; ++wj)
 		{
+			const int32 i = wi - Ki, j = wj - Kj;
+			const bool bOld = i >= 0 && i < NI && j >= 0 && j < NJ;   // (the old lattice's own cells)
+			if (!bOld)   // (out in the wilds: only where some canopy is, before any number is drawn)
+			{
+				const float Cx = Lo.X + (i + 0.5f) * Cell, Cy = Lo.Y + (j + 0.5f) * Cell;
+				if (!JeebCanopy::Grid().Contains(FIntPoint(FMath::FloorToInt(Cx / JeebCanopy::GridCell), FMath::FloorToInt(Cy / JeebCanopy::GridCell)))) continue;
+			}
 			FRandomStream R(int32(HashCombine(GetTypeHash(i * 7919 + 17), GetTypeHash(j * 104729 + 3))) ^ 0x5B05);
 			const float Jx = R.FRand(), Jy = R.FRand(), Roll = R.FRand(), Pick = R.FRand(), Sc = R.FRand(), Yaw = R.FRandRange(0.f, 360.f);
 			const FVector2D P(Lo.X + (i + 0.1f + 0.8f * Jx) * Cell, Lo.Y + (j + 0.1f + 0.8f * Jy) * Cell);
-			if (!InRegion(P)) continue;
+			const bool bIn = bOld && InRegion(P);
+			if (!bIn && !bWild) continue;
+			if (!bIn && Roll >= 0.2f * Density) continue;   // (the wilds: the edge chance, early, before the costlier tests below)
 			if (FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y)) < JeebTerrain::GroundHalf + 500.f) continue;   // (the original square: the fill's)
 			if (JeebSteele::InBox(P.X, P.Y, -4000.f)) continue;   // (Steele Creek's middle)
 			// (2026-11-21, owner: "Why are there bushes in the water?") A bush is 2-4 m across and only its centre had to be dry, so bank bushes
@@ -168,6 +189,10 @@ void ABushes::Rebuild()
 			if (bTown && !bShore) continue;   // (the town's bushes are the fill's, in its plots)
 			const int32 Kind3 = bShore ? 0 : bEdge ? 1 : bUnder ? 2 : -1;
 			if (Kind3 < 0) continue;   // (none out in the open meadow)
+			if (!bIn && Kind3 != 1) continue;   // (the wilds: edges only)
+			if (!bIn && (JeebOpen::SnowOnGround(P.X, P.Y) > 0.2f || JeebOpen::Snow(P.X, P.Y, JeebTerrain::HeightAt(P.X, P.Y), 1.f) > 0.3f)) continue;   // (never in snow)
+			if (!bIn) { if (JeebCaves::Covered(P.X, P.Y)) continue; bool bSite = false; for (const JeebOpen::FSite& S : JeebOpen::Sites()) if (FVector2D::DistSquared(P, S.Pos) < FMath::Square(S.Radius)) { bSite = true; break; } if (bSite) continue; }
+			WildEdge += !bIn;
 			const float Want = (Kind3 == 0 ? 0.26f : Kind3 == 1 ? 0.2f : 0.025f) * Density;
 			if (Roll >= Want) continue;
 			++Tried;
@@ -319,6 +344,7 @@ void ABushes::Rebuild()
 	}
 	ApplyLook();
 	UE_LOG(LogTemp, Log, TEXT("JEEBSIGHTCOVER wild bushes %d (%s)"), JeebSightCover::Count(JeebSightCover::Wild), bData ? TEXT("server, data only") : TEXT("with meshes"));
+	UE_LOG(LogTemp, Log, TEXT("JEEBBUSH wild edges out in the wilds: %d spots looked at (jeeb.Bush.WildEdges %d)"), WildEdge, bWild ? 1 : 0);
 	UE_LOG(LogTemp, Log, TEXT("JEEBBUSH wild bushes: %d instances (%d river and lake banks, %d forest edges, %d under the trees; %d tried, %d in a solid),%s; density %.2f, %.0f ms"),
 		Total, Where[0], Where[1], Where[2], Tried, Blocked, *List, Density, (FPlatformTime::Seconds() - T0) * 1000.0);
 	UE_LOG(LogTemp, Log, TEXT("JEEBREED reeds %d, lily pads %d"), NReed, NPad);

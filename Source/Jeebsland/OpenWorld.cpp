@@ -10,6 +10,7 @@
 #include "OakHill.h"
 #include "DeepCaves.h"
 #include "Caves.h"
+#include "MapRework.h"
 
 // The open world's land and roads (OpenWorld.h). Every number that shapes them is here; log JEEBOPEN.
 namespace
@@ -598,6 +599,59 @@ namespace
 		constexpr float BankNear = 900.f, BankFar = 2600.f;   // a road bank's reach past the bench: whole to the first, gone by the second
 
 		float Ang(float A) { return FMath::UnwindRadians(A); }
+		// (2026-12-08, agent terrain: "reads as a flat-topped mesa", "the cliff looks terraced"; a repeat, so the method changed: the shape is
+		// measured from the dumped heights (-MountScan, Tools/mount_profile.js) and its new parts are data, Content/Data/SilverShape.ini,
+		// read once at start the same on every machine, so they are tried without a build.) Peaks: summit horns over the flanks, each a
+		// concave cone from a fixed top with arêtes, held under a guard cone rising from just past the village's edge. Cliff: its ledges
+		// tilt along the face, change their drops and pinch out away from the ladders, and fall outward a little, so they never read as
+		// level rings. Wall: the cliff stone's horizontal beds give way to upright joints and buttresses. -OldSilverShape: the old way.
+		struct FPeak { float Bearing = 0.f, Dist = 0.f, Top = 0.f, Base = 1.f, Drop = 1.f, Exp = 1.f, A1 = 0.f, A3 = 0.f, A5 = 0.f, Ph = 0.f, Guard = 2.f, Exp2 = 1.f; };
+		struct FShapeCfg
+		{
+			bool bOn = false;
+			bool bPeakMap = false;   // (PeakMap = 1: the peaks come from Content/Data/SilverPeaks.r16, Tools/silver_peaks.js, not the Peak lines)
+			TArray<FPeak> Peaks;
+			float Dip = 0.f, DropVar = 0.f, Pinch = 0.f, PinchFrom = 26.f, TreadFall = 0.f, WallBed = 1.f, WallJoint = 0.f, PitFill = 0.f;
+			uint32 Hash = 0;
+		};
+		const FShapeCfg& Cfg()
+		{
+			static const FShapeCfg C = []()
+			{
+				FShapeCfg R;
+#if !UE_BUILD_SHIPPING
+				if (FParse::Param(FCommandLine::Get(), TEXT("OldSilverShape"))) { UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT shape: -OldSilverShape, the old horns and cliff")); return R; }
+#endif
+				FString Txt;
+				if (!FFileHelper::LoadFileToString(Txt, *(FPaths::ProjectContentDir() / TEXT("Data/SilverShape.ini")))) { UE_LOG(LogTemp, Warning, TEXT("JEEBMOUNT shape: Data/SilverShape.ini missing: the old horns and cliff")); return R; }
+				TArray<FString> Lines; Txt.ParseIntoArrayLines(Lines);
+				for (FString L : Lines)
+				{
+					int32 Sc; if (L.FindChar(TEXT(';'), Sc)) L.LeftInline(Sc);
+					FString K, V; if (!L.TrimStartAndEnd().Split(TEXT("="), &K, &V)) continue;
+					K.TrimStartAndEndInline(); V.TrimStartAndEndInline();
+					TArray<FString> Parts; V.ParseIntoArray(Parts, TEXT(","));
+					TArray<float> N; for (const FString& Pt : Parts) N.Add(FCString::Atof(*Pt.TrimStartAndEnd()));
+					if (N.Num() == 0) continue;
+					R.Hash = FCrc::StrCrc32(*L, R.Hash);
+					if (K == TEXT("Peak") && N.Num() >= 11) { FPeak P; P.Bearing = N[0]; P.Dist = N[1] * 100.f; P.Top = N[2] * 100.f; P.Base = FMath::Max(N[3] * 100.f, 100.f); P.Drop = N[4] * 100.f; P.Exp = N[5]; P.A1 = N[6]; P.A3 = N[7]; P.A5 = N[8]; P.Ph = N[9]; P.Guard = N[10]; P.Exp2 = N.Num() > 11 ? N[11] : P.Exp; R.Peaks.Add(P); }
+					else if (K == TEXT("CliffDip")) R.Dip = N[0];
+					else if (K == TEXT("CliffDropVar")) R.DropVar = N[0] * 100.f;
+					else if (K == TEXT("CliffPinch")) R.Pinch = N[0];
+					else if (K == TEXT("CliffPinchFrom")) R.PinchFrom = N[0];
+					else if (K == TEXT("CliffTreadFall")) R.TreadFall = N[0];
+					else if (K == TEXT("WallBed")) R.WallBed = N[0];
+					else if (K == TEXT("WallJoint")) R.WallJoint = N[0] * 100.f;
+					else if (K == TEXT("PitFill")) R.PitFill = N[0];
+					else if (K == TEXT("PeakMap")) R.bPeakMap = N[0] > 0.5f;
+				}
+				R.bOn = true;
+				UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT shape: %d peaks (map %d), cliff dip %.3f, drop var %.0f cm, pinch %.2f from %.0f deg, tread fall %.2f, wall beds %.2f, joints %.0f cm, pit fill %.0f; hash=%08x"),
+					R.Peaks.Num(), R.bPeakMap ? 1 : 0, R.Dip, R.DropVar, R.Pinch, R.PinchFrom, R.TreadFall, R.WallBed, R.WallJoint, R.PitFill, R.Hash);
+				return R;
+			}();
+			return C;
+		}
 		const FVector2D& Mid()
 		{
 			static const FVector2D C = []() { for (const JeebWorld::FTown& T : JeebWorld::Towns()) if (FCString::Strcmp(T.Name, TEXT("Silver Point")) == 0) return SiteMid(T.Pos); return FVector2D(1.0e9f, 1.0e9f); }();
@@ -676,6 +730,70 @@ namespace
 			return Hb + FMath::Lerp(FMath::Lerp(float(D[I * N + J]), float(D[(I + 1) * N + J]), Fx), FMath::Lerp(float(D[I * N + J + 1]), float(D[(I + 1) * N + J + 1]), Fx), Fy);
 		}
 		float MapPolar(float R, float Phi, float PhiE) { const float A = Phi - PhiE; return MapLocal(R * FMath::Cos(A), R * FMath::Sin(A)); }
+		// the summit peaks (SilverShape.ini Peak lines; Tools/mount_profile.js --proto has the same formula without the noise): the highest of
+		// them at P, or very low where none reaches. R is P's distance from the middle. OutNear: how far inside the nearest one's foot P is (0 .. 1)
+		// (2026-12-08, second method: the analytic cones read as smooth towers. The peaks are now a sculpted and water-eroded height map,
+		// Content/Data/SilverPeaks.r16 from Tools/silver_peaks.js: world-aligned, 2 m cells, cm over Hb, 0 where there is no peak. Laid over
+		// the finished mountain by a plain maximum: the tool has already blended it into the ground it was made on, ridges, gullies,
+		// scree fans and all, and kept it off the village, the road, the ladders' stretch of cliff and the Deeps' mouths.)
+		struct FPeakMap { int32 N = 0, Cell = 200; FVector2D O = FVector2D::ZeroVector; TArray<uint16> V; };
+		const FPeakMap& PeakMap()
+		{
+			static const FPeakMap M = []()
+			{
+				FPeakMap R; TArray<uint8> B;
+				const FString Path = FPaths::ProjectContentDir() / TEXT("Data/SilverPeaks.r16");
+				if (!FFileHelper::LoadFileToArray(B, *Path) || B.Num() < 20 || FMemory::Memcmp(B.GetData(), "SPK1", 4) != 0)
+				{ UE_LOG(LogTemp, Warning, TEXT("JEEBMOUNT peaks: %s missing or bad: no peaks"), *Path); return R; }
+				int32 Hd[4]; FMemory::Memcpy(Hd, B.GetData() + 4, 16);
+				if (Hd[0] < 2 || B.Num() < 20 + Hd[0] * Hd[0] * 2) return R;
+				R.N = Hd[0]; R.Cell = Hd[1]; R.O = FVector2D(Hd[2], Hd[3]); R.V.SetNumUninitialized(R.N * R.N);
+				FMemory::Memcpy(R.V.GetData(), B.GetData() + 20, R.N * R.N * 2);
+				UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT peaks: map %dx%d at %d cm from %.0f %.0f; hash=%08x"), R.N, R.N, R.Cell, R.O.X, R.O.Y, FCrc::MemCrc32(R.V.GetData(), R.V.Num() * 2));
+				return R;
+			}();
+			return M;
+		}
+		float PeakH(const FVector2D& P, float R, float PhiE, float* OutNear = nullptr)
+		{
+			float Best = -1.0e9f;
+			if (OutNear) *OutNear = 0.f;
+			if (Cfg().bPeakMap)
+			{
+				const FPeakMap& M = PeakMap();
+				if (M.N < 2) return Best;
+				const float Gx = (P.X - M.O.X) / M.Cell, Gy = (P.Y - M.O.Y) / M.Cell;
+				if (Gx < 0.f || Gy < 0.f || Gx >= M.N - 1.001f || Gy >= M.N - 1.001f) return Best;
+				const int32 I = FMath::FloorToInt(Gx), J = FMath::FloorToInt(Gy), N = M.N;
+				const uint16* D = M.V.GetData();
+				const uint16 A = D[I * N + J], Bb = D[(I + 1) * N + J], Cc = D[I * N + J + 1], Dd = D[(I + 1) * N + J + 1];
+				if (!A || !Bb || !Cc || !Dd) return Best;   // (the peak's own edge: there it already meets the ground)
+				const float Fx = Gx - I, Fy = Gy - J;
+				if (OutNear) *OutNear = 1.f;
+				return Hb + FMath::Lerp(FMath::Lerp(float(A), float(Bb), Fx), FMath::Lerp(float(Cc), float(Dd), Fx), Fy);
+			}
+			for (const FPeak& Pk : Cfg().Peaks)
+			{
+				const float B = PhiE + FMath::DegreesToRadians(Pk.Bearing);
+				const FVector2D Dv = P - (Mid() + FVector2D(FMath::Cos(B), FMath::Sin(B)) * Pk.Dist);
+				const float D = float(Dv.Size());
+				const float DeCut = Pk.Base * FMath::Pow(FMath::Max(SilverTop + Pk.Top - Hb, 100.f) / Pk.Drop, 1.f / FMath::Max(Pk.Exp, 0.2f));   // (where it has fallen to the foot)
+				if (D > 4.f * DeCut) continue;
+				// (arêtes: a crest is sharp and the couloir between two rounded, 1 - 2|sin(x/2)|; they twist a little on the way down)
+				auto Ridge = [](float X) { return 1.f - 2.f * FMath::Abs(FMath::Sin(0.5f * X)); };
+				const float Av = FMath::Atan2(Dv.Y, Dv.X) - B + 0.3f * D / Pk.Base + 0.2f * Perlin(P, 2100.f, 6.3f, 2.4f);
+				const float Lobe = FMath::Max(0.25f, 1.f - Pk.A1 * FMath::Cos(Av) - Pk.A3 * Ridge(3.f * Av + Pk.Ph) - Pk.A5 * Ridge(5.f * Av + 1.7f * Pk.Ph));
+				const float De = D * Lobe;
+				if (De > DeCut) continue;
+				// (Exp2: past Base the face plunges, so a peak is a summit pyramid on the flank, not a cone over the whole of it)
+				float Hp = SilverTop + Pk.Top - Pk.Drop * FMath::Pow(De / Pk.Base, De < Pk.Base ? Pk.Exp : Pk.Exp2) * (1.f + 0.1f * Perlin(P, 1300.f, 3.9f, -5.2f))
+					+ Smooth(0.f, 1500.f, De) * (250.f * Perlin(P, 760.f, -7.1f, 1.6f) + 90.f * Perlin(P, 290.f, 2.2f, 8.8f));
+				Hp = FMath::Min(Hp, SilverTop + Pk.Guard * FMath::Max(0.f, R - Rs - 600.f));   // (nothing rises over the village: a wall from 6 m past its edge)
+				Best = FMath::Max(Best, Hp);
+				if (OutNear) *OutNear = FMath::Max(*OutNear, 1.f - De / DeCut);
+			}
+			return Best;
+		}
 		// the mountain's own shape at P (world cm), before the land round it and the road; OutW how much of the ground it is, OutHollow
 		// -1 .. 1 (a gully, or the shady north side: more snow), OutLedge on a cliff ledge well in from both edges
 		float Shape(const FVector2D& P, float& OutW, float* OutHollow = nullptr, bool* OutLedge = nullptr)
@@ -728,12 +846,18 @@ namespace
 				float Wl[NLedge], Zl[NLedge];
 				const float Seeds[NLedge] = { 2.2f, -6.6f, 4.1f, -1.3f, 5.7f };
 				float Z = Ztop;
+				const FShapeCfg& Cf = Cfg();
+				// (2026-12-08) cm along the face from its middle (+ anticlockwise), and how far out of the ladders' stretch P is
+				const float Lat = R * Ang(Phi - En.PhiE - PI);
+				const float Free = Cf.bOn ? Smooth(Cf.PinchFrom, Cf.PinchFrom + 12.f, Dc) : 0.f;
 				for (int32 k = 0; k < NLedge; ++k)
 				{
 					Wl[k] = 300.f + 1100.f * Smooth(-0.35f, 0.25f, Perlin(P, 3400.f + 500.f * k, Seeds[k], 9.9f - 3.f * k));
 					if (k == 4) Wl[k] = FMath::Max(Wl[k], 600.f);
-					Z -= Sc * ((k == 0 ? 3200.f : 3100.f) + 550.f * Perlin(P, 5200.f - 300.f * k, 4.4f - k, 1.1f + k));
-					Zl[k] = Z;
+					// (ledges pinch out to nothing here and there, so two drops join into one taller wall; never where the ladders stand)
+					if (Cf.Pinch > 0.f) Wl[k] *= FMath::Lerp(1.f, Smooth(-0.15f, 0.3f, Perlin(P, 2300.f + 400.f * k, Seeds[k] + 3.3f, -4.4f + k)), Cf.Pinch * Free);
+					Z -= Sc * ((k == 0 ? 3200.f : 3100.f) + 550.f * Perlin(P, 5200.f - 300.f * k, 4.4f - k, 1.1f + k) + Cf.DropVar * Perlin(P, 1700.f + 250.f * k, -2.7f * k, 5.5f));
+					Zl[k] = FMath::Min(Z + Sc * Cf.Dip * Lat, (k ? Zl[k - 1] : Ztop) - 600.f * Sc);   // (the beds dip along the face: each ledge a long ramp, not a level ring; every drop stays 6 m or more)
 				}
 				float Hc = 0.f, E0 = 0.f;
 				int32 k = 0;
@@ -743,7 +867,7 @@ namespace
 					for (; k < NLedge; ++k) { if (E < E0 + Wl[k]) break; E0 += Wl[k]; }
 					if (k < NLedge)
 					{
-						Hc = Zl[k] + 60.f * Perlin(P, 500.f, 1.f + k, 2.f);
+						Hc = Zl[k] + 60.f * Perlin(P, 500.f, 1.f + k, 2.f) - Cf.TreadFall * (E - E0);   // (2026-12-08: a ledge falls outward a little, as a real one does)
 						if (OutLedge) *OutLedge = E > E0 + 150.f && E < E0 + Wl[k] - 150.f && A > 0.85f;
 					}
 					else
@@ -763,7 +887,14 @@ namespace
 			// village, just outside its level top on the side away from the road and clear of the cliff's ladders, with a lower tooth beyond it
 			// where the long shoulder ridge leaves the summit; steep enough all round to draw as the cliff's stone. Over the cliff's blend, so
 			// the blend never cuts it.
-			for (const FVector4f& Cg : { FVector4f(112.f, 11800.f, 1000.f, 4500.f), FVector4f(103.f, 17200.f, 1000.f, -3000.f) })
+			if (Cfg().bOn)
+			{
+				// (a soft maximum, 6 m wide: the peak grows out of the slope instead of meeting it in a crease; none at the village's edge)
+				const float Hp = PeakH(P, R, En.PhiE), Sm = FMath::Clamp((R - Rs - 600.f) / 900.f, 0.f, 1.f);
+				if (Cfg().bPeakMap) H = FMath::Max(H, Hp);
+				else H = FMath::Max(H, Hp) + Sm * 0.25f * FMath::Square(FMath::Max(600.f - FMath::Abs(H - Hp), 0.f)) / 600.f;
+			}
+			else for (const FVector4f& Cg : { FVector4f(112.f, 11800.f, 1000.f, 4500.f), FVector4f(103.f, 17200.f, 1000.f, -3000.f) })
 			{
 				const float Bear = En.PhiE + FMath::DegreesToRadians(Cg.X);
 				const FVector2D Dv = P - (Mid() + FVector2D(FMath::Cos(Bear), FMath::Sin(Bear)) * Cg.Y);
@@ -1037,6 +1168,23 @@ namespace
 			float Half; const float Dr = JeebWorld::RiverDistance(X, Y, Half);
 			return FMath::Lerp(Smooth(Half + 200.f, Half + 1400.f, Dr), 1.f, Smooth(800.f, 2800.f, Hm - Hb));
 		}
+		// (2026-12-08, "a pit below road leg 2"; the shape is laid in stages: dome, ridges, cliff, peaks, the road's cut and fill banks, the
+		// pads, and where two of them meet they can close a hollow no water would leave) every closed hollow on the mountain is filled once at
+		// start, from the finished heights: a priority flood on a 2 m grid with a 1% fall toward the outlet, so a filled hollow drains instead
+		// of lying level, then its edge rounded. Never on the road's bench, the pads, the village or water. SilverShape.ini PitFill: the
+		// deepest fill (m); 0 off. Log JEEBMOUNT pits.
+		struct FPitGrid { bool bReady = false; FVector2D O = FVector2D::ZeroVector; int32 N = 0; TArray<float> V; };
+		FPitGrid GPits;
+		float PitAt(const FVector2D& P)
+		{
+			if (!GPits.bReady) return 0.f;
+			const float Gx = (P.X - GPits.O.X) / 200.f, Gy = (P.Y - GPits.O.Y) / 200.f;
+			const int32 I = FMath::FloorToInt(Gx), J = FMath::FloorToInt(Gy);
+			if (I < 0 || J < 0 || I >= GPits.N - 1 || J >= GPits.N - 1) return 0.f;
+			const float Fx = Gx - I, Fy = Gy - J;
+			const float* D = GPits.V.GetData(); const int32 N = GPits.N;
+			return FMath::Lerp(FMath::Lerp(D[I * N + J], D[(I + 1) * N + J], Fx), FMath::Lerp(D[I * N + J + 1], D[(I + 1) * N + J + 1], Fx), Fy);
+		}
 		float RollAt(const FVector2D& P)
 		{
 			if (!GRolls.bReady) return 0.f;
@@ -1051,6 +1199,19 @@ namespace
 }
 
 FVector2D JeebOpen::SilverMid() { return SM::Mid(); }
+// (2026-12-08) the cliff stone's relief on the mountain (WorldTerrain.cpp's wall points): JeebRework::WallRough's horizontal beds, 4.3 m
+// apart, drew every wall as stacked stair-step bands; here they give way (WallBed) to upright joints and buttresses (WallJoint): a noise
+// stretched four times taller than wide, so the stone reads as granite ribs running down the face. Off the mountain, the sea cliffs' own.
+namespace JeebOpen { float SilverWallRough(const FVector& Q); }
+float JeebOpen::SilverWallRough(const FVector& Q)
+{
+	const SM::FShapeCfg& C = SM::Cfg();
+	if (!C.bOn || (C.WallBed == 1.f && C.WallJoint == 0.f) || FVector2D::DistSquared(FVector2D(Q.X, Q.Y), SM::Mid()) > FMath::Square(SilverReach)) return JeebRework::WallRough(Q);
+	const float Bed = Q.Z + 0.06f * (Q.X + Q.Y) + 170.f * FMath::PerlinNoise2D(FVector2D(Q.X / 2300.f + 1.7f, Q.Y / 2300.f - 3.9f));
+	const float Joint = FMath::PerlinNoise3D(FVector(Q.X / 650.f + 2.1f, Q.Y / 650.f - 5.3f, Q.Z / 2600.f + 0.7f)) + 0.45f * FMath::PerlinNoise3D(FVector(Q.X / 240.f - 4.4f, Q.Y / 240.f + 3.1f, Q.Z / 1000.f - 2.2f));
+	return C.WallBed * 85.f * FMath::PerlinNoise1D(Bed / 430.f) + 125.f * FMath::PerlinNoise3D(Q / 1100.f + FVector(3.7f, -8.2f, 1.9f)) + 45.f * FMath::PerlinNoise3D(Q / 390.f + FVector(-11.f, 4.4f, 7.3f)) + C.WallJoint * Joint;
+}
+float JeebOpen::SilverWayIn() { return SM::Entry().PhiE; }
 
 float JeebOpen::SilverMountW(float X, float Y)
 {
@@ -1103,6 +1264,7 @@ float JeebOpen::SilverMount(float X, float Y, float H)
 			}
 			if (E < Wd) Out = FMath::Lerp(Pd.Z, Out, Smooth(0.f, Wd, E));
 		}
+	if (SM::GPits.bReady) Out += SM::PitAt(P);   // (2026-12-08: closed hollows filled, SilverPrepare)
 	return Out;
 }
 
@@ -1128,6 +1290,11 @@ bool JeebOpen::SilverWallsAt(float X, float Y)
 	// where a few steep triangles of their grass banks drew as loose stone slabs standing beside the house)
 	for (const SM::FPad& Pd : SM::Road().Pads)
 		if (FVector2D::DistSquared(P, Pd.C) < FMath::Square(Pd.R + 1100.f) && Pd.SD(P) < 900.f) { float W; return Pd.bCrag && Pd.SD(P) < 700.f && SM::Shape(P, W) < Pd.Z + 60.f; }
+	if (SM::Cfg().bOn && (SM::Cfg().Peaks.Num() || SM::Cfg().bPeakMap))   // (2026-12-08: the summit peaks' sheer faces are stone like the cliff's)
+	{
+		float Near = 0.f; const float Hp = SM::PeakH(P, float(D.Size()), SM::Entry().PhiE, &Near);
+		float W; if (Near > 0.15f && Hp > SM::Shape(P, W) - 50.f) return true;
+	}
 	if (Dc < SM::CliffNone + 6.f) return true;   // (well past the cliff's fade: its ends need their walls, or their faces stretch)
 	// (round 4: a road house's pad stands on a stone face, but only where the pad is built out over the slope: where it is cut into the
 	// hill, the mountain's own ground standing higher than the pad, the bank is grass, and a stray steep triangle there drew as a
@@ -1248,6 +1415,82 @@ void JeebOpen::SilverPrepare()
 	SM::GRolls = MoveTemp(R);
 	UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT summit rolls %.0f to %.0f cm (level under %d buildings, the plaza and every door); hash=%08x; %.0f ms"),
 		Lo, Hi, Plots.Num(), FCrc::MemCrc32(SM::GRolls.V.GetData(), SM::GRolls.V.Num() * sizeof(float)), (FPlatformTime::Seconds() - T0) * 1000.0);
+	if (SM::Cfg().PitFill > 0.f)
+	{
+		const double T1 = FPlatformTime::Seconds();
+		SM::FPitGrid G;
+		G.N = 2 * FMath::CeilToInt(SilverReach / 200.f) + 1; G.O = C - FVector2D(1.f, 1.f) * 200.f * (G.N / 2);
+		const int32 N = G.N, NN = N * N;
+		TArray<float> Z; Z.SetNumUninitialized(NN);
+		TArray<uint8> Kind; Kind.SetNumZeroed(NN);   // 0 free, 1 an outlet (off the mountain, water, the edge), 2 held (road, pads, village)
+		const SM::FMountRoad& Rd = SM::Road();
+		for (int32 i = 0; i < N; ++i)
+			for (int32 j = 0; j < N; ++j)
+			{
+				const int32 k = i * N + j; const FVector2D P = G.O + FVector2D(i * 200.f, j * 200.f);
+				const float D = FVector2D::Distance(P, C);
+				if (i == 0 || j == 0 || i == N - 1 || j == N - 1 || D > SilverReach - 1000.f) { Kind[k] = 1; Z[k] = JeebTerrain::HeightAt(P.X, P.Y); continue; }
+				Z[k] = JeebTerrain::HeightAt(P.X, P.Y);
+				if (JeebOpen::SilverMountW(P.X, P.Y) < 0.3f || Z[k] < JeebWorld::RiverLevel + 400.f || JeebWorld::WaterEdge(P.X, P.Y) < 600.f) Kind[k] = 1;
+				else if (D < SM::Rs + 300.f || JeebOpen::SilverOnPad(P.X, P.Y, 200.f)) Kind[k] = 2;
+			}
+		// the road's bench (and a metre beside it) is held: its own level decides there
+		for (int32 q = 0; q < Rd.Q.Num(); ++q)
+		{
+			const int32 I0 = FMath::RoundToInt((Rd.Q[q].X - G.O.X) / 200.f), J0 = FMath::RoundToInt((Rd.Q[q].Y - G.O.Y) / 200.f);
+			for (int32 a = -3; a <= 3; ++a) for (int32 b = -3; b <= 3; ++b)
+			{
+				const int32 i = I0 + a, j = J0 + b; if (i < 0 || j < 0 || i >= N || j >= N) continue;
+				if (FVector2D::Distance(G.O + FVector2D(i * 200.f, j * 200.f), Rd.Q[q]) < SM::Bench + 100.f && Kind[i * N + j] == 0) Kind[i * N + j] = 2;
+			}
+		}
+		// priority flood from the outlets (held cells take part at their own height and are never raised)
+		TArray<float> F = Z; TArray<uint8> Done; Done.SetNumZeroed(NN);
+		struct FQ { float H; int32 K; bool operator<(const FQ& O) const { return H < O.H || (H == O.H && K < O.K); } };
+		TArray<FQ> Heap;
+		for (int32 k = 0; k < NN; ++k) if (Kind[k] == 1) { Done[k] = 1; Heap.HeapPush({ F[k], k }); }
+		constexpr float Eps = 2.f;   // (cm per 2 m: a 1% fall)
+		while (Heap.Num())
+		{
+			FQ Q; Heap.HeapPop(Q);
+			const int32 i = Q.K / N, j = Q.K % N;
+			for (const FIntPoint O : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+			{
+				const int32 a = i + O.X, b = j + O.Y; if (a < 0 || b < 0 || a >= N || b >= N) continue;
+				const int32 n = a * N + b; if (Done[n]) continue; Done[n] = 1;
+				if (Kind[n] == 0 && F[n] < Q.H + Eps) F[n] = Q.H + Eps;
+				Heap.HeapPush({ F[n], n });
+			}
+		}
+		const float Cap = SM::Cfg().PitFill * 100.f;
+		G.V.SetNumZeroed(NN);
+		int32 Cells = 0, Capped = 0; float Deep = 0.f; FVector2D DeepAt = C;
+		for (int32 k = 0; k < NN; ++k)
+		{
+			float Dz = F[k] - Z[k];
+			if (Dz < 15.f) continue;   // (the 1% fall alone over a flat shelf is not a hollow)
+			if (Dz > Cap) { ++Capped; Dz = Cap; }
+			G.V[k] = Dz; ++Cells;
+			if (Dz > Deep) { Deep = Dz; DeepAt = G.O + FVector2D((k / N) * 200.f, (k % N) * 200.f); }
+		}
+		// the edge rounded: twice, each cell takes the most of itself and its neighbours' mean, so the fill spreads softly and never shrinks
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+		{
+			const TArray<float> Was = G.V;
+			for (int32 i = 1; i < N - 1; ++i)
+				for (int32 j = 1; j < N - 1; ++j)
+				{
+					const int32 k = i * N + j; if (Kind[k] != 0) continue;
+					float Sum = 0.f; for (int32 a = -1; a <= 1; ++a) for (int32 b = -1; b <= 1; ++b) Sum += Was[(i + a) * N + j + b];
+					G.V[k] = FMath::Max(Was[k], Sum / 9.f);
+				}
+		}
+		G.bReady = true;
+		const uint32 Hh = FCrc::MemCrc32(G.V.GetData(), G.V.Num() * sizeof(float));
+		SM::GPits = MoveTemp(G);
+		UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT pits: %d cells of 2 m filled (%.0f m2), deepest %.1f m at %.0f %.0f (%d capped at %.0f m); hash=%08x; %.0f ms"),
+			Cells, Cells * 4.f, Deep / 100.f, DeepAt.X, DeepAt.Y, Capped, Cap / 100.f, Hh, (FPlatformTime::Seconds() - T1) * 1000.0);
+	}
 }
 
 void JeebOpen::SilverLogStats()

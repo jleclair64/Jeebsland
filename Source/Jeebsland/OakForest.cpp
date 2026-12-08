@@ -8,6 +8,7 @@
 #include "OakHill.h"
 #include "TownLab.h"
 #include "SteeleCreekTown.h"
+#include "OpenWorld.h"
 #include "Canopy.h"
 #include "KnightGameState.h"
 #include "GameFramework/Pawn.h"
@@ -149,7 +150,7 @@ namespace
 	// The four colours, shared with the sample groves (TreeGroves.cpp) and the LOOK tab's TREES sliders: found by name, or made here in a
 	// build without the groves (Shipping), with the groves' defaults
 	const TCHAR* const TintNames[4] = { TEXT("jeeb.Trees.DzGreen"), TEXT("jeeb.Trees.DzRed"), TEXT("jeeb.Trees.DzOrange"), TEXT("jeeb.Trees.DzYellow") };
-	const TCHAR* const TintDefaults[4] = { TEXT("0.2017 0.2723 0.07"), TEXT("0.3418 0.0113 0.0347"), TEXT("0.6982 0.2459 0.0393"), TEXT("0.7 0.45 0.0517") };
+	const TCHAR* const TintDefaults[4] = { TEXT("0.2017 0.2723 0.07"), TEXT("0.30 0.055 0.018"), TEXT("0.6982 0.2459 0.0393"), TEXT("0.7 0.45 0.0517") };
 	const int32 TintLeaf[4] = { -1, 1, 0, 3 };   // the fallen leaves under a town tree of that colour (AutumnDecor: 0 orange, 1 red, 3 gold; green drops none)
 	const TCHAR* const TintTitle[4] = { TEXT("green"), TEXT("red"), TEXT("orange"), TEXT("yellow") };
 	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> GTintMids[4];
@@ -371,6 +372,30 @@ namespace
 	};
 
 	float Noise(const FVector2D& P, float Scale, float Ox, float Oy) { return FMath::PerlinNoise2D(FVector2D(P.X / Scale + Ox, P.Y / Scale + Oy)); }
+
+	// (2026-12-08, agent forest: "make it look AAA and more natural") Read once when the world is built; every machine must use the same
+	// values (the trunks are solid), so they are console variables only for test pictures.
+	TAutoConsoleVariable<int32> CVarNatural(TEXT("jeeb.Forest.Natural"), 1,
+		TEXT("1 (2026-12-08): the woods grow more naturally: stands of older, bigger trees and younger ones (an age field), trees of one size each a little taller or squatter, copses that clump with open gaps between instead of evenly scattered trees, young trees and saplings along the woods' edges, and more fallen logs and stumps in the deep wilds; 0 the woods before. Read when the world is built; online every machine must use the same value."), ECVF_Default);
+	bool Natural() { return CVarNatural.GetValueOnGameThread() != 0; }
+	// a whole number hash of a spot, 0..1 (no stream: the draws of the streams above stay in step)
+	float Hash01(const FVector2D& P, uint32 Salt)
+	{
+		uint32 H = HashCombine(GetTypeHash(FMath::RoundToInt(P.X)), HashCombine(GetTypeHash(FMath::RoundToInt(P.Y)), Salt));
+		H ^= H >> 16; H *= 0x7feb352du; H ^= H >> 15; H *= 0x846ca68bu; H ^= H >> 16;
+		return float(H & 0xFFFFFF) / float(0x1000000);
+	}
+	// a stand's age: older stands (to 1.22x) and younger ones (to 0.8x) about 40-90 m across, from two noises
+	float AgeAt(const FVector2D& P) { return Natural() ? FMath::Lerp(0.8f, 1.22f, JeebWorld::Smooth(-0.45f, 0.45f, Noise(P, 6500.f, 2.7f, -5.3f) + 0.35f * Noise(P, 2300.f, -8.1f, 4.4f))) : 1.f; }
+	// each tree a little taller or squatter than its width says (0.86-1.18)
+	float ZStretch(const FVector2D& P) { return Natural() ? FMath::Lerp(0.86f, 1.18f, Hash01(P, 0xA6E5u)) : 1.f; }
+	// copses: out of the deep woods, trees gather in clumps 15-30 m across with open gaps between (1 everywhere when off)
+	float Clump(const FVector2D& P, float Deep)
+	{
+		if (!Natural()) return 1.f;
+		const float C = JeebWorld::Smooth(-0.25f, 0.3f, Noise(P, 2100.f, 4.9f, 7.7f) + 0.45f * Noise(P, 800.f, -1.3f, 2.2f));
+		return FMath::Lerp(FMath::Lerp(0.3f, 1.7f, C), 1.f, Deep);
+	}
 
 	// Which of the four colours a neighbourhood takes: two slow noises split the land into patches (about 80-150 m), one tree in eight takes
 	// another colour. Owner, 2026-11-16 (the trees were too colourful): green gets about 40% of the land and of the strays, the rest is shared
@@ -634,7 +659,7 @@ struct FOakForestBuild
 				const float Around = 0.25f * (Hs.At(X + 3000.f, Y) + Hs.At(X - 3000.f, Y) + Hs.At(X, Y + 3000.f) + Hs.At(X, Y - 3000.f));
 				const float Hollow = FMath::Clamp((Around - Z) / 200.f, -1.f, 1.f);   // +1 two metres down in a hollow, -1 two metres up on a rise
 				const float RoadSide = OnForestRoadBox(X, Y, 1500.f) ? JeebWorld::Smooth(400.f, 1500.f, JeebTerrain::PathClearance(X, Y)) : 1.f;
-				const float Want = Density * W * FMath::Lerp(0.05f, 1.f, Glade) * (0.78f + 0.2f * Hollow) * FMath::Lerp(0.55f, 1.f, RoadSide);
+				const float Want = Density * W * FMath::Lerp(0.05f, 1.f, Glade) * (0.78f + 0.2f * Hollow) * FMath::Lerp(0.55f, 1.f, RoadSide) * Clump(P, 0.55f);   // (Clump, 2026-12-08: mild copses toward the edges)
 				if (Keep > Want) { if (W > 0.3f) Open.Add(P); continue; }
 				// what grows here: conifer stands on the rises and where their noise says, broadleaves in the hollows
 				const float ConiferField = 0.5f + 0.5f * Noise(P, 7000.f, -4.4f, 1.7f);
@@ -655,10 +680,11 @@ struct FOakForestBuild
 					Scale = bAspen ? FMath::Lerp(0.75f, 1.1f, Sc) : FMath::Lerp(0.72f, 1.12f, Sc);
 					Col = ColourAt(P, R);
 				}
+				Scale *= AgeAt(P);   // (2026-12-08: older and younger stands)
 				const float Crown = Kinds[Kind].Crown * Scale;
 				if (!Space.Clear(P, Crown, 0.55f, 150.f)) { if (W > 0.3f) Open.Add(P); continue; }
 				Space.Add(P, Crown, true);
-				Puts.Add({ uint8(Kind), uint8(Col), FVector(X, Y, Z - 6.f - Slope * 45.f * Scale), Yaw, FVector(Scale), false });   // (on a slope the trunk sinks by its downhill side: the hills, 2026-11-16)
+				Puts.Add({ uint8(Kind), uint8(Col), FVector(X, Y, Z - 6.f - Slope * 45.f * Scale), Yaw, FVector(Scale, Scale, Scale * ZStretch(P)), false });   // (on a slope the trunk sinks by its downhill side: the hills, 2026-11-16)
 				++Count[Kind]; if (Kinds[Kind].bTint) ++ColCount[Col];
 				++ForestTrees;
 			}
@@ -850,7 +876,7 @@ struct FOakForestBuild
 				const float RoadSide = OnForestRoadBox(X, Y, 1500.f) ? JeebWorld::Smooth(400.f, 1500.f, JeebTerrain::PathClearance(X, Y)) : 1.f;
 				const float Stand = bLone ? Wd : Wd * FMath::Lerp(0.05f, 1.f, Glade) * (0.78f + 0.2f * Hollow);
 				const float Moor = JeebRework::Moor(X, Y);   // (2026-11-25, the moor: hardly a tree, and what stands there is a lone pine)
-				const float Want = Density * W * HighKeep * Stand * (1.f - 0.6f * JeebWorld::Smooth(0.58f, 0.72f, Slope)) * FMath::Lerp(0.55f, 1.f, RoadSide) * (1.f - 0.82f * Moor);
+				const float Want = Density * W * HighKeep * Stand * (1.f - 0.6f * JeebWorld::Smooth(0.58f, 0.72f, Slope)) * FMath::Lerp(0.55f, 1.f, RoadSide) * (1.f - 0.82f * Moor) * (bLone ? 1.f : Clump(P, JeebWorld::Smooth(0.6f, 0.95f, Wd)));   // (Clump, 2026-12-08)
 				if (Keep > Want) { if (W > 0.3f && Wd > 0.45f && A < 0.4f) Open.Add(P); continue; }
 				// what grows here
 				const float ConiferField = 0.5f + 0.5f * Noise(P, 7000.f, -4.4f, 1.7f);
@@ -876,12 +902,12 @@ struct FOakForestBuild
 					Scale = bAspen ? FMath::Lerp(0.75f, 1.1f, Sc) : FMath::Lerp(0.72f, 1.12f, Sc);
 					Col = ColourAt(P, R);
 				}
-				Scale *= HighScale;
+				Scale *= HighScale * (bLone ? 1.f : AgeAt(P));   // (AgeAt, 2026-12-08: older and younger stands)
 				if (bLone) Scale = FMath::Min(Scale * 1.3f, 1.5f);   // (a lone tree on open land: a landmark, larger than usual)
 				const float Crown = Kinds[Kind].Crown * Scale;
 				if (!Space.Clear(P, Crown, 0.55f, 150.f)) { if (W > 0.3f && Wd > 0.45f && A < 0.4f) Open.Add(P); continue; }
 				Space.Add(P, Crown, true);
-				Puts.Add({ uint8(Kind), uint8(Col), FVector(X, Y, Z - 6.f - Slope * 45.f * Scale), Yaw, FVector(Scale), false });
+				Puts.Add({ uint8(Kind), uint8(Col), FVector(X, Y, Z - 6.f - Slope * 45.f * Scale), Yaw, FVector(Scale, Scale, Scale * ZStretch(P)), false });
 				++Count[Kind]; ++Trees; Lone += bLone; High += A > 0.4f; Deep += Wd > 0.9f;
 			}
 
@@ -891,15 +917,15 @@ struct FOakForestBuild
 		for (const FVector2D& C : Open)
 		{
 			const float Roll = U.FRand(), Pick = U.FRand(), Sc = U.FRand(), Yaw = U.FRandRange(0.f, 360.f), Ox = U.FRandRange(-250.f, 250.f), Oy = U.FRandRange(-250.f, 250.f);
-			if (Roll > 0.16f * FMath::Min(Density, 1.5f)) continue;
+			if (Roll > (Natural() ? 0.26f : 0.16f) * FMath::Min(Density, 1.5f)) continue;   // (2026-12-08: a little more, mostly logs and stumps)
 			const FVector2D P = C + FVector2D(Ox, Oy);
 			float Slope;
 			const float Z = Hs.At(P.X, P.Y, &Slope);
 			if (Slope > 0.7f || Edge(P.X, P.Y) <= 0.f) continue;
 			if (OnForestRoadBox(P.X, P.Y, 600.f) && JeebTerrain::PathClearance(P.X, P.Y) < 160.f) continue;
 			int32 Kind; float Scale;
-			if (Pick < 0.15f) { if (Slope > 0.2f) continue; Kind = K_Log; Scale = FMath::Lerp(0.9f, 1.5f, Sc); }
-			else if (Pick < 0.3f) { const int32 St[4] = { K_Stump, K_StumpRooty, K_StumpMush, K_StumpGrass }; Kind = St[int32(Sc * 3.99f)]; Scale = FMath::Lerp(0.8f, 1.15f, Sc); }
+			if (Pick < (Natural() ? 0.2f : 0.15f)) { if (Slope > 0.2f) continue; Kind = K_Log; Scale = FMath::Lerp(0.9f, 1.5f, Sc); }
+			else if (Pick < (Natural() ? 0.4f : 0.3f)) { const int32 St[4] = { K_Stump, K_StumpRooty, K_StumpMush, K_StumpGrass }; Kind = St[int32(Sc * 3.99f)]; Scale = FMath::Lerp(0.8f, 1.15f, Sc); }
 			else if (Pick < 0.75f) { Kind = K_Sapling; Scale = FMath::Lerp(1.6f, 3.2f, Sc); }
 			else { Kind = K_Full1 + int32(Sc * 2.99f); Scale = FMath::Lerp(0.18f, 0.3f, Sc); }
 			const float Foot = Kinds[Kind].Crown * Scale;
@@ -1111,6 +1137,74 @@ struct FOakForestBuild
 			Trees, Fat, Thin, Trees - Fat - Thin, Deep, Lone, High, Under, Rocks, (FPlatformTime::Seconds() - T0) * 1000.0, *List);
 	}
 
+	// ---------------------------------------------------------------- the woods' edges (2026-12-08, agent forest)
+	// A real wood does not stop at a clean line of grown trees: young trees and saplings creep out into the open in front of it. For
+	// every grown tree with open ground on two to five of eight sides (no trunk within 4.5 m of a point 8 m out), about half get one or
+	// two young trees on an open side, 3-7 m out: young spruces where conifers grow, young cork oaks and aspens by broadleaves, spruce
+	// saplings by either. Its own stream, after everything else, so nothing placed above moves; the same on every machine (the young
+	// trees' trunks are solid).
+	void EdgeBand()
+	{
+		if (!Natural()) return;
+		using namespace JeebOakHill;
+		if (!Enabled()) return;
+		const double T0 = FPlatformTime::Seconds();
+		FRandomStream E(9999);
+		const int32 NItems = Space.Items.Num();
+		int32 Edges = 0, Added = 0;
+		auto TreeNear = [this](const FVector2D& Q, float R)
+		{
+			const FIntPoint K = FSpace::Key(Q);
+			for (int32 dx = -1; dx <= 1; ++dx)
+				for (int32 dy = -1; dy <= 1; ++dy)
+					if (const TArray<int32>* L = Space.Cells.Find(FIntPoint(K.X + dx, K.Y + dy)))
+						for (int32 i : *L) if (Space.Items[i].bTree && FVector2D::DistSquared(Space.Items[i].P, Q) < R * R) return true;
+			return false;
+		};
+		static const FVector2D Dirs[8] = { {1.f, 0.f}, {0.707f, 0.707f}, {0.f, 1.f}, {-0.707f, 0.707f}, {-1.f, 0.f}, {-0.707f, -0.707f}, {0.f, -1.f}, {0.707f, -0.707f} };
+		for (int32 t = 0; t < NItems; ++t)
+		{
+			const FSpace::FItem It = Space.Items[t];   // (a copy: Space grows below)
+			const float Go = E.FRand(), Two = E.FRand(), Pick = E.FRand(), Sc = E.FRand(), Yaw = E.FRandRange(0.f, 360.f), Out1 = E.FRandRange(300.f, 700.f), Out2 = E.FRandRange(300.f, 700.f), Side = E.FRand();
+			if (!It.bTree || It.R < 150.f || Go > 0.55f) continue;   // (grown trees only)
+			if (InBox(It.P.X, It.P.Y, 2500.f) || JeebSteele::InBox(It.P.X, It.P.Y, 0.f)) continue;
+			int32 OpenN = 0, OpenDir[8];
+			for (int32 d = 0; d < 8; ++d) if (!TreeNear(It.P + Dirs[d] * 800.f, 450.f)) OpenDir[OpenN++] = d;
+			if (OpenN < 2 || OpenN > 5) continue;
+			++Edges;
+			for (int32 n = 0; n < (Two < 0.35f ? 2 : 1); ++n)
+			{
+				const int32 d = OpenDir[FMath::Min(int32((n == 0 ? Side : 1.f - Side) * OpenN), OpenN - 1)];
+				const FVector2D Dd = Dirs[d], Perp(-Dd.Y, Dd.X);
+				const FVector2D P = It.P + Dd * (n == 0 ? Out1 : Out2) + Perp * ((n == 0 ? Sc : 1.f - Sc) - 0.5f) * 400.f;
+				// where: dry, off roads, banks, buildings, towns, caves, circles, snow and steep ground
+				if (JeebWorld::InWater(P.X, P.Y) || JeebWorld::NearRiver(P.X, P.Y, 1000.f) || JeebTerrain::PathClearance(P.X, P.Y) < 450.f) continue;
+				if (InBox(P.X, P.Y, 2500.f) || JeebSteele::InBox(P.X, P.Y, 0.f) || JeebCaves::Covered(P.X, P.Y) || JeebStones::KeepOut(P.X, P.Y, 2500.f)) continue;
+				if (FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y)) < JeebTerrain::GroundHalf + 1200.f || JeebRoad::OnBuilding(P.X, P.Y, 4.f)) continue;
+				bool bSite = false;
+				for (const JeebOpen::FSite& S : JeebOpen::Sites()) if (FVector2D::DistSquared(P, S.Pos) < FMath::Square(S.Radius)) { bSite = true; break; }
+				if (bSite || JeebOpen::SnowOnGround(P.X, P.Y) > 0.2f) continue;
+				const float Z = JeebTerrain::DrawnHeight(P.X, P.Y);
+				const float Slope = FVector2D(JeebTerrain::DrawnHeight(P.X + 100.f, P.Y) - Z, JeebTerrain::DrawnHeight(P.X, P.Y + 100.f) - Z).Size() / 100.f;
+				if (Slope > 0.6f) continue;
+				// what: conifers where the conifer field says, or by a narrow-crowned parent (a spruce or an aspen)
+				const bool bConifer = 0.5f + 0.5f * Noise(P, 7000.f, -4.4f, 1.7f) > 0.55f || It.R < 260.f;
+				const float Pk = FMath::Frac(Pick * (n + 1) * 3.17f), Sk = FMath::Frac(Sc * 1.7f + n * 0.37f);
+				int32 Kind; float Scale; int32 Col = 0;
+				if (Pk < 0.3f) { Kind = K_Sapling; Scale = FMath::Lerp(2.4f, 4.2f, Sk); }
+				else if (bConifer) { Kind = K_Full1 + int32(Pk * 9.f) % 3; Scale = FMath::Lerp(0.22f, 0.48f, Sk); }
+				else { Kind = Pk < 0.6f ? K_Aspen : K_Oak; Scale = FMath::Lerp(0.26f, 0.45f, Sk); Col = FMath::Min(int32(Hash01(P, 0xC01u) * 4.f), 3); }
+				const float Crown = Kinds[Kind].Crown * Scale;
+				const bool bSolid = Kinds[Kind].Solid != ESolid::None && Kinds[Kind].TrunkR * Scale >= 6.f;
+				if (!Space.Clear(P, Crown, 0.4f, bSolid ? 80.f : 10.f)) continue;
+				Space.Add(P, Crown, false);   // (not a grown tree: never an edge tree itself)
+				Puts.Add({ uint8(Kind), uint8(Col), FVector(P.X, P.Y, Z - 4.f - Slope * 30.f * Scale), FMath::Fmod(Yaw + n * 137.f, 360.f), FVector(Scale, Scale, Scale * ZStretch(P)), false });
+				++Added;
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBFOREST edges: %d young trees and saplings in front of %d edge trees, in %.0f ms"), Added, Edges, (FPlatformTime::Seconds() - T0) * 1000.0);
+	}
+
 	// ---------------------------------------------------------------- make it
 	void Make()
 	{
@@ -1315,7 +1409,7 @@ struct FOakForestBuild
 		{
 			if (!IsTree(P.Kind)) continue;
 			const float Crown = Kinds[P.Kind].Crown * P.Scale.X;
-			JeebCanopy::Add(FVector2D(P.At), FMath::Clamp(Crown * (IsSpruce(P.Kind) ? 0.7f : 0.9f), 160.f, 1100.f), (P.bTown && Kinds[P.Kind].bTint) ? TintLeaf[P.Col] : -1);
+			JeebCanopy::Add(FVector2D(P.At), FMath::Clamp(Crown * (IsSpruce(P.Kind) ? 0.7f : 0.9f), 160.f, 1100.f), (P.bTown && Kinds[P.Kind].bTint) ? TintLeaf[P.Col] : -1, IsSpruce(P.Kind));
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBFOREST made in %.0f ms: %d drawn sets (%d instances, %d coloured leaf slots), solids %d trunks, %d logs, %d stumps and rocks, %d boulders; hash=%08x%s"),
 			(FPlatformTime::Seconds() - T0) * 1000.0, Sets, Instances, Swapped, TrunkX.Num(), LogX.Num(), CylX.Num(), OwnSolid[K_Boulder].Num(), Hash, bServer ? TEXT(" (server: solids only)") : TEXT(""));
@@ -1412,6 +1506,7 @@ void AOakForest::BeginPlay()
 	B.Forest();
 	B.Steele();   // (Steele Creek's forest, planned by SteeleCreekTown.cpp)
 	B.Wilds();    // (the rest of the map, 2026-11-21: woods, copses and lone trees by JeebOpen::Woods, thinning to spruces and a treeline up the northern range)
+	B.EdgeBand();   // (2026-12-08: young trees and saplings in front of the woods' edges)
 	B.Make();
 	UE_LOG(LogTemp, Log, TEXT("JEEBFOREST built in %.0f ms"), (FPlatformTime::Seconds() - T0) * 1000.0);
 }
