@@ -61,6 +61,7 @@ namespace JeebOpen
 	// two ledges on the side away from the road (the 2 m walled ground, as the sea cliffs), and a road of four legs and three hairpins from
 	// the Oak Hill road's foot up to the high street. The grid (Offset) does not see it, so every older shape and hash stays.
 	FVector2D SilverMid();
+	float SilverWayIn();                            // radians: the bearing (from the middle) the road comes in on (2026-12-08)
 	constexpr float SilverTop = 23000.f;   // cm: the summit's level (the village; 125 m until round 2, 175 m until round 4, 2026-11-28)
 	constexpr float SilverReach = 46500.f; // cm from the middle: nothing changes further out
 	float SilverMount(float X, float Y, float H);   // the ground H with the mountain
