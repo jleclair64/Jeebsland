@@ -43,6 +43,11 @@ WORLD["Gallows"] = dict(file="Originals/Gallows_Original.glb", axes=("X", "Y", "
                         # "Gallows Platform" by szpeylin (Meshy community, CC0): a timber gallows with a deck, stairs and four plain nooses. 6.4k triangles, kept as they are.
                         # gap: a column's points are split into separate hulls where they skip more than 'gap' cm of height (so the nooses hang free of the deck).
                         hulls=(40.0, 20.0), gap=45.0)
+WORLD["ArcaneFountain"] = dict(file="Originals/ArcaneFountain_Original.glb", axes=("X", "Y", "Z"), height=424.0, reduce=12000, recalc=False,
+                        # Silver Point's plaza centrepiece (2026-12-07, agent knockdown): made in Meshy for the village (picture nano-banana-2-1, 4 credits;
+                        # image-to-3d meshy-6-lite at 12k triangles, 15 credits; concept Art/WorldProps/Concepts/ArcaneFountain_concept.png): a rune-ringed
+                        # basin on two round steps, a carved column and silver arms holding a pale crystal; 5.2 m across. Kept at 12k, re-UVed and baked.
+                        hulls=(60.0, 20.0))
 names = a[2:] or list(WORLD)
 IDX = {"X": 0, "Y": 1, "Z": 2}
 

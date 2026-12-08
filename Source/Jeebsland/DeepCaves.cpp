@@ -60,6 +60,17 @@ namespace
 
 	bool GPrepared = false, GOk = false;
 	TArray<FMouth> GMouths;
+	// (2026-12-08 polish) does the sun reach this part of the caves? Only near a mouth, the same 30 m as the rock's shadow test; deeper in,
+	// rock and things take only the torches and glows (lighting channel 1), as nothing deep in casts a shadow. -CaveSunAll gives everything
+	// the sun again, for a compare. (Made for the Mushroom cavern's yellow roof "specks", which go only with ShowFlag.DirectionalLights off,
+	// but they stayed: not this. Docs/Polish/Interiors.md has what was ruled out.)
+	bool SunReaches(const FBox& B)
+	{
+		static const bool bAll = FParse::Param(FCommandLine::Get(), TEXT("CaveSunAll"));
+		if (bAll) return true;
+		for (const FMouth& M : GMouths) if (B.Intersect(M.Box.ExpandBy(3000.f))) return true;
+		return false;
+	}
 	TArray<FRoom> GRooms;
 	TArray<FTunnel> GTun;
 	TArray<FNode> GNodes;
@@ -1572,12 +1583,14 @@ void ADeepCaves::BuildRock(bool bServer)
 		PM->CreateMeshSection_LinearColor(0, V, T, N, U0, U1, U2, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), true);
 		PM->SetCollisionProfileName(TEXT("BlockAll"));
 		PM->ComponentTags.Add(FName(TEXT("JeebCave")));
-		PM->SetLightingChannels(true, true, false);   // (channel 1: the torches and glows light only the rock, the things in it and people)
+		// (lighting channels below: channel 1, the torches and glows, light only the rock, the things in it and people)
 		// (the sun gets in only at the mouths: the ground over the rest shadows it, so the rock deeper in casts none, which saves the sun's
 		// shadow maps drawing 800 thousand hidden triangles)
 		bool bNearMouth = false;
 		for (const FMouth& M : GMouths) bNearMouth |= PM->Bounds.GetBox().Intersect(M.Box.ExpandBy(3000.f));
 		PM->SetCastShadow(bNearMouth);
+		// (2026-12-07 polish: rock away from the mouths casts no shadow, so it no longer takes the sun either (channel 0 off); see SunReaches)
+		PM->SetLightingChannels(SunReaches(PM->Bounds.GetBox()), true, false);
 		PM->bCastShadowAsTwoSided = true;
 		if (!bServer)
 		{
@@ -1610,9 +1623,10 @@ void ADeepCaves::BuildThings(bool bServer)
 	UMaterialInterface* GlowBase = bServer ? nullptr : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_CaveCrystal.M_CaveCrystal"));
 	TMap<FString, UInstancedStaticMeshComponent*> ByKey;
 	int32 Missing = 0;
-	auto SetFor = [&](const FString& MeshPath, const FString& Mat, const FLinearColor& Col, float Glow, bool bCollide) -> UInstancedStaticMeshComponent*
+	auto SunAt = [](const FVector& P) { return SunReaches(FBox(P - FVector(300.f), P + FVector(300.f))); };   // (see SunReaches)
+	auto SetFor = [&](const FString& MeshPath, const FString& Mat, const FLinearColor& Col, float Glow, bool bCollide, bool bSun) -> UInstancedStaticMeshComponent*
 	{
-		const FString K = FString::Printf(TEXT("%s|%s|%s|%.2f|%d"), *MeshPath, *Mat, *Col.ToString(), Glow, bCollide ? 1 : 0);
+		const FString K = FString::Printf(TEXT("%s|%s|%s|%.2f|%d|%d"), *MeshPath, *Mat, *Col.ToString(), Glow, bCollide ? 1 : 0, bSun ? 1 : 0);
 		if (UInstancedStaticMeshComponent** F = ByKey.Find(K)) return *F;
 		UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *MeshPath);
 		if (!M) { ++Missing; UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP missing mesh %s"), *MeshPath); ByKey.Add(K, nullptr); return nullptr; }
@@ -1623,7 +1637,7 @@ void ADeepCaves::BuildThings(bool bServer)
 		I->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 		if (bCollide) I->SetCollisionProfileName(TEXT("BlockAll"));
 		I->SetCastShadow(false);
-		I->SetLightingChannels(true, true, false);
+		I->SetLightingChannels(bSun, true, false);
 		I->SetCachedMaxDrawDistance(7000.f); I->LDMaxDrawDistance = 7000.f;
 		if (!bServer)
 		{
@@ -1653,7 +1667,7 @@ void ADeepCaves::BuildThings(bool bServer)
 			for (int32 k = 0; k < NR; ++k) T.Append({ 0, 1 + (k + 1) % NR, 1 + k });
 			Wm->CreateMeshSection(0, V, T, N, U, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
 			Wm->SetCastShadow(false);
-			Wm->SetLightingChannels(true, true, false);
+			Wm->SetLightingChannels(SunAt(P.Xf.GetLocation()), true, false);
 			if (UMaterialInterface* Wmat = JeebWaterLook::Material()) Wm->SetMaterial(0, Wmat);
 			continue;
 		}
@@ -1670,7 +1684,7 @@ void ADeepCaves::BuildThings(bool bServer)
 			C->SetCollisionEnabled(P.bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 			if (P.bCollide) C->SetCollisionProfileName(TEXT("BlockAll"));
 			C->SetCastShadow(false);
-			C->SetLightingChannels(true, true, false);
+			C->SetLightingChannels(SunAt(P.Xf.GetLocation()), true, false);
 			C->SetCachedMaxDrawDistance(7000.f); C->LDMaxDrawDistance = 7000.f;
 			if (!bServer)
 			{
@@ -1681,24 +1695,29 @@ void ADeepCaves::BuildThings(bool bServer)
 			C->RegisterComponent();
 			continue;
 		}
-		if (UInstancedStaticMeshComponent* I = SetFor(P.Mesh, P.Mat, P.Col, P.Glow, P.bCollide)) I->AddInstance(P.Xf, true);
+		if (UInstancedStaticMeshComponent* I = SetFor(P.Mesh, P.Mat, P.Col, P.Glow, P.bCollide, SunAt(P.Xf.GetLocation()))) I->AddInstance(P.Xf, true);
 	}
 	// the wall torches and their flames (no collision, high on the wall)
 	if (!bServer)
 	{
-		UInstancedStaticMeshComponent* Tm = SetFor(TEXT("/Game/TownDecor/SM_TorchWall.SM_TorchWall"), TEXT(""), FLinearColor::White, 0.f, false);
-		UInstancedStaticMeshComponent* Fm = SetFor(TEXT("/Game/TownDecor/SM_TorchWallFlame.SM_TorchWallFlame"), TEXT(""), FLinearColor::White, 0.f, false);
-		for (const FTransform& Xf : GTorches) { if (Tm) Tm->AddInstance(Xf, true); if (Fm) Fm->AddInstance(Xf, true); }
-		if (Fm) { Fm->SetCachedMaxDrawDistance(9000.f); Fm->LDMaxDrawDistance = 9000.f; }
+		for (const FTransform& Xf : GTorches)
+		{
+			const bool bSun = SunAt(Xf.GetLocation());
+			UInstancedStaticMeshComponent* Tm = SetFor(TEXT("/Game/TownDecor/SM_TorchWall.SM_TorchWall"), TEXT(""), FLinearColor::White, 0.f, false, bSun);
+			UInstancedStaticMeshComponent* Fm = SetFor(TEXT("/Game/TownDecor/SM_TorchWallFlame.SM_TorchWallFlame"), TEXT(""), FLinearColor::White, 0.f, false, bSun);
+			if (Tm) Tm->AddInstance(Xf, true);
+			if (Fm) { Fm->AddInstance(Xf, true); Fm->SetCachedMaxDrawDistance(9000.f); Fm->LDMaxDrawDistance = 9000.f; }
+		}
 		// the crystals: six-sided prisms with a pointed tip (as the old caves')
 		TMap<FString, int32> ByCol;
-		TArray<TArray<FVector>> Vs, Ns; TArray<TArray<int32>> Ts; TArray<FLinearColor> Cols;
+		TArray<TArray<FVector>> Vs, Ns; TArray<TArray<int32>> Ts; TArray<FLinearColor> Cols; TArray<bool> Suns;
 		FRandomStream R(919);
 		for (const FCrystal& Cr : GCrystals)
 		{
-			const FString K = Cr.Col.ToString();
+			const bool bSun = SunAt(Cr.At);
+			const FString K = Cr.Col.ToString() + (bSun ? TEXT("|sun") : TEXT(""));
 			int32* Gi = ByCol.Find(K);
-			if (!Gi) { Gi = &ByCol.Add(K, Vs.Num()); Vs.AddDefaulted(); Ns.AddDefaulted(); Ts.AddDefaulted(); Cols.Add(Cr.Col); }
+			if (!Gi) { Gi = &ByCol.Add(K, Vs.Num()); Vs.AddDefaulted(); Ns.AddDefaulted(); Ts.AddDefaulted(); Cols.Add(Cr.Col); Suns.Add(bSun); }
 			TArray<FVector>& V = Vs[*Gi]; TArray<FVector>& N = Ns[*Gi]; TArray<int32>& T = Ts[*Gi];
 			const FVector Up = Cr.Up, Ax = FVector::CrossProduct(Up, FMath::Abs(Up.Z) < 0.9f ? FVector::UpVector : FVector::ForwardVector).GetSafeNormal(), Ay = FVector::CrossProduct(Up, Ax);
 			const float Rad = 14.f * Cr.Size * R.FRandRange(0.8f, 1.2f), Ln = 70.f * Cr.Size * R.FRandRange(0.8f, 1.3f), Tip = Ln * R.FRandRange(0.28f, 0.4f);
@@ -1726,7 +1745,7 @@ void ADeepCaves::BuildThings(bool bServer)
 			G->CreateMeshSection_LinearColor(0, Vs[g], Ts[g], Ns[g], TArray<FVector2D>(), Cc, TArray<FProcMeshTangent>(), false);
 			G->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			G->SetCastShadow(false);
-			G->SetLightingChannels(true, true, false);
+			G->SetLightingChannels(Suns[g], true, false);
 			if (GlowBase) { UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GlowBase, this); M->SetVectorParameterValue(TEXT("Tint"), JeebCaves::CrystalTint(Cols[g])); M->SetVectorParameterValue(TEXT("Color"), JeebCaves::CrystalTint(Cols[g])); M->SetScalarParameterValue(TEXT("Glow"), 2.5f); G->SetMaterial(0, M); }
 		}
 		// the pool of lights

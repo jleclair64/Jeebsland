@@ -190,3 +190,28 @@ FallenTree,-50.00,-16.00,35,7124,1,-1,steele: troll camp filler,Steele
 FallenTree,46.00,26.00,-65,7125,1,-1,steele: troll camp filler,Steele
 StumpCorner,-44.00,55.00,110,7126,1,-1,steele: troll camp filler,Steele
 StumpCorner,-8.00,-56.00,-10,7127,1,-1,steele: troll camp filler,Steele
+# Silver Point's plaza (2026-12-07, agent knockdown): Site "Silver" rows are metres in the village plan (SilverPoint.h): N out along the road in, E to its right,
+# from the plaza's middle; Yaw from the road's heading. The arcane fountain (/Game/WorldProps/SM_ArcaneFountain) in the middle, candle cages at its step,
+# four benches facing it, four lamp posts, two market stalls by the high street, a cauldron, banners at the town hall and two planters.
+ArcaneFountain,0.00,0.00,0,8000,0,-1,silver plaza: the arcane fountain in the middle,Silver
+CandleCageTall,2.30,2.30,135,8001,0,-1,silver plaza: candle cage at the fountain step,Silver
+CandleCageTall,2.30,-2.30,-135,8002,0,-1,silver plaza: candle cage at the fountain step,Silver
+CandleCageTall,-2.30,-2.30,-45,8003,0,-1,silver plaza: candle cage at the fountain step,Silver
+CandleCageTall,-2.30,2.30,45,8004,0,-1,silver plaza: candle cage at the fountain step,Silver
+BenchStone,1.23,4.59,105,8005,0,-1,silver plaza: stone bench facing the fountain,Silver
+BenchStone,4.59,-1.23,-165,8006,0,-1,silver plaza: stone bench facing the fountain,Silver
+BenchStone,-1.23,-4.59,-75,8007,0,-1,silver plaza: stone bench facing the fountain,Silver
+BenchStone,-4.59,1.23,15,8008,0,-1,silver plaza: stone bench facing the fountain,Silver
+LampPostPillar,5.72,3.30,-30,8009,0,-1,silver plaza: lamp post on the ring,Silver
+LampPostPillar,3.30,-5.72,60,8010,0,-1,silver plaza: lamp post on the ring,Silver
+LampPostPillar,-5.72,-3.30,150,8011,0,-1,silver plaza: lamp post on the ring,Silver
+LampPostPillar,-3.30,5.72,-120,8012,0,-1,silver plaza: lamp post on the ring,Silver
+StallGreen,-3.86,8.68,66,8013,0,-1,silver plaza: market stall by the high street (wand shop side),Silver
+StallRedTent,3.86,8.68,114,8014,0,-1,silver plaza: market stall by the high street (potion shop side),Silver
+Cauldron,9.13,-2.97,-162,8015,0,-1,silver plaza: cauldron between the tavern and the bank,Silver
+PotSmall,10.37,-1.64,-171,8016,0,-1,silver plaza: pot by the cauldron,Silver
+ClayJug,9.27,-4.72,-153,8017,0,-1,silver plaza: jug by the cauldron,Silver
+BannerPoleStone,3.60,-11.00,-90,8018,0,-1,silver plaza: banner pole left of the town hall door,Silver
+BannerPoleStone,-3.60,-11.00,-90,8019,0,-1,silver plaza: banner pole right of the town hall door,Silver
+PlanterGilded,-5.00,-8.66,-60,8020,0,-1,silver plaza: planter between the town hall and the smith,Silver
+PlanterGilded,-8.65,5.41,32,8021,0,-1,silver plaza: planter between the crystal and wand shops,Silver

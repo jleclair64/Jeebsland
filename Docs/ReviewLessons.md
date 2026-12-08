@@ -582,3 +582,8 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON: on a storm day the camera above `[Weather] AltFromM` (190 m of world height) anywhere is in the storm's fog: aerial test pictures need `-ShotCmds=jeeb.Weather.Force~0`, or the "white-out" is the weather, not the haze.
 - LESSON: `FParse::Value(..., FString&)` stops at the first comma; pass `bShouldStopOnSeparator=false` for "X,Y,R" switches.
 - LESSON: an A/B frame test with "on" eyes first and "off" eyes after, on a shared machine, measured the ferns at +5 ms; the same views in the other order, and one view switched on/off/on, showed no difference beyond the noise (about +0.05 ms on the quiet run). Interleave or repeat on/off in one run (on, off, on) before believing a cost, and prefer a solo window.
+## Polish lead (2026-12-07, agent knockdown)
+- A speck in a picture that two rounds of guessing did not explain: trace the pixel (`-ShotEyesSet=<eye>:pick=<x>,<y>`, on an eye that repeats the one before), then turn the show flags off one per eye (`exec=ShowFlag.DirectionalLights~0`, then back on) in one run: that names the light kind. The Mushroom cavern's specks are the rock's own roof, lit by a directional light.
+- When a fix does not change a picture, prove the fix took before stacking another on the same guess: two lighting-channel rounds on the cave changed nothing (still open; Docs/Polish/Interiors.md).
+- A hand-placed fill row in a town whose road line runs to the middle of the plaza is skipped as "road" even where no road is drawn: read the JEEBFILL OAKROW skip lines after every new set.
+- Removing corner posts can open the wall seam they hid: look into the corner from close up after taking a post away.

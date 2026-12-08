@@ -30,6 +30,9 @@ void JeebGuardTestTick(UWorld* W, float Dt, bool bServer);
 
 static TAutoConsoleVariable<int32> CVarGuards(TEXT("jeeb.Guards"), 1, TEXT("Steele Creek's troll guards (TrollGuards.h): 1 on, 0 left out. Server, read when the world is built."), ECVF_Default);
 
+// (2026-12-08 polish: the chase legs' clip speed made live (was the constant RunClipSpeed below) and measured in a real goblin chase at 560 cm/s
+// (-PeopleLog, JEEBNPCSLIP Guard_run): 280 slid 86%, 536 47%, 850 67%, so 536 from the clip's toe is right; the rest of the slide is the clip's own)
+static TAutoConsoleVariable<float> CVarGuardRunClip(TEXT("jeeb.Guard.RunClipSpeed"), 536.1f, TEXT("Troll guards' chase: the cm/s their run clip covers at rate 1 (looks only; the legs play at speed / this)."), ECVF_Default);
 namespace
 {
 	// (the guards' numbers; cm, s)
@@ -464,7 +467,7 @@ void ATrollGuard::TickLook(float Dt)
 		static const bool bOldCmd = FParse::Param(FCommandLine::Get(), TEXT("GuardOldGait"));   // (or -GuardOldGait)
 		const bool bOld = bOldCmd || OldGait->GetInt() != 0;
 		bRunLegs = !bOld && RunClip() && Speed > (bRunLegs ? 190.f : 230.f);
-		const float Rate = bRunLegs ? Speed / (RunClipSpeed * BodyScale) : Speed / FMath::Max(M ? M->WalkSpeed * BodyScale * (bOld ? 3.f : 1.f) : 42.f, 1.f);
+		const float Rate = bRunLegs ? Speed / (FMath::Max(CVarGuardRunClip.GetValueOnGameThread(), 50.f) * BodyScale) : Speed / FMath::Max(M ? M->WalkSpeed * BodyScale * (bOld ? 3.f : 1.f) : 42.f, 1.f);
 		const int32 St = Speed > 20.f ? (bRunLegs ? 4 : 1) : 0;   // (the blow stands on his idle, not the talk clip)
 		A->Drive(St, FMath::Clamp(Rate, 0.4f, 3.f), 0.f);
 		A->DriveBlow(Blow);

@@ -13,3 +13,7 @@ Chosen by the owner, 2026-11-16.
 | Gallows (`SM_Gallows`, Oak Hill, southeast of the graveyard) | "Gallows Platform", https://www.meshy.ai/posts/01a16919-7772-7571-aff5-43af7f8b76ab | szpeylin | CC0 | 6,407 |
 
 Chosen 2026-11-26 from the `/tags/gallows` page (owner: "Let's add gallows"). Downloaded as GLB, kept at 6,407 triangles (4.0 m high, 5.56 x 4.31 m, 84 collision hulls split by height so the nooses hang free), built with `Tools\BuildWorldProps.ps1 Gallows`. Four plain nooses, no figure. Placed by one row in `Content/Data/FillOakHill.csv` (E 68 N -15, yaw 0 turns the stairs to face the town) and a `Gallows` row in `FillKinds.csv`. 0 credits spent.
+
+| Arcane fountain (`SM_ArcaneFountain`, Silver Point plaza centrepiece) | Generated with our paid Meshy API (no credit needed): a picture (nano-banana-2-1, 4 credits, concept in `Art/WorldProps/Concepts/ArcaneFountain_concept.png`), then image-to-3D (meshy-6-lite, 15 credits) | ours | paid plan | 12,000 |
+
+Made 2026-12-07 for the Silver Point plaza (the polish brief allowed at most 20 credits; 19 spent): a round two-step stone plinth, a rune-cut basin of turquoise water and a column whose silver arms hold a pale crystal. Kept at 12,000 triangles, scaled to 4.24 m high (5.18 m across), 68 collision hulls, built with `worldprop_clean.py ArcaneFountain` and `worldprop_import.py`. Placed by the Silver rows in `Content/Data/FillOakHill.csv` (centre of the plaza) with a pale blue light at the crystal (`[Lamps] FountainLumens`).

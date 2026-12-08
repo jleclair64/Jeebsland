@@ -23,8 +23,32 @@
 - Grumlok by arithmetic: walk 250 / (41.5 x 2) = 3.0x (cap 3.6), enraged 3.76x capped 3.6 (4%), charge 1250 / (631.6 x 2) = 0.99x.
 
 ## Left (ranked)
-1. Guard chase on the new run clip not measured in game (needs `Tools/guard_net.sh` with `-PeopleLog`, three slots); no picture of it.
+1. (Measured 2026-12-08, below: 47% at full chase, the clip speed is right.) Guard chase on the new run clip not measured in game.
 2. Goblin dash still 37% at the 4.5x cap; the walk-clip "run" between spots only had 4-6 samples. A longer-stride goblin sprint clip would fix it properly.
 3. TrollRunt at 330 cm/s read 80% in the lineup but the lineup turned it around too often (body speed logged 0): not trusted, re-measure on a longer lap.
 4. Not surveyed this pass: horse (gallop already rate-matched by an earlier agent), deer, eagle, knight turns/stops/jumps/swings/bow frame sheets.
-5. Goblin smear film: the 120 fps film's camera missed the dasher; knight run frames are crisp.
+5. (Done 2026-12-08, below: crisp.) Goblin smear film: the 120 fps film's camera missed the dasher; knight run frames are crisp.
+
+## 2026-12-07/08 polish lead round (agent knockdown)
+- **Tool:** `-ShotFootGround` (test builds) logs the knight's lowest foot against the real ground every 0.5 s while he runs (JEEBFOOTGROUND:
+  speed, slope, stride, lowest foot, how high the lower foot gets). `-SilverRoadWalk -ShotFootGround` runs him up Silver Point's road;
+  `-ExecCmds="jeeb.Knight.RunStride 1"` works from the start now (the knob moved to file scope in KnightAnimator.cpp).
+- **Knight's longer run stride (1.7) on slopes**, the mountain road, about 700 samples each (lowest foot against the ground, cm):
+
+  | Grade | stride 1.7: mean, worst, samples under -2 cm | stride 1.0 |
+  |---|---|---|
+  | flat | 4.7, -11.1, 1 of 163 | 4.2, -7.4, 3 of 192 |
+  | up 4-12% | 2.7, -6.9, 4 of 418 | 3.1, -5.3, 3 of 512 |
+  | up over 12% | 3.7, -10.7, 9 of 53 | 5.9, -8.6, 6 of 50 |
+  | down 4-12% | 8.3, -7.6, 1 of 9 | 6.0, -8.1, 3 of 13 |
+
+  The feet stay on or just above the ground on every grade at both strides; on the steepest bits (over 12%) the long stride sinks a toe
+  slightly more often (17% of samples against 12%, worst about 11 cm for a frame). Kept at 1.7. The real cure for the odd sunk toe on steep
+  ground is foot IK, which the knight has none of.
+- **Troll guards' new run clip in a real chase** (goblin lab inside Steele Creek, guards chasing goblins at 560 cm/s, `-PeopleLog`): the
+  chase legs' clip speed is now a live knob, `jeeb.Guard.RunClipSpeed`. Measured slide at full speed: 280 -> 86%, **536 (the clip's toe,
+  kept) -> 47%**, 850 -> 67%. So the clip speed was right; the rest is in the clip itself (a Meshy action on his rig: the toe is not
+  quite still while planted). The patrol walk reads 15-35% (the troll floor). Next step if it shows: a run clip with a truly planted foot.
+- **Goblin dash checked for smearing on HIGH:** a 600-frame film at 120 fps with the camera tracking alongside: crisp, no ghost copies.
+  Its slide stays 37-40% at the 4.5x sprint cap (as above; a longer-stride sprint clip would fix it).
+- **Hearth flames** (InteriorFlames FIRE rows): a 240-frame film at 120 fps on HIGH, camera moving: no ghosting (the flames update with motion).

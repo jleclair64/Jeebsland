@@ -17,6 +17,12 @@
 #include "UObject/UObjectIterator.h"
 #include "HAL/IConsoleManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GrassField.h"
@@ -876,6 +882,135 @@ void AKnightGameState::ApplyStore(UWorld* World)
 	for (int32 i = 0; i < W.Num(); ++i) W[i].Stock = GS->StoreLeft[i];
 }
 
+// (test pictures, 2026-12-07, agent knockdown: find what draws an unexplained speck or shape by hiding one kind of thing at a time, instead of
+// guessing and retuning) -ShotEyesSet entries:
+//   hide=<word|word..>  hides every drawn primitive whose owner class, component class or name, mesh name or first material (and its base
+//                       material) contains one of the words (case ignored); logs how many and which kinds. hide=- shows them all again.
+//   census=<cm>         logs every drawn primitive within that many cm of the knight (who stands under the eye): its owner, class, mesh,
+//                       material, bounds and instance count (JEEBEYECENSUS lines).
+//   exec=<command>      runs a console command, '~' for each space (exec=ShowFlag.Translucency~0).
+static FString JeebEyeDesc(UPrimitiveComponent* C)
+{
+	const AActor* O = C->GetOwner();
+	FString S = FString::Printf(TEXT("%s %s %s"), O ? *O->GetClass()->GetName() : TEXT("-"), *C->GetClass()->GetName(), *C->GetName());
+	if (const UStaticMeshComponent* M = Cast<UStaticMeshComponent>(C)) if (M->GetStaticMesh()) S += TEXT(" ") + M->GetStaticMesh()->GetName();
+	if (C->GetNumMaterials() > 0) if (UMaterialInterface* Mt = C->GetMaterial(0))
+	{
+		S += TEXT(" ") + Mt->GetName();
+		if (const UMaterial* B = Mt->GetMaterial()) if (B != Mt) S += TEXT(" ") + B->GetName();
+	}
+	return S;
+}
+static void JeebEyeTool(APlayerController* PC, int32 EyeIdx, const FString& Name, const FString& Val)
+{
+	static TArray<TWeakObjectPtr<UPrimitiveComponent>> Hidden;
+	UWorld* W = PC ? PC->GetWorld() : nullptr;
+	if (!W) return;
+	if (Name == TEXT("exec"))
+	{
+		const FString Cmd = Val.Replace(TEXT("~"), TEXT(" "));
+		PC->ConsoleCommand(Cmd);
+		UE_LOG(LogTemp, Display, TEXT("JEEBEYESET eye %d exec %s"), EyeIdx, *Cmd);
+		return;
+	}
+	if (Name == TEXT("hide"))
+	{
+		if (Val == TEXT("-"))
+		{
+			int32 N = 0;
+			for (const TWeakObjectPtr<UPrimitiveComponent>& P : Hidden) if (P.IsValid()) { P->SetHiddenInGame(false); ++N; }
+			Hidden.Reset();
+			UE_LOG(LogTemp, Display, TEXT("JEEBEYESET eye %d hide - : %d shown again"), EyeIdx, N);
+			return;
+		}
+		TArray<FString> Words; Val.Replace(TEXT("~"), TEXT(" ")).ParseIntoArray(Words, TEXT("|"));   // (~ for a space: "DeepCaves~ProceduralMesh")
+		TMap<FString, int32> Kinds;
+		int32 N = 0;
+		for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+		{
+			UPrimitiveComponent* C = *It;
+			if (C->GetWorld() != W || !C->IsRegistered() || C->bHiddenInGame) continue;
+			const FString D = JeebEyeDesc(C);
+			for (const FString& Wd : Words)
+				if (D.Contains(Wd))
+				{
+					C->SetHiddenInGame(true); Hidden.Add(C); ++N;
+					Kinds.FindOrAdd(FString::Printf(TEXT("%s/%s"), C->GetOwner() ? *C->GetOwner()->GetClass()->GetName() : TEXT("-"), *C->GetClass()->GetName()))++;
+					break;
+				}
+		}
+		FString K; for (const TPair<FString, int32>& P : Kinds) K += FString::Printf(TEXT(" %s x%d"), *P.Key, P.Value);
+		UE_LOG(LogTemp, Display, TEXT("JEEBEYESET eye %d hide %s: %d hidden:%s"), EyeIdx, *Val, N, *K);
+		return;
+	}
+	// pick=<x>,<y>[,<x>,<y>...]: what lies under those pixels of the picture (the current camera, so set it on an eye that repeats the one
+	// before: a new eye's sets run before its camera moves). The ray's first collision hit, then every drawn piece whose box (each instance's
+	// box for instanced meshes) the ray passes through within 60 m, nearest first: JEEBEYEPICK lines. (2026-12-07, the cave specks: find the
+	// source of a speck in a picture instead of hiding things in turn.)
+	if (Name == TEXT("pick"))
+	{
+		TArray<FString> Ns; Val.ParseIntoArray(Ns, TEXT(","));
+		FVector2D Vp(1280.f, 720.f);
+		if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Vp);
+		const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+		const FRotator CR = PC->PlayerCameraManager->GetCameraRotation();
+		const float Tx = FMath::Tan(FMath::DegreesToRadians(PC->PlayerCameraManager->GetFOVAngle() * 0.5f)), Ty = Tx * Vp.Y / FMath::Max(Vp.X, 1.f);
+		const FVector Fw = CR.Vector(), Rt = FRotationMatrix(CR).GetUnitAxis(EAxis::Y), Upv = FRotationMatrix(CR).GetUnitAxis(EAxis::Z);
+		for (int32 p = 0; p + 1 < Ns.Num(); p += 2)
+		{
+			const float Px = FCString::Atof(*Ns[p]), Py = FCString::Atof(*Ns[p + 1]);
+			const FVector Dir = (Fw + Rt * ((2.f * Px / Vp.X - 1.f) * Tx) + Upv * ((1.f - 2.f * Py / Vp.Y) * Ty)).GetSafeNormal();
+			const FVector End = Cam + Dir * 6000.f;
+			FHitResult H; FCollisionQueryParams Q(SCENE_QUERY_STAT(EyePick), true, PC->GetPawn());
+			if (W->LineTraceSingleByChannel(H, Cam, End, ECC_Visibility, Q) && H.GetComponent())
+				UE_LOG(LogTemp, Display, TEXT("JEEBEYEPICK eye %d pixel %.0f,%.0f (view %.0fx%.0f): trace hits %s at %.0f cm, point %s normal %s"), EyeIdx, Px, Py, Vp.X, Vp.Y, *JeebEyeDesc(H.GetComponent()), H.Distance, *H.ImpactPoint.ToCompactString(), *H.ImpactNormal.ToCompactString());
+			struct FPick { float D; FString S; };
+			TArray<FPick> Picks;
+			auto Through = [&](const FBox& B, float& D) { FVector HitP, HitN; float T; if (B.IsInside(Cam)) { D = 0.f; return true; } if (FMath::LineExtentBoxIntersection(B, Cam, End, FVector::ZeroVector, HitP, HitN, T)) { D = T * 6000.f; return true; } return false; };
+			for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+			{
+				UPrimitiveComponent* C = *It;
+				if (C->GetWorld() != W || !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame || !C->SceneProxy) continue;
+				if (C->GetOwner() && C->GetOwner()->IsHidden()) continue;
+				float D;
+				if (!Through(C->Bounds.GetBox(), D)) continue;
+				if (UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(C))
+				{
+					if (!I->GetStaticMesh()) continue;
+					const FBox MB = I->GetStaticMesh()->GetBoundingBox();
+					for (int32 k = 0; k < I->GetInstanceCount(); ++k)
+					{
+						FTransform Xf; I->GetInstanceTransform(k, Xf, true);
+						if (Through(MB.TransformBy(Xf), D)) Picks.Add({ D, FString::Printf(TEXT("%s instance %d at %s scale %s"), *JeebEyeDesc(C), k, *Xf.GetLocation().ToCompactString(), *Xf.GetScale3D().ToCompactString()) });
+					}
+				}
+				else Picks.Add({ D, FString::Printf(TEXT("%s box %s"), *JeebEyeDesc(C), *C->Bounds.GetBox().GetSize().ToCompactString()) });
+			}
+			Picks.Sort([](const FPick& A, const FPick& B) { return A.D < B.D; });
+			for (int32 k = 0; k < FMath::Min(Picks.Num(), 25); ++k)
+				UE_LOG(LogTemp, Display, TEXT("JEEBEYEPICK eye %d pixel %.0f,%.0f: %.0f cm %s"), EyeIdx, Px, Py, Picks[k].D, *Picks[k].S);
+		}
+		return;
+	}
+	if (Name == TEXT("census"))
+	{
+		const float R = FMath::Max(100.f, FCString::Atof(*Val));
+		const FVector At = PC->GetPawn() ? PC->GetPawn()->GetActorLocation() : PC->PlayerCameraManager->GetCameraLocation();
+		int32 N = 0;
+		for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+		{
+			UPrimitiveComponent* C = *It;
+			if (C->GetWorld() != W || !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame || !C->SceneProxy) continue;
+			if (C->GetOwner() && C->GetOwner()->IsHidden()) continue;
+			if (FVector::Dist(C->Bounds.Origin, At) - C->Bounds.SphereRadius > R) continue;
+			if (++N > 400) continue;
+			const UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(C);
+			UE_LOG(LogTemp, Display, TEXT("JEEBEYECENSUS eye %d %s | at %s radius %.0f inst %d"), EyeIdx, *JeebEyeDesc(C), *C->Bounds.Origin.ToCompactString(), C->Bounds.SphereRadius, I ? I->GetInstanceCount() : -1);
+		}
+		UE_LOG(LogTemp, Display, TEXT("JEEBEYECENSUS eye %d: %d drawn primitives within %.0f cm of %s"), EyeIdx, N, R, *At.ToCompactString());
+	}
+}
+
 // (test pictures, 2026-11-15: -ShotEyesSet=<eye>:<cvar>=<value>;...: a console variable set as that eye of -ShotEyes starts, to try placements
 // and looks in one run; <eye> '*' is set once at the start, in a film too. wear=<tier> puts on a full suit of that tier. Log JEEBEYESET.)
 static void ShotEyesSet(APlayerController* PC, int32 EyeIdx)
@@ -888,6 +1023,7 @@ static void ShotEyesSet(APlayerController* PC, int32 EyeIdx)
 		FString Eye, Rest, Name, Val;
 		if (!Set.Split(TEXT(":"), &Eye, &Rest) || !Rest.Split(TEXT("="), &Name, &Val)) continue;
 		if (EyeIdx < 0 ? Eye != TEXT("*") : (Eye == TEXT("*") || FCString::Atoi(*Eye) != EyeIdx)) continue;
+		if (Name == TEXT("hide") || Name == TEXT("census") || Name == TEXT("exec") || Name == TEXT("pick")) { JeebEyeTool(PC, EyeIdx, Name, Val); continue; }   // (2026-12-07, above)
 		if (Name == TEXT("shield"))   // (2026-11-17: shield=<0 kite, 1 round, 2 tower> wears that style, keeping the worn tier)
 		{
 			AKnightCharacter* K = Cast<AKnightCharacter>(PC ? PC->GetPawn() : nullptr);

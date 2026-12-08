@@ -44,6 +44,10 @@ def shell(R, plaster="", fire=320, hearth=True, wood="", east_posts=True):
     for x in (-300, -80, 140, 340): R.raw(TM + "Beam_002,%g,-315,258,90,-90,0,1,1,2.725,0,0" % x)
     # (2026-12-06 polish: in the corner houses the beds fill the east corners and the corner posts rose through them: east_posts=False there)
     for x, y in ((-445, -305), (485, -305), (-445, 220), (485, 220)) if east_posts else ((-445, -305), (-445, 220)): R.raw(TM + "Beam_001,%g,%g,0,0,0,0,1,1,0.9,0,0" % (x, y))
+    # (2026-12-07 polish: without the east posts the seam where the east wall meets the back and front walls showed a thin green line, the
+    # painted view outside, in every bed picture; a slim 8 cm trim fills the corner, too thin to reach the beds)
+    if not east_posts:
+        for x, y in ((491, -311), (491, 226)): R.raw(TM + "Beam_001,%g,%g,0,0,0,0,0.4,0.4,0.9,0,0" % (x, y))
     if not hearth: return
     R.note("--- the hearth (west end, under the chimney): stone back, timber jambs and mantle, logs and fire")
     R.raw(D + "WallStone,-436,-50,0,90,0,0,1,0.5,1.05,1,0")

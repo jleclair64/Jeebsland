@@ -71,6 +71,7 @@ namespace JeebOpen
 	struct FSilverHouse { FVector2D Pos; float FaceYaw = 0.f, Radius = 0.f; bool bWizard = false; };
 	void SilverRoadHouses(TArray<FSilverHouse>& Out);   // the houses along the mountain road (2026-11-28)
 	bool SilverOnPad(float X, float Y, float Margin);   // on one of their level pads, or within Margin of it
+	void SilverPadWalls(TArray<FTransform>& Out);       // (2026-12-07) the low dry-stone walls along the pads' falling edges: SM_WallStone pieces, pivot at the foot
 	void SilverPrepare();                           // works it out now (from Prepare), with the summit's rolls
 	void SilverLogStats();
 	// (2026-11-29) the ladders up the cliff, ledge to ledge: found by SilverLadderPrepare (KnightGameState, after the Deeps are placed and

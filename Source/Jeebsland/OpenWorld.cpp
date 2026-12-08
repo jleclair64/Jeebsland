@@ -1601,6 +1601,74 @@ bool JeebOpen::SilverOnPad(float X, float Y, float Margin)
 	return false;
 }
 
+// (2026-12-07, agent knockdown, towns polish: road house 7 stood 1.5 m from the brow of a 50-degree grass bank and read as an accident) a low
+// dry-stone wall along every pad's edge where the ground beyond falls away more than 1.5 m: TownDecor's SM_WallStone (2.27 m long, 75 cm deep,
+// 1.2 m high) laid end to end on the brow, its middle 60 cm out from the level ground, its top 60 cm over the pad, reaching 15 cm under the
+// lowest ground at its foot. Never along the road (its edge stays open), and a single gap between two pieces is closed. The same on every
+// machine (the pieces are solid). -NoPadWalls leaves them out; log JEEBMOUNT padwall.
+void JeebOpen::SilverPadWalls(TArray<FTransform>& Out)
+{
+	Out.Reset();
+	if (SM::Entry().Road < 0 || SM::tBuilding) return;
+	if (FParse::Param(FCommandLine::Get(), TEXT("NoPadWalls"))) return;
+	const SM::FMountRoad& M = SM::Road();
+	auto RoadDist = [&](const FVector2D& P)
+	{
+		float Best = 1.0e18f;
+		for (int32 i = 0; i + 1 < M.Q.Num(); ++i) { const FVector2D A = M.Q[i], AB = M.Q[i + 1] - A; const float T = FMath::Clamp(FVector2D::DotProduct(P - A, AB) / FMath::Max(AB.SizeSquared(), 1.f), 0.f, 1.f); Best = FMath::Min(Best, float(FVector2D::DistSquared(P, A + AB * T))); }
+		return FMath::Sqrt(Best);
+	};
+	constexpr float Piece = 227.f, Depth = 75.f, Height = 120.f, OutCm = 60.f, Over = 60.f;
+	for (int32 p = 0; p < M.Pads.Num(); ++p)
+	{
+		const SM::FPad& Pd = M.Pads[p];
+		// the line OutCm outside the pad's edge, on rays from its middle 2 degrees apart (the pad's rounded box is convex)
+		TArray<FVector2D> Ring;
+		for (int32 a = 0; a < 180; ++a)
+		{
+			const FVector2D Dir(FMath::Cos(a * PI / 90.f), FMath::Sin(a * PI / 90.f));
+			float Lo = 0.f, Hi = Pd.R + 3000.f;
+			for (int32 k = 0; k < 26; ++k) { const float Md = 0.5f * (Lo + Hi); if (Pd.SD(Pd.C + Dir * Md) < OutCm) Lo = Md; else Hi = Md; }
+			Ring.Add(Pd.C + Dir * Lo);
+		}
+		TArray<float> Acc; Acc.Add(0.f);
+		for (int32 i = 0; i < Ring.Num(); ++i) Acc.Add(Acc.Last() + float(FVector2D::Distance(Ring[i], Ring[(i + 1) % Ring.Num()])));
+		const float L = Acc.Last();
+		const int32 N = FMath::Max(1, FMath::RoundToInt(L / Piece));
+		auto At = [&](float S) { S = FMath::Fmod(S, L); int32 i = 0; while (i + 1 < Acc.Num() - 1 && Acc[i + 1] < S) ++i; const float T = (S - Acc[i]) / FMath::Max(Acc[i + 1] - Acc[i], 1.f); return FMath::Lerp(Ring[i], Ring[(i + 1) % Ring.Num()], T); };
+		struct FBit { FVector2D A, B, Mid, Nrm; float Drop = 0.f; bool bKeep = false; };
+		TArray<FBit> Bits;
+		for (int32 i = 0; i < N; ++i)
+		{
+			FBit B; B.A = At(L * i / N); B.B = At(L * (i + 1) / N); B.Mid = (B.A + B.B) * 0.5f;
+			const FVector2D T = (B.B - B.A).GetSafeNormal();
+			B.Nrm = FVector2D(T.Y, -T.X); if (FVector2D::DotProduct(B.Nrm, B.Mid - Pd.C) < 0.f) B.Nrm = -B.Nrm;
+			const FVector2D Far = B.Mid + B.Nrm * 250.f;
+			B.Drop = Pd.Z - JeebTerrain::DrawnHeight(Far.X, Far.Y);
+			B.bKeep = B.Drop > 150.f && RoadDist(B.Mid) > SM::Bench + 200.f;
+			Bits.Add(B);
+		}
+		for (int32 i = 0; i < N; ++i) if (!Bits[i].bKeep && Bits[(i + N - 1) % N].bKeep && Bits[(i + 1) % N].bKeep && RoadDist(Bits[i].Mid) > SM::Bench + 200.f) Bits[i].bKeep = true;
+		int32 Kept = 0; float MaxDrop = 0.f;
+		for (const FBit& B : Bits)
+		{
+			if (!B.bKeep) continue;
+			const FVector2D T = (B.B - B.A).GetSafeNormal();
+			const float Len = float(FVector2D::Distance(B.A, B.B));
+			float GLo = Pd.Z;   // (the lowest ground under its footprint)
+			for (float u = -0.5f; u <= 0.51f; u += 0.25f) for (float v = -0.5f; v <= 0.51f; v += 0.5f)
+			{
+				const FVector2D Q = B.Mid + T * (u * Len) + B.Nrm * (v * Depth);
+				GLo = FMath::Min(GLo, JeebTerrain::DrawnHeight(Q.X, Q.Y));
+			}
+			const float Top = Pd.Z + Over, Foot = GLo - 15.f;
+			Out.Add(FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(T.Y, T.X)), 0.f), FVector(B.Mid.X, B.Mid.Y, Foot), FVector((Len + 6.f) / Piece, 1.f, (Top - Foot) / Height)));
+			++Kept; MaxDrop = FMath::Max(MaxDrop, B.Drop);
+		}
+		if (Kept) UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT padwall house %d: %d pieces of %d round the pad (ground falls up to %.1f m beyond)"), p + 1, Kept, N, MaxDrop / 100.f);
+	}
+}
+
 // ---- (round 4, 2026-11-29, owner: "ladders ... so players can climb between platforms on the steep face") ladders up the mountain's
 // cliff: one on each of its six walls (the top down to the first ledge, ledge to ledge, the last ledge down to the scree), each about
 // 30 m, set alternately left and right of the cliff's middle so the way up walks along every ledge. Found from the finished ground the

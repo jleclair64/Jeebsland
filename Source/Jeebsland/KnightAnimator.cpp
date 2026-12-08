@@ -443,6 +443,9 @@ void FClipLib::Overlay(FPose& B, const FPose& O, float Upper, float Lower) const
 // ---------------- Locomotion ----------------
 // One phase for every direction and speed: 0 = the left foot under him, 0.5 = the right. It moves by distance covered, so
 // whatever the mix of clips, the planted foot keeps pace with the ground. Standing is its own pose; starts and stops are inertial blends.
+// (at file scope since 2026-12-07, so -ExecCmds can set it at the start; it was registered only when he first ran)
+static TAutoConsoleVariable<float> CVarKnightRunStride(TEXT("jeeb.Knight.RunStride"), 1.7f,
+	TEXT("The knight's and wizard's run and sprint: strides lengthened up to this much so the planted foot keeps pace with the ground (1 or 0: off, the old gliding run)."), ECVF_Default);
 void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 {
 	const FVector V = In.Vel;
@@ -581,8 +584,6 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 	bool bKnightStride = false;
 	if (!L.bTroll)
 	{
-		static TAutoConsoleVariable<float> CVarKnightRunStride(TEXT("jeeb.Knight.RunStride"), 1.7f,
-			TEXT("The knight's and wizard's run and sprint: strides lengthened up to this much so the planted foot keeps pace with the ground (1 or 0: off, the old gliding run)."), ECVF_Default);
 		const float MaxM = CVarKnightRunStride.GetValueOnAnyThread();
 		const float Share = FMath::Clamp(W[4] + W[5] + W[6] + W[7] + W[8], 0.f, 1.f);
 		if (MaxM > 1.f && Share > 0.01f)

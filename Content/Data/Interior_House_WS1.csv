@@ -33,6 +33,8 @@ ROOM,-455,-315,0,,,,495,230,270
 /Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,340,-315,258,90,-90,0,1,1,2.725,0,0
 /Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-445,-305,0,0,0,0,1,1,0.9,0,0
 /Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-445,220,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,491,-311,0,0,0,0,0.4,0.4,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,491,226,0,0,0,0,0.4,0.4,0.9,0,0
 # --- the hearth (west end, under the chimney): stone back, timber jambs and mantle, logs and fire
 /Game/TownDecor/SM_WallStone,-436,-50,0,90,0,0,1,0.5,1.05,1,0
 /Game/TownDecor/SM_WallStone,-445,-50,124,90,0,0,0.75,0.35,1.25,0,0

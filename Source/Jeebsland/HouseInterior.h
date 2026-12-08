@@ -135,7 +135,9 @@ private:
 	// each fixture mesh's wicks in its own frame), each flickering on its own; a fixture's one real light follows its flames' average
 	UPROPERTY() UInstancedStaticMeshComponent* FlameCones = nullptr;
 	UPROPERTY() UInstancedStaticMeshComponent* FlameHalos = nullptr;
-	struct FFlame { FVector At; float Size; float Phase; int32 Light; };
+	UPROPERTY() UInstancedStaticMeshComponent* FireTongues = nullptr;   // (2026-12-07: the hearth (FIRE rows) burns modelled flames, the torches' SM_TorchWallFlame, not cones)
+	float TongueH = 25.f, TongueZ0 = 0.f; FVector2D TongueC = FVector2D::ZeroVector;   // (that mesh's height, its foot below its pivot and its middle off the pivot, cm: the torch's flame sits 30 cm out from the torch's pivot)
+	struct FFlame { FVector At; float Size; float Phase; int32 Light; int32 Tongue = -1; };   // (Tongue: its instance in FireTongues, the hearth's modelled flames; -1 a cone)
 	TArray<FFlame> Flames;
 	TArray<float> LightFlicker;   // (each light's flames' average this frame; 1 with none)
 	void AddFlames(const FRow& R, int32 LightIndex);
