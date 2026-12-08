@@ -507,6 +507,7 @@ void AKnightCharacter::Tick(float DeltaSeconds)
 	if (HasAuthority()) TickTrade(Dt);   // (trades and Market mail: KnightCharacterTrade.cpp)
 	TickEconomyTest(Dt);   // (the online economy test: EconomyTest.cpp)
 	TickMetalsTest(Dt);   // (the skill cap, metals, Knight's Armor and vaulting test: MetalsTest.cpp)
+	TickLevelUp(Dt);      // (a held-back level-up celebration, and the progression tests: KnightCharacterLevelUp.cpp)
 	TickHorseMagic(Dt);   // (a wizard on a horse drains magic: KnightCharacterInteract.cpp)
 	//   // (the charged jump and the hop: KnightCharacterTroll.cpp)
 	const bool bFaceCam = TickGroundSpeed(Dt, Speed, bFalling, bSpecial, SpecialSpeed, bWantSprint);

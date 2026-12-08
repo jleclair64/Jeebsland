@@ -9,6 +9,7 @@
 #include "Terrain.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/Pawn.h"
+#include "KnightCharacter.h"
 
 namespace
 {
@@ -38,7 +39,9 @@ namespace
 	{
 		const double K = Base / 83.0;
 		Level = 1;
-		while (Level < USkillComponent::MaxLevel && XP >= RSTotal(Level + 1) * K) ++Level;
+		// (2026-12-07) the same whole-XP threshold XPForLevel gives: RSTotal * (Base / 83) rounded a hair above it for some skills, so
+		// exactly XPForLevel(L) XP (the test kit's levels, a level bought to the point) still read as L - 1 (seen with Fishing)
+		while (Level < USkillComponent::MaxLevel && XP >= FMath::CeilToDouble(RSTotal(Level + 1) * Base / 83.0)) ++Level;
 		if (Level >= USkillComponent::MaxLevel) { IntoLevel = 1.f; Needed = 1.f; return; }   // maxed: a full bar
 		IntoLevel = float(XP - RSTotal(Level) * K);
 		Needed = float((RSTotal(Level + 1) - RSTotal(Level)) * K);
@@ -204,13 +207,17 @@ void USkillComponent::AddXP(ESkillType Skill, int32 Amount)
 		Say(5.f, FColor(255, 215, 120), FString::Printf(TEXT("New skill discovered: %s!"), *SkillName(Skill)));
 	}
 
-	if (IsRemoteOwned()) ClientXP(static_cast<uint8>(Skill), Amount, NewLevel > OldLevel);
-	else ShowXP(Skill, Amount, NewLevel > OldLevel);
+	if (IsRemoteOwned()) ClientXP(static_cast<uint8>(Skill), Amount, uint8(OldLevel), uint8(NewLevel));
+	else if (!GetOwner() || GetOwner()->GetNetMode() != NM_DedicatedServer) ShowXP(Skill, Amount, OldLevel, NewLevel);
+	// (2026-12-07, Docs/Progression.md) a level gained: the celebration every player nearby sees, and the world's news at the top level
+	if (NewLevel > OldLevel)
+		if (AKnightCharacter* K = Cast<AKnightCharacter>(GetOwner())) K->OnLevelUp(Skill, OldLevel, NewLevel);
 }
 
 // The HUD shows a progress bar for the skill you last trained, for 30 seconds (but not for Attack and Defence: those level quietly)
-void USkillComponent::ShowXP(ESkillType Skill, int32 Amount, bool bLevelUp)
+void USkillComponent::ShowXP(ESkillType Skill, int32 Amount, int32 OldLevel, int32 NewLevel)
 {
+	const bool bLevelUp = NewLevel > OldLevel;
 	const double Now = FPlatformTime::Seconds();
 	const bool bQuiet = (Skill == ESkillType::Attack || Skill == ESkillType::Defense);
 	// (owner 2026-11-23: skills trained by moving gain a little all the time. Add it up and pop up once every TrickleXPSeconds with the total, and at once on a level up)
@@ -229,17 +236,32 @@ void USkillComponent::ShowXP(ESkillType Skill, int32 Amount, bool bLevelUp)
 		LastSkillTime = Now;
 		LastXPGain = Amount;
 	}
+	// XP drops (2026-12-07, Docs/Progression.md): the gain rises beside the knight; more of the same skill within XPDropMerge joins the last drop
+	if (Amount > 0)
+	{
+		const uint8 S = static_cast<uint8>(Skill);
+		FXPDrop* Last = nullptr;
+		for (int32 i = XPDrops.Num() - 1; i >= 0; --i) if (XPDrops[i].Skill == S) { Last = &XPDrops[i]; break; }
+		if (Last && Now - Last->Born < JeebTune::V().XPDropMerge) Last->Amount += Amount;
+		else { FXPDrop D; D.Skill = S; D.Amount = Amount; D.Born = Now; XPDrops.Add(D); }
+		if (XPDrops.Num() > 16) XPDrops.RemoveAt(0, XPDrops.Num() - 16);
+	}
 	if (bLevelUp)
 	{
 		if (!bQuiet) LevelUpTime = Now;
-		JeebMsg::Post(5.f, FColor::Green, FString::Printf(TEXT("Level up! %s is now level %d."), *SkillName(Skill), GetLevel(Skill)));
+		JeebMsg::Post(5.f, FColor::Green, FString::Printf(TEXT("Level up! %s is now level %d."), *SkillName(Skill), NewLevel));
+		// the card on the screen (KnightHUDProgress.cpp): a level-up of the same skill still waiting joins it
+		FLevelNote* Same = LevelNotes.FindByPredicate([&](const FLevelNote& N) { return N.Skill == static_cast<uint8>(Skill); });
+		if (Same) Same->To = FMath::Max(Same->To, NewLevel);
+		else { FLevelNote N; N.Skill = static_cast<uint8>(Skill); N.From = OldLevel; N.To = NewLevel; N.Born = Now; LevelNotes.Add(N); }
+		UE_LOG(LogTemp, Log, TEXT("JEEBLVLCARD %s %d -> %d (%d waiting)"), *SkillName(Skill), OldLevel, NewLevel, LevelNotes.Num());
 	}
 }
 
-void USkillComponent::ClientXP_Implementation(uint8 Skill, int32 Amount, bool bLevelUp)
+void USkillComponent::ClientXP_Implementation(uint8 Skill, int32 Amount, uint8 OldLevel, uint8 NewLevel)
 {
-	// (the XP itself arrives by replication; it may land a moment after this, so the level is read when the pop-up draws)
-	if (Skill < NumSkills) ShowXP(static_cast<ESkillType>(Skill), Amount, bLevelUp);
+	// (the XP itself arrives by replication and may land a moment after this: the levels come with the call)
+	if (Skill < NumSkills) ShowXP(static_cast<ESkillType>(Skill), Amount, OldLevel, NewLevel);
 }
 
 void USkillComponent::ClientSay_Implementation(const FString& Text, FColor Color, float Seconds)

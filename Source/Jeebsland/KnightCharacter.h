@@ -346,6 +346,18 @@ public:
 	void TickEconomyTest(float Dt);  // (non-Shipping, EconomyTest.cpp: -EconTest on the server, -EconDo=<role> on the players' machines)
 	float EconTestT = 0.f;
 	void TickMetalsTest(float Dt);   // (non-Shipping, MetalsTest.cpp: -MetalsTest on the server, -MetalsDo on the players' machines)
+	// Level-ups (2026-12-07, Docs/Progression.md; KnightCharacterLevelUp.cpp). The server's USkillComponent::AddXP calls OnLevelUp; it sends
+	// MulticastLevelUp (at most one per Tuning LevelUpGap, a burst sends its top level) and announces the top level to the world. Every
+	// machine then plays ALevelUpFx and the chime on this character and notes it for the banner over his head (KnightHUDProgress.cpp).
+	void OnLevelUp(ESkillType Skill, int32 OldLevel, int32 NewLevel);
+	UFUNCTION(NetMulticast, Reliable) void MulticastLevelUp(uint8 Skill, uint8 Level);
+	void PlayLevelUp(uint8 Skill, uint8 Level);   // (every machine but a dedicated server: the effect, the chime, the banner note)
+	uint8 LevelSeenSkill = 0, LevelSeenLevel = 0;
+	double LevelSeenTime = -100.0;   // (FPlatformTime) when this machine last saw him level up
+	double LevelSentTime = -100.0;   // (server) the last MulticastLevelUp
+	uint8 LevelPendSkill = 255, LevelPendLevel = 0;   // (server) a level-up held back by LevelUpGap, sent by TickLevelUp
+	void TickLevelUp(float Dt);
+	void TickProgressTest(float Dt);   // (non-Shipping, KnightCharacterLevelUp.cpp: -ProgressTest on the server, -ProgressDo on the players', -ShotLevelFx)
 	// Drinking takes time (owner, 2026-11-05): the server starts it and ends it, every machine plays it. The potion is used and works only at the end.
 	UFUNCTION(NetMulticast, Reliable) void MulticastDrink(uint8 Type, bool bStart);
 	bool bDrinking = false;

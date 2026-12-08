@@ -149,6 +149,11 @@ void AKnightHUD::DrawSettingsScreen(AKnightCharacter* Knight)
 					bShowFps = !bShowFps;
 					if (GConfig) GConfig->SetBool(TEXT("Jeebsland"), TEXT("ShowFps"), bShowFps, GGameUserSettingsIni);
 				}
+				if (bClicked && MX >= BoxX - 4.f && MX <= BoxX + 560.f && MY >= BoxY + 178.f && MY <= BoxY + 214.f)   // (XP drops, 2026-12-07)
+				{
+					bXPDrops = !XPDropsOn();
+					if (GConfig) GConfig->SetBool(TEXT("Jeebsland"), TEXT("XPDrops"), bXPDrops, GGameUserSettingsIni);
+				}
 			}
 			else
 			{
@@ -193,6 +198,9 @@ void AKnightHUD::DrawSettingsScreen(AKnightCharacter* Knight)
 		// Frame rate counter in the top right corner
 		CheckBox(BoxX, BoxY + 136.f, 26.f, bShowFps);
 		HDText(TEXT("Show the frame rate"), FLinearColor::White, BoxX + 38.f, BoxY + 138.f, Font, 1.1f);
+		// XP drops beside the knight (2026-12-07, KnightHUDProgress.cpp)
+		CheckBox(BoxX, BoxY + 182.f, 26.f, XPDropsOn());
+		HDText(TEXT("Show XP drops (each gain floats up beside your character)"), FLinearColor::White, BoxX + 38.f, BoxY + 184.f, Font, 1.1f);
 
 	}
 	else if (SettingsTab == 2)
@@ -594,57 +602,7 @@ void AKnightHUD::DrawSkillIcon(int32 Idx, float X, float Y, float S)
 	}
 }
 
-void AKnightHUD::DrawSkillsScreen(AKnightCharacter* Knight)
-{
-	USkillComponent* Sk = Knight->GetSkills();
-	UFont* Font = GEngine->GetMediumFont();
-	const float PW = 1060.f, PH = 650.f;   // the same window as the inventory, on its other tab
-	const float PX = (Canvas->ClipX - PW) * 0.5f, PY = (Canvas->ClipY - PH) * 0.5f;
-	Panel(PX, PY, PW, PH);
-	if (DrawPackTabs(Knight, PX, PY, true)) return;
-	if (CloseBtn(PX, PY, PW)) { Knight->ToggleSkills(); return; }
-
-	// Order: fighting skills first, then gathering and crafting
-	static const ESkillType Order[16] = { ESkillType::Attack, ESkillType::Defense, ESkillType::Archery, ESkillType::Magic,
-		ESkillType::Mining, ESkillType::Woodcutting, ESkillType::Fishing, ESkillType::Smithing, ESkillType::Lockpicking, ESkillType::Climbing, ESkillType::Swimming, ESkillType::Stamina, ESkillType::Riding, ESkillType::Agility, ESkillType::Hunting, ESkillType::Stealth };
-	int32 Total = 0;
-	for (ESkillType T : Order) Total += Sk->GetLevel(T);
-	{
-		const FString Tot = FString::Printf(TEXT("Total level  %d"), Total);
-		float TW = 0.f, TH = 0.f;
-		HDTextSize(Tot, TW, TH, Font, 1.3f);
-		HDText(Tot, FLinearColor(1.f, 0.85f, 0.3f), PX + PW - 60.f - TW, PY + 20.f, Font, 1.3f);
-	}
-
-	// A 4 x 3 board of skills: icon, name, big level number, and progress to the next level
-	const float Gap = 14.f;
-	const float BW = (PW - 60.f - 3 * Gap) / 4.f, BH = 160.f;
-	const float GX = PX + 30.f, GY = PY + 70.f;
-	for (int32 i = 0; i < 11; ++i)
-	{
-		const ESkillType T = Order[i];
-		const float X = GX + (i % 4) * (BW + Gap), Y = GY + (i / 4) * (BH + Gap);
-		const bool bOver = Over(X, Y, BW, BH);
-		Tile(X, Y, BW, BH, bOver ? FLinearColor(0.85f, 0.93f, 1.f) : FLinearColor(0.6f, 0.72f, 0.88f), bOver ? 0.36f : 0.2f);
-		DrawSkillIcon(static_cast<int32>(T), X + 16.f, Y + 16.f, 96.f);
-
-		int32 Lv, Into, Need;
-		Sk->GetProgress(T, Lv, Into, Need);
-		HDText(USkillComponent::SkillName(T), FLinearColor(0.95f, 0.9f, 0.8f), X + 126.f, Y + 18.f, Font, 1.2f);
-		const FString LvS = FString::FromInt(Lv);
-		float TW = 0.f, TH = 0.f;
-		HDTextSize(LvS, TW, TH, Font, 2.8f);
-		HDText(LvS, FLinearColor(1.f, 0.9f, 0.45f), X + BW - 22.f - TW, Y + 48.f, Font, 2.8f);
-		const float F = Need > 0 ? FMath::Clamp((float)Into / (float)Need, 0.f, 1.f) : 0.f;
-		Gauge(X + 16.f, Y + BH - 24.f, BW - 32.f, 10.f, F, FLinearColor(0.35f, 0.8f, 0.3f));
-		HDText(FString::Printf(TEXT("%d / %d XP"), Into, Need), FLinearColor(0.7f, 0.7f, 0.7f), X + 126.f, Y + BH - 46.f, Font, 0.9f);
-		if (bOver)
-		{
-			SetTip(SkillTipLines(T, Lv, Into, Need));
-		}
-	}
-	HDText(TEXT("K or Tab to close."), FLinearColor(0.7f, 0.7f, 0.7f), PX + 30.f, PY + PH - 30.f, Font, 1.0f);
-}
+// (DrawSkillsScreen, the K screen, moved to KnightHUDProgress.cpp on 2026-12-07 with the skills guide)
 
 // ---------------------------------------------------------------------------------------------------
 // Lore tab (in the Escape screen): every fragment you have heard, sorted by kind

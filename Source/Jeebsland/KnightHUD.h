@@ -226,6 +226,26 @@ private:
 	void DrawSkillsScreen(AKnightCharacter* Knight);
 	void DrawSkillIcon(int32 SkillIdx, float X, float Y, float S);
 	void DrawSkillPopup(const USkillComponent* Skills);
+	// Progression (2026-12-07, Docs/Progression.md; KnightHUDProgress.cpp): XP drops beside the knight, the level-up card, the banner over
+	// another player who levelled, the "Needs Mining 20" hint over a node above your level, the skills screen's guide (K) and test pictures
+	void DrawXPDrops(AKnightCharacter* Knight);
+	void DrawLevelCard(AKnightCharacter* Knight);
+	void DrawLevelBanners(AKnightCharacter* Knight, APlayerController* PC);
+	void DrawNodeHint(AKnightCharacter* Knight, APlayerController* PC);
+	void DrawSkillGuide(AKnightCharacter* Knight, int32 Skill, float X, float Y, float W, float H);
+	void ProgressShotSequence(AKnightCharacter* Knight);   // -JeebShot -ShotProgress (not in Shipping)
+	bool XPDropsOn();
+	int32 GuideSkill = -1;              // the skills screen's open guide (an ESkillType; -1: none picked yet, the first known skill)
+	float GuideScroll = 0.f;            // rows scrolled off the top of the guide's list
+	int32 GuideScrollSkill = -1;
+	uint8 CardSkill = 0; int32 CardFrom = 1, CardTo = 1; double CardStart = -100.0; bool bCardOn = false;
+	bool bXPDrops = true, bXPDropsLoaded = false;
+	TWeakObjectPtr<AActor> HintNode; double HintScanAt = 0.0; TWeakObjectPtr<AActor> HintLogged;
+	TMap<TWeakObjectPtr<AActor>, double> BannerLogged;
+	int32 ProgressShotStage = -1; bool bProgressShotTaken = false;
+public:
+	void OpenSkillGuide(int32 Skill) { GuideSkill = Skill; GuideScroll = 0.f; }
+private:
 	bool DrawPackTabs(AKnightCharacter* Knight, float PX, float PY, bool bSkills);
 	void DrawLore(float PX, float PY, float PW, float PH);
 	void DrawBankScreen(AKnightCharacter* Knight);
