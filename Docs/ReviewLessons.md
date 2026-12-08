@@ -601,3 +601,9 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - An NPC picture taken 1 s after teleporting 50 km shows the camera still catching up and the far person in T-pose (ticked once a second while far): wait about 4 s.
 - `#if UE_BUILD_SHIPPING return false; #endif` followed by more code is "unreachable code", an error in Shipping (HitBoxes.cpp): use `#else ... #endif`.
 - Run `prop_clean.py` with absolute folders (BuildProps.ps1 does): given relative ones, Blender writes the model but its pictures go elsewhere, and the prop imports with no textures (the first Tusk Crown: tinted grey and orange blotches).
+
+## Mountain shape (2026-12-08, agent terrain: Silver Point's mesa, terraced cliff and pit)
+- LESSON: judge a mountain's skyline from where players see it, with numbers: a peak set just behind a summit village shows only its tip from 665 m (perspective), so the old 45 m horn left the silhouette a mesa (W90/W50 0.54, a 33 m flat run). `-MountScan` plus `Tools/mount_profile.js` measure it in a minute without pictures.
+- LESSON: analytic cones with arêtes and a plunging outer power drew smooth monolith towers on sheer walls; a sculpted peak worn by simulated rain (`Tools/silver_peaks.js`) gives gullies, crests and scree in one step. Try a shape offline first (`Tools/mount_render.js` on a scan) before a build or a game run.
+- LESSON: anything raised on a slope can dam a drainage line: a new peak closed the cliff foot's trench into an 87 m pit, and filling that hollow buried a cave mouth 27 m deep. Flood-fill (priority flood) after every height change, keep the peaks off low ground on the cliff's side, and cap the ground in front of every cave mouth under its floor.
+- LESSON: the Deeps place their mouths by searching the height, so any change to the cliff's ledges (tilt, drop, pinch) moves them; compare the JEEBDEEP mouth lines before and after and tell the caves' owner.

@@ -75,7 +75,6 @@ for (const p of road) { const k = rk(p[0], p[1]); if (!RB.has(k)) RB.set(k, []);
 function roadDist(x, y) {
   let best = 1e9; const bx = Math.floor(x / 4000), by = Math.floor(y / 4000);
   for (let a = -1; a <= 1; ++a) for (let b = -1; b <= 1; ++b) for (const p of RB.get((bx + a) + ',' + (by + b)) || []) best = Math.min(best, Math.hypot(p[0] - x, p[1] - y));
-  for (const h of houses) best = Math.min(best, Math.hypot(h[0] - x, h[1] - y) - 800);
   return best / 100;
 }
 for (let i = 0; i < N; ++i) for (let j = 0; j < N; ++j) {
@@ -85,6 +84,8 @@ for (let i = 0; i < N; ++i) for (let j = 0; j < N; ++j) {
   m *= smooth(72, 88, Math.abs(deg));                                // (the road's side)
   m *= smooth(25, 33, Math.abs(angd(deg - 180)));                    // (the ladders' stretch of cliff)
   m *= smooth(28, 42, roadDist(x, y));
+  // (the road's houses keep their hillside: the first try stood a crag wall right behind the wizard's house)
+  for (const h of houses) m *= smooth(45, 70, Math.hypot(h[0] - x, h[1] - y) / 100);
   // (the cliff's side: the peaks stop at the ground 70-100 m up, so the trench at the cliff's foot keeps its way out; the first try
   // dammed it into an 87 m pit and its hollow fill buried a cave mouth)
   if (Math.abs(angd(deg - 180)) < 62) m *= smooth(70, 100, G[i * N + j]);

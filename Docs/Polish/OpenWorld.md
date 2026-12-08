@@ -29,3 +29,37 @@ Contact sheets: `ow_survey_noon.jpg`, `ow_survey_dusk.jpg`, `ow_survey_night.jpg
 8. **Aerial (200 m up) white-out** in the height fog. Broom cap is 80 m, low priority. Open.
 9. **Sunset sepia**: left to the owner's sliders.
 10. Night: fine.
+
+## Silver Point's mountain: a real peak instead of a mesa (2026-12-08, agent `terrain`)
+
+Problems: the mountain read as a flat-topped mesa from far, its cliff looked terraced, and there was talk of a pit below road leg 2.
+The method changed (the horn and cliff had been retuned before): measure, then build the peak a different way.
+
+- **Measure:** `-MountScan` (MountScan.cpp) dumps the finished ground; `Tools/mount_profile.js` reports the skyline from Oak Hill, the
+  road and four far views, the flat top, the cliff's banding, closed pits and the world's plateaus and spires; `Tools/mount_render.js`
+  draws views offline (see HowToTest).
+- **Peak:** `Tools/silver_peaks.js` sculpts a summit (bearing 106 from the way in, 150 m out, 92 m over the village), a shoulder
+  (124) and a small tooth (-112) with uneven arêtes and a ridged-noise face, lays them onto a scan of the mountain without peaks,
+  then wears them with 70,000 simulated raindrops (gullies, crests, scree) and fills any hollow it closes. The result is
+  `Content/Data/SilverPeaks.r16`, laid over the ground in OpenWorld.cpp (`PeakMap = 1` in SilverShape.ini). Kept off the village, the
+  road's side, 28-42 m round the road, 45-70 m round its houses, the ladders' stretch of cliff (within 25-33 degrees of its middle),
+  low ground on the cliff's side (its foot trench drains) and the ground in front of the Deeps' mouths.
+  The first try, analytic cones in SilverShape.ini (still there with `PeakMap = 0`), drew smooth towers on sheer walls.
+- **Cliff:** its five ledges now tilt along the face (CliffDip), vary their drops (CliffDropVar) and pinch out away from the ladders
+  (CliffPinch), and fall outward a little; the stone has upright joints and buttresses instead of horizontal 2 m beds (WallBed 0.25,
+  WallJoint 1.2; `JeebOpen::SilverWallRough`). All six ladders are still found.
+- **Pits:** a priority flood at start fills closed hollows on the mountain up to 40 m (PitFill; log `JEEBMOUNT pits`). No closed hollow
+  lies within 30 m of the road: the "pit below leg 2" is most likely the steep ravine between the road's foot and the river (eye 7 of `Saved/eyes_all.txt`), unchanged: the owner to point it out.
+
+| Measured | Before | After |
+|---|---|---|
+| Skyline from Oak Hill plaza: top over the village, W90/W50, flat run | +3 m, 0.54, 33 m | +90 m, 0.01, 0 m |
+| Far views (N, E, S, W): top over the village, flat run | +42 m, 48-90 m | +88 to +91 m, 0-6 m |
+| Cliff banding: benches / risers per profile | 3.83 / 6.99 | 3.03 / 6.37 |
+| Closed pits on the mountain (deepest off the sea) | 262 (57.9 m) | 197, mostly shallow (6.7 m) |
+| Stone wall triangles (rounded) | 1.03 M | 1.36 M |
+
+Pictures (before left, after right): `mtn_road.jpg` (from above the road), `mtn_east.jpg` (from the east), `mtn_far.jpg` (from the
+river), `mtn_cliff.jpg` (the cliff close). Open: the cliff's ragged ends still stand up as columns (spires up to +78 m at 42800 64000,
+JEEBMOUNT world list), the flat top's area is unchanged (it is the village), and the Deeps' cliff mouths moved with the new ledges
+(caves agent told).
