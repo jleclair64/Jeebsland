@@ -69,6 +69,8 @@ public:
 	void RebuildBody();
 	// Stand this many cm over the ground (a counter top: the goblin bankers, 2026-12-06); 0 = the ground
 	void SetStandRaise(float Cm) { StandRaise = Cm; }
+	// (2026-12-07) stand on this floor height (cm), not the ground above: people in The Deeps (QuestPeople.cpp)
+	void SetFloorZ(float Z) { FloorFix = Z; bFloorFix = true; }
 
 	ENpcRole GetRole() const { return Role; }
 	FString GetNpcName() const;
@@ -142,6 +144,7 @@ private:
 	FVector2D PrevAt = FVector2D::ZeroVector;
 	FString HintModel; FLinearColor HintTint = FLinearColor(-1.f, 0.f, 0.f); float HintScale = 1.f;
 	float StandRaise = 0.f;
+	float FloorFix = 0.f; bool bFloorFix = false;
 	float FootZ = 0.f; bool bFootSet = false;   // the ground under them as shown (cm), eased
 	float TraceOff = 0.f;         // the last trace's height over the drawn ground (steps, bridges, floors), cm
 	FVector2D TraceAt = FVector2D(1.0e9f, 1.0e9f);

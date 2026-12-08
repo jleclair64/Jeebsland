@@ -161,6 +161,12 @@ bool UQuestComponent::ObjectiveFor(FName Key, FVector2D& OutAt, FString& OutWhat
 		if (S.Mark.Equals(TEXT("ruin"), ESearchCase::IgnoreCase)) {}   // (the nearest ruin, below)
 		else if (MarkSpot(S.Mark, OutAt)) { OutWhat = Q->Title; return true; }
 	}
+	if ((S.Type == EStep::Visit || S.Type == EStep::Find) && !S.Deep.IsEmpty())   // (2026-12-07: a spot in The Deeps)
+	{
+		FVector Spot; bool bDeep = false;
+		if (PlaceOf(S, Spot, bDeep)) { OutAt = FVector2D(Spot); OutWhat = Q->Title; return true; }
+		return false;
+	}
 	if (S.Type == EStep::Kill && !S.Target.Equals(TEXT("PenKnight"), ESearchCase::IgnoreCase))   // (bandits and the like: the nearest camp that has one, FoeCamps.h)
 	{
 		const FVector2D From = GetOwner() ? FVector2D(GetOwner()->GetActorLocation()) : FVector2D::ZeroVector;
@@ -298,6 +304,8 @@ bool UQuestComponent::NearPerson(FName Person) const
 	}
 	else if (const FPersonDef* D = FindPerson(Person)) At = D->Pos;
 	else return false;
+	// (2026-12-07) someone in The Deeps: the levels above and below don't count
+	if (const FPersonDef* D = FindPerson(Person)) if (D->bDeep && FMath::Abs(Me->GetActorLocation().Z - 90.f - D->Z) > 450.f) return false;
 	return FVector2D::Distance(At, FVector2D(Me->GetActorLocation())) < TalkReach;
 }
 
@@ -433,9 +441,10 @@ void UQuestComponent::TickVisits()
 		FQuestProgress* P = Quests.FindByPredicate([&](const FQuestProgress& X) { return X.Key == Q.Key; });
 		if (!P || P->bDone || !Q.Steps.IsValidIndex(P->Step)) continue;
 		const FStepDef& S = Q.Steps[P->Step];
-		if (S.Type != EStep::Visit) continue;
+		if (S.Type != EStep::Visit && S.Type != EStep::Find) continue;
 		bool bThere = false;
-		if (S.bRuin)
+		if (!S.Deep.IsEmpty()) bThere = AtPlace(S, Me->GetActorLocation());   // (2026-12-07: The Deeps; find: the thing lying there is picked up)
+		else if (S.bRuin)
 		{
 			for (TActorIterator<AForestRuins> It(GetWorld()); It && !bThere; ++It)
 				for (const FVector4& R : It->Spots())
