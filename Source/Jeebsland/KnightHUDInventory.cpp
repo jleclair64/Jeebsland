@@ -1,6 +1,7 @@
 #include "KnightHUD.h"
 #include "JeebProps.h"
 #include "SkillTips.h"
+#include "SkillGuide.h"
 #include "SkillComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -374,14 +375,16 @@ void AKnightHUD::DrawSidePanel(AKnightCharacter* Knight)
 		const int32 N = FMath::Max(1, Shown.Num());
 		const int32 Cols = FMath::Min(N, 5), Rows = (N + 4) / 5;
 		const float CS = 54.f;   // a skill tile: icon, level, a thin progress bar
-		const float SW = Pad * 2.f + Cols * CS + (Cols - 1) * Gap, SH = Pad * 2.f + Rows * CS + (Rows - 1) * Gap;
+		const float Head = 24.f;   // (2026-12-07) the total level over the tiles
+		const float SW = Pad * 2.f + Cols * CS + (Cols - 1) * Gap, SH = Pad * 2.f + Head + Rows * CS + (Rows - 1) * Gap;
 		const float SX0 = 16.f, SY0 = FMath::Max(270.f, Canvas->ClipY * 0.5f - SH * 0.5f);   // clear of the map
 		Panel(SX0, SY0, SW, SH, 1.f, false);
 		AddRect(SX0, SY0, SW, SH);
+		HDText(FString::Printf(TEXT("Total level %d"), JeebGuide::TotalLevel(Skills)), FLinearColor(1.f, 0.86f, 0.45f), SX0 + Pad, SY0 + Pad - 2.f, Font, 0.9f);
 		for (int32 i = 0; i < Shown.Num(); ++i)
 		{
 			const ESkillType T = Shown[i];
-			const float X = SX0 + Pad + (i % 5) * (CS + Gap), Y = SY0 + Pad + (i / 5) * (CS + Gap);
+			const float X = SX0 + Pad + (i % 5) * (CS + Gap), Y = SY0 + Pad + Head + (i / 5) * (CS + Gap);
 			const bool bOver = Hot(X, Y, CS, CS);
 			SlotTile(X, Y, CS, CS, bOver);
 			int32 Lv, Into, Need;
@@ -394,7 +397,13 @@ void AKnightHUD::DrawSidePanel(AKnightCharacter* Knight)
 			const float F = Need > 0 ? FMath::Clamp((float)Into / (float)Need, 0.f, 1.f) : 0.f;
 			Gauge(X + 5.f, Y + CS - 9.f, CS - 10.f, 5.f, F, FLinearColor(0.3f, 0.9f, 0.3f));   // (a small green XP bar under each icon, owner 2026-11-12)
 			if (bOver)
-				SetTip(SkillTipLines(T, Lv, Into, Need));
+			{
+				TArray<FString> Tip = SkillTipLines(T, Lv, Into, Need);
+				Tip.Add(TEXT("Click: its guide (every unlock)"));
+				SetTip(Tip);
+				// (2026-12-07) a click opens the skills screen (K) on this skill's guide
+				if (bUIClick && !bDragging) { OpenSkillGuide(static_cast<int32>(T)); Knight->ToggleSkills(); bUIClick = false; }
+			}
 		}
 	}
 

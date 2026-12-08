@@ -133,6 +133,11 @@ public:
 	int32 LastXPGain = 0;
 	int32 TrickleXP[JeebNumSkills] = {};       // XP gained by moving, waiting for its once-a-minute popup (ShowXP)
 	double TrickleStart[JeebNumSkills] = {};   // when the first of it came
+	// (2026-12-07, Docs/Progression.md) the owner's machine only: XP drops rising beside the knight, and level-ups waiting for their card
+	struct FXPDrop { uint8 Skill = 0; int32 Amount = 0; double Born = 0.0; };
+	TArray<FXPDrop> XPDrops;
+	struct FLevelNote { uint8 Skill = 0; int32 From = 1, To = 1; double Born = 0.0; };
+	TArray<FLevelNote> LevelNotes;
 
 	// The store's mystery satchel can be opened once per real-world hour (hours since 1970)
 	UPROPERTY(Replicated) int64 LastGambleHour = -1;
@@ -269,13 +274,13 @@ public:
 
 	// Down to the owning player: a message, and the XP pop-up (the server earns the XP; their HUD shows it)
 	UFUNCTION(Client, Reliable) void ClientSay(const FString& Text, FColor Color, float Seconds);
-	UFUNCTION(Client, Reliable) void ClientXP(uint8 Skill, int32 Amount, bool bLevelUp);
+	UFUNCTION(Client, Reliable) void ClientXP(uint8 Skill, int32 Amount, uint8 OldLevel, uint8 NewLevel);   // (levels since 2026-12-07: the card names them, never a stale replicated level)
 
 private:
 	int32 GetXP(ESkillType Skill) const { return XP[static_cast<int32>(Skill)]; }
 	static float BaseXP(ESkillType Skill);
 	bool IsRemoteOwned() const;   // the server is running this for a player on another machine
-	void ShowXP(ESkillType Skill, int32 Amount, bool bLevelUp);
+	void ShowXP(ESkillType Skill, int32 Amount, int32 OldLevel, int32 NewLevel);
 	UFUNCTION() void OnRep_Gear();
 	UFUNCTION() void OnRep_Selected();
 

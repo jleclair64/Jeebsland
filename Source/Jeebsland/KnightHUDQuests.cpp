@@ -12,6 +12,7 @@
 #include "FoeData.h"
 #include "Terrain.h"
 #include "SkillComponent.h"
+#include "SkillGuide.h"
 #include "UnrealClient.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -252,6 +253,16 @@ void AKnightHUD::DrawQuestTitle(AKnightCharacter* Knight)
 		const float H = FMath::Clamp(Canvas->ClipY * 0.042f, 26.f, 54.f);
 		TitleBanner(TEXT("QUEST COMPLETE"), Canvas->ClipY * 0.2f, H, A);
 		TitleTextAt(Qc->DoneTitle, -1.f, Canvas->ClipY * 0.2f + H * 1.55f, H * 0.55f, A * 0.9f);
+		// (2026-12-07) the quest points it was worth (QuestPoints.csv)
+		for (const FQuestDef& Q : Quests())
+			if (Q.Title == Qc->DoneTitle)
+			{
+				const int32 Pts = JeebGuide::QuestPointsOf(Q.Key);
+				TitleTint = QGold;
+				TitleTextAt(FString::Printf(TEXT("+%d QUEST POINT%s"), Pts, Pts == 1 ? TEXT("") : TEXT("S")), -1.f, Canvas->ClipY * 0.2f + H * 2.45f, H * 0.4f, A * 0.9f);
+				TitleTint.Reset();
+				break;
+			}
 	}
 }
 
@@ -332,6 +343,8 @@ void AKnightHUD::DrawQuestLog(AKnightCharacter* Knight, float PX, float PY, floa
 	}
 
 	HDText(FString::Printf(TEXT("Quests finished:  %d / %d"), Tabs[2].Num(), All.Num()), FLinearColor(0.8f, 0.78f, 0.7f), PX + 30.f, PY + 56.f, Font, 1.0f);
+	// (2026-12-07, Docs/Progression.md) quest points: Content/Data/QuestPoints.csv, display only
+	HDText(FString::Printf(TEXT("Quest points:  %d / %d"), JeebGuide::QuestPoints(Qc), JeebGuide::QuestPointsMax()), QGold, PX + 250.f, PY + 56.f, Font, 1.0f);
 
 	// Tabs
 	static const TCHAR* TabNames[3] = { TEXT("ACTIVE"), TEXT("AVAILABLE"), TEXT("COMPLETED") };
@@ -378,6 +391,13 @@ void AKnightHUD::DrawQuestLog(AKnightCharacter* Knight, float PX, float PY, floa
 	WindowTitle(Q->Title, RX, RY, 1.5f);
 	const FPersonDef* Giver = FindPerson(Q->Giver);
 	HDText(FString::Printf(TEXT("from %s"), Giver ? *Giver->Name : *Q->Giver.ToString()), FLinearColor(0.65f, 0.65f, 0.7f), RX, RY + 40.f, Font, 0.95f);
+	{
+		const int32 Pts = JeebGuide::QuestPointsOf(Q->Key);
+		const FString PS = FString::Printf(TEXT("%d quest point%s"), Pts, Pts == 1 ? TEXT("") : TEXT("s"));
+		float PW2 = 0.f, PH2 = 0.f;
+		HDTextSize(PS, PW2, PH2, Font, 0.95f);
+		HDText(PS, QGold, RX + RW - PW2, RY + 40.f, Font, 0.95f);
+	}
 	float TY = RY + 70.f;
 	TY += Wrapped(Q->Summary, RX, TY, RW, 1.0f, QIvory) + 12.f;
 	const FLinearColor Head(0.7f, 0.74f, 0.82f);

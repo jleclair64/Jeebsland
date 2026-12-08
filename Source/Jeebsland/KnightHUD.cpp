@@ -88,6 +88,7 @@ void AKnightHUD::DrawHUD()
 	TipLines.Reset();
 	QuestShotSequence(Knight);   // (-JeebShot -ShotQuestHUD: the quest tracker, marker and journal pictures, KnightHUDQuests.cpp)
 	ShotUISequence(Knight);   // (test pictures of every screen with -ShotUI; does nothing otherwise or in Shipping)
+	ProgressShotSequence(Knight);   // (-JeebShot -ShotProgress: XP drops, the level-up card and banner, the skills guide, quest points; KnightHUDProgress.cpp)
 
 	// A dropped thing close by says what it is (the same description you see in the inventory), floating above it
 	if (PC && !Knight->IsUIOpen())
@@ -300,6 +301,8 @@ void AKnightHUD::DrawHUD()
 	DrawCastReticle(Knight);   // (the wand and staff: KnightHUDReticle.cpp)
 	if (!Knight->IsUIOpen() && !bBigWindow && !bEmoteWheel && (Knight->GetPanelAlways() || Knight->IsPanelCursor())) DrawSidePanel(Knight);   // (not under the emote wheel)
 	if (!Knight->IsUIOpen()) DrawSkillPopup(Skills);
+	if (!Knight->IsUIOpen() && !bBigWindow) { DrawXPDrops(Knight); DrawNodeHint(Knight, PC); }   // (KnightHUDProgress.cpp)
+	DrawLevelBanners(Knight, PC);   // (over another player who just levelled)
 	DrawEmoteWheel(Knight, PC);   // (B: KnightHUDEmotes.cpp; on top)
 
 	// Game messages, newest at the bottom, fading out
@@ -550,6 +553,7 @@ void AKnightHUD::DrawHUD()
 	DrawQuestHUD(Knight, PC);   // (quest marks, the tracker and the J key: KnightHUDQuests.cpp)
 	DrawTravelHUD(Knight, PC);  // (fast travel: the count and the DISCOVERED title, KnightHUDTravel.cpp)
 	DrawQuestTitle(Knight);     // (over the marks and prompts above)
+	DrawLevelCard(Knight);      // (the level-up card: waits for QUEST COMPLETE and a town's title to finish; KnightHUDProgress.cpp)
 
 	// Screens (only one at a time)
 	if (Knight->IsSettingsOpen() && !bSettingsWasOpen) SettingsTab = 0;   // it always opens on the map

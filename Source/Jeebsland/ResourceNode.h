@@ -33,6 +33,10 @@ public:
 	// How far from its middle its surface is at height Z above its foot, looking from outside along From (a flat direction). A lumpy node measures itself.
 	virtual float SurfaceAlong(const FVector& From, float Z) const { return SurfaceRadius(Z); }
 	virtual FString PromptText() const { return FString(); }
+	// (2026-12-07, the HUD's "Needs Mining 20" hint over a node above your level: KnightHUDProgress.cpp)
+	int32 LevelNeeded() const { return RequiredLevel(); }
+	ESkillType GatherSkill() const { return Skill; }
+	EItemType GatherItem() const { return ItemType; }
 
 protected:
 	virtual void BeginPlay() override;
