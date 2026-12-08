@@ -924,7 +924,8 @@ void AWorldTerrain::BuildWater()
 		TMap<int64, TArray<FIntPoint>> ByChunk;
 		for (const int64 K : Wet) { const int32 i = int32(K / NJ), j = int32(K % NJ); ByChunk.FindOrAdd(int64(i / ChunkN) * 100000 + j / ChunkN).Add(FIntPoint(i, j)); }
 		TArray<int64> Keys; ByChunk.GetKeys(Keys); Keys.Sort();   // (the same order every run)
-		int32 Cells = 0;
+		int32 Cells = 0, RapidVerts = 0, AllVerts = 0;
+		double RapidSum = 0.0;
 		for (const int64 CK : Keys)
 		{
 			TArray<FIntPoint>& Cs = ByChunk[CK];
@@ -939,7 +940,9 @@ void AWorldTerrain::BuildWater()
 				float Still = 0.f;
 				const FVector2D Dir = FlowAt(X, Y, Still);
 				const FLinearColor F = JeebWaterLook::FlowColor(Dir.IsNearlyZero() ? FVector2D(1.f, 0.f) : Dir);
-				Col.Add(FLinearColor(FMath::Lerp(F.R, 0.5f, Still), FMath::Lerp(F.G, 0.5f, Still), 0.f, 1.f));
+				const float Rapid = RapidAt(X, Y, Still);   // (2026-12-08: white water, in the alpha: 1 calm, 0 the heart of a rapid; WorldMap.h)
+				if (Rapid > 0.02f) { ++RapidVerts; RapidSum += Rapid; }
+				Col.Add(FLinearColor(FMath::Lerp(F.R, 0.5f, Still), FMath::Lerp(F.G, 0.5f, Still), 0.f, 1.f - Rapid));
 				V.Add(FVector(X, Y, JeebRework::On() ? FMath::Lerp(RiverLevel, SeaLevel + 2.f, Smooth(-2500.f, 300.f, Y - CoastY(X))) : RiverLevel));   // (2026-11-25: a river eases down to the sea over its last 25 m, so its sheet no longer ends in a 40 cm step in Anchorage's bay)
 				return VertOf.Add(K, V.Num() - 1);
 			};
@@ -949,9 +952,10 @@ void AWorldTerrain::BuildWater()
 				T.Append({ A, Cc, B, B, Cc, D });
 				++Cells;
 			}
+			AllVerts += V.Num();
 			Sheet(V, T, Col);
 		}
-		UE_LOG(LogTemp, Log, TEXT("JEEBWATER rivers and lake: %d cells of 4 m in %d sheets"), Cells, Keys.Num());
+		UE_LOG(LogTemp, Log, TEXT("JEEBWATER rivers and lake: %d cells of 4 m in %d sheets; rapids on %d of %d points (sum %.1f)"), Cells, Keys.Num(), RapidVerts, AllVerts, RapidSum);
 	}
 }
 

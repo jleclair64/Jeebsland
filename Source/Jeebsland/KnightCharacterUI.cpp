@@ -271,6 +271,10 @@ void AKnightCharacter::ApplyGraphics()
 	Set(TEXT("r.TSR.Velocity.WeightClampingSampleCount"), 1);
 	for (TActorIterator<AForest> It(W); It; ++It) It->SetLeafShadows(!bLowest);   // Lowest: no swaying leaf shadows (they blinked)
 	Set(TEXT("sg.PostProcessQuality"), bLowest ? 0 : 1);
+	// (2026-12-08, agent lights) sg.PostProcessQuality 1 also turned the sun's light shafts off (r.LightShaftQuality 0), so jeeb.Look.Shafts and
+	// the canopy shafts at the low sun (DayNight.cpp) never drew. HIGH draws them again (a small downsampled pass, only with the sun on or near
+	// the screen); MEDIUM and LOW keep them off.
+	Set(TEXT("r.LightShaftQuality"), bLowest ? 0 : 1);
 	// (2026-11-12, the picture's look) Ambient occlusion is back on HIGH in its cheapest form, one level of screen-space AO
 	// (its strength and radius are DayNight.cpp's jeeb.Look.AO / AORadius): buildings, props and the knight sit on the ground
 	// instead of floating on it. LOW keeps none. -OldLook gives the settings before it, for test pictures.

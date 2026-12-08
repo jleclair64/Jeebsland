@@ -25,6 +25,7 @@ namespace
 	TAutoConsoleVariable<float> CVarFlow(TEXT("jeeb.Water.Flow"), 42.8571f, TEXT("River flow speed, cm/s (negative: M_Water's, 55)"));
 	TAutoConsoleVariable<float> CVarFoam(TEXT("jeeb.Water.Foam"), 0.f, TEXT("Shore foam strength (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarFoamDepth(TEXT("jeeb.Water.FoamDepth"), -1.f, TEXT("Depth in cm under which the foam line runs (negative: M_Water's)"));
+	TAutoConsoleVariable<float> CVarRapidFoam(TEXT("jeeb.Water.RapidFoam"), -1.f, TEXT("White water in the rapids (2026-12-08): 0 none, 1 as built, 2 twice as much (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarPhase(TEXT("jeeb.Water.PhaseG"), -2.f, TEXT("Scattering phase -1..1 (below -1: M_Water's)"));
 	TAutoConsoleVariable<float> CVarDuskScatter(TEXT("jeeb.Water.DuskScatter"), 0.0756f, TEXT("Share of the water's scattering left at the low sun (1: none taken away)"));
 
@@ -85,6 +86,7 @@ namespace
 		Scalar(CVarFlow, TEXT("FlowSpeed"), 0.f);
 		Scalar(CVarFoam, TEXT("Foam"), 0.f);
 		Scalar(CVarFoamDepth, TEXT("FoamDepth"), 0.01f);
+		Scalar(CVarRapidFoam, TEXT("RapidFoam"), 0.f);
 		Scalar(CVarPhase, TEXT("PhaseG"), -1.f);
 	}
 

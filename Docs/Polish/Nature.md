@@ -1,4 +1,4 @@
-# Nature pass (2026-12-07, agent lights)
+# Nature pass (2026-12-07/08, agent lights)
 
 Owner: "keep working to make the game more like Skyrim for the nature stuff ... like a AAA game". Skyrim's richness (layered forest
 floors, varied trees, rushing rivers, misty valleys, vistas, meadows, light shafts, life) in our art direction (Breath of the Wild
@@ -27,9 +27,9 @@ contact sheets with `Tools/nature_sheet.ps1`.
 4. **Flat pale facet on the spire NE of Silver Point's cliff** (OpenWorld.md item 7). FIXED at the source (WorldTerrain.cpp
    BuildFine): the wall snapping stretched a cell on the pillar to 2-4x its size, one big flat face. Cells past 2x now ease back
    with the anti-fold pass, and small isolated pillar tops are lowered into uneven crowns. `-OldSpireTops` compares.
-5. Later, not built (no assets or systems yet): rapids/foam/waterfalls on the rivers (needs a river slope model and a foam
-   material on breaks), birds and ambient sound (no ambient sound system exists; Frogs.cpp is the only sound), valley mist at
-   dawn (the height fog's second layer), real light shafts (volumetric fog is off for frame time), more tree species.
+5. Later list, second pass (2026-12-08): rapids and foam, one or two waterfalls, valley morning mist, light shafts through the
+   canopy, birds (results under Status 5-9). Still later: ambient sound (no system exists; Frogs.cpp is the only sound), more
+   tree species, a hand-made waterfall set piece.
 
 ## Status (end of the pass)
 
@@ -50,3 +50,30 @@ contact sheets with `Tools/nature_sheet.ps1`.
 4. **Spire facet**: fixed in round 2 (`nature_spire_before_after.jpg`, left `-OldSpireTops`): round 1 (crowning pillar tops) missed it;
    a measurement of the shelves showed the facet was a stretched cell, and capping the stretch took the flat pale face away. A few
    hundred cells eased across all the walled patches (the sea cliffs too; JEEBREWORK "stretched" counts per patch).
+5. **Rapids**: built and on (`nature_rapids_before_after.jpg`, left `jeeb.Water.RapidFoam 0`, right as built, main river NW of
+   Oak Hill). White water streaks down the middle of narrow reaches and below the main river's spring, calm at the banks; ripples run
+   faster there. 429 of 10449 water points carry rapids. Smear film (HIGH, 120 fps, camera moving along the bank): the foam stays crisp,
+   no ghost copies. Tiling: near patches of different sizes, mid (40 m) streaks along the flow,
+   far invisible; no grid. Owner to judge: the near foam reads a little blotchy (`jeeb.Water.RapidFoam` 0.5-2 to try).
+6. **Valley morning mist**: built and on (`nature_mist_before_after.jpg`: top from 60 m over the valley at phase 0.66, bottom Oak Hill's
+   river bridge; left off, right on). It lies in the valleys while the hills stand out, and burns off as the sun climbs past ~15 degrees.
+   Owner to judge the thickness (`jeeb.Mist.Density`, 0.12).
+7. **Light shafts**: the sun's shafts had never drawn (`sg.PostProcessQuality` 1 turned `r.LightShaftQuality` off); HIGH draws them
+   again, and under the canopy at a low sun they are strengthened. Two rounds: the result is still subtle
+   (`nature_shafts_before_after.jpg`, left off, right on: hard to tell apart in a still). Real shafts through leaves need volumetric fog
+   (off for frame time) or a cheap fake: billboard beams placed in clearings facing the sun. Owner to say if it is worth it.
+8. **Birds**: built and on. 14 flocks of 5-8 small dark birds (the eagle model at 0.28 scale with its flap material) circle 12-26 m up
+   over woods and meadows by day, gliding and beating in bursts (`nature_birds.jpg`, with `jeeb.Birds.Test 1`). Film (HIGH, 120 fps):
+   single crisp birds frame to frame, no ghosts, no broken pieces. Up close they read as small brown eagles. `jeeb.Birds.Test 1` brings
+   one flock in front of the camera.
+9. **Waterfall**: built but hidden (`jeeb.Fall.Show 0`; `nature_waterfall_try.jpg` with it shown). The finder walks the rivers for
+   where the ground over a river drops and found one good site: the main river entering below the spring cliff east of Silver Point
+   (82081, 44974, 40 m). Round 1 sat inside the rock dome over a river mouth (no collision there); round 2 traced the drawn terrain, but
+   the ribbon still shows as flat white panels with rock cutting through it. Better method: a hand-made fall (Blender mesh, flowing
+   material) with a notch cut into the cliff at that spot, or a site the owner picks.
+
+Frame cost (solo window, editor -game 1280x720 HIGH, GPU ms, all five additions on / off / on over four views): fern bed 6.70 / 6.79 /
+6.91, rapids 5.82 / 5.87 / 5.85, valley at dawn 5.36 / 5.40 / 5.46, under trees facing a low sun 6.77 / 6.74 / 6.85: no cost beyond the
+noise (about 0.1 ms). Switching RapidFoam to 0 keeps the shader's extra samples, so the rapids' shader cost (two foam samples on all
+river water) is in both numbers. Client build: ferns 1.1 s, rapids 36 ms, waterfall finder 0.05 s, birds under 10 ms.
+

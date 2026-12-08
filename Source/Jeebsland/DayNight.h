@@ -76,6 +76,15 @@ private:
 	float FarNow = -1.f;      // the sun's far shadow cascade reach last set, m (jeeb.Shadow.Far)
 	int32 ShaftsNow = -1;      // the sun's light shafts last set (jeeb.Look.Shafts)
 	void SetShafts(int32 On);
+	// (2026-12-08, agent lights) shafts of sunlight through the forest canopy at the low sun, and the morning mist in the valleys
+	void TickCanopyShafts(float Dt);
+	void TickValleyMist(float Dt);
+	float CanopyShaftNow = 0.f;     // 0 .. 1: how strong the canopy shafts are now (eased)
+	float CanopyShaftSent = -1.f;   // the strength last sent to the sun's light
+	float ValleyMistSent = -1.f;    // the valley mist's density last sent to the height fog
+public:
+	static float ValleyMist;        // 0 .. 1: the morning valley mist now (for logs and tests)
+private:
 
 	// The picture's look (2026-11-12): the colour grade, the haze toward far hills, ambient occlusion and the sun's contact
 	// shadows, eased with the sun's height; its numbers are the jeeb.Look.* console variables in DayNight.cpp
