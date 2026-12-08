@@ -58,6 +58,7 @@ The method changed (the horn and cliff had been retuned before): measure, then b
 | Cliff banding: benches / risers per profile | 3.83 / 6.99 | 3.03 / 6.37 |
 | Closed pits on the mountain (deepest off the sea) | 262 (57.9 m) | 197, mostly shallow (6.7 m) |
 | Stone wall triangles (rounded) | 1.03 M | 1.36 M |
+| Frame cost, 4 views (editor, solo, `Tools/mountain_cost.sh`): GPU ms, triangles drawn | 4.7-5.7, 5.4-5.8 M | 4.9-5.9 (+0.1-0.2), 6.3-6.9 M |
 
 Pictures (before left, after right): `mtn_road.jpg` (from above the road), `mtn_east.jpg` (from the east), `mtn_far.jpg` (from the
 river), `mtn_cliff.jpg` (the cliff close). Open: the cliff's ragged ends still stand up as columns (spires up to +78 m at 42800 64000,
