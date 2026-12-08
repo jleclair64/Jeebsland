@@ -18,7 +18,7 @@
 - **Quest points:** each quest is worth points (`Content/Data/QuestPoints.csv`, Key,Points; a quest not listed is worth 1). Journal (J): "Quest points: N / M" in the header and each quest's points on its page; QUEST COMPLETE adds "+N QUEST POINTS".
 - **Locked rocks and trees:** face a rock or tree above your level within about 4.5 m and it says "Silver Ore: needs Mining 20 / you have 12" over it (hidden while the E prompt shows).
 - Numbers: Tuning.ini `[Progression]` (live): LevelUpGap (the server spaces one player's celebrations at least this far apart; one held back is sent after), LevelFxSeconds, LevelChimeVolume, LevelBannerSeconds, LevelBannerRange, LevelCardSeconds, XPDropSeconds, XPDropMerge, AnnounceTopLevel, NodeHintRange.
-- Tests: `bash Tools/progress_net.sh` (server + 2 players 5 m apart; JEEBPRGTEST PASS/FAIL on the server, JEEBLVLSEE / JEEBLVLCARD / JEEBLVLBANNER on the players). `bash Tools/progress_shots.sh [1280x720 1920x1080]` (pictures `Saved/Shots/prog_*.png`). The effect alone, filmed at 120 fps: `bash Tools/smear_run.sh lvl "/Game/MoveLab -ShotLevelFx -LevelFxFilm=10_90 -benchmark -fps=120" 120`.
+- Tests: `bash Tools/progress_net.sh` (server + 2 players 5 m apart; JEEBPRGTEST PASS/FAIL on the server, JEEBLVLSEE / JEEBLVLCARD / JEEBLVLBANNER on the players). `bash Tools/progress_shots.sh [1280x720 1920x1080]` (pictures `Saved/Shots/prog_*.png`). The effect alone, filmed at 120 fps: `bash Tools/smear_run.sh lvl "/Game/Field -NoDeeps -ShotLevelFx -LevelFxFilm=8_150 -benchmark -fps=120" 600` (Field: MoveLab with -benchmark hung).
 
 ## Towns polish: roof snow, Silver Point's lanes, house 7, people-in-walls check (2026-12-06, agent `banker`; Docs/Polish/Towns.md)
 
