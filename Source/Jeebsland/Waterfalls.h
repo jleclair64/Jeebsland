@@ -47,6 +47,7 @@ private:
 	void Build();
 	UPROPERTY() TArray<UProceduralMeshComponent*> Meshes;
 	UPROPERTY() TArray<UProceduralMeshComponent*> Rocks;
+	UPROPERTY() TArray<class UInstancedStaticMeshComponent*> Boulders;   // (water round 2: the game's mossy boulder for the cheeks, ribs and pool stones)
 	UPROPERTY() TArray<ULocalFogVolumeComponent*> Mists;
 	UPROPERTY() TArray<UDecalComponent*> Shore;
 	UPROPERTY() UMaterialInstanceDynamic* Mid = nullptr;

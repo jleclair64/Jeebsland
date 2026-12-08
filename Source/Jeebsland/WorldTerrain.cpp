@@ -859,7 +859,8 @@ void AWorldTerrain::BuildWater()
 	// (2026-11-13) M_Water on every sheet: see-through and tinted by depth, reflecting, rippling; the rivers carry their
 	// downstream direction in the vertex colours so the ripples drift with them (WaterLook.h). The surfaces stay exactly at
 	// SeaLevel and RiverLevel, with no collision (swimming reads those levels).
-	auto Sheet = [&](const TArray<FVector>& V, const TArray<int32>& T, const TArray<FLinearColor>& Col)
+	// (water round 2, agent water: UV0 and UV1, the rivers' channel coordinates and edge ring for M_Water; empty on the sea)
+	auto Sheet = [&](const TArray<FVector>& V, const TArray<int32>& T, const TArray<FLinearColor>& Col, const TArray<FVector2D>& UV0 = TArray<FVector2D>(), const TArray<FVector2D>& UV1 = TArray<FVector2D>())
 	{
 		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
 		PM->SetupAttachment(GetRootComponent());
@@ -868,7 +869,7 @@ void AWorldTerrain::BuildWater()
 		TArray<FVector> N; N.Init(FVector::UpVector, V.Num());
 		TArray<int32> Both = T;
 		for (int32 t = 0; t + 2 < T.Num(); t += 3) Both.Append({ T[t], T[t + 2], T[t + 1] });   // both windings: seen from either side
-		PM->CreateMeshSection_LinearColor(0, V, Both, N, TArray<FVector2D>(), Col, TArray<FProcMeshTangent>(), false);
+		PM->CreateMeshSection_LinearColor(0, V, Both, N, UV0, UV1, TArray<FVector2D>(), TArray<FVector2D>(), Col, TArray<FProcMeshTangent>(), false);
 		JeebWaterLook::Apply(PM, 0, FLinearColor(0.06f, 0.20f, 0.30f));
 		PM->SetCastShadow(false);
 		PM->bAffectDistanceFieldLighting = false;
@@ -926,17 +927,68 @@ void AWorldTerrain::BuildWater()
 		TArray<int64> Keys; ByChunk.GetKeys(Keys); Keys.Sort();   // (the same order every run)
 		int32 Cells = 0, RapidVerts = 0, AllVerts = 0;
 		double RapidSum = 0.0;
+		// (water round 2, 2026-12-08, agent water) Two things M_Water needs that the vertex colour has no room for:
+		// UV0, the channel's own coordinates (x across the nearest of the three rivers, m from its middle; y along it, m downstream from
+		// the last restart, below), so the rapids' white water is a streak picture laid down the channel instead of round blobs in world XY;
+		// UV1.x, the sheet's outer ring (1 on a point at the sheet's edge, 0.5 one cell in, 0 inside), so shore foam never draws a pale
+		// straight line along the sheet's edge where it sits over a gentle bank.
+		auto AllWet = [&](int32 i0, int32 j0, int32 i1, int32 j1) { for (int32 a = i0; a <= i1; ++a) for (int32 b = j0; b <= j1; ++b) if (!Wet.Contains(int64(a) * NJ + b)) return false; return true; };
+		// (UVs are half floats on the GPU: the along count restarts from 0 every 200 m or more, only where the river's middle is calm,
+		// so it stays small and precise and the restart's seam falls where no white water is drawn)
+		TArray<TArray<float>> RiverArc, Restart;
+		for (int32 r = 0; r < FMath::Min(3, Rivers().Num()); ++r)
+		{
+			const TArray<FVector2D>& Pt = Rivers()[r].Pts;
+			TArray<float>& A = RiverArc.AddDefaulted_GetRef(); A.Add(0.f);
+			TArray<float>& Rs = Restart.AddDefaulted_GetRef(); Rs.Add(0.f);
+			for (int32 k = 1; k < Pt.Num(); ++k)
+			{
+				const float Seg = FVector2D::Distance(Pt[k], Pt[k - 1]);
+				for (float d = 0.f; d < Seg; d += 200.f)
+				{
+					const FVector2D Q = FMath::Lerp(Pt[k - 1], Pt[k], d / FMath::Max(Seg, 1.f));
+					float St = 0.f; FlowAt(Q.X, Q.Y, St);
+					if (A.Last() + d - Rs.Last() > 20000.f && RapidAt(Q.X, Q.Y, St) < 0.001f) Rs.Add(A.Last() + d);
+				}
+				A.Add(A.Last() + Seg);
+			}
+		}
+		auto Channel = [&](float X, float Y)
+		{
+			const FVector2D P(X, Y);
+			float Best = 1.0e18f; FVector2D Out(0.f, 0.f);
+			for (int32 r = 0; r < RiverArc.Num(); ++r)
+			{
+				const TArray<FVector2D>& Pt = Rivers()[r].Pts;
+				for (int32 k = 0; k + 1 < Pt.Num(); ++k)
+				{
+					const FVector2D AB = Pt[k + 1] - Pt[k];
+					const float L2 = FMath::Max(AB.SizeSquared(), 1.f), Tt = FMath::Clamp(FVector2D::DotProduct(P - Pt[k], AB) / L2, 0.f, 1.f);
+					const FVector2D Q = Pt[k] + AB * Tt;
+					const float D2 = FVector2D::DistSquared(P, Q);
+					if (D2 < Best)
+					{
+						const float Arc = RiverArc[r][k] + Tt * FMath::Sqrt(L2);
+						int32 q = Restart[r].Num() - 1; while (q > 0 && Restart[r][q] > Arc) --q;
+						Best = D2; Out = FVector2D(FVector2D::CrossProduct(AB, P - Pt[k]) / FMath::Sqrt(L2) / 100.f, (Arc - Restart[r][q]) / 100.f);
+					}
+				}
+			}
+			return Out;
+		};
 		for (const int64 CK : Keys)
 		{
 			TArray<FIntPoint>& Cs = ByChunk[CK];
 			Cs.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.X != B.X ? A.X < B.X : A.Y < B.Y; });
 			TMap<int64, int32> VertOf;
-			TArray<FVector> V; TArray<int32> T; TArray<FLinearColor> Col;
+			TArray<FVector> V; TArray<int32> T; TArray<FLinearColor> Col; TArray<FVector2D> UVc, UVe;
 			auto Vert = [&](int32 i, int32 j)
 			{
 				const int64 K = int64(i) * (NJ + 1) + j;
 				if (const int32* F = VertOf.Find(K)) return *F;
 				const float X = MinX + i * Cell, Y = MinY + j * Cell;
+				UVc.Add(Channel(X, Y));   // (water round 2: see above)
+				UVe.Add(FVector2D(!AllWet(i - 1, j - 1, i, j) ? 1.f : (!AllWet(i - 2, j - 2, i + 1, j + 1) ? 0.5f : 0.f), 0.f));
 				float Still = 0.f;
 				const FVector2D Dir = FlowAt(X, Y, Still);
 				const FLinearColor F = JeebWaterLook::FlowColor(Dir.IsNearlyZero() ? FVector2D(1.f, 0.f) : Dir);
@@ -953,7 +1005,7 @@ void AWorldTerrain::BuildWater()
 				++Cells;
 			}
 			AllVerts += V.Num();
-			Sheet(V, T, Col);
+			Sheet(V, T, Col, UVc, UVe);
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBWATER rivers and lake: %d cells of 4 m in %d sheets; rapids on %d of %d points (sum %.1f)"), Cells, Keys.Num(), RapidVerts, AllVerts, RapidSum);
 	}

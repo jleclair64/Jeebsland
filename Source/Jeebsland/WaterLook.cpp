@@ -27,7 +27,7 @@ namespace
 	TAutoConsoleVariable<float> CVarRoughFar(TEXT("jeeb.Water.RoughFar"), -1.f, TEXT("Roughness far away (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarSpec(TEXT("jeeb.Water.Spec"), 0.2521f, TEXT("Specular (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarFlow(TEXT("jeeb.Water.Flow"), 42.8571f, TEXT("River flow speed, cm/s (negative: M_Water's, 55)"));
-	TAutoConsoleVariable<float> CVarFoam(TEXT("jeeb.Water.Foam"), 0.f, TEXT("Shore foam strength (0 none, as the owner chose 2026-11-21; 0.6 tries the 2026-12-08 broken lapping edge, which still draws a pale line along the water mesh's straight outer edge; negative: M_Water's)"));
+	TAutoConsoleVariable<float> CVarFoam(TEXT("jeeb.Water.Foam"), 0.6f, TEXT("Shore foam strength (water round 2, 2026-12-08: a thin broken lapping edge, 0.6, faded out at the river sheet's own outer ring so no pale line runs along it; 0 none, as the owner chose 2026-11-21; negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarFoamDepth(TEXT("jeeb.Water.FoamDepth"), -1.f, TEXT("Depth in cm under which the foam line runs (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarRapidFoam(TEXT("jeeb.Water.RapidFoam"), -1.f, TEXT("White water in the rapids (2026-12-08): 0 none, 1 as built, 2 twice as much (negative: M_Water's)"));
 	TAutoConsoleVariable<float> CVarPhase(TEXT("jeeb.Water.PhaseG"), -2.f, TEXT("Scattering phase -1..1 (below -1: M_Water's)"));

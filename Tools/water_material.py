@@ -161,7 +161,7 @@ class Graph:
             unreal.log_warning("WATERDIAG could not connect to " + str(prop))
 
 
-def build(normal_tex, foam_tex):
+def build(normal_tex, foam_tex, streak_tex=None):
     mat = fresh_material("M_Water")
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
@@ -251,6 +251,11 @@ def build(normal_tex, foam_tex):
     foam = g.sat(g.mul(g.add(g.subn(g.subn(shore, g.mul(blobs, 0.8)), g.mul(fine, 0.45)), 0.15), 2.6))
     foam = g.muln(g.muln(foam, shore), shore)
     foam = g.muln(g.muln(g.mul(foam, 0.55), g.scalar("Foam", FOAM)), g.lerpc(1.0, 0.35, far))
+    # (water round 2, 2026-12-08) none at the river sheet's own outer ring (UV1.x: 1 on its edge points, 0.5 one 4 m cell in; the sea and
+    # the ponds carry no UVs, so 0): the foam's pale straight line along the sheet's edge over a gentle bank is gone
+    ring = g.mask(g.node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=1), True, False)
+    inner = g.one(unreal.MaterialExpressionOneMinus, g.sat(ring))
+    foam = g.muln(foam, g.muln(inner, inner))
     # The rapids' white water (2026-12-08): the foam picture at two sizes (3.1 m and 1.3 m, the smaller turned like the ripples), both
     # carried downstream by the flow map's own offsets (so it drifts with the current and never visibly resets), summed and cut into
     # patches; how much of the surface breaks white grows with the rapid share. Exactly none where the share is 0 (multiplied by it),
@@ -277,6 +282,15 @@ def build(normal_tex, foam_tex):
             b = s_ if b is None else g.addn(b, s_)
         return g.addn(g.mul(a, 0.35), g.mul(b, 0.65 / 5.0))
     wn = g.lerp(white(off0, off0r), white(off1, off1r), blend)
+    # (water round 2, 2026-12-08: the round foam blobs still read as clouds) Most of the white is now the streak picture laid down the
+    # channel itself (UV0: x across the river in m, y down it in m; WorldTerrain's river sheets), at 1.6 m and 0.7 m across, 4 m and
+    # 2.2 m along, running downstream at 2.2 and 3 m/s: long white streaks down the rapids, the old blobs only a little under them
+    if streak_tex is not None:
+        ch = g.node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=0)
+        cu, cv = g.mask(ch, True, False), g.mask(ch, False, True)
+        st1 = g.mask(g.tex(streak_tex, g.append(g.mul(cu, 1.0 / 1.6), g.mul(g.subn(cv, g.mul(t, 2.2)), 1.0 / 4.0))), True, False)
+        st2 = g.mask(g.tex(streak_tex, g.append(g.add(g.mul(cu, 1.0 / 0.7), 0.37), g.add(g.mul(g.subn(cv, g.mul(t, 3.0)), 1.0 / 2.2), 0.5))), True, False)
+        wn = g.addn(g.mul(wn, 0.35), g.addn(g.mul(st1, 0.38), g.mul(st2, 0.27)))
     C71, S71 = math.cos(math.radians(71.0)), math.sin(math.radians(71.0))
     xv_, yv_ = g.mask(xy, True, False), g.mask(xy, False, True)
     xy71 = g.append(g.addn(g.mul(xv_, C71), g.mul(yv_, -S71)), g.addn(g.mul(xv_, S71), g.mul(yv_, C71)))
@@ -359,16 +373,33 @@ def build_waterfall(foam_tex, streak_tex):
     vneg = g.node(unreal.MaterialExpressionMin); g.link(v, vneg, "A"); vneg.set_editor_property("const_b", 0.0)
     tau = g.addn(g.mul(g.add(g.one(unreal.MaterialExpressionSquareRoot, g.add(g.mul(vpos, 2.0 * GR), V0 * V0)), -V0), 1.0 / GR), g.mul(vneg, 1.0 / V0))
     age = g.subn(tau, g.muln(t, g.scalar("FallRate", 1.0)))   # (seconds since this bit of water left the lip, as it appears now)
+    # (water round 2, 2026-12-08: the curtain read as an even comb of stripes) Six samplings at unrelated sizes and speeds: streaks
+    # 3.7 m, 1.9 m and 0.8 m wide falling at 0.6, 1.25 and 2.7 texture rows a second, foam lumps at 1.1 m and a fine aerated sparkle at
+    # 0.45 m falling fastest; a slow 4.5 m band moves the white's threshold (thick and thin sheets), and a 2.6 m sampling that drifts
+    # sideways opens see-through gaps. The water is glassy for its first metre and a half off the lip, breaks white and aerated at its
+    # ragged sides, and turns to churning white foam over its last 3.5 m above the pool (world height under PoolZ + 350 cm).
     s1 = mono(streak_tex, g.append(g.mul(u, 1.0 / 1.9), g.mul(age, 1.25)))
     s2 = mono(streak_tex, g.append(g.add(g.mul(u, 1.0 / 0.8), 0.37), g.add(g.mul(age, 2.7), 0.5)))
     s3 = mono(foam_tex, g.append(g.mul(u, 1.0 / 1.1), g.mul(age, 3.6)))
-    n = g.addn(g.addn(g.mul(s1, 0.45), g.mul(s2, 0.35)), g.mul(s3, 0.2))
-    # (round 3) thick and thin bands across the curtain and clumps down it (a 4.5 m sampling, slow down the fall), so the sheet
-    # is not one even comb of stripes: the white's threshold moves with it
+    s5 = mono(foam_tex, g.append(g.add(g.mul(u, 1.0 / 0.45), 0.13), g.mul(age, 6.0)))
+    s6 = mono(streak_tex, g.append(g.add(g.mul(u, 1.0 / 3.7), 0.71), g.add(g.mul(age, 0.6), 0.23)))
+    n = g.addn(g.addn(g.addn(g.mul(s1, 0.32), g.mul(s2, 0.24)), g.addn(g.mul(s3, 0.14), g.mul(s5, 0.12))), g.mul(s6, 0.18))
     s4 = mono(foam_tex, g.append(g.add(g.mul(u, 1.0 / 4.5), 0.61), g.mul(age, 0.35)))
     white = g.sat(g.mul(g.subn(n, g.add(g.mul(s4, -0.36), 0.62)), 2.6))
+    edge = g.one(unreal.MaterialExpressionOneMinus, r)   # (0 in the middle of the sheet, 1 at its sides)
+    airy = g.muln(g.sat(g.add(g.mul(edge, 1.4), -0.2)), g.sat(g.add(g.mul(n, 1.6), -0.3)))
+    wmax = g.node(unreal.MaterialExpressionMax); g.link(white, wmax, "A"); g.link(airy, wmax, "B"); white = wmax
+    glassy = g.sat(g.mul(vpos, 1.0 / 1.5))
+    white = g.muln(white, g.lerpc(0.3, 1.0, glassy))
+    wz = g.mask(g.node(unreal.MaterialExpressionWorldPosition), False, False, True)
+    near = g.sat(g.add(g.mul(g.subn(wz, g.scalar("PoolZ", -20.0)), -1.0 / 350.0), 1.0))
+    churn = g.muln(near, g.sat(g.add(g.mul(g.addn(s3, s5), 0.9), 0.15)))
+    wmax2 = g.node(unreal.MaterialExpressionMax); g.link(white, wmax2, "A"); g.link(churn, wmax2, "B"); white = wmax2
+    gaps = g.sat(g.mul(g.add(mono(foam_tex, g.append(g.add(g.addn(g.mul(u, 1.0 / 2.6), g.mul(t, 0.03)), 0.29), g.mul(age, 0.5))), -0.22), 3.0))
     keep = g.sat(g.mul(g.add(g.addn(n, g.mul(r, 1.1)), -0.72), 4.0))   # (ragged sides: only the thick strands reach the edge)
-    op_fall = g.muln(g.muln(g.muln(keep, g.lerpc(0.26, 0.95, white)), gg), va)
+    body = g.muln(g.lerpc(0.26, 0.95, white), g.lerpc(0.3, 1.0, g.sat(g.addn(gaps, g.mul(white, 0.8)))))
+    op_fall = g.muln(g.muln(g.muln(keep, body), gg), va)
+    opmax = g.node(unreal.MaterialExpressionMax); g.link(op_fall, opmax, "A"); g.link(g.muln(g.muln(g.mul(near, 0.9), keep), va), opmax, "B"); op_fall = opmax
     col_fall = g.lerp(g.vector("Water", (0.22, 0.32, 0.36)), g.vector("White", (0.86, 0.90, 0.93)), white)
 
     # -- the pool's foam, streaming outward
@@ -452,7 +483,7 @@ def build_shore_wet(foam_tex):
 normal_tex = import_texture(water_textures.water_normal(), "T_WaterN", normal=True)
 foam_tex = import_texture(water_textures.water_foam(), "T_WaterFoam")
 streak_tex = import_texture(water_textures.fall_streak(), "T_FallStreak")
-build(normal_tex, foam_tex)
+build(normal_tex, foam_tex, streak_tex)
 build_waterfall(foam_tex, streak_tex)
 build_shore_wet(foam_tex)
 unreal.log("WATERDIAG water material built")
