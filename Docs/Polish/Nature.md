@@ -25,12 +25,28 @@ contact sheets with `Tools/nature_sheet.ps1`.
    the crests run in a narrower spread (0.45, NORMAL_VERSION 2) and the two samplings cross at 35 degrees, so the reflection
    streaks along the wind like real water.
 4. **Flat pale facet on the spire NE of Silver Point's cliff** (OpenWorld.md item 7). FIXED at the source (WorldTerrain.cpp
-   BuildFine): a pillar top in the walled 2 m patch (a few points with a drop on every side) was snapped out to the drop's lines
-   into one flat 4-6 m square. Such tops are now lowered into an uneven crown. `-OldSpireTops` compares.
+   BuildFine): the wall snapping stretched a cell on the pillar to 2-4x its size, one big flat face. Cells past 2x now ease back
+   with the anti-fold pass, and small isolated pillar tops are lowered into uneven crowns. `-OldSpireTops` compares.
 5. Later, not built (no assets or systems yet): rapids/foam/waterfalls on the rivers (needs a river slope model and a foam
    material on breaks), birds and ambient sound (no ambient sound system exists; Frogs.cpp is the only sound), valley mist at
    dawn (the height fog's second layer), real light shafts (volumetric fog is off for frame time), more tree species.
 
-## Status
+## Status (end of the pass)
 
-(see the end of the pass)
+1. **Ferns**: built and on by default. About 108k instances (69k lady, 38k shield) in two HISMs, built in 1.1-1.9 s at load on clients
+   (was 7.8 s before the road check per 10 m cell and the cached grid heights; `JEEBFLOOR time` logs each part). Pictures:
+   `nature_ferns_before_after.jpg` (left without, right with: Oak Hill's north woods, an autumn wood, the wilds), `nature_fern_close.jpg`
+   (1-1.5 m, several sides, noon and low sun: no cracks, holes or white flecks). Smear film (HIGH, 120 fps, camera sliding and turning
+   past a bed, `bash Tools/floor_lab.sh film`): the fronds stay single and crisp. Tiling: beds of different sizes from two unrelated
+   noises, no grid at 6 m or 25 m; they end at 32-40 m so nothing far. Frame cost: no solo window could be had (three other agents
+   ran all evening); on a quiet shared run one view switched on/off/on measured about +0.05 ms GPU, and four views off/on/off were
+   within the noise. An earlier on-then-off run read +5 ms, an ordering artefact (see ReviewLessons). A solo measurement is still owed.
+   First tint was a neon lime; now an olive green from the palette.
+2. **High haze**: fixed (`nature_aerial.jpg`: the 2026-12-06 survey's white 200 m view, then clear-day views from 200 m, 100 m and
+   300 m over Silver Point). The survey's white-out was a storm day's fog (the camera above 190 m of world height); the high haze
+   itself is now much lighter.
+3. **Water**: fixed (`nature_water_before_after.jpg`): the reflection streaks along the wind instead of breaking into cells. The
+   reflection's jagged edges (half-resolution screen reflections) are still there.
+4. **Spire facet**: fixed in round 2 (`nature_spire_before_after.jpg`, left `-OldSpireTops`): round 1 (crowning pillar tops) missed it;
+   a measurement of the shelves showed the facet was a stretched cell, and capping the stretch took the flat pale face away. A few
+   hundred cells eased across all the walled patches (the sea cliffs too; JEEBREWORK "stretched" counts per patch).

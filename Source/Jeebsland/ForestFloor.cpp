@@ -33,6 +33,10 @@ namespace
 		TEXT("The shield ferns' colour, \"r g b\" (their picture is darker already). Live."), ECVF_Default);
 	TAutoConsoleVariable<int32> CVarFloorShadows(TEXT("jeeb.Floor.Shadows"), 0,
 		TEXT("Shadows from the ferns: 0 none (they stand in the trees' shade), 1 on. Live."), ECVF_Default);
+	TAutoConsoleVariable<float> CVarFloorWindReach(TEXT("jeeb.Floor.WindReach"), 0.f,
+		TEXT("Ferns sway in the breeze only this near (cm; 0 at every distance): past it they stand still and draw cheaper. Live."), ECVF_Default);
+	TAutoConsoleVariable<int32> CVarFloorForceLod(TEXT("jeeb.Floor.ForceLod"), 0,
+		TEXT("Test: 0 the ferns pick their model by size on screen, 1 always the full model, 2 always the simple far model. Live."), ECVF_Default);
 
 	TWeakObjectPtr<AForestFloor> GFloor;
 	enum EFloor : uint8 { F_FernA, F_FernB, F_Num };
@@ -78,7 +82,7 @@ void AForestFloor::BeginPlay()
 	{
 		bHooked = true;
 		CVarFloorDensity->SetOnChangedCallback(FConsoleVariableDelegate::CreateLambda([](IConsoleVariable*) { if (GFloor.IsValid()) GFloor->Rebuild(); }));
-		for (IConsoleVariable* V : { CVarFloorReach.AsVariable(), CVarFernTint.AsVariable(), CVarFernTintB.AsVariable(), CVarFloorShadows.AsVariable() })
+		for (IConsoleVariable* V : { CVarFloorReach.AsVariable(), CVarFernTint.AsVariable(), CVarFernTintB.AsVariable(), CVarFloorShadows.AsVariable(), CVarFloorWindReach.AsVariable(), CVarFloorForceLod.AsVariable() })
 			V->OnChangedDelegate().AddLambda([](IConsoleVariable*) { if (GFloor.IsValid()) GFloor->ApplyLook(); });
 		JeebTreeLook::OnChanged().AddLambda([]() { if (GFloor.IsValid()) GFloor->ApplyLook(); });
 	}
@@ -222,5 +226,7 @@ void AForestFloor::ApplyLook()
 		if (D) D->SetVectorParameterValue(TEXT("Tint"), JeebTreeLook::Saturate(JeebTreeLook::ParseRGB(Str[k], Def[k])));
 		C->SetCullDistances(int32(End * 0.8f), int32(End));
 		C->SetCastShadow(CVarFloorShadows.GetValueOnGameThread() != 0);
+		C->SetWorldPositionOffsetDisableDistance(FMath::Max(0, FMath::RoundToInt(CVarFloorWindReach.GetValueOnGameThread())));
+		C->SetForcedLodModel(FMath::Clamp(CVarFloorForceLod.GetValueOnGameThread(), 0, 2));
 	}
 }
