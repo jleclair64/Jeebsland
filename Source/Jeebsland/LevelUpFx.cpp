@@ -17,7 +17,7 @@ static UMaterialInterface* LvMat() { static TWeakObjectPtr<UMaterialInterface> M
 namespace
 {
 	enum EMote : int32 { M_Ring = 0, M_Column = 1, M_Spark = 2, M_Ground = 3 };
-	constexpr int32 NumRing = 18, NumSparks = 12;
+	constexpr int32 NumRing = 18, NumSparks = 12, NumGround = 22;
 	constexpr float SparkAt = 1.25f;   // s: the crown of sparks bursts as the motes reach his head
 
 	// The chime, made once: four rising bell notes (a bright major arpeggio), 22 kHz mono 16-bit
@@ -124,7 +124,7 @@ void ALevelUpFx::Start()
 {
 	FRandomStream R(int32(GetActorLocation().X * 3.f + GetActorLocation().Y * 11.f) ^ 0x5157);
 	Add(M_Column, 1.f);
-	Add(M_Ground, 1.f);
+	for (int32 i = 0; i < NumGround; ++i) { FMote& G = Add(M_Ground, R.FRandRange(0.06f, 0.08f)); G.Ang = 2.f * PI * i / NumGround + R.FRandRange(-0.06f, 0.06f); }   // (a ring of beads, not one flat disc: a squashed sphere drew as a pale filled disc on the ground, 2026-12-08)
 	for (int32 i = 0; i < NumRing; ++i)
 	{
 		FMote& M = Add(M_Ring, R.FRandRange(0.04f, 0.065f));
@@ -185,10 +185,11 @@ void ALevelUpFx::Tick(float Dt)
 		}
 		case M_Ground:
 		{
-			// a thin ring of light running out over the ground in the first half second
+			// a ring of small beads of light running out over the ground in the first 0.6 s, shrinking as they go
 			const float U = FMath::Clamp(T / 0.6f, 0.f, 1.f);
 			const float Rr = FMath::Lerp(R0 * 0.8f, R0 * 2.6f, FMath::Sqrt(U));
-			Set(M, Foot + FVector(0.f, 0.f, 4.f), FVector(Rr * 2.f / 100.f, Rr * 2.f / 100.f, 0.03f), 0.5f * FMath::Square(1.f - U), Hot);
+			const float S = M.Size * FMath::Lerp(1.f, 0.4f, U);
+			Set(M, Foot + FVector(FMath::Cos(M.Ang) * Rr, FMath::Sin(M.Ang) * Rr, 6.f), FVector(S, S, S * 0.6f), 0.9f * FMath::Square(1.f - U), Hot);
 			break;
 		}
 		case M_Ring:
