@@ -1572,12 +1572,19 @@ void ADeepCaves::BuildRock(bool bServer)
 		PM->CreateMeshSection_LinearColor(0, V, T, N, U0, U1, U2, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), true);
 		PM->SetCollisionProfileName(TEXT("BlockAll"));
 		PM->ComponentTags.Add(FName(TEXT("JeebCave")));
-		PM->SetLightingChannels(true, true, false);   // (channel 1: the torches and glows light only the rock, the things in it and people)
+		// (lighting channels below: channel 1, the torches and glows, light only the rock, the things in it and people)
 		// (the sun gets in only at the mouths: the ground over the rest shadows it, so the rock deeper in casts none, which saves the sun's
 		// shadow maps drawing 800 thousand hidden triangles)
 		bool bNearMouth = false;
 		for (const FMouth& M : GMouths) bNearMouth |= PM->Bounds.GetBox().Intersect(M.Box.ExpandBy(3000.f));
 		PM->SetCastShadow(bNearMouth);
+		// (2026-12-07 polish, the Mushroom cavern's "specks", found with -ShotEyesSet pick= (every speck pixel traced to this rock's roof,
+		// nothing in front of it) and hide= (gone only with the rock hidden; still there, white, with the hill above hidden): little up-facing
+		// folds of the roof a few metres under the hill's surface took the sun through the shadow's bias, mossy yellow points on a black roof.
+		// The sun cannot reach rock this far from a mouth, so it no longer lights it at all (channel 0 off); the torches and glows (channel 1)
+		// are unchanged. -CaveSunAll puts the old lighting back for a compare.)
+		static const bool bCaveSunAll = FParse::Param(FCommandLine::Get(), TEXT("CaveSunAll"));
+		PM->SetLightingChannels(bNearMouth || bCaveSunAll, true, false);
 		PM->bCastShadowAsTwoSided = true;
 		if (!bServer)
 		{

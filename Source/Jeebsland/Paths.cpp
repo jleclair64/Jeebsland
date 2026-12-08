@@ -64,6 +64,35 @@ void APaths::BeginPlay()
 			}
 		}
 		if (!Def.bClosed) { Line.Add(Def.Pts.Last()); HL.Add(bShaped ? Def.HalfL.Last() : Def.Width * 0.5f); HR.Add(bShaped ? Def.HalfR.Last() : Def.Width * 0.5f); }
+		// (2026-12-07, towns polish: Steele Creek's streets and forge yard ended in hard straight edges across the grass, the ribbon's last row
+		// cut square) a road that really ends (no other road's end meets it there: the long roads are drawn in ~100 m pieces) runs on past its
+		// end by its half width, narrowing on a quarter circle, so the material's frayed edge wraps round a rounded end. -SquareRoadEnds: as before.
+		static const bool bSquareEnds = FParse::Param(FCommandLine::Get(), TEXT("SquareRoadEnds"));
+		if (!Def.bClosed && Line.Num() >= 2 && !bSquareEnds)
+		{
+			auto Continued = [&](const FVector2D& P)
+			{
+				for (int32 e = 0; e < Defs.Num(); ++e)
+					if (e != d && Defs[e].Pts.Num() >= 2 && (FVector2D::DistSquared(Defs[e].Pts[0], P) < 2500.f || FVector2D::DistSquared(Defs[e].Pts.Last(), P) < 2500.f)) return true;
+				return false;
+			};
+			for (int32 End = 0; End < 2; ++End)
+			{
+				const int32 Ix = End == 0 ? 0 : Line.Num() - 1, In = End == 0 ? 1 : Line.Num() - 2;
+				if (Continued(Line[Ix])) continue;
+				const FVector2D Out = (Line[Ix] - Line[In]).GetSafeNormal();
+				const FVector2D Base = Line[Ix];
+				const float H0 = FMath::Max(HL[Ix], HR[Ix]), L0 = HL[Ix], R0 = HR[Ix];
+				const int32 K = FMath::Max(3, FMath::CeilToInt(H0 / StepLen) + 1);
+				for (int32 k = 1; k <= K; ++k)
+				{
+					const float T = 0.97f * float(k) / K, W = FMath::Sqrt(1.f - T * T);
+					const FVector2D P = Base + Out * (H0 * T);
+					if (End == 0) { Line.Insert(P, 0); HL.Insert(L0 * W, 0); HR.Insert(R0 * W, 0); }
+					else { Line.Add(P); HL.Add(L0 * W); HR.Add(R0 * W); }
+				}
+			}
+		}
 		const int32 L = Line.Num();
 
 		const int32 First = Verts.Num();

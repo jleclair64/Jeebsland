@@ -345,6 +345,44 @@ void AKnightCharacter::TickSuitTests(float Dt)
 		const int32 Bl = CVarTestBlock.GetValueOnGameThread();
 		if (Bl != TestBlockWas) { TestBlockWas = Bl; if (Bl) StartBlock(); else StopBlock(); }
 	}
+	// (2026-12-07, polish lead: -ShotFootGround measures his feet against the real ground while he runs, for the longer run stride on
+	// slopes and stairs: every half second, the lower foot's lowest clearance (ankle and toe against a trace straight down, cm; under 0 is
+	// sunk into the ground) and the ground's slope along his way. Measured, not guessed from pictures.)
+	if (FParse::Param(FCommandLine::Get(), TEXT("ShotFootGround")) && Anim.IsValid() && Anim->Mesh())
+	{
+		static float Acc = 0.f, MinL = 1e9f, MinR = 1e9f, MaxLow = -1e9f, SlopeSum = 0.f; static int32 Nf = 0;
+		const float Sp = GetVelocity().Size2D();
+		if (Sp > 250.f && !GetCharacterMovement()->IsFalling())
+		{
+			UPoseableMeshComponent* PM = Anim->Mesh();
+			auto Clear = [&](const TCHAR* A, const TCHAR* T)
+			{
+				float Best = 1e9f;
+				for (const TCHAR* Bn : { A, T })
+				{
+					if (PM->GetBoneIndex(FName(Bn)) == INDEX_NONE) continue;
+					const FVector P = PM->GetBoneLocationByName(FName(Bn), EBoneSpaces::WorldSpace);
+					FHitResult H; FCollisionQueryParams Q(SCENE_QUERY_STAT(FootGround), false, this);
+					if (GetWorld()->LineTraceSingleByChannel(H, P + FVector(0, 0, 80.f), P - FVector(0, 0, 150.f), ECC_Visibility, Q)) Best = FMath::Min(Best, float(P.Z - H.ImpactPoint.Z));
+				}
+				return Best;
+			};
+			const float CL = Clear(TEXT("LeftFoot"), TEXT("LeftToeBase")), CR = Clear(TEXT("RightFoot"), TEXT("RightToeBase"));
+			MinL = FMath::Min(MinL, CL); MinR = FMath::Min(MinR, CR); MaxLow = FMath::Max(MaxLow, FMath::Min(CL, CR));
+			const FVector Fw = GetVelocity().GetSafeNormal2D(), Me = GetActorLocation();
+			FHitResult H1, H2; FCollisionQueryParams Q(SCENE_QUERY_STAT(FootGround), false, this);
+			if (GetWorld()->LineTraceSingleByChannel(H1, Me + Fw * 60.f, Me + Fw * 60.f - FVector(0, 0, 400.f), ECC_Visibility, Q) && GetWorld()->LineTraceSingleByChannel(H2, Me - Fw * 60.f, Me - Fw * 60.f - FVector(0, 0, 400.f), ECC_Visibility, Q))
+				SlopeSum += float(H1.ImpactPoint.Z - H2.ImpactPoint.Z) / 120.f * 100.f;
+			++Nf;
+		}
+		if ((Acc += Dt) > 0.5f)
+		{
+			static IConsoleVariable* CvStride = IConsoleManager::Get().FindConsoleVariable(TEXT("jeeb.Knight.RunStride"));
+			if (Nf > 0) UE_LOG(LogTemp, Display, TEXT("JEEBFOOTGROUND speed %.0f slope %.0f%% stride %.2f lowest foot min %.1f (left %.1f right %.1f) highest 'lower foot' %.1f cm (%d frames)"),
+				Sp, SlopeSum / Nf, CvStride ? CvStride->GetFloat() : -1.f, FMath::Min(MinL, MinR), MinL, MinR, MaxLow, Nf);
+			Acc = 0.f; MinL = MinR = 1e9f; MaxLow = -1e9f; SlopeSum = 0.f; Nf = 0;
+		}
+	}
 #endif
 	{
 		static float TurnRate = 0.f;   // (-ShotTurn=200: the camera swings round at that many degrees a second, to check what he does in a move; log JEEBTURN)

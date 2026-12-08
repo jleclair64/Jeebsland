@@ -52,3 +52,8 @@ Ranked by how much they break the picture. Before, round 1 and after pictures we
 - Wood colours solved per room from measured wainscot (`WCORR` in `interior_fix.py`; Oak and Honey left as they were).
 - Deeps build timed solo: mesh 21.2 s, plan 1.9 s (baseline 22 s): the stalactite roof search is not slow, left alone.
 - Mushroom cavern specks: straight-up pictures show a solid roof. Drifting autumn leaves are now hidden in caves, but the yellow flakes are still seen there, so they come from something else. Still open.
+
+## 2026-12-07 polish lead round (agent knockdown)
+Pictures: `Interiors/beds_after.jpg`, `Interiors/hearths_after.jpg`, `Interiors/mushroom_specks.jpg`.
+- **Corner-house beds (CLN1, CLN3, CLS3, FL0, SW1, WS1):** close-ups of every bed (and FL0's second one): all stand clear, nothing through them. Taking the east corner posts away had opened the seam where the east wall meets the back and front walls: a thin green line (the painted view outside) ran up every corner. A slim 8 cm trim now fills both east corners (`Tools/interior_rooms.py` `shell`, `east_posts=False`; the six room files regenerated, only those two rows changed).
+- **Hearth flames (brew hut and every hearth):** the FIRE rows' flames were bare engine cones, yellow party hats on the logs. They now burn the torches' modelled flame (`SM_TorchWallFlame`), six sizes turned every way, flickering in height and swaying, centred on their wicks (the mesh sits 30 cm off its pivot), and updated with motion so TSR does not ghost them. Candles keep their small cones.

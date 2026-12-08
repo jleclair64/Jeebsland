@@ -431,6 +431,34 @@ void AOpenWorld::BuildHouses()
 			Put(K, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), *FString::Printf(TEXT("Silver Point road house %d"), i + 1));
 			if (Hs.bWizard) AHouseInterior::SpawnPortal(this, FString::Printf(TEXT("SPM%d"), i + 1), TEXT("WizHome_*"), K.Model->Name, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), K.Model->Scale);
 		}
+		// (2026-12-07, towns polish) the low dry-stone walls on the pads' falling edges (JeebOpen::SilverPadWalls): drawn with TownDecor's
+		// stone wall, solid on every machine as plain hidden boxes the wall's size
+		TArray<FTransform> PadWalls;
+		JeebOpen::SilverPadWalls(PadWalls);
+		if (PadWalls.Num())
+		{
+			auto MakeSet = [&](UStaticMesh* M, bool bSolid)
+			{
+				UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(this);
+				I->SetStaticMesh(M); I->SetupAttachment(GetRootComponent()); I->SetMobility(EComponentMobility::Static); I->SetCanEverAffectNavigation(false);
+				if (bSolid) { I->SetHiddenInGame(true); I->SetCastShadow(false); I->SetCollisionProfileName(TEXT("BlockAll")); }
+				else { I->SetCollisionEnabled(ECollisionEnabled::NoCollision); I->SetCullDistances(14000, 16000); }
+				I->RegisterComponent();
+				return I;
+			};
+			UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+			UStaticMesh* Wall = bServer ? nullptr : LoadObject<UStaticMesh>(nullptr, TEXT("/Game/TownDecor/SM_WallStone.SM_WallStone"), nullptr, LOAD_Quiet | LOAD_NoWarn);
+			UInstancedStaticMeshComponent* Solids = Cube ? MakeSet(Cube, true) : nullptr;
+			UInstancedStaticMeshComponent* Looks = Wall ? MakeSet(Wall, false) : nullptr;
+			for (const FTransform& Xf : PadWalls)
+			{
+				if (Looks) Looks->AddInstance(Xf, true);
+				const FVector S = Xf.GetScale3D();
+				if (Solids) Solids->AddInstance(FTransform(Xf.GetRotation(), Xf.GetLocation() + FVector(0.f, 0.f, 60.f * S.Z), FVector(2.27f * S.X, 0.7f, 1.2f * S.Z)), true);
+				HashIn(Xf.GetLocation().X); HashIn(Xf.GetLocation().Y); HashIn(Xf.GetLocation().Z);
+			}
+			UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT padwall %d pieces%s"), PadWalls.Num(), Looks || bServer ? TEXT("") : TEXT(", NO MESH (SM_WallStone)"));
+		}
 	}
 	// the roadside houses (RoadHouses.h, 2026-11-28): wizard and thatched houses on the Silver road, thatched and troll houses on the Steele
 	// road, each on its level pad (a little sunk, so no corner shows a gap), with the drawn ground round its walls checked

@@ -38,6 +38,7 @@ static TAutoConsoleVariable<float> CVarIntWinView(TEXT("jeeb.Interior.WindowView
 static TAutoConsoleVariable<float> CVarIntFlame(TEXT("jeeb.Interior.Flame"), 1.f, TEXT("The open house: brightness of the little flames and their halos at every wick (0 hides them)."));
 static TAutoConsoleVariable<float> CVarIntBlink(TEXT("jeeb.Interior.Blink"), 1.f, TEXT("The open house: how strongly the flames now and then gutter and blink (0: only a gentle flicker)."));
 static TAutoConsoleVariable<float> CVarIntReachK(TEXT("jeeb.Interior.LightRadius"), 1.f, TEXT("The open house: every light's reach times this (smaller = pools of light round each flame, darker corners)."));
+static TAutoConsoleVariable<int32> CVarIntCorners(TEXT("jeeb.Interior.CornerFills"), 1, TEXT("The wizard and troll rooms' four soft corner fills: 1 on, 0 off (for timing; 2026-12-07)"));
 static TAutoConsoleVariable<float> CVarIntLoad(TEXT("jeeb.Interior.LoadReach"), 600.f, TEXT("The open house: its room (furniture, lights) is built on your machine once your knight or camera is within this many cm of its door, or inside."));
 static TAutoConsoleVariable<float> CVarIntUnload(TEXT("jeeb.Interior.UnloadReach"), 1000.f, TEXT("The open house: its room is taken down again once you are further than this many cm from its door."));
 static TAutoConsoleVariable<float> CVarDoorClose(TEXT("jeeb.Interior.DoorClose"), 2.f, TEXT("The open house's door (server): it shuts by itself this many seconds after the doorway is clear (0: never)."));
@@ -593,6 +594,7 @@ void AHouseInterior::UnloadRoom()
 	WindowMat = nullptr;
 	if (FlameCones) { FlameCones->DestroyComponent(); FlameCones = nullptr; }
 	if (FlameHalos) { FlameHalos->DestroyComponent(); FlameHalos = nullptr; }
+	if (FireTongues) { FireTongues->DestroyComponent(); FireTongues = nullptr; }
 	if (Post) { Post->Destroy(); Post = nullptr; }
 	if (GBiasBy.Get() == this) { ADayNight::IndoorBias = 0.f; GBiasBy = nullptr; }
 	bLoaded = bLit = false;
@@ -724,6 +726,14 @@ void AHouseInterior::AddFlames(const FRow& R, int32 LightIndex)
 		};
 		FlameCones = Make(Cone);
 		FlameHalos = Make(Ball);
+		// (2026-12-07 polish: the hearth's flames were bare engine cones, yellow party hats on the logs; a FIRE row now burns the torches'
+		// modelled flame, several sizes turned every way, flickering in height. Candles keep their small cones.)
+		if (UStaticMesh* Tongue = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/TownDecor/SM_TorchWallFlame.SM_TorchWallFlame")))
+		{
+			FireTongues = Make(Tongue);
+			const FBox Tb = Tongue->GetBoundingBox();
+			TongueH = FMath::Max(float(Tb.Max.Z - Tb.Min.Z), 1.f); TongueZ0 = float(Tb.Min.Z); TongueC = FVector2D(Tb.GetCenter().X, Tb.GetCenter().Y);
+		}
 		if (ColorMat) if (UMaterialInstanceDynamic* M = FlameCones->CreateDynamicMaterialInstance(0, ColorMat)) M->SetVectorParameterValue(TEXT("Color"), FLinearColor(5.f, 1.6f, 0.25f));
 		if (HaloMat) if (UMaterialInstanceDynamic* M = FlameHalos->CreateDynamicMaterialInstance(0, HaloMat)) { M->SetScalarParameterValue(TEXT("Intensity"), 0.35f); M->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.f, 0.45f, 0.12f)); }
 	}
@@ -740,6 +750,7 @@ void AHouseInterior::AddFlames(const FRow& R, int32 LightIndex)
 		// (a phase from where it is, so it is the same every visit; each flame its own)
 		Fl.Phase = FMath::Frac(FMath::Sin(Fl.At.X * 0.0137f + Fl.At.Y * 0.0291f + Fl.At.Z * 0.0517f) * 43758.5453f) * 6.2832f;
 		Fl.Light = LightIndex;
+		if (R.bFire && FireTongues) Fl.Tongue = FireTongues->AddInstance(FTransform(FQuat::Identity, Fl.At, FVector::ZeroVector), true);
 		Flames.Add(Fl);
 		Sum += Fl.At;
 		FlameCones->AddInstance(FTransform(FQuat::Identity, Fl.At, FVector::ZeroVector), true);
@@ -762,11 +773,22 @@ void AHouseInterior::TickFlames(bool bOn, float Alpha)
 		if (LightFlicker.IsValidIndex(Fl.Light)) { LightFlicker[Fl.Light] += B; ++Count[Fl.Light]; }
 		// (Engine cone: 100 cm tall, its tip up, its base at the middle's -50; sphere: 100 cm across)
 		const float H = Fl.Size * (0.75f + 0.25f * B) * Show, Wd = Fl.Size * 0.38f * Show;
-		if (FlameCones) FlameCones->UpdateInstanceTransform(i, FTransform(FQuat::Identity, Fl.At + FVector(0.f, 0.f, H * 0.5f), FVector(Wd, Wd, H) * 0.01f), true, false, true);
+		if (Fl.Tongue >= 0 && FireTongues)
+		{
+			// (the modelled flame, its height the wick's size times 1.3, flickering in height more than width, swaying a little about its
+			// own turn; not teleported, so TSR gets its motion and the flicker does not ghost)
+			const float Sc = Fl.Size * 1.3f / TongueH * Show, Hs = Sc * (0.72f + 0.28f * B), Ws = Sc * (0.92f + 0.08f * B);
+			const float Yaw = Fl.Phase * 57.3f + 14.f * FMath::Sin(Flicker * 1.7f + Fl.Phase);
+			const FQuat Q = FRotator(0.f, Yaw, 0.f).Quaternion();
+			FireTongues->UpdateInstanceTransform(Fl.Tongue, FTransform(Q, Fl.At - Q.RotateVector(FVector(TongueC.X * Ws, TongueC.Y * Ws, TongueZ0 * Hs)), FVector(Ws, Ws, Hs)), true, false, false);
+			if (FlameCones) FlameCones->UpdateInstanceTransform(i, FTransform(FQuat::Identity, Fl.At, FVector::ZeroVector), true, false, true);
+		}
+		else if (FlameCones) FlameCones->UpdateInstanceTransform(i, FTransform(FQuat::Identity, Fl.At + FVector(0.f, 0.f, H * 0.5f), FVector(Wd, Wd, H) * 0.01f), true, false, true);
 		if (FlameHalos) FlameHalos->UpdateInstanceTransform(i, FTransform(FQuat::Identity, Fl.At + FVector(0.f, 0.f, Fl.Size * 0.5f), FVector(FMath::Min(Fl.Size * 3.2f, 70.f) * (0.7f + 0.3f * B) * Show * 0.01f)), true, false, true);
 	}
 	if (FlameCones) FlameCones->MarkRenderStateDirty();
 	if (FlameHalos) FlameHalos->MarkRenderStateDirty();
+	if (FireTongues) FireTongues->MarkRenderStateDirty();
 	// a light with no flames (the hearth) flickers by itself, a little deeper; one with flames follows their average
 	for (int32 l = 0; l < LightFlicker.Num(); ++l)
 		LightFlicker[l] = Count[l] > 0 ? LightFlicker[l] / Count[l] : 0.88f + 0.08f * FMath::Sin(Flicker * 9.f + l) + 0.07f * FMath::PerlinNoise1D(Flicker * 4.f + l * 5.f);
@@ -1145,8 +1167,10 @@ void AHouseInterior::TickWindowView(float Alpha)
 	Tint = Mix(Tint, FLinearColor(0.035f, 0.055f, 0.14f), Night);
 	const bool bOn = Alpha > 0.f;
 	const float FillK = Alpha * FMath::Max(0.f, CVarIntFill.GetValueOnGameThread()) * FMath::Lerp(1.f, 0.25f, Night) * (1.f - 0.2f * Dusk);
+	// (jeeb.Interior.CornerFills 0, 2026-12-07 timing: the wizard and troll rooms' four corner fills, the 4th to 7th, off)
+	const bool bCorners = CVarIntCorners.GetValueOnGameThread() != 0;
 	for (int32 i = 0; i < FillLights.Num(); ++i)
-		if (FillLights[i]) { if (FillLights[i]->IsVisible() != bOn) FillLights[i]->SetVisibility(bOn); FillLights[i]->SetIntensity(FillBase[i] * FillK); }
+		if (FillLights[i]) { const bool bThis = bOn && (i < 3 || bCorners); if (FillLights[i]->IsVisible() != bThis) FillLights[i]->SetVisibility(bThis); FillLights[i]->SetIntensity(FillBase[i] * FillK); }
 	if (WindowLight)
 	{
 		if (WindowLight->IsVisible() != bOn) WindowLight->SetVisibility(bOn);

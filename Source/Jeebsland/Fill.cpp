@@ -8,6 +8,7 @@
 #include "TownLabDecor.h"
 #include "TownLabSwaps.h"
 #include "Terrain.h"
+#include "SilverPoint.h"
 #include "WarFortLadders.h"
 #include "WorldMap.h"
 #include "DayNight.h"
@@ -253,6 +254,7 @@ void JeebFill::LoadData(FData& D)
 				O.bSquare = C.S(r, cSite).StartsWith(TEXT("sq"), ESearchCase::IgnoreCase);
 				O.bSteele = C.S(r, cSite).StartsWith(TEXT("st"), ESearchCase::IgnoreCase);
 				O.bRel = C.S(r, cSite).StartsWith(TEXT("pl"), ESearchCase::IgnoreCase);
+				O.bSilver = C.S(r, cSite).StartsWith(TEXT("si"), ESearchCase::IgnoreCase);   // (Silver Point's plaza, 2026-12-07)
 				D.Oak.Add(O);
 			}
 		}
@@ -1261,7 +1263,9 @@ struct FFillBuilder
 	EWhy Fits(const FTry& T, const TArray<FTry>& Pending, bool bHand)
 	{
 		const bool bPost = T.Kind->Height > 150.f && FMath::Max(T.Kind->FootX, T.Kind->FootY) < 60.f;
-		if (Grid.Hits(T.Foot, bPost ? 20.f : 40.f, F_ROAD)) return EWhy::Road;
+		// (Silver Point's plaza rows, 2026-12-07: the road's line still runs to the plaza's middle in the road mask, but no road is drawn on the cobbles
+		// there (Paths.cpp stops it at the disc), so the hand-placed fountain and benches are not kept off it)
+		if (!bGoodsHere && Grid.Hits(T.Foot, bPost ? 20.f : 40.f, F_ROAD)) return EWhy::Road;
 		uint16 Mask = bHand ? uint16(NoProp & ~F_BUILD) : NoProp;
 		if (T.bSnug)
 		{
@@ -1522,21 +1526,27 @@ struct FFillBuilder
 	// The hand-placed rows: Oak Hill's, then the square's (Site Square, stats "SquareRows"), before any rule zone
 	void PlaceOakHill()
 	{
-		for (int32 Pass = 0; Pass < 3; ++Pass)
+		for (int32 Pass = 0; Pass < 4; ++Pass)
 		{
-			const bool bSq = Pass == 1, bSteele = Pass == 2;   // (Pass 2: Steele Creek's rows, Site "Steele", 2026-11-18)
-			const TCHAR* Key = bSteele ? TEXT("SteeleRows") : bSq ? TEXT("SquareRows") : TEXT("OakHill");
-			if ((Pass == 0 && !OakOn()) || (bSteele && !JeebSteele::Enabled()) || !ZoneWanted(Key)) continue;
+			const bool bSq = Pass == 1, bSteele = Pass == 2, bSilver = Pass == 3;   // (Pass 2: Steele Creek's rows, Site "Steele", 2026-11-18; Pass 3: Silver Point's plaza, Site "Silver", 2026-12-07)
+			const TCHAR* Key = bSilver ? TEXT("SilverRows") : bSteele ? TEXT("SteeleRows") : bSq ? TEXT("SquareRows") : TEXT("OakHill");
+			const JeebOpen::FSite* Sv = bSilver && JeebSilver::Plots().Num() > 0 ? JeebSilver::Site() : nullptr;
+			const float SvH = Sv ? JeebSilver::RoadHeading(Sv->Pos) : 0.f;
+			if ((Pass == 0 && !OakOn()) || (bSteele && !JeebSteele::Enabled()) || (bSilver && !Sv) || !ZoneWanted(Key)) continue;
+			bGoodsHere = bSilver;
 			const double T0 = FPlatformTime::Seconds();
 			int32 Failed = 0, Rows = 0;
 			for (const FOakRow& R : D.Oak)
 			{
-				if ((R.bSteele ? 2 : R.bSquare ? 1 : 0) != Pass) continue;
+				if ((R.bSilver ? 3 : R.bSteele ? 2 : R.bSquare ? 1 : 0) != Pass) continue;
 				FStats& St = Stats.FindOrAdd(Key);
 				++Rows;
 				FVector2D At = bSteele ? JeebSteele::ToWorld(R.E, R.N) : bSq ? FVector2D(R.N * 100.f, R.E * 100.f) : FVector2D(JeebOakHill::PosX + R.N * 100.f, JeebOakHill::PosY + R.E * 100.f);
+				// (Site "Silver": N metres out along the road in, E to its right, from the plaza's middle; Yaw from the road's heading, as SilverPoint.h's plan)
+				if (bSilver) At = Sv->Pos + JeebSilver::Dir(SvH) * (R.N * 100.f) + JeebSilver::Dir(SvH + 90.f) * (R.E * 100.f);
+				if (bSilver && JeebSilver::OnBuilding(At.X, At.Y, 0.3f)) { ++Failed; UE_LOG(LogTemp, Warning, TEXT("JEEBFILL OAKROW line %d %s: on a Silver Point building"), R.Line, *R.Set); continue; }
 				if (bSteele && JeebSteele::OnBuilding(At.X, At.Y, 0.6f)) continue;   // (2026-11-28: the troll town's new buildings and palisade stand where some of the old props were)
-				float RowYaw = R.Yaw;
+				float RowYaw = bSilver ? FRotator::NormalizeAxis(R.Yaw + SvH) : R.Yaw;
 				if (R.bRel && Pass == 0)
 				{
 					// (Site "Plot", 2026-11-18: the row belongs to a building or an open plot and moves with it: E, N metres in its own
@@ -1549,7 +1559,7 @@ struct FFillBuilder
 					At = JeebOakHill::FromPx(Pl.Px, Pl.Py) + FVector2D(R.E * Cs - R.N * Sn, R.E * Sn + R.N * Cs) * 100.f;
 					RowYaw = FRotator::NormalizeAxis(R.Yaw + By);
 				}
-				if (Pass != 1 && (R.Set.StartsWith(TEXT("Lamp")) || R.Set.StartsWith(TEXT("Junction"))))
+				if (Pass != 1 && !bSilver && (R.Set.StartsWith(TEXT("Lamp")) || R.Set.StartsWith(TEXT("Junction"))))
 				{
 					// (a lamp or a signpost stands at the path's edge, 0.7 m off it: the nearest road cell within 8 m)
 					FVector2D Best(0.f, 0.f); float BestD = 1.0e9f;
@@ -1575,12 +1585,13 @@ struct FFillBuilder
 				if (N == 0 || !Why.IsEmpty())
 				{
 					++Failed;
-					UE_LOG(LogTemp, Log, TEXT("JEEBFILL OAKROW line %d %s at %s E %.1f N %.1f: %d of its pieces placed%s%s"), R.Line, *R.Set, bSteele ? TEXT("Steele Creek") : bSq ? TEXT("square") : TEXT("Oak Hill"), R.E, R.N, St.Pieces - Before, Why.IsEmpty() ? TEXT("") : TEXT("; skipped "), *Why);
+					UE_LOG(LogTemp, Log, TEXT("JEEBFILL OAKROW line %d %s at %s E %.1f N %.1f: %d of its pieces placed%s%s"), R.Line, *R.Set, bSilver ? TEXT("Silver Point") : bSteele ? TEXT("Steele Creek") : bSq ? TEXT("square") : TEXT("Oak Hill"), R.E, R.N, St.Pieces - Before, Why.IsEmpty() ? TEXT("") : TEXT("; skipped "), *Why);
 				}
 			}
 			if (FStats* St = Stats.Find(Key)) St->Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
 			UE_LOG(LogTemp, Log, TEXT("JEEBFILL %s rows %d, %d with pieces left out (JEEBFILL OAKROW lines)"), Key, Rows, Failed);
 		}
+		bGoodsHere = false;
 	}
 
 	void PlaceZones()
@@ -1668,8 +1679,10 @@ struct FFillBuilder
 	// walls, along the inside of its runs, in rows across it or in its middle. Goods only at the market and shop fronts.
 	const TArray<FVector2D>* ClipPoly = nullptr;   // (PlaceSet: every ground piece inside this plot)
 	FString CurUse;                                // (Commit: the use placing now, for the misplaced check)
+	bool bGoodsHere = false;   // (Silver Point's plaza rows, 2026-12-07: its market stalls keep their wares)
 	bool GoodsOk(int32 Zone) const
 	{
+		if (bGoodsHere) return true;
 		if (!CurUse.IsEmpty()) return CurUse == TEXT("Market") || CurUse == TEXT("ShopFront");
 		return Zone == Z_OakPlaza;
 	}
@@ -2783,11 +2796,32 @@ struct FFillBuilder
 				if (!F) F = LoadMeshPath(TEXT("/Game/Filler/SM_") + FlameName);
 				if (F) Draw(F, *P.Kind, P.Xf, true);
 			}
-			// a real light only in lamp posts and lit wells (at most 19 more in Oak Hill, 40 lights there in all; 12 elsewhere)
+			// (Silver Point's arcane fountain, 2026-12-07: a soft pale-blue glow from its crystal, shadowless, drawn within 50 m; not a lamp, so
+			// JeebLamp does not turn it amber)
+			if (P.Kind->Name == TEXT("ArcaneFountain"))
+			{
+				UPointLightComponent* L = NewObject<UPointLightComponent>(Owner);
+				L->SetupAttachment(Root);
+				L->SetWorldLocation(P.Xf.TransformPosition(FVector(0.f, 0.f, 372.f)));
+				L->SetIntensityUnits(ELightUnits::Lumens);
+				L->SetIntensity(JeebTune::V().FountainLumens);
+				L->SetAttenuationRadius(650.f);
+				L->SetSourceRadius(12.f);
+				L->SetLightColor(FLinearColor(0.45f, 0.78f, 1.f));
+				L->SetCastShadows(false);
+				L->MaxDrawDistance = 5000.f;
+				L->SetVisibility(CVarFillShow.GetValueOnGameThread() != 0);
+				L->RegisterComponent();
+				Owner->Lights.Add(L);
+				++LightCount;
+				continue;
+			}
+			// a real light only in lamp posts and lit wells (at most 19 more in Oak Hill, 40 lights there in all; 16 elsewhere: 12 until
+			// Silver Point's plaza got its four lamp posts, 2026-12-07)
 			if (P.Kind->bLight && P.Kind->Height > 150.f)
 			{
 				int32& Count = IsOak(P.Zone) ? OakLights : OtherLights;
-				if (Count >= (IsOak(P.Zone) ? 19 : 12)) continue;
+				if (Count >= (IsOak(P.Zone) ? 19 : 16)) continue;
 				++Count;
 				// (2026-11-22: a lamp post's light is a spot pointing down from inside its lantern, 40 degrees each way: it lights the ground under
 				// the lamp and never the crossbar over it or the post beside it near the lantern, which a shadowless point light lit bright)

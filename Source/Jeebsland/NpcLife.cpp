@@ -1,4 +1,5 @@
 #include "NpcLife.h"
+#include "Fill.h"
 #include "Npc.h"
 #include "Terrain.h"
 #include "OakHill.h"
@@ -506,7 +507,9 @@ namespace
 				OutAt = S->Pos + JeebSilver::Dir(A) * (400.f + (JeebSilver::PlazaR - 650.f) * V);   // (on the plaza, 2026-11-27)
 				OutYaw = A + 180.f;
 			}
-			if (!JeebSilver::OnBuilding(OutAt.X, OutAt.Y, 1.f) && FVector2D::Distance(OutAt, S->Pos) > 400.f) return true;
+			// (2026-12-07: and not on the plaza's fountain, benches, stalls or lamps, a metre clear; JeebFill::Covered is the same on every machine)
+			auto Clear = [&OutAt]() { for (const FVector2D& O : { FVector2D(0.f, 0.f), FVector2D(100.f, 0.f), FVector2D(-100.f, 0.f), FVector2D(0.f, 100.f), FVector2D(0.f, -100.f) }) if (JeebFill::Covered(OutAt.X + O.X, OutAt.Y + O.Y)) return false; return true; };
+			if (!JeebSilver::OnBuilding(OutAt.X, OutAt.Y, 1.f) && FVector2D::Distance(OutAt, S->Pos) > 400.f && Clear()) return true;
 		}
 		return false;
 	}

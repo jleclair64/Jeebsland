@@ -33,9 +33,20 @@ Pictures (left before, right after): `Towns/roofs_before_after.jpg`, `Towns/lane
 8. **Lamps at dusk: fine.** Oak Hill's windows and lanterns light one by one. Silver Point's windows and floating candles are lit, and the roof snow takes the warm light. Steele Creek's lamp posts and torches burn.
 
 ## Left (judgement or bigger work)
-- **The Silver Point plaza is a bare 40 m sheet of cobbles with nothing on it:** no well, carts, lamp posts, benches or market. It reads as empty next to Oak Hill. It needs a fill set (a `FillOakHill.csv`-style file for Silver Point) with wizard-flavoured props. This is the biggest look gain left in the towns.
-- **Steele Creek's square, looking east:** the dirt streets end in hard straight polygon edges against the grass, because they are painted on the ground's large triangles. Fixing it means ribbons or a finer paint grid; this is ground work.
+- (Done 2026-12-07, below.) **The Silver Point plaza is a bare 40 m sheet of cobbles with nothing on it:** no well, carts, lamp posts, benches or market. It reads as empty next to Oak Hill. It needs a fill set (a `FillOakHill.csv`-style file for Silver Point) with wizard-flavoured props. This is the biggest look gain left in the towns.
+- (Done 2026-12-07 with rounded ribbon ends, below.) **Steele Creek's square, looking east:** the dirt streets end in hard straight polygon edges against the grass, because they are painted on the ground's large triangles. Fixing it means ribbons or a finer paint grid; this is ground work.
 - **The Oak Hill bank's goblin clerk stands on top of the counter.** Another agent did this on purpose on 2026-12-06 so he shows over it. From the street it reads as standing on the furniture; a box or step behind the counter would read better.
-- **Road house 7's new bank is still steep (about 50 degrees), and the house sits about 1.5 m from the edge.** A low dry-stone retaining wall along the pad's edge would read as more deliberate.
+- (Done 2026-12-07, below.) **Road house 7's new bank is still steep (about 50 degrees), and the house sits about 1.5 m from the edge.** A low dry-stone retaining wall along the pad's edge would read as more deliberate.
 - **Where the road meets the disc's rim** was not photographed; the eye I guessed missed the road. The rim is soft earth by design.
 - **Frame cost:** the snow adds a few math steps to every TownLab building's material, including Oak Hill's at Snow 0. In the same views before and after (not a solo timing; other agents were running), GPU time was +0.06 ms at Silver Point and about 0 at Oak Hill, which is within noise.
+
+## 2026-12-07 round (agent knockdown, polish lead)
+Pictures (left before, right after): `Towns/silver_plaza_before_after.jpg`, `Towns/steele_ends_before_after.jpg`, `Towns/house7_wall_before_after.jpg`; close-ups `Towns/silver_fountain_closeups.jpg`.
+
+1. **Silver Point plaza dressed.** 22 hand-placed rows in `FillOakHill.csv` with `Site` = `Silver`, laid out in the plaza's own frame (E across the road, N out along it, yaw from the road's heading), placed by a fourth WorldFill pass (`Fill.cpp`, zone `SilverRows`):
+   - centrepiece: an **arcane fountain** (`SM_ArcaneFountain`, Meshy: a picture then image-to-3D, 19 credits; 4.2 m, 12,000 triangles, 68 collision hulls; `Art/WorldProps/Sources.md`), a rune-cut basin of turquoise water under a column whose silver arms hold a pale crystal, with a cool blue light at the crystal (`[Lamps] FountainLumens`, 90; no shadows);
+   - four tall candle cages round it, four stone benches facing in, four pillar lamp posts, a green and a red-tent stall (their wares kept), a cauldron with a pot and a jug, two stone banner poles and two gilded planters.
+   - The road's line still runs to the plaza's middle in the fill's road mask (no road is drawn on the cobbles), so the Silver rows are not kept off it. Silver Point's wandering villagers keep 1 m clear of the pieces (`NpcLife.cpp`).
+   - Close-ups from four sides: no shattering, cracks or see-through faces.
+2. **Steele Creek's street ends** were cut square against the grass. The streets are road ribbons (`Paths.cpp`); an open end that meets no other ribbon now closes in a rounded cap that keeps the frayed edge. `-SquareRoadEnds` puts the square ends back for a compare.
+3. **Road house 7's steep bank** (and the other mountain road houses'): a low dry-stone retaining wall (`SM_WallStone`, 60 cm above the pad, footed below the lowest ground) runs along each pad's edge wherever the ground 2.5 m out falls more than 1.5 m, never on the road (`JeebOpen::SilverPadWalls`, 65 pieces on 7 pads; hidden solid boxes on every machine). It reads as a terrace. `-NoPadWalls` turns it off.
