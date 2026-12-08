@@ -104,3 +104,13 @@ What read as unnatural, biggest first, and what was done:
 
 Pictures: `forest_floor_before_after.jpg` (left before, right after: Oak Hill's west woods, the wilds, the far west),
 `forest_aerial_lowsun_before_after.jpg` (30 m over a wood: litter under the crowns and clumped stands; a wood's edge at the low sun).
+
+Checks: smear film (HIGH, 120 fps, camera sliding past a litter patch round a trunk): the dithered rim holds still frame to frame, no
+ghosts. Stone close-ups from 2.5 m, four sites, noon and low sun: solid, no cracks, flecks or see-through faces. Tiling: the litter
+from 30 m shows ragged patches of different sizes, no grid; it is gone by 90 m. Forest hash the same in every run (2789807a).
+Frame cost (solo window, editor -game 1280x720, GPU ms, four forest views): litter and stones on / off / on, HIGH 6.69 / 6.73 / 6.77,
+LOW 3.39 / 3.37 / 3.41 (nothing past the noise). The woods' new shape (edge trees, clumps, more undergrowth: 29907 tree instances, was
+24157) against `-DPCVars=jeeb.Forest.Natural=0,jeeb.Bush.WildEdges=0`: HIGH 6.69 vs 6.47 (+0.2 ms on average, +0.3 to +0.45 in three
+of the four views), LOW 3.39 vs 3.35 (+0.04). Litter pieces take 1-1.8 ms each to build on the game thread, at most 2.5 ms a tick.
+Open: the litter still a little reddish beside a lone trunk (`jeeb.Floor.LitterLeaf`); LowShade barely shows in stills; distant
+saturated crowns; the edge trees cost +0.3-0.45 ms on HIGH in thick woods (fewer would be a build-time change).

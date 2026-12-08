@@ -604,3 +604,6 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 
 ## Forest floor and edges (2026-12-08, agent forest; Docs/Polish/Nature.md "Forest pass")
 - Build.bat called straight from Git Bash with a quoted path containing spaces fails at once ("'C:\Program' is not recognized"): cmd re-splits it. Call it through `powershell -Command "& '...\Build.bat' ..."` as `Tools/kn_build.sh` does, and check the log for `Result:` before going on.
+- A pack's ground photo is graded for its own scene: multiplied by our light and exposure it read as orange sand. Pull it toward grey and darken it (the litter needed about 0.45x and 30% grey), and judge it beside the grass in the same picture.
+- Anything laid on the ground by the canopy alone also lands on bare rock, mud, sand and snow (litter lay orange on a rock slope): gate it by the same ground mask the grass uses (`JeebGround::GrassAmount`).
+- Log the build time of each streamed piece: 64 m litter pieces took 6 ms each on the game thread (a hitch while walking); 32 m pieces with the ground mask once per 4 m take 1.8 ms.
