@@ -52,3 +52,59 @@
 - **Goblin dash checked for smearing on HIGH:** a 600-frame film at 120 fps with the camera tracking alongside: crisp, no ghost copies.
   Its slide stays 37-40% at the 4.5x sprint cap (as above; a longer-stride sprint clip would fix it).
 - **Hearth flames** (InteriorFlames FIRE rows): a 240-frame film at 120 fps on HIGH, camera moving: no ghosting (the flames update with motion).
+
+## 2026-12-08 feet on the ground (agent creatures): JeebFeet and the knight's foot IK
+The slides kept coming back after each rate retune, so the method changed: measure every clip, time the legs from it, and hold planted feet
+in the world (NpcBody.cpp "JeebFeet", in `FNpcAnimProxy::FeetPass` after the pose is built; the knight in `FKnightAnimator::FootIK`).
+- **Measured clips:** when a body first plays a walk, crouch or run clip, its feet are sampled 60 times a second: when each heel and each ball
+  of the foot is down, how fast a planted foot moves at rate 1, and which way is ahead (JEEBGAITCLIP). Goblin crouch 69.8 cm/s (mesh units),
+  walk 209.2, sprint 182.7; Townsman 68.5; Townswoman 144.7; TrollRunt 263.9; TrollWarrior walk 39.1, run 500.4.
+- **Gait by speed** (`UNpcAnimInstance::Move`, goblins, guards, Grubnik; townsfolk use `ClipSpeed`): walk or run by a run-from speed with a
+  10% band (goblins 330, guards 230, Grubnik 650), played at speed / measured clip speed (capped), and the stride stretched along the clip's
+  ahead for the rest (0.6-1.8x; a foot kicked up high behind is not stretched).
+- **Planted feet** stay where they touched down in the world: the ball of the foot whenever it is down, the ankle while only the heel is;
+  the foot's heading is held too and eased back after lift-off. A foot that runs out of reach (30% of the leg past where it was pinned) is
+  let go for the rest of that stance and eased back over the swing. Standing bodies keep both feet still while they turn on the spot and step
+  one foot back (0.3 s) when it is twisted past 6% of the leg or 30 degrees.
+- **Ground:** three short traces per body (middle, each foot; WorldStatic, 40 m from the camera, eased out over the last fifth): each foot onto
+  its own ground, the hips dropped for the lower one (and for a long planted stride), the foot tipped to the slope (30 degrees at most).
+  Local and visual only; servers skip it.
+- **How it was found** (the gait lab's per-line split: pinned or free frames, the pinned ankle's own speed, IK miss, pins and let-gos a second,
+  the weight shown): (1) a let-go whose leftover offset was already past the reach was carried into the next pin and let go again every frame
+  (86 a second on the townsman); (2) bodies off the lab's picture faded their feet off; (3) with the ankle pinned through a flat foot, the toe
+  (always the lowest bone) slid 60-130 cm/s as the foot pitched; (4) a foot let go for reach while still down was pinned again at once,
+  over and over. Tried and dropped: counting a low foot moving back as down (+5-7 points
+  everywhere). Kept though it measured no change: a swinging foot clears the ground by a tenth of the leg at mid-swing (squashed clips skim).
+- **Measured** (gait lab, `bash Tools/gait_lab.sh 25`, the same run with jeeb.Npc.Feet 0 then 15, median of 60-175 lines of 30 planted frames each;
+  the earlier JEEBNPCSLIP numbers in this file came from lineups and real chases, so they differ a little):
+
+  | Gait (cm/s) | before | after |
+  |---|---|---|
+  | Goblin creep 170 | 25% | 2% |
+  | Goblin scurry 420 | 40% | 6% |
+  | Goblin dash 1100 | 27% | 4% |
+  | Grubnik walk 330 | 34% | 7% (quartiles 0-25) |
+  | Grubnik sprint 800 | 33% | 2% |
+  | Troll guard walk 130 | 27% | 0% |
+  | Troll guard run 560 | 33% | 7% |
+  | Townsman / Townswoman 95 | 16% / 12% | 0% / 0% |
+  | Troll runt walk 330 | 34% | 17% (its clip's feet touch down for only a fifth of the cycle and skim the ground between) |
+
+- **Knight foot IK** (`bash Tools/feet_check.sh road`, Silver Point's road, 0.5 s samples of the lowest foot against the real ground):
+  samples sunk over 2 cm 17 of 606 -> 5 of 537; on 4-12% climbs the worst -12.0 cm -> +1.4 cm; on climbs over 12% his feet sit about 2 cm
+  higher than on the flat (the hips only drop, never rise). Pictures: frame sheets old/new at 120 fps on HIGH with the camera moving
+  (`bash Tools/gait_shots.sh`): crisp, no ghosting; `Docs/Polish/motion_grubnik_walk_before_after.jpg`, `motion_guard_run_before_after.jpg`,
+  `motion_goblin_scurry_before_after.jpg` (top row before, bottom after).
+- **Frame cost** (`bash Tools/feet_check.sh cost`, solo, Oak Hill plaza with its townsfolk, HIGH 1920x1080): all off 7.43 / 7.45 ms,
+  all on 7.44 / 7.52 ms (game thread 5.75-5.88 -> 5.96-6.02 ms): about 0.05 ms a frame, 0.2 ms of game thread.
+- **Open:** the troll runt (17%) needs a walk clip whose feet stay down longer; pictures of townsfolk on the steps were not captured
+  (the lab's townsman was always at the far end of his lane during the films; the slide numbers include the steps); standing-on-a-step
+  pictures (`-GaitLabStand`) showed no bodies and need a look; the playable troll's foot IK stays off (`jeeb.Knight.FootIK 2` tries it:
+  his pose skeleton is not his mesh).
+- **Online** (`GN_EXTRA="-PeopleLog -FootIKJitter" bash Tools/guard_net.sh`, kept running 150 s longer): server and two clients, all five
+  guard checks PASS, no errors; each client's own knight/wizard foot IK steady (worst frame-to-frame step of hips or feet 2.3 cm, mostly
+  under 0.1). Not measured: remote players' IK and the creatures' slide on clients, because the clients ran at about 1 fps beside the other
+  agents' Unreal runs. Everything here is local and visual (animation thread, from each machine's own body positions), the same for remote
+  bodies. Town guards and foe knights (actors sharing the knight's animator) are left out of foot IK: updated only now and then when far,
+  their feet jumped up to 86 cm between updates. One client hit an engine skinning assert (SkeletalRenderGPUSkin.cpp line 336) in the first
+  try; the same assert is in a client log from 2026-11-19, before this work.

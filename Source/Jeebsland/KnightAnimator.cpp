@@ -1594,6 +1594,9 @@ void FKnightAnimator::FootIK(const FInput& In, float Dt)
 {
 	UWorld* W = Comp ? Comp->GetWorld() : nullptr;
 	if (!W || Dt <= 0.f) return;
+	// players' bodies only (2026-12-08, online test: the town guards and foe knights that share this animator are updated only now and then
+	// when far, and their feet jumped up to 86 cm between updates; they keep their clips' feet)
+	if (!Cast<APawn>(Comp->GetOwner())) return;
 	const int32 Mode = CVarKnightFootIK.GetValueOnGameThread();
 	const bool bOn = Mode > 0 && (!L.bTroll || Mode >= 2) && !In.bFalling && !In.bRolling && !In.bClimbing && In.WallMode == 0 && In.SwimMode == 0
 		&& !In.bSitting && !In.bMounted && !In.bBroom && !In.bKnockedDown && !In.bSliding && In.Emote == 0 && In.LeapFly < 0.f && StateKey != 999 && !(StateKey >= 80 && StateKey <= 95);
