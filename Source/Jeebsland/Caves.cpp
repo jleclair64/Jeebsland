@@ -1481,3 +1481,5 @@ void ACaves::BuildBossDress(bool bServer)
 	UE_LOG(LogTemp, Log, TEXT("JEEBCAVE Trollmaw dressing%s: %d props in %d sets, %d fallen goblins, %d bone triangles, %d chests, %d missing"), bServer ? TEXT(" (server: collision and chests)") : TEXT(""),
 		Built, Sets.Num(), Goblins, (Bones.T[0].Num() + Bones.T[1].Num()) / 3, C->Chests.Num(), Missing);
 }
+
+bool JeebCaves::CoveredSolid(float X, float Y) { return Covered(X, Y) || JeebDeep::Apron(X, Y); }

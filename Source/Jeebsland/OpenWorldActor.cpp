@@ -383,6 +383,7 @@ void AOpenWorld::BuildHouses()
 			Walls->RegisterComponent();
 		}
 		HashIn(At.X); HashIn(At.Y); HashIn(Z); HashIn(Yaw);
+		UE_LOG(LogTemp, Log, TEXT("JEEBHASHDIAG put %d %.5f %.5f %.5f %.5f glo %.5f ghi %.5f wlo %.4f %.4f whi %.4f %.4f"), Placed, At.X, At.Y, Z, Yaw, GLo, GHi, WLo.X, WLo.Y, WHi.X, WHi.Y);
 		++Placed;
 		UE_LOG(LogTemp, Log, TEXT("JEEBOPEN %s at %.0f %.0f %.0f yaw %.0f (%s, %s%s)"), What, At.X, At.Y, Z, Yaw, Model->Name, Solid ? TEXT("its collision model") : TEXT("a box over the walls"), Mesh || bServer ? TEXT("") : TEXT(", NO MESH"));
 	};
@@ -458,6 +459,7 @@ void AOpenWorld::BuildHouses()
 				const FVector S = Xf.GetScale3D();
 				if (Solids) Solids->AddInstance(FTransform(Xf.GetRotation(), Xf.GetLocation() + FVector(0.f, 0.f, 60.f * S.Z), FVector(2.27f * S.X, 0.7f, 1.2f * S.Z)), true);
 				HashIn(Xf.GetLocation().X); HashIn(Xf.GetLocation().Y); HashIn(Xf.GetLocation().Z);
+				UE_LOG(LogTemp, Log, TEXT("JEEBHASHDIAG wall %.5f %.5f %.5f"), Xf.GetLocation().X, Xf.GetLocation().Y, Xf.GetLocation().Z);
 			}
 			UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT padwall %d pieces%s"), PadWalls.Num(), Looks || bServer ? TEXT("") : TEXT(", NO MESH (SM_WallStone)"));
 		}

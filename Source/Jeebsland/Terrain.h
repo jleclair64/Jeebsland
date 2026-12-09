@@ -229,7 +229,7 @@ namespace JeebTerrain
 	// (WorldTerrain.cpp, MouthPad). JeebDeep::Prepare sets the pads once its mouths are placed (their search reads the ground without them);
 	// before that, and with none, the ground is unchanged. Lip: the middle of the frame's front at the floor; D: the way in; Z: the apron's
 	// height; Len: how far out it stays level; HalfW: its half width; Tilt: the ground's fall across it (cm per cm, a road's grade).
-	struct FMouthPad { FVector2D Lip = FVector2D::ZeroVector, D = FVector2D(1.f, 0.f); float Z = 0.f, Len = 300.f, HalfW = 450.f, Tilt = 0.f; };
+	struct FMouthPad { FVector2D Lip = FVector2D::ZeroVector, D = FVector2D(1.f, 0.f); float Z = 0.f, Len = 300.f, HalfW = 450.f, Tilt = 0.f, Soft = 0.f; };   // Soft (0..1): the Summit Mouth in a steep snow slope: a gentler cut, taken further and faded out over a longer way, so no stone wall stands beside it
 	void SetMouthPads(const TArray<FMouthPad>& Pads);
 	float MouthPad(float X, float Y, float H);
 

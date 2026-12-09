@@ -191,7 +191,7 @@ void ABushes::Rebuild()
 			if (Kind3 < 0) continue;   // (none out in the open meadow)
 			if (!bIn && Kind3 != 1) continue;   // (the wilds: edges only)
 			if (!bIn && (JeebOpen::SnowOnGround(P.X, P.Y) > 0.2f || JeebOpen::Snow(P.X, P.Y, JeebTerrain::HeightAt(P.X, P.Y), 1.f) > 0.3f)) continue;   // (never in snow)
-			if (!bIn) { if (JeebCaves::Covered(P.X, P.Y)) continue; bool bSite = false; for (const JeebOpen::FSite& S : JeebOpen::Sites()) if (FVector2D::DistSquared(P, S.Pos) < FMath::Square(S.Radius)) { bSite = true; break; } if (bSite) continue; }
+			if (!bIn) { if (JeebCaves::CoveredSolid(P.X, P.Y)) continue; bool bSite = false; for (const JeebOpen::FSite& S : JeebOpen::Sites()) if (FVector2D::DistSquared(P, S.Pos) < FMath::Square(S.Radius)) { bSite = true; break; } if (bSite) continue; }
 			WildEdge += !bIn;
 			const float Want = (Kind3 == 0 ? 0.26f : Kind3 == 1 ? 0.2f : 0.025f) * Density;
 			if (Roll >= Want) continue;

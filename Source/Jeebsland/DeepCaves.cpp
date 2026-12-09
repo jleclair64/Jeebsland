@@ -213,6 +213,22 @@ namespace
 		}
 		return false;
 	}
+	// (2026-12-08, agent mouths: the green carpet inside the mouths, named with pick=: the first 2.5 m of floor on the world's ground material, drawn
+	// with its moss) how much of the apron's grass a floor point still has: all of it out in front of a pad mouth's frame, none from 2 m in, and none
+	// at all at the cliff mouths (no apron: the floor is cave rock from the lip)
+	float MouthGrass(const FVector& P)
+	{
+		float Best = 0.f;
+		for (int32 m = 0; m < GMouths.Num(); ++m)
+		{
+			const FMouth& M = GMouths[m];
+			if (M.Kind == 1 || FMath::Abs(P.Z - M.At.Z) > 250.f) continue;
+			const FVector2D Q = XY(P) - XY(M.At);
+			const float A = FVector2D::DotProduct(Q, M.D) + M.Lip, L = FMath::Abs(FVector2D::DotProduct(Q, M.Lat()));
+			if (L < 700.f && A > -800.f && A < 600.f) Best = FMath::Max(Best, 1.f - Sm(-50.f, 200.f, A));
+		}
+		return Best;
+	}
 	// > 0 inside a mouth's rock frame (-1e9 outside every frame's box)
 	float HoodIn(const FVector& P)
 	{
@@ -258,7 +274,7 @@ namespace
 			const FMouth& M = GMouths[m];
 			if (M.Kind == 1) continue;   // (a cliff mouth opens out of a sheer face onto nothing: no apron)
 			JeebTerrain::FMouthPad P;
-			P.D = M.D; P.Lip = XY(M.At) - M.D * M.Lip; P.Z = M.At.Z - PadSink; P.HalfW = PadHalfW;
+			P.D = M.D; P.Lip = XY(M.At) - M.D * M.Lip; P.Z = M.At.Z - PadSink; P.HalfW = PadHalfW; P.Soft = M.Kind == 0 ? 1.f : 0.f;
 			const FVector2D L = M.Lat();
 			auto Low = [&](float S) { float G = 1.0e9f; for (const float X : { -270.f, 0.f, 270.f }) G = FMath::Min(G, H(P.Lip - M.D * S + L * X)); return G; };
 			// level out to where the ground in front has come down to the floor (a road, a meadow), at most 9 m; a hollow with the ground
@@ -2065,12 +2081,13 @@ namespace
 							// trampled edges, instead of a bare grey slab with a straight top)
 							float Gr = 0.f;
 							if (K[v] == 2) Gr = Sm(0.5f, 0.85f, N[v].Z) * Sm(-0.45f, 0.15f, FMath::PerlinNoise3D(V[v] / 260.f + FVector(1.3f, -2.9f, 0.4f)));
-							S.C.Add((bFloor && N[v].Z > 0.72f) ? FLinearColor(0.55f, 0.75f, 0.f, 0.f) : FLinearColor(0.35f * Gr * (1.f - Gr) * 4.f * 0.5f, 1.f - Gr, 0.f, 0.f));
+							const float Mg = K[v] == 1 ? MouthGrass(V[v]) : 1.f;   // (the floor inside a mouth: the apron's grass blends out to bare rock within two metres)
+							S.C.Add((bFloor && N[v].Z > 0.72f) ? FLinearColor(0.55f * Mg, 1.f - 0.25f * Mg, 0.f, 0.f) : FLinearColor(0.35f * Gr * (1.f - Gr) * 4.f * 0.5f, 1.f - Gr, 0.f, 0.f));
 						}
 						else
 						{
 							S.U1.Add(FVector2D::ZeroVector);
-							S.C.Add(FLinearColor(bFloor ? Sm(0.55f, 0.85f, N[v].Z) : 0.f, D[v].G, D[v].B, D[v].A));
+							S.C.Add(FLinearColor(bFloor ? Sm(0.55f, 0.85f, N[v].Z) * Sm(0.1f, 0.5f, U2[v].X) : 0.f, D[v].G, D[v].B, D[v].A));
 						}
 					}
 					S.T.Add(Map[s][v]);
@@ -2625,4 +2642,18 @@ void ADeepCaves::TickLooks(float Dt)
 		Dc->SetWorldScale3D(Sc);
 		if (!Dc->IsVisible()) Dc->SetVisibility(true);
 	}
+}
+
+// (2026-12-08, agent mouths: a tree stood 10 m in front of the Foot Mouth, blocking it) trees, bushes and stones keep off every mouth's apron
+bool JeebDeep::Apron(float X, float Y)
+{
+	for (int32 m = 0; m < GMouths.Num(); ++m)
+	{
+		const FMouth& M = GMouths[m];
+		const FVector2D Q = FVector2D(X, Y) - XY(M.At);
+		const float A = FVector2D::DotProduct(Q, M.D), L = FVector2D::DotProduct(Q, M.Lat());
+		const float Out = FMath::Max(GPadLen.IsValidIndex(m) ? GPadLen[m] : 0.f, 800.f) + 300.f;   // (a cliff mouth: 11 m of its own, in front of the ledge)
+		if (A > -M.Lip - Out && A < M.HoodLen + 200.f && FMath::Abs(L) < 800.f + 80.f * FMath::PerlinNoise2D(FVector2D(X, Y) / 300.f)) return true;
+	}
+	return false;
 }

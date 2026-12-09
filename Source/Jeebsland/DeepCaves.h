@@ -50,6 +50,7 @@ namespace JeebDeep
 	float Field(const FVector& P);       // the caves' rock: < 0 in their air (cm, roughly a distance), wall noise included
 	bool CutsTri(const FVector& A, const FVector& B, const FVector& C);   // a ground triangle a mouth's frame or passage stands in for
 	bool Covered(float X, float Y);      // under a mouth's frame: no grass, trees or small life
+	bool Apron(float X, float Y);        // (2026-12-08) the open ground in front of a mouth, out to its pad and 3 m past (and 9 m wide): no trees, bushes or stones standing in the way in (grass may grow)
 	float InsideAt(const FVector& P);    // 0 outside .. 1 well inside (this machine's looks: the sky light, the exposure)
 	const TArray<FMouth>& Mouths();
 	const TArray<FRoom>& Rooms();

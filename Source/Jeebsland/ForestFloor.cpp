@@ -71,7 +71,7 @@ namespace
 	bool Skip(float X, float Y, bool bRoadsFar)
 	{
 		{ FTimed Tm(1); if (JeebOakHill::InBox(X, Y, 500.f) || JeebSteele::InBox(X, Y, -4000.f)) return true;
-		  if (JeebCaves::Covered(X, Y) || JeebStones::KeepOut(X, Y, 400.f)) return true; }   // (Caves::Covered asks the Deeps' mouths too)
+		  if (JeebCaves::CoveredSolid(X, Y) || JeebStones::KeepOut(X, Y, 400.f)) return true; }   // (Caves::Covered asks the Deeps' mouths too)
 		{ FTimed Tm(4); for (const JeebOpen::FSite& S : JeebOpen::Sites()) if (FVector2D::DistSquared(FVector2D(X, Y), S.Pos) < FMath::Square(S.Radius)) return true; }
 		{ FTimed Tm(0); if (JeebWorld::InWater(X, Y) || JeebWorld::NearRiver(X, Y, 200.f)) return true; }
 		{ FTimed Tm(6); if (!bRoadsFar && JeebTerrain::PathClearance(X, Y) < 140.f) return true; }

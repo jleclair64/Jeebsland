@@ -29,7 +29,7 @@ namespace
 {
 	TArray<JeebTerrain::FMouthPad> GMouthPads;
 	FBox2D GMouthPadBox(ForceInit);
-	constexpr float PadCut = 0.75f, PadFill = 0.8f, PadEase = 300.f, PadFadeFrom = 700.f, PadReach = 1700.f, PadMax = 450.f, PadPath = 260.f, PadInset = 100.f, PadBack = 6.f;
+	constexpr float PadCut = 0.75f, PadFill = 0.8f, PadEase = 300.f, PadFadeFrom = 700.f, PadReach = 1700.f, PadMax = 450.f, PadPath = 260.f, PadInset = 100.f, PadBack = 6.f, PadCutSoft = 0.5f, PadFadeFromSoft = 900.f, PadReachSoft = 4200.f, PadMaxSoft = 1400.f;
 	inline float PadRise(float D) { return D < PadEase ? D * D / (2.f * PadEase) : D - 0.5f * PadEase; }
 	inline float PadSMin(float A, float B, float K) { const float Hh = FMath::Max(K - FMath::Abs(A - B), 0.f) / K; return FMath::Min(A, B) - Hh * Hh * K * 0.25f; }
 }
@@ -39,7 +39,7 @@ void JeebTerrain::SetMouthPads(const TArray<FMouthPad>& Pads)
 	GMouthPadBox = FBox2D(ForceInit);
 	for (const FMouthPad& P : Pads)
 	{
-		const float R = P.Len + P.HalfW + PadReach + 200.f;
+		const float R = P.Len + P.HalfW + FMath::Lerp(PadReach, PadReachSoft, P.Soft) + 200.f;
 		GMouthPadBox += P.Lip - FVector2D(R, R);
 		GMouthPadBox += P.Lip + FVector2D(R, R);
 	}
@@ -50,7 +50,7 @@ float JeebTerrain::MouthPad(float X, float Y, float H)
 	for (const FMouthPad& P : GMouthPads)
 	{
 		const FVector2D Q = FVector2D(X, Y) - P.Lip;
-		const float R = P.Len + P.HalfW + PadReach + 200.f;
+		const float R = P.Len + P.HalfW + FMath::Lerp(PadReach, PadReachSoft, P.Soft) + 200.f;
 		if (Q.SizeSquared() > R * R) continue;
 		const FVector2D Lat(-P.D.Y, P.D.X);
 		const float A = float(FVector2D::DotProduct(Q, P.D)), L = float(FVector2D::DotProduct(Q, Lat));   // (A: into the hill from the frame's front)
@@ -60,17 +60,18 @@ float JeebTerrain::MouthPad(float X, float Y, float H)
 		const float Df = FMath::Max(0.f, -(P.Len + Wob) - A), Db = PadBack * FMath::Max(0.f, A - PadInset);
 		const float Dlc = FMath::Max(0.f, FMath::Abs(L) - (P.HalfW + Wob)), Dlf = FMath::Max(0.f, FMath::Abs(L) - (PadPath + 0.5f * Wob));
 		const float D = FMath::Sqrt(Df * Df + Db * Db + Dlc * Dlc), Dfl = FMath::Sqrt(Df * Df + Db * Db + Dlf * Dlf);
-		if (D >= PadReach) continue;
+		const float Reach = FMath::Lerp(PadReach, PadReachSoft, P.Soft);
+		if (D >= Reach) continue;
 		const float Zt = P.Z + P.Tilt * L * FMath::Clamp(-A / 300.f, 0.f, 1.f);   // (level across the floor at the lip; a road's grade 3 m out)
-		const float Lo = Zt - PadFill * PadRise(Dfl), Hi = Zt + PadCut * PadRise(D);
+		const float Lo = Zt - PadFill * PadRise(Dfl), Hi = Zt + FMath::Lerp(PadCut, PadCutSoft, P.Soft) * PadRise(D);
 		const float T = PadSMin(-PadSMin(-H, -Lo, FMath::Clamp(0.3f * Dfl, 1.f, 80.f)), Hi, FMath::Clamp(0.3f * D, 1.f, 80.f));   // (H kept between the fill's slope and the cut's, softly)
 		// (at most PadMax cut or filled past the way out, softly: where the land round a mouth is steeper than the cut and fill slopes they never
 		// meet it, and the Summit Mouth first had its hillside cut 14 m and filled 9.6 m, faded back over a few metres into stone walls; past
 		// that the ground keeps its own shape, lowered or raised, and eases back over the fade. On the way out itself there is no cap, so it
 		// stays level: a cap there sagged it 40 cm into the Summit Mouth's hollow and the caves' hidden ground showed through as a dark shard)
-		const float Cap = FMath::Lerp(1500.f, PadMax, JeebWorld::Smooth01(0.f, 300.f, Dfl));
+		const float Cap = FMath::Lerp(1500.f, FMath::Lerp(PadMax, PadMaxSoft, P.Soft), JeebWorld::Smooth01(0.f, 300.f, Dfl));
 		const float Dz = -PadSMin(-PadSMin(T - H, Cap, 250.f), Cap, 250.f);
-		H += Dz * (1.f - JeebWorld::Smooth01(PadFadeFrom, PadReach, D));
+		H += Dz * (1.f - JeebWorld::Smooth01(FMath::Lerp(PadFadeFrom, PadFadeFromSoft, P.Soft), Reach, D));
 	}
 	return H;
 }

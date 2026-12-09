@@ -76,6 +76,7 @@ namespace JeebCaves
 	const FCave* Boss();               // the boss cave near Oak Hill (Trollmaw Cave), or null (no caves, or no spot found)
 	bool InBossCave(const FVector& P);  // inside its passage or chamber (the server's and every machine's same test)
 	bool Covered(float X, float Y);     // under a cave's rock frame: no grass, trees, bushes or small life
+	bool CoveredSolid(float X, float Y); // Covered, plus the Deeps' mouth aprons: for trees, bushes and stones (not grass)
 	float InsideAt(const FVector& P);   // 0 outside or at the mouth .. 1 from 10 m in (this machine's looks: the sky, exposure, storm)
 	const TArray<FBox2D>& FineBoxes();  // the mountain caves' 2 m ground patches (empty until Prepare)
 	// A point of a ring, in the world (cm), with its noise; Phi: its angle round the mouth's middle (0 straight down, PI the roof)
