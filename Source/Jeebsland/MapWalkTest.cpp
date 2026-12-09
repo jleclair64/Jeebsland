@@ -184,7 +184,7 @@ namespace
 					UE_LOG(LogTemp, Log, TEXT("JEEBMAPWALK teleport to %.0f %.0f z %.0f"), T.P.X, T.P.Y, Z);
 					++LegIdx;
 				}
-				if (LegIdx >= Legs.Num()) { bDone = true; UE_LOG(LogTemp, Log, TEXT("JEEBMAPWALK finished")); if (FCString::Strifind(FCommandLine::Get(), TEXT("DeepWalk="))) PC->ConsoleCommand(TEXT("quit")); return true; }
+				if (LegIdx >= Legs.Num()) { bDone = true; UE_LOG(LogTemp, Log, TEXT("JEEBMAPWALK finished")); if (FCString::Strifind(FCommandLine::Get(), TEXT("DeepWalk=")) || FCString::Strifind(FCommandLine::Get(), TEXT("MapWalk="))) PC->ConsoleCommand(TEXT("quit")); return true; }   // (-MapWalk quits too, 2026-12-08: the waterfall walk with -JeebShot)
 				LegStart = LastMoveT = Now; LastMoveP = Me->GetActorLocation(); return true;
 		}
 		To /= Dist;

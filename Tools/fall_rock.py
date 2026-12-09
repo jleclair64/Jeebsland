@@ -1,6 +1,7 @@
 # The waterfall's set piece (2026-12-08, agent lights; Docs/Polish/Nature.md item 9; Source/Jeebsland/Waterfalls.cpp).
-#   "C:\Program Files\Blender Foundation\Blender 5.2lender.exe" -b --factory-startup --python Tools/fall_rock.py [-- preview]
-# (about a minute; no Unreal needed: the game reads the two files it writes when it starts)
+#   "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python Tools/fall_rock.py [-- preview | colonly]
+# (about a minute; no Unreal needed: the game reads the three files it writes when it starts; "colonly" remakes only the rock's solid,
+# Content/Data/FallCol0.bin, from the committed FallRock0.bin, in a few seconds)
 # Four rounds of tuning a noise curtain fitted to the bare cliff failed at 20 m (a striped panel; borrowed boulders read as piled
 # helmets), so the method changed: a sculpted rock outcrop with a real channel, and the water laid along that channel, broken into a
 # few short falls over ledges (Breath of the Wild / Skyrim): a spring from a cleft high on the slope, a narrowing chute with one step,
@@ -45,6 +46,66 @@ ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 PREVIEW = "preview" in ARGS
 TARGET_TRIS = 70000
 RNG = np.random.default_rng(20261208)
+OUT_COL = os.path.join(PROJ, "Content", "Data", "FallCol0.bin")
+COL_TRIS = 6000
+
+
+def write_collision(pos_cm, tri_game):
+    """(2026-12-08, waterfall finish) The rock's solid, built on the server and every player's machine (Waterfalls.cpp): the drawn rock
+    (70k triangles) with its corners merged and reduced to about COL_TRIS triangles, so its ledges stop a player the same on every
+    machine without the cost of the drawn mesh. Out: Content/Data/FallCol0.bin: 'JFC1', vertex count, index count, then the places (cm,
+    the fall's frame) and the triangles (wound as the drawn rock's). Prints how far it strays from the drawn rock (proud: feet would
+    hover; under: they would sink)."""
+    import mathutils
+    from mathutils.bvhtree import BVHTree
+    P = np.asarray(pos_cm, dtype=np.float64) / 100.0
+    key = np.round(P * 1000).astype(np.int64)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    Pm = P[first]
+    T = inv.reshape(-1)[np.asarray(tri_game).reshape(-1, 3)][:, [0, 2, 1]]   # (Blender's own winding: faces point out of the rock)
+    T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]
+    cm = bpy.data.meshes.new("FallCol"); cm.from_pydata(Pm.tolist(), [], T.tolist()); cm.update()
+    co_ob = bpy.data.objects.new("FallCol", cm); bpy.context.scene.collection.objects.link(co_ob)
+    for o in bpy.context.view_layer.objects:
+        o.select_set(o == co_ob)
+    bpy.context.view_layer.objects.active = co_ob
+    mod = co_ob.modifiers.new("dec", "DECIMATE"); mod.ratio = COL_TRIS / len(T); mod.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier="dec")
+    cm = co_ob.data
+    bm = bmesh.new(); bm.from_mesh(cm); bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.to_mesh(cm); bm.free()
+    nv = len(cm.vertices)
+    co = np.zeros(nv * 3); cm.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+    ft = np.zeros(len(cm.polygons) * 3, dtype=np.int64); cm.polygons.foreach_get("vertices", ft); ft = ft.reshape(-1, 3)
+    rock_bvh = BVHTree.FromPolygons(Pm.tolist(), T.tolist())
+    col_bvh = BVHTree.FromPolygons(co.tolist(), ft.tolist())
+    # (signed: + the solid stands proud of the drawn rock, - it lies under it)
+    sd = []
+    for p in co:
+        loc, nrm, _, dist = rock_bvh.find_nearest(mathutils.Vector(p))
+        sd.append(dist if (mathutils.Vector(p) - loc).dot(nrm) >= 0 else -dist)
+    for p in Pm[::5]:
+        loc, nrm, _, dist = col_bvh.find_nearest(mathutils.Vector(p))
+        sd.append(-dist if (mathutils.Vector(p) - loc).dot(nrm) >= 0 else dist)
+    sd = np.abs(np.array(sd)) * np.sign(sd)
+    print("FALLCOL %d vertices %d triangles; off the drawn rock (m): 50%% within %.3f, 95%% within %.3f, 99%% within %.3f, max proud %.3f, max under %.3f"
+          % (nv, len(ft), np.percentile(np.abs(sd), 50), np.percentile(np.abs(sd), 95), np.percentile(np.abs(sd), 99), sd.max(), -sd.min()))
+    with open(OUT_COL, "wb") as f:
+        f.write(b"JFC1")
+        f.write(np.array([nv, ft.size], dtype=np.int32).tobytes())
+        f.write((co * 100.0).astype(np.float32).tobytes())
+        f.write(ft[:, [0, 2, 1]].astype(np.int32).tobytes())
+    print("FALLCOL wrote %s (%.0f KB)" % (OUT_COL, os.path.getsize(OUT_COL) / 1e3))
+    bpy.data.objects.remove(co_ob)
+
+
+# ("colonly": only the solid, from the committed FallRock0.bin, leaving the drawn rock and the water as they are)
+if "colonly" in ARGS:
+    raw = open(OUT_BIN, "rb").read()
+    nv_, ni_ = np.frombuffer(raw[4:12], dtype=np.int32)
+    vv = np.frombuffer(raw[12:12 + nv_ * 32], dtype=np.float32).reshape(-1, 8)[:, :3]
+    ii = np.frombuffer(raw[12 + nv_ * 32:], dtype=np.int32)
+    write_collision(vv, ii)
+    sys.exit(0)
 
 # ---------------------------------------------------------------- the measured ground
 meta = json.load(open(os.path.join(SITE, "site0.json")))
@@ -440,6 +501,7 @@ with open(OUT_BIN, "wb") as f:
     f.write(np.array(outv, dtype=np.float32).tobytes())
     f.write(tri.astype(np.int32).tobytes())
 print("FALLROCK wrote %s: %d vertices, %d triangles, %.1f MB" % (OUT_BIN, len(outv), len(tri), os.path.getsize(OUT_BIN) / 1e6))
+write_collision(np.array(outv, dtype=np.float32)[:, :3], tri)
 lo, hi = co.min(axis=0), co.max(axis=0)
 print("FALLROCK bounds x %.1f..%.1f u %.1f..%.1f z %.1f..%.1f" % (lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
 

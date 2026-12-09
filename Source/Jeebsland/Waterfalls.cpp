@@ -55,12 +55,13 @@ namespace
 	// the first two falls ran inside the rock with only a stub showing. So: straight down from 80 m over the heights onto the terrain's own
 	// meshes (procedural mesh, solid on every machine), the highest hit; the heights where none is hit
 	UWorld* GFallWorld = nullptr;
+	const AActor* GFallSelf = nullptr;
 	FString GFirstHit;
 	float Surface(float X, float Y)
 	{
 		const float G = Ground(X, Y);
 		if (!GFallWorld) return G;
-		FCollisionQueryParams Q(SCENE_QUERY_STAT(JeebFall), true);
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(JeebFall), true, GFallSelf);   // (never the set piece's own solid rock)
 		FCollisionObjectQueryParams O; O.AddObjectTypesToQuery(ECC_WorldStatic);
 		for (int32 Try = 0; Try < 4; ++Try)   // (anything else in the way, a trunk or a prop, is skipped)
 		{
@@ -160,6 +161,23 @@ namespace
 		}
 		return P.Sheets.Num() > 0;
 	}
+	// The rock's solid (2026-12-08, finish; Tools/fall_rock.py write_collision): FallCol<i>.bin, 'JFC1', vertex count, index count, the
+	// places (cm, the fall's frame) and the triangles, wound as the drawn rock's
+	bool LoadSolid(int32 Idx, TArray<FVector>& V, TArray<int32>& T)
+	{
+		TArray<uint8> B;
+		if (!FFileHelper::LoadFileToArray(B, *(FPaths::ProjectContentDir() / TEXT("Data") / FString::Printf(TEXT("FallCol%d.bin"), Idx))) || B.Num() < 12 || FMemory::Memcmp(B.GetData(), "JFC1", 4) != 0) return false;
+		int32 NV = 0, NI = 0;
+		FMemory::Memcpy(&NV, B.GetData() + 4, 4); FMemory::Memcpy(&NI, B.GetData() + 8, 4);
+		if (NV <= 0 || NI <= 0 || NI % 3 != 0 || B.Num() != 12 + NV * 12 + NI * 4) return false;
+		const float* F = reinterpret_cast<const float*>(B.GetData() + 12);
+		V.SetNum(NV);
+		for (int32 i = 0; i < NV; ++i, F += 3) V[i] = FVector(F[0], F[1], F[2]);
+		T.SetNum(NI);
+		FMemory::Memcpy(T.GetData(), B.GetData() + 12 + NV * 12, NI * 4);
+		for (int32 t : T) if (t < 0 || t >= NV) return false;
+		return true;
+	}
 }
 
 TArray<FVector> AWaterfalls::Feet;
@@ -176,11 +194,12 @@ AWaterfalls::AWaterfalls()
 void AWaterfalls::BeginPlay()
 {
 	Super::BeginPlay();
-	if (IsNetMode(NM_DedicatedServer)) { SetActorTickEnabled(false); return; }
-	Build();
+	const bool bServer = IsNetMode(NM_DedicatedServer);
+	if (bServer) SetActorTickEnabled(false);
+	Build(!bServer);   // (the server too since 2026-12-08: the rock's solid)
 }
 
-void AWaterfalls::Build()
+void AWaterfalls::Build(bool bVisual)
 {
 	using namespace JeebWorld;
 	const double T0 = FPlatformTime::Seconds();
@@ -190,7 +209,7 @@ void AWaterfalls::Build()
 #else
 	const bool bDump = false;
 #endif
-	GFallWorld = GetWorld(); GFirstHit.Reset();
+	GFallWorld = GetWorld(); GFallSelf = this; GFirstHit.Reset();
 	// Walk each river (not the split) in 2 m steps, downstream and then upstream: a spot whose middle is open water after high ground is a
 	// candidate (downstream: where it comes out from under a hill; upstream: where it runs in under one, so the face stands over the water
 	// looking downstream, and the fall comes down it toward the current: round 2, that cliff is the taller and steeper)
@@ -246,9 +265,9 @@ void AWaterfalls::Build()
 		if (Picked.Num() >= MaxFalls) break;
 	}
 
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Waterfall.M_Waterfall"));
-	if (!Base) UE_LOG(LogTemp, Warning, TEXT("JEEBFALL no /Game/M_Waterfall (run Tools/BuildWater.ps1): falls not drawn"));
-	UMaterialInterface* RockMat = AWorldTerrain::SharedGround(GetWorld());
+	UMaterialInterface* Base = bVisual ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Waterfall.M_Waterfall")) : nullptr;
+	if (!Base && bVisual) UE_LOG(LogTemp, Warning, TEXT("JEEBFALL no /Game/M_Waterfall (run Tools/BuildWater.ps1): falls not drawn"));
+	UMaterialInterface* RockMat = bVisual ? AWorldTerrain::SharedGround(GetWorld()) : nullptr;
 	// one material instance per height the water lands at (its churning white foam is over the last 3.5 m above PoolZ)
 	TMap<int32, UMaterialInstanceDynamic*> MidAt;
 	auto MidFor = [&](float PoolZ) -> UMaterialInstanceDynamic*
@@ -313,6 +332,44 @@ void AWaterfalls::Build()
 		for (const FPieceCheck& K : Pc.Checks) { const FVector Q = World(K.X, K.U, 0.f); Off = FMath::Max(Off, FMath::Abs(Surface(Q.X, Q.Y) - RiverLevel - K.Z)); }
 		if (Off > 60.f) UE_LOG(LogTemp, Warning, TEXT("JEEBFALL the ground under fall %d's set piece moved by up to %.0f cm since its rock was made: run Tools/fall_rock.py again (Docs/Polish/Nature.md)"), FallIdx, Off);
 
+		// 0. The rock's solid (2026-12-08, finish), on every machine: the reduced copy of the rock (FallCol<i>.bin), never drawn, so a player
+		// stands on its ledges and walks into its faces the same on the server and on his own machine. Its places, rounded to the
+		// centimetre, go into the hash (compare the server's and a player's "JEEBFALL solid" lines)
+		{
+			TArray<FVector> SV; TArray<int32> ST;
+			if (!LoadSolid(FallIdx, SV, ST))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("JEEBFALL no solid for fall %d (Content/Data/FallCol%d.bin; Tools/fall_rock.py -- colonly): its rock can be walked through"), FallIdx, FallIdx);
+			}
+			else
+			{
+				TArray<int32> Cm; Cm.Reserve(SV.Num() * 3);
+				for (FVector& P : SV) { P = World(P.X, P.Y, P.Z); Cm.Append({ int32(FMath::RoundToInt(P.X)), int32(FMath::RoundToInt(P.Y)), int32(FMath::RoundToInt(P.Z)) }); }
+				UProceduralMeshComponent* S = NewObject<UProceduralMeshComponent>(this);
+				S->SetupAttachment(GetRootComponent());
+				S->bUseAsyncCooking = false;   // (solid at once: nothing may stand on it before it is)
+				S->SetCastShadow(false);
+				S->bAffectDistanceFieldLighting = false;
+				S->SetReceivesDecals(false);
+				S->SetVisibility(false);
+				S->SetHiddenInGame(true);
+				S->RegisterComponent();
+				S->CreateMeshSection(0, SV, ST, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+				S->SetCollisionProfileName(TEXT("BlockAll"));
+				S->ComponentTags.Add(FName(TEXT("JeebClimb")));   // (rock: climbable where too steep to walk, as the cliff round it; swimmers climb out on it too)
+				Solids.Add(S);
+				const uint32 SolidHash = FCrc::MemCrc32(Cm.GetData(), Cm.Num() * sizeof(int32));
+				Hash = HashCombine(Hash, SolidHash);
+				UE_LOG(LogTemp, Log, TEXT("JEEBFALL solid for fall %d: %d triangles, %d places; hash=%08x"), FallIdx, ST.Num() / 3, SV.Num(), SolidHash);
+			}
+		}
+		Hash = HashCombine(Hash, GetTypeHash(FMath::RoundToInt(C.Foot.X)) ^ (GetTypeHash(FMath::RoundToInt(C.Foot.Y)) << 1) ^ GetTypeHash(Pc.V.Num()));
+		if (!bVisual)
+		{
+			UE_LOG(LogTemp, Log, TEXT("JEEBFALL set piece on river %d at the foot %.0f %.0f: solid only (a server); the ground is within %.0f cm of what the rock was fitted to"), C.River, C.Foot.X, C.Foot.Y, Off);
+			continue;
+		}
+
 		// 1. The rock (M_Ground: the cliff's own stone, painted in world space, so it runs on into the drawn cliff without a seam)
 		{
 			TArray<FVector> V; V.Reserve(Pc.V.Num());
@@ -355,20 +412,46 @@ void AWaterfalls::Build()
 			if (Arc.Last() < L - 5.f) { Pts.Add(S.P.Last()); Arc.Add(L); PU.Add(S.PU.Last()); PW.Add(S.PW.Last()); PA.Add(S.PA.Last()); }
 			constexpr int32 NC = 9;
 			TArray<FVector> V; TArray<int32> Tri; TArray<FVector2D> UV; TArray<FLinearColor> Col; TArray<FVector> Nm;
+			// (2026-12-08, finish) the path at any arc (the rows are 30 cm apart), for the lip's rounded edge below
+			auto At = [&](float A, FVector2D& Q, FVector2D& Tq, float& Aq)
+			{
+				A = FMath::Clamp(A, 0.f, Arc.Last());
+				int32 i = FMath::Clamp(int32(A / 30.f), 0, Pts.Num() - 2);
+				while (i > 0 && Arc[i] > A) --i;
+				while (i < Pts.Num() - 2 && Arc[i + 1] < A) ++i;
+				const float T = FMath::Clamp((A - Arc[i]) / FMath::Max(Arc[i + 1] - Arc[i], 0.01f), 0.f, 1.f);
+				Q = FMath::Lerp(Pts[i], Pts[i + 1], T);
+				Tq = (Pts[FMath::Min(i + 2, Pts.Num() - 1)] - Pts[FMath::Max(i - 1, 0)]).GetSafeNormal();
+				Aq = FMath::Lerp(PA[i], PA[i + 1], T);
+			};
 			for (int32 r = 0; r < Pts.Num(); ++r)
 			{
-				const FVector2D Tn = (Pts[FMath::Min(r + 1, Pts.Num() - 1)] - Pts[FMath::Max(r - 1, 0)]).GetSafeNormal();
-				const FVector2D Nrm(-Tn.Y, Tn.X);
 				const float HW = PW[r] * (1.f + 0.08f * FMath::Sin(Arc[r] / 210.f + S.UOff) + 0.05f * FMath::Sin(Arc[r] / 77.f + 2.1f + 1.7f * S.UOff));
-				const float GEnd = Smooth01(0.f, 45.f, Arc[r]) * Smooth01(S.EndZ - 40.f, S.EndZ + 40.f, Pts[r].Y);
+				const float GBot = Smooth01(S.EndZ - 40.f, S.EndZ + 40.f, Pts[r].Y);
+				// (2026-12-08, finish: the upper fall's top edge was a ruler line) Round the lip the water pours over it as over the rock's own
+				// rounded lip: the sides reach the edge first (the rock's lip curves back at its ends), so near the lip each column is laid a
+				// little further along its path the further out it is (24 cm at the sides, give or take 7 by column): the crest is rounded,
+				// thick in the middle, the sides already curling down, unevenly. The sides also thin out there. In the chute the water lies
+				// nearly flat in its bed (a 15% bow; it bowed 32 cm up in the middle, a pale ridge seen from above). (Round 2: laid along the
+				// path alone, the sides moved out toward the viewer, not down, and the fade-in at a sheet's top was one straight row: the sides
+				// now also drop 20 cm, give or take 6, at the lip, and each column fades in at its own place, the middle first.)
+				const float LipW = Smooth01(S.V0 - 90.f, S.V0 - 10.f, Arc[r]) * (1.f - Smooth01(S.V0 + 60.f, S.V0 + 220.f, Arc[r]));
+				const float BowMul = S.V0 > 100.f ? FMath::Lerp(0.15f, 1.f, Smooth01(S.V0 - 80.f, S.V0 + 20.f, Arc[r])) : 1.f;
 				for (int32 k = 0; k < NC; ++k)
 				{
 					const float Uc = -1.f + 2.f * k / (NC - 1);
-					const float Bulge = S.Bow * (1.f - Uc * Uc) * Smooth01(0.f, 80.f, Arc[r]);
-					const FVector2D Q = Pts[r] + Nrm * Bulge;
+					const float Ak = Arc[r] + LipW * (24.f * Uc * Uc + 7.f * FMath::Sin(1.9f * k + 3.1f * S.UOff) * FMath::Abs(Uc));
+					FVector2D Pk, Tn; float PAk;
+					At(Ak, Pk, Tn, PAk);
+					const FVector2D Nrm(-Tn.Y, Tn.X);
+					const float Bulge = S.Bow * BowMul * (1.f - Uc * Uc) * Smooth01(0.f, 80.f, Ak);
+					const float Droop = LipW * Smooth01(S.V0 - 20.f, S.V0 + 30.f, Arc[r]) * (20.f * Uc * Uc + 6.f * FMath::Sin(2.7f * k + 1.3f * S.UOff) * FMath::Abs(Uc));
+					const FVector2D Q = Pk + Nrm * Bulge - FVector2D(0.f, Droop);
+					const float J = 18.f * Uc * Uc + 8.f * (0.5f + 0.5f * FMath::Sin(2.3f * k + 4.1f * S.UOff));
+					const float GEnd = Smooth01(J, 45.f + J, Arc[r]) * GBot;
 					V.Add(World(Q.X, PU[r] + Uc * HW, Q.Y));
-					UV.Add(FVector2D((Uc * HW) / 100.f + S.UOff, (Arc[r] - S.V0) / 100.f));
-					Col.Add(FLinearColor(1.f - Smooth01(0.5f, 1.f, FMath::Abs(Uc)), GEnd, 1.f, S.Share * PA[r]));
+					UV.Add(FVector2D((Uc * HW) / 100.f + S.UOff, (Ak - S.V0) / 100.f));
+					Col.Add(FLinearColor(1.f - Smooth01(FMath::Lerp(0.5f, 0.2f, LipW), 1.f, FMath::Abs(Uc)), GEnd, 1.f, S.Share * PAk * (1.f - 0.35f * LipW * Uc * Uc)));
 					Nm.Add((FVector(Dn, 0.f) * Nrm.X + FVector::UpVector * Nrm.Y).GetSafeNormal());
 				}
 				if (r > 0)
@@ -482,15 +565,14 @@ void AWaterfalls::Build()
 		Feet.Add(FootW);
 		Lips.Add(Top);
 		Downs.Add(Dn);
-		Hash = HashCombine(Hash, GetTypeHash(FMath::RoundToInt(C.Foot.X)) ^ (GetTypeHash(FMath::RoundToInt(C.Foot.Y)) << 1) ^ GetTypeHash(Pc.V.Num()));
 		UE_LOG(LogTemp, Log, TEXT("JEEBFALL set piece on river %d at the foot %.0f %.0f: %d rock triangles, %d water sheets (%d rows), %d pads; the ground is within %.0f cm of what the rock was fitted to"),
 			C.River, C.Foot.X, C.Foot.Y, Pc.T.Num() / 3, Pc.Sheets.Num(), Rows, Pc.Pads.Num(), Off);
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBFALL built %d falls of %d candidates in %.2f s; hash=%08x (first drawn ground off the heights by over 1 m: %s)"), Picked.Num(), Cands.Num(), FPlatformTime::Seconds() - T0, Hash, GFirstHit.IsEmpty() ? TEXT("none") : *GFirstHit);
-	GFallWorld = nullptr;
+	GFallWorld = nullptr; GFallSelf = nullptr;
 
-	// the rivers' and lake's wet bank band (WaterLook.cpp)
-	JeebWaterLook::BuildShore(this, Shore);
+	// the rivers' and lake's wet bank band (WaterLook.cpp; players only)
+	if (bVisual) JeebWaterLook::BuildShore(this, Shore);
 }
 
 void AWaterfalls::Tick(float DeltaSeconds)

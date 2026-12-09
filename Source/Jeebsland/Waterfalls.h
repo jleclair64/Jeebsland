@@ -25,9 +25,12 @@ class UDecalComponent;
 // water follows it: a spring from a cleft high on the slope, a narrowing chute with one step, a lip that throws a 6 m fall into a basin
 // on a jutting ledge, and two strands of unequal width from notches in the ledge's rim into the pool; foam, spray and a soft mist where
 // each lands. M_Waterfall (Tools/water_material.py): see-through, unlit (lit by the light of the hour), streaks that speed up as the
-// water falls, Pixel Animation and Responsive AA so TSR does not smear it. Visual only, no collision (rock that only clients drew would
-// fight the server's movement): clients build it, never a dedicated server; the same on every machine (fixed data, the terrain's own
-// heights and meshes). If the ground under it changes, the game logs a JEEBFALL warning and the rock must be made again.
+// water falls, Pixel Animation and Responsive AA so TSR does not smear it. The rock is solid (2026-12-08,
+// finish): a reduced copy of it (Content/Data/FallCol<i>.bin, 6000 triangles, within 4 cm of the drawn rock for 95% of it;
+// Tools/fall_rock.py) is built on the server and on every player's machine, the same everywhere (fixed data, the terrain's own heights
+// and meshes; log "JEEBFALL solid ... hash=", compare machines), so its ledges stop a player and he can stand on them; it is climbable
+// like the cliff (JeebClimb). The drawn rock and the water are players' machines only. If the ground under it changes, the game logs a
+// JEEBFALL warning and the rock must be made again.
 // The same actor lays the rivers' and lake's wet bank band (JeebWaterLook::BuildShore).
 // Live: jeeb.Fall.Show (0 hides), jeeb.Fall.Bright, jeeb.Fall.Mist. Log JEEBFALL (every candidate and the set piece).
 UCLASS()
@@ -43,9 +46,10 @@ public:
 protected:
 	virtual void BeginPlay() override;
 private:
-	void Build();
+	void Build(bool bVisual);   // (false on a dedicated server: only the rock's solid)
 	UPROPERTY() TArray<UProceduralMeshComponent*> Meshes;
 	UPROPERTY() TArray<UProceduralMeshComponent*> Rocks;
+	UPROPERTY() TArray<UProceduralMeshComponent*> Solids;   // (the rock's solid: never drawn, never hidden by jeeb.Fall.Show)
 	UPROPERTY() TArray<ULocalFogVolumeComponent*> Mists;
 	UPROPERTY() TArray<UDecalComponent*> Shore;
 	UPROPERTY() TArray<UMaterialInstanceDynamic*> Mids;   // (one per height the water lands at: its churning foam is over the last 3.5 m)
