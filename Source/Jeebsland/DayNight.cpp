@@ -513,11 +513,16 @@ void ADayNight::Tick(float DeltaSeconds)
 		{
 			// (2026-11-17) at night it follows the moonlight instead (the sun's glint is gone with its light on the ground)
 			const bool bMoonGlint = MoonW > 0.f && Moonlight;
-			Glint->SetVisibility(G > 0.f);
+			// (2026-12-09, agent banker: the glint lights lighting channel 1, which the caves' rock, crystals and props are on too, for their
+			// torches; shadowless and shine-only, it drew thin pale lines of "sun" across every cave floor deep underground. It now fades out
+			// as this machine's camera goes into a cave (ACaves::CameraInside, in tenths so the light's state is not rebuilt every frame).)
+			const float Out = FMath::RoundToFloat((1.f - FMath::Clamp(ACaves::CameraInside, 0.f, 1.f)) * 10.f) / 10.f;
+			const float Gc = G * Out;
+			Glint->SetVisibility(Gc > 0.f);
 			Glint->SetWorldRotation(bMoonGlint ? Moonlight->GetComponentRotation() : S->GetActorRotation());
 			Glint->SetIntensity(bMoonGlint ? Moonlight->Intensity : (3.5f + 2.7f * High) * SunGround);
 			Glint->SetLightColor(bMoonGlint ? Moonlight->GetLightColor() : L->GetLightColor());
-			Glint->SetSpecularScale(G);
+			Glint->SetSpecularScale(Gc);
 		}
 	}
 

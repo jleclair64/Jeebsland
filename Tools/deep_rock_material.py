@@ -117,7 +117,16 @@ def build():
     floor_amt = g.sat(g.mul(g.add(g.addn(g.mul(g.mask(vc, True, False), 1.5), floor_n), -0.45), 2.2))
     silt = g.lerp(g.muln(rock, g.c3((0.62, 0.58, 0.55))), g.c3((0.045, 0.040, 0.034)), g.c(0.45))
     moss = g.muln(g.lerpc(0.7, 1.25, rag), g.c3((0.040, 0.055, 0.020)))
-    floor_col = g.lerp(moss, silt, g.ramp(inside, 0.15, 0.6))
+    # (2026-12-09, agent banker: the "pale slab" on every mouth's floor was this rock's own top, the pale hill rock seen from above and lit by
+    # the sky, because the floor colour began only 1-4 m in (the vertex red was held off near the mouths to stop a green carpet). Now a
+    # mouth's floor is trodden earth from the frame in: dark brown with grit, a few ragged moss patches where daylight still reaches (they
+    # break the line where the apron's grass stops), turning to the damp silt deeper in.)
+    grit = g.mask(g.tex(patches, g.mul(grass_field.rot37(g, xy, 523.0), 1.0 / 61.0)), True, False)
+    earth = g.lerp(g.c3((0.060, 0.044, 0.030)), g.muln(rock, g.c3((0.34, 0.30, 0.26))), g.ramp(g.addn(g.mul(grit, 0.7), g.mul(rag, 0.3)), 0.45, 0.8))
+    earth = g.muln(earth, g.lerpc(0.8, 1.15, big))
+    moss_near = g.muln(g.ramp(g.addn(rag, g.mul(g.add(grit, -0.5), 0.4)), 0.62, 0.8), g.one(unreal.MaterialExpressionOneMinus, g.ramp(inside, 0.0, 0.14)))
+    near_col = g.lerp(earth, moss, g.mul(moss_near, 0.85))
+    floor_col = g.lerp(near_col, silt, g.ramp(inside, 0.12, 0.6))
     col = g.lerp(col, floor_col, floor_amt)
     # crevices: darker, so the rock's shapes read even in flat light
     crev = g.mask(g.mask(vc, False, False, True), True, False)
@@ -142,4 +151,34 @@ def build():
     unreal.log("DEEPROCK built M_DeepRock")
 
 
+def build_gem():
+    # (2026-12-09, agent banker) /Game/Caves/M_DeepGem: the Deeps' crystals and glowing mushroom caps (DeepCaves.cpp), and the Shardheart
+    # Construct's shards (QuestBoss.cpp). Opaque (writes depth and motion: no smear under TSR). A gem lit from inside, the BotW / Overwatch way:
+    # a deep saturated body, light gathered along the facets' edges (the rim glows more than the face), each facet its own brightness, a pale
+    # hot core toward the tip, and a glassy surface that takes sharp highlights from torches.
+    #   vertex R: glow along the piece (dim foot, bright tip)   G: the facet's own brightness   B: the hot core near the tip
+    #   Tint (colour), Glow (strength), Rim (how much brighter the edges are), Rough (surface; 0.1 glassy crystal, 0.4 a mushroom cap)
+    mat = fresh("/Game/Caves", "M_DeepGem")
+    g = wm.Graph(mat)
+    vc = g.node(unreal.MaterialExpressionVertexColor)
+    tint = g.vector("Tint", (0.1, 0.6, 1.0))
+    glow = g.scalar("Glow", 1.0)
+    rim = g.node(unreal.MaterialExpressionFresnel, exponent=2.5, base_reflect_fraction=0.0)
+    vr = g.mask(vc, True, False)
+    vg = g.mask(g.mask(vc, False, True), True, False)
+    vb = g.mask(g.mask(vc, False, False, True), True, False)
+    edge = g.addn(g.c(0.45), g.muln(rim, g.scalar("Rim", 0.9)))
+    body = g.muln(g.muln(g.muln(tint, glow), g.muln(vr, vg)), edge)
+    core_col = g.lerp(tint, g.c3((1.0, 1.0, 1.0)), g.c(0.25))
+    core = g.muln(g.muln(core_col, glow), g.mul(vb, 0.5))
+    g.out(g.addn(body, core), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.out(g.muln(g.mul(tint, 0.2), vg), unreal.MaterialProperty.MP_BASE_COLOR)
+    g.out(g.scalar("Rough", 0.1), unreal.MaterialProperty.MP_ROUGHNESS)
+    g.out(g.c(0.85), unreal.MaterialProperty.MP_SPECULAR)
+    lib.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset("/Game/Caves/M_DeepGem")
+    unreal.log("DEEPROCK built M_DeepGem")
+
+
 build()
+build_gem()

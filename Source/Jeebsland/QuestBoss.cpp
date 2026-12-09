@@ -1,5 +1,6 @@
 #include "QuestBoss.h"
 #include "DeepCaves.h"
+#include "Caves.h"
 #include "JeebTuning.h"
 #include "KnightCharacter.h"
 #include "KnightPlayerController.h"
@@ -933,7 +934,8 @@ namespace
 			Nn = -FVector::CrossProduct(B - A, C - A).GetSafeNormal();
 			const int32 I = V.Num();
 			V.Append({ A, B, C }); N.Append({ Nn, Nn, Nn });
-			const FLinearColor Cl(Bright, 0.f, 0.f, 1.f); Col.Append({ Cl, Cl, Cl });
+			// (2026-12-09, agent banker: on M_DeepGem, green is the facet's brightness and blue a pale core toward the point)
+			for (const FVector* P : { &A, &B, &C }) Col.Add(FLinearColor(Bright, FMath::Lerp(0.7f, 1.f, Bright), 0.8f * FMath::Clamp((P->Z - 0.6f * Len) / (0.5f * Len), 0.f, 1.f), 1.f));
 			T.Append({ I, I + 1, I + 2 });
 		};
 		for (int32 k = 0; k < 6; ++k)
@@ -1057,7 +1059,10 @@ void AQuestBoss::BuildWarden()
 
 void AQuestBoss::BuildConstruct()
 {
-	UMaterialInterface* Crys = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_CaveCrystal.M_CaveCrystal"));
+	// (2026-12-09, agent banker: the shards read pale pink and white; now the Deeps' gem material, a deeper tint, glowing edges)
+	UMaterialInterface* Crys = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Caves/M_DeepGem.M_DeepGem"));
+	if (!Crys) Crys = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_CaveCrystal.M_CaveCrystal"));
+	auto Gem = [](const FLinearColor& C) { const FLinearColor T = JeebCaves::CrystalTint(C); return FLinearColor(FMath::Pow(T.R, 1.6f), FMath::Pow(T.G, 1.6f), FMath::Pow(T.B, 1.6f), 1.f); };
 	const FLinearColor Pink(0.78f, 0.42f, 1.f), Blue(0.45f, 0.75f, 1.f);
 	FRandomStream R(4242);
 	auto Add = [&](int32 Group, const FVector& At, const FVector& Up, float Rad, float Len, const FLinearColor& C)
@@ -1069,7 +1074,7 @@ void AQuestBoss::BuildConstruct()
 		PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		PM->SetCastShadow(true);
 		PM->SetLightingChannels(true, true, false);
-		if (Crys) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Crys, this); D->SetVectorParameterValue(TEXT("Tint"), C); D->SetVectorParameterValue(TEXT("Color"), C); D->SetScalarParameterValue(TEXT("Glow"), 0.8f); PM->SetMaterial(0, D); ShardMats.Add(D); }
+		if (Crys) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Crys, this); D->SetVectorParameterValue(TEXT("Tint"), Gem(C)); D->SetVectorParameterValue(TEXT("Color"), Gem(C)); D->SetScalarParameterValue(TEXT("Glow"), 1.f); PM->SetMaterial(0, D); ShardMats.Add(D); }
 		FShardRest S; S.Rest = At; S.Rot = FRotationMatrix::MakeFromZ(Up.GetSafeNormal()).Rotator(); S.Phase0 = R.FRandRange(0.f, 2.f * PI); S.Group = Group;
 		S.Fall = FVector(R.FRandRange(-160.f, 160.f), R.FRandRange(-160.f, 160.f), 0.f);
 		PM->SetRelativeLocationAndRotation(At, S.Rot);
