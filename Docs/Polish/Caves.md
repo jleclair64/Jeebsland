@@ -142,3 +142,38 @@ Picture `caves_mouths_finish.jpg` (left: section 5, right: now; each mouth from 
 - **Houses hash:** logged every hashed value in full precision on both sides: x, y, yaw and all pad walls are bit-identical; only Z differs,
   by at most 0.07 cm, because the seat reads the mesh's own box (the server holds the collision model, a slightly different mesh). Z is no
   longer hashed (it follows from the ground and mesh). House hashes now match.
+
+## 7. Finishing pass (2026-12-09, agent banker)
+
+Picture `caves_finish2.jpg` (left before, right after: the Road Mouth from 10 m and close, the Foot Mouth, a lit passage, the Mushroom cavern, both
+Crystal grottos), `caves_finish2_close.jpg` (after: mushrooms close, the Construct's shards, the violet grotto's crystals, the Foot Mouth from 30 m). Mesh hash unchanged (74caf48e), plan hash unchanged (b5da5975).
+- **Pale slab on the mouth floors (Road, Foot, Summit, both cliff mouths):** picked: the DeepCaves mesh's floor on `M_DeepRock` (section
+  1) from the frame in. The floor colour (vertex red) was held off for the first 1-4 m (to stop section 6's green carpet), so the floor
+  showed the rock's own top: the pale hill rock seen from above, lit by the sky. Now the floor colour runs from the frame in, and
+  `M_DeepRock` makes a mouth's floor trodden earth (dark brown with grit, a few ragged moss patches where daylight reaches, breaking the line
+  where the apron's grass stops), turning to the damp silt deeper in (`Tools/deep_rock_material.py`). Vertex colours only: no hash change.
+- **Road Mouth cut below the road and the Foot Mouth's dark tongue:** gone already since section 5 (the mouth pads); checked again from
+  30 m (`svA_12`, `svA_13` in the survey): grass and road run to the frames, no rock cut, no tongue.
+- **Thin pale lines across every passage floor (and the "steps" on ramps):** found by switching one thing per eye on the same view
+  (`exec=viewmode~unlit`, `ShowFlag.Specular~0`, SSR, reflection captures, point lights, then `jeeb.Armour.Glint=0`): they are the armour
+  glint, a shine-only directional "sun" on lighting channel 1, the channel the caves' rock, crystals and props are on for their torches.
+  Shadowless, it shone on every floor deep underground; it also made the white rim round drip puddles. The glint now fades out as this
+  machine's camera goes into a cave (`ACaves::CameraInside`, DayNight.cpp). The mesh's floors were measured smooth (a 58-point height
+  profile down a passage with `pick=`), so the field and mesh were left as they were (an attempt at exact floor crossings changed nothing
+  and was taken out).
+- **Mushrooms:** were an engine cylinder under a squashed engine sphere. Now turned meshes built on players' machines (`AddShroom`): a
+  stem that flares at its foot and bows, a domed cap with a wavering rolled rim, glowing spots on a darker crown and the rim brightest,
+  fine glowing gills under it, and 1-4 small ones round each big one (57 mushrooms, 59.5k triangles, 3 meshes). Colours between the soft
+  cap colour and its pure tint (rich, not neon). The planner's draws are unchanged, so everything placed after keeps its place, and the
+  tall ones keep their old collision ball, unseen (`hidden`): the server's world is unchanged.
+- **Crystals:** a new opaque material `/Game/Caves/M_DeepGem` (built with M_DeepRock): a deep saturated body, the facets' edges glowing
+  more than their faces, each facet its own brightness, a pale hot core only at the tip, glassy (roughness 0.1). Each crystal is an uneven
+  six-sided prism, narrower at the top, its point off-centre. The Shardheart Construct's shards (QuestBoss.cpp) use it too, with the same
+  deepened tint: they read blue and violet instead of pale pink and white. `jeeb.Deep.CrystalGlow` still sets their glow.
+- **Yellow specks in the Mushroom cavern:** none seen in this pass from the room's eye or looking up; the glint's lines were the last
+  thing lighting the rock from a "sun" down there.
+- **Frame cost** (one solo window, HIGH 1920x1080, `bash Tools/caves_finish.sh cost`): Mushroom cavern 5.79 / 5.72 ms frame (GPU
+  4.37 / 4.35) with the new mushrooms and crystals, 5.57 (GPU 4.39) with all 27 gem meshes hidden: no GPU cost. Road Mouth from 10 m
+  5.53 ms (GPU 4.15), as before (5.5 / 4.1 in section 5). The mushrooms add 59.5k triangles (3.73 M in the cavern's view).
+- **Still wrong:** the Summit Mouth's floor still reads grey under snow and fog (it is the weather, not the slab); the mushroom caps
+  are smooth, with no fine surface texture up close.

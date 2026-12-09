@@ -734,8 +734,23 @@ namespace
 					FVector P = RoomPoint(R, U, V); P.Z = FloorUnder(P + FVector(0.f, 0.f, 150.f)) - 4.f;
 					const float Ht = S.FRandRange(40.f, 190.f), Wd = Ht * S.FRandRange(0.6f, 1.f);
 					const int32 C = S.RandRange(0, 2);
-					Mesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FTransform(FRotator(S.FRandRange(-6.f, 6.f), 0.f, S.FRandRange(-6.f, 6.f)), P + FVector(0.f, 0.f, Ht * 0.5f), FVector(Wd * 0.0018f, Wd * 0.0018f, Ht / 100.f)), false, TEXT("color"), FLinearColor(0.78f, 0.74f, 0.64f));
-					Mesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"), FTransform(FRotator::ZeroRotator, P + FVector(0.f, 0.f, Ht), FVector(Wd / 100.f, Wd / 100.f, Wd * 0.0042f)), Ht > 120.f, TEXT("glow"), Cap[C], 1.6f);
+					// (2026-12-09, agent banker: the mushrooms were an engine cylinder under a squashed engine sphere, the cheapest-looking thing in
+					// the Deeps. Now each is a turned mesh built on players' machines (BuildThings, "shroom"): a stem that flares at its foot and
+					// bows a little, a domed cap with a rolled rim and glowing gills under it, small ones clustered round its foot. The draws from
+					// S are as before, so everything placed after is where it was; the tall ones keep their old collision ball, unseen ("hidden").)
+					const FRotator Lean(S.FRandRange(-6.f, 6.f), 0.f, S.FRandRange(-6.f, 6.f));
+					{ FProp Sh; Sh.Mesh = TEXT("shroom"); Sh.Mat = TEXT("shroom"); Sh.Xf = FTransform(Lean, P, FVector(Wd, Wd, Ht)); Sh.Col = Cap[C]; Sh.Glow = 1.f; GProps.Add(Sh); }
+					if (Ht > 120.f) Mesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"), FTransform(FRotator::ZeroRotator, P + FVector(0.f, 0.f, Ht), FVector(Wd / 100.f, Wd / 100.f, Wd * 0.0042f)), true, TEXT("hidden"));
+					FRandomStream Sb(5150 + 31 * k);
+					for (int32 n = Sb.RandRange(1, 4); n > 0; --n)
+					{
+						const float Ang = Sb.FRandRange(0.f, 2.f * PI), Dist = Wd * Sb.FRandRange(0.35f, 0.75f) + 15.f;
+						FVector Q = P + FVector(FMath::Cos(Ang), FMath::Sin(Ang), 0.f) * Dist; Q.Z = FloorUnder(Q + FVector(0.f, 0.f, 150.f)) - 3.f;
+						if (FMath::Abs(Q.Z - P.Z) > 60.f) continue;
+						const float Hb = Sb.FRandRange(12.f, 38.f), Wb = Hb * Sb.FRandRange(0.7f, 1.1f);
+						const float Pb = Sb.FRandRange(-14.f, 14.f), Rb = Sb.FRandRange(-14.f, 14.f);
+						FProp Sh; Sh.Mesh = TEXT("shroom"); Sh.Mat = TEXT("shroom"); Sh.Xf = FTransform(FRotator(Pb, 0.f, Rb), Q, FVector(Wb, Wb, Hb)); Sh.Col = Cap[C]; Sh.Glow = 1.f; GProps.Add(Sh);
+					}
 					if (k % 4 == 0) GLights.Add({ P + FVector(0.f, 0.f, Ht + 90.f), Cap[C], 0.8f, 1.2f, false });   // (every 4th, was 7th, 2026-12-06 polish: the glowing caps lit nothing round them, the room read as black)
 				}
 				for (int32 k = 0; k < 4; ++k) { FVector P = RoomPoint(R, S.FRandRange(-0.6f, 0.6f), S.FRandRange(-0.6f, 0.6f)); P.Z = FloorUnder(P + FVector(0.f, 0.f, 150.f)) - 4.f; Mesh(TEXT("/Game/TownDecor/SM_StumpMushroom.SM_StumpMushroom"), FTransform(FRotator(0.f, S.FRandRange(0.f, 360.f), 0.f), P), true); }
@@ -2087,7 +2102,9 @@ namespace
 						else
 						{
 							S.U1.Add(FVector2D::ZeroVector);
-							S.C.Add(FLinearColor(bFloor ? Sm(0.55f, 0.85f, N[v].Z) * Sm(0.1f, 0.5f, U2[v].X) : 0.f, D[v].G, D[v].B, D[v].A));
+							// (2026-12-09: the floor colour from the frame in, no longer only past 1-4 m: M_DeepRock now makes the mouths' floors trodden
+							// earth there, where the bare rock's top read as a pale slab in daylight)
+							S.C.Add(FLinearColor(bFloor ? Sm(0.55f, 0.85f, N[v].Z) : 0.f, D[v].G, D[v].B, D[v].A));
 						}
 					}
 					S.T.Add(Map[s][v]);
@@ -2097,6 +2114,102 @@ namespace
 		}
 		B.MsBlocks = (FPlatformTime::Seconds() - T1) * 1000.0;
 		B.MsWall = (FPlatformTime::Seconds() - T0) * 1000.0;
+	}
+
+	// (2026-12-09, agent banker) the Mushroom cavern's glowing mushrooms, turned meshes in two sections: 0 the cap and its gills (M_DeepGem:
+	// vertex red the glow, green a mottle, blue the pale hot glow of the gills), 1 the stem (M_Color). Xf: the foot, its scale (cap width, cap
+	// width, height); bUpright: the cap stays over the foot and the stem bows (the tall ones, whose collision ball sits there), else the whole
+	// mushroom leans with Xf's rotation (the small ones round them).
+	struct FShroomBuf { TArray<FVector> V[2], N[2]; TArray<int32> T[2]; TArray<FLinearColor> C[2]; };
+	void AddShroom(FShroomBuf& B, const FTransform& Xf, bool bUpright, uint32 Seed)
+	{
+		FRandomStream R(Seed);
+		const FVector Foot = Xf.GetLocation(), Sc = Xf.GetScale3D();
+		const float Wd = Sc.X, Ht = Sc.Z, Rc = 0.5f * Wd, Rs = FMath::Max(2.5f, 0.085f * Wd * R.FRandRange(0.85f, 1.15f));
+		const FRotator Rot = Xf.Rotator();
+		const FVector Bow = bUpright ? FVector(Rot.Pitch / 6.f, Rot.Roll / 6.f, 0.f) * 0.07f * Ht : FVector::ZeroVector;
+		const FQuat Lean = bUpright ? FQuat::Identity : Xf.GetRotation();
+		auto At = [&](const FVector& Local) { return Foot + Lean.RotateVector(Local); };
+		auto Axis = [&](float t) { return Bow * (4.f * t * (1.f - t)); };   // (the stem's middle line: bowed, both ends over the foot)
+		constexpr int32 NS = 18;
+		const float Ph0 = R.FRandRange(0.f, 2.f * PI), Wob = R.FRandRange(0.02f, 0.06f);
+		const float Z0 = Ht - 0.05f * Wd, Hc = Wd * R.FRandRange(0.2f, 0.3f);   // (the rim's height, the dome's)
+		// one surface from rings of NS points (a ring of the same point closes an end), wound to face Out(point)
+		auto Grid = [&](int32 s, const TArray<TArray<FVector>>& Rings, const TArray<TArray<FLinearColor>>& Cols, TFunctionRef<FVector(const FVector&)> Out)
+		{
+			const int32 Base = B.V[s].Num(), N = Rings[0].Num();
+			for (int32 r = 0; r < Rings.Num(); ++r) for (int32 k = 0; k < N; ++k) { B.V[s].Add(Rings[r][k]); B.N[s].Add(FVector::ZeroVector); B.C[s].Add(Cols[r][k]); }
+			for (int32 r = 0; r + 1 < Rings.Num(); ++r)
+				for (int32 k = 0; k < N; ++k)
+				{
+					const int32 a = Base + r * N + k, b = Base + r * N + (k + 1) % N, c = Base + (r + 1) * N + (k + 1) % N, d = Base + (r + 1) * N + k;
+					for (const FIntVector& Tr : { FIntVector(a, b, c), FIntVector(a, c, d) })
+					{
+						FIntVector Q = Tr;
+						const FVector Fn = -FVector::CrossProduct(B.V[s][Q.Y] - B.V[s][Q.X], B.V[s][Q.Z] - B.V[s][Q.X]);
+						if (Fn.SizeSquared() < 1.0e-6f) continue;
+						if (FVector::DotProduct(Fn, Out((B.V[s][Q.X] + B.V[s][Q.Y] + B.V[s][Q.Z]) / 3.f)) < 0.f) Swap(Q.Y, Q.Z);
+						const FVector Fo = -FVector::CrossProduct(B.V[s][Q.Y] - B.V[s][Q.X], B.V[s][Q.Z] - B.V[s][Q.X]);
+						B.T[s].Append({ Q.X, Q.Y, Q.Z });
+						B.N[s][Q.X] += Fo; B.N[s][Q.Y] += Fo; B.N[s][Q.Z] += Fo;
+					}
+				}
+			for (int32 i = Base; i < B.V[s].Num(); ++i) { B.N[s][i] = B.N[s][i].GetSafeNormal(); if (B.N[s][i].IsNearlyZero()) B.N[s][i] = FVector::UpVector; }
+		};
+		const FVector CapMid = At(FVector(0.f, 0.f, Z0) + Axis(1.f));
+		// the stem: flared foot, a little thinner at the top
+		{
+			TArray<TArray<FVector>> Rings; TArray<TArray<FLinearColor>> Cols;
+			for (int32 j = 0; j <= 8; ++j)
+			{
+				const float t = j / 8.f, Z = -4.f + t * (Z0 + 0.06f * Wd + 4.f);
+				const float Rr = Rs * (1.f + 0.7f * FMath::Pow(1.f - t, 4.f)) * (1.f - 0.15f * t);
+				TArray<FVector>& Ring = Rings.AddDefaulted_GetRef(); TArray<FLinearColor>& Cr = Cols.AddDefaulted_GetRef();
+				for (int32 k = 0; k < NS; ++k) { const float A = 2.f * PI * k / NS; Ring.Add(At(FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, Z) + Axis(t))); Cr.Add(FLinearColor::White); }
+			}
+			Grid(1, Rings, Cols, [&](const FVector& P) { const FVector L = Lean.UnrotateVector(P - Foot); const float t = FMath::Clamp(L.Z / FMath::Max(Ht, 1.f), 0.f, 1.f); FVector D = L - Axis(t); D.Z = 0.f; return Lean.RotateVector(D); });
+		}
+		// the cap: a dome from its crown to a rolled rim, wavering a little round the edge
+		auto RimR = [&](float A) { return Rc * (1.f + Wob * FMath::Sin(3.f * A + Ph0) + 0.5f * Wob * FMath::Sin(5.f * A - 2.f * Ph0)); };
+		{
+			TArray<TArray<FVector>> Rings; TArray<TArray<FLinearColor>> Cols;
+			constexpr int32 NR = 9, NC = 36;   // (36 round, the same as the gills, so the two share the tucked rim exactly)
+			for (int32 i = 0; i <= NR; ++i)
+			{
+				const float u = float(i) / NR;   // (0 the crown, 0.8 the rim's widest, 1 tucked under)
+				TArray<FVector>& Ring = Rings.AddDefaulted_GetRef(); TArray<FLinearColor>& Cr = Cols.AddDefaulted_GetRef();
+				for (int32 k = 0; k < NC; ++k)
+				{
+					const float A = 2.f * PI * k / NC, Rk = RimR(A);
+					float Rr, Z;
+					if (u <= 0.8f) { const float Ph = u / 0.8f * 0.5f * PI; Rr = Rk * FMath::Pow(FMath::Sin(Ph), 0.75f); Z = Z0 + Hc * FMath::Cos(Ph); }
+					else { const float w = (u - 0.8f) / 0.2f; Rr = Rk * (1.f - 0.05f * w); Z = Z0 - 0.045f * Wd * FMath::Sin(w * 0.5f * PI); }
+					Ring.Add(At(FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, Z) + Axis(1.f)));
+					// (glowing spots on a darker crown, the rim brightest)
+					const float Spot = FMath::Sin(5.f * A + Ph0) * FMath::Sin(9.f * u * PI + 2.f * A - Ph0);
+					Cr.Add(FLinearColor(FMath::Lerp(0.22f, 0.9f, FMath::Square(u)), 0.6f + 0.4f * Sm(0.25f, 0.75f, Spot), u > 0.85f ? 0.2f : 0.f, 1.f));
+				}
+			}
+			Grid(0, Rings, Cols, [&](const FVector& P) { return P - (CapMid - Lean.RotateVector(FVector(0.f, 0.f, 0.3f * Wd))); });
+		}
+		// the gills: under the cap from the tucked rim in to the stem, in fine ridges, glowing pale
+		{
+			TArray<TArray<FVector>> Rings; TArray<TArray<FLinearColor>> Cols;
+			constexpr int32 NG = 36;
+			for (int32 i = 0; i <= 2; ++i)
+			{
+				const float w = i / 2.f;
+				TArray<FVector>& Ring = Rings.AddDefaulted_GetRef(); TArray<FLinearColor>& Cr = Cols.AddDefaulted_GetRef();
+				for (int32 k = 0; k < NG; ++k)
+				{
+					const float A = 2.f * PI * k / NG;
+					const float Rr = FMath::Lerp(RimR(A) * 0.95f, Rs * 0.8f, w), Z = FMath::Lerp(Z0 - 0.045f * Wd, Z0 + 0.06f * Wd, w) + ((k & 1) && i == 1 ? 0.025f * Wd : 0.f);
+					Ring.Add(At(FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, Z) + Axis(1.f)));
+					Cr.Add(FLinearColor(1.f, (k & 1) ? 1.f : 0.7f, FMath::Lerp(0.5f, 0.2f, w), 1.f));
+				}
+			}
+			Grid(0, Rings, Cols, [&](const FVector&) { return Lean.RotateVector(FVector(0.f, 0.f, -1.f)); });
+		}
 	}
 }
 
@@ -2240,6 +2353,8 @@ void ADeepCaves::BuildThings(bool bServer)
 	// the props, one instanced set per mesh and look
 	UMaterialInterface* ColorBase = bServer ? nullptr : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
 	UMaterialInterface* GlowBase = bServer ? nullptr : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_CaveCrystal.M_CaveCrystal"));
+	UMaterialInterface* GemBase = bServer ? nullptr : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Caves/M_DeepGem.M_DeepGem"));   // (2026-12-09: crystals and mushroom caps)
+	if (!GemBase) GemBase = GlowBase;
 	TMap<FString, UInstancedStaticMeshComponent*> ByKey;
 	int32 Missing = 0;
 	auto SunAt = [](const FVector& P) { return SunReaches(FBox(P - FVector(300.f), P + FVector(300.f))); };   // (see SunReaches)
@@ -2270,8 +2385,17 @@ void ADeepCaves::BuildThings(bool bServer)
 		ByKey.Add(K, I);
 		return I;
 	};
+	TMap<FString, FShroomBuf> Shrooms; TMap<FString, FLinearColor> ShroomCol; int32 NShroom = 0;
 	for (const FProp& P : Props)
 	{
+		if (P.Mat == TEXT("shroom"))
+		{
+			if (bServer) continue;
+			const FString K = P.Col.ToString();
+			AddShroom(Shrooms.FindOrAdd(K), P.Xf, P.Xf.GetScale3D().Z > 60.f, 8311u + 97u * uint32(NShroom++));
+			ShroomCol.Add(K, P.Col);
+			continue;
+		}
 		if (P.Mesh == TEXT("water"))
 		{
 			if (bServer) continue;
@@ -2290,7 +2414,7 @@ void ADeepCaves::BuildThings(bool bServer)
 			if (UMaterialInterface* Wmat = JeebWaterLook::Material()) Wm->SetMaterial(0, Wmat);
 			continue;
 		}
-		if (P.Mat == TEXT("color") || P.Mat == TEXT("glow"))
+		if (P.Mat == TEXT("color") || P.Mat == TEXT("glow") || P.Mat == TEXT("hidden"))
 		{
 			// (plain parts: M_Color and M_CaveCrystal are not made for instanced meshes)
 			if (bServer && !P.bCollide) continue;
@@ -2305,7 +2429,8 @@ void ADeepCaves::BuildThings(bool bServer)
 			C->SetCastShadow(false);
 			C->SetLightingChannels(SunAt(P.Xf.GetLocation()), true, false);
 			C->SetCachedMaxDrawDistance(7000.f); C->LDMaxDrawDistance = 7000.f;
-			if (!bServer)
+			if (P.Mat == TEXT("hidden")) C->SetVisibility(false);   // (collision only: a tall mushroom's cap, drawn by its turned mesh)
+			else if (!bServer)
 			{
 				UMaterialInterface* Base = P.Mat == TEXT("color") ? ColorBase : GlowBase;
 				if (Base) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, this); D->SetVectorParameterValue(TEXT("Color"), P.Col); D->SetVectorParameterValue(TEXT("Tint"), P.Col); D->SetScalarParameterValue(TEXT("Glow"), P.Glow); C->SetMaterial(0, D); }
@@ -2316,6 +2441,39 @@ void ADeepCaves::BuildThings(bool bServer)
 		}
 		if (UInstancedStaticMeshComponent* I = SetFor(P.Mesh, P.Mat, P.Col, P.Glow, P.bCollide, SunAt(P.Xf.GetLocation()))) I->AddInstance(P.Xf, true);
 	}
+	// (2026-12-09) the mushrooms: one turned mesh per cap colour, the caps and gills glowing on M_DeepGem, the stems pale on M_Color
+	int32 ShroomTris = 0;
+	for (TPair<FString, FShroomBuf>& Sp : Shrooms)
+	{
+		FShroomBuf& Sb = Sp.Value;
+		const FLinearColor Col = ShroomCol[Sp.Key];
+		UProceduralMeshComponent* G = NewObject<UProceduralMeshComponent>(this);
+		G->SetupAttachment(RootComponent);
+		G->RegisterComponent();
+		for (int32 s = 0; s < 2; ++s)
+		{
+			G->CreateMeshSection_LinearColor(s, Sb.V[s], Sb.T[s], Sb.N[s], TArray<FVector2D>(), Sb.C[s], TArray<FProcMeshTangent>(), false);
+			ShroomTris += Sb.T[s].Num() / 3;
+		}
+		G->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		G->SetCastShadow(false);
+		G->SetLightingChannels(Sb.V[0].Num() ? SunAt(Sb.V[0][0]) : false, true, false);
+		const FLinearColor Deep = FMath::Lerp(Col, JeebCaves::CrystalTint(Col), 0.5f);   // (between the soft cap colour and its pure tint: rich, not neon)
+		if (GemBase)
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GemBase, this);
+			M->SetVectorParameterValue(TEXT("Tint"), Deep); M->SetVectorParameterValue(TEXT("Color"), Deep);
+			M->SetScalarParameterValue(TEXT("Glow"), 1.1f); M->SetScalarParameterValue(TEXT("Rough"), 0.45f); M->SetScalarParameterValue(TEXT("Rim"), 0.5f);
+			G->SetMaterial(0, M);
+		}
+		if (ColorBase)
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(ColorBase, this);
+			M->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FLinearColor(0.6f, 0.57f, 0.5f), Deep, 0.08f));
+			G->SetMaterial(1, M);
+		}
+	}
+	if (NShroom) UE_LOG(LogTemp, Log, TEXT("JEEBDEEP mushrooms: %d turned (caps, gills, stems), %d triangles in %d meshes"), NShroom, ShroomTris, Shrooms.Num());
 	// the wall torches and their flames (no collision, high on the wall)
 	if (!bServer)
 	{
@@ -2344,22 +2502,35 @@ void ADeepCaves::BuildThings(bool bServer)
 			TArray<FVector>& V = Vs[*Gi]; TArray<FVector>& N = Ns[*Gi]; TArray<int32>& T = Ts[*Gi]; TArray<FLinearColor>& Cc = Cs[*Gi];
 			const FVector Up = Cr.Up, Ax = FVector::CrossProduct(Up, FMath::Abs(Up.Z) < 0.9f ? FVector::UpVector : FVector::ForwardVector).GetSafeNormal(), Ay = FVector::CrossProduct(Up, Ax);
 			const float Rad = 14.f * Cr.Size * R.FRandRange(0.8f, 1.2f), Ln = 70.f * Cr.Size * R.FRandRange(0.8f, 1.3f), Tip = Ln * R.FRandRange(0.28f, 0.4f);
-			const FVector Foot = Cr.At - Up * 12.f * Cr.Size, TopP = Foot + Up * Ln, Point = TopP + Up * Tip;
+			const FVector Foot = Cr.At - Up * 12.f * Cr.Size, TopP = Foot + Up * Ln;
 			const float Own = R.FRandRange(0.75f, 1.f);
-			auto Lum = [&](const FVector& P) { return Own * FMath::Lerp(0.3f, 1.f, FMath::Clamp(float(FVector::DotProduct(P - Foot, Up)) / (Ln + Tip), 0.f, 1.f)); };
-			auto Face = [&](const FVector& A, const FVector& B, const FVector& C)
+			// (2026-12-09, agent banker: gems, not pale sticks. Each crystal is an uneven six-sided prism, a little narrower at the top, its point
+			// off the middle; every facet has its own brightness (vertex green) and the last third glows toward a pale hot core (vertex blue),
+			// on M_DeepGem, which lights the facets' edges more than their faces)
+			const FVector Point = TopP + Up * Tip + (Ax * R.FRandRange(-0.25f, 0.25f) + Ay * R.FRandRange(-0.25f, 0.25f)) * Rad;
+			const float Taper = R.FRandRange(0.72f, 0.88f);
+			auto Along = [&](const FVector& P) { return FMath::Clamp(float(FVector::DotProduct(P - Foot, Up)) / (Ln + Tip), 0.f, 1.f); };
+			auto Face = [&](const FVector& A, const FVector& B, const FVector& C, float Facet)
 			{
 				const FVector Nn = -FVector::CrossProduct(B - A, C - A).GetSafeNormal();
 				const int32 I = V.Num();
 				V.Append({ A, B, C }); N.Append({ Nn, Nn, Nn }); T.Append({ I, I + 1, I + 2 });
-				Cc.Append({ FLinearColor(Lum(A), 0.f, 0.f, 1.f), FLinearColor(Lum(B), 0.f, 0.f, 1.f), FLinearColor(Lum(C), 0.f, 0.f, 1.f) });
+				for (const FVector* P : { &A, &B, &C })
+				{
+					const float Al = Along(*P);
+					Cc.Add(FLinearColor(Own * FMath::Lerp(0.3f, 1.f, Al), Facet, 0.6f * Sm(0.72f, 1.f, Al), 1.f));
+				}
 			};
 			const float Tw = R.FRandRange(0.f, PI);
+			float Rk[6];
+			for (int32 k = 0; k < 6; ++k) Rk[k] = Rad * R.FRandRange(0.85f, 1.15f);
 			for (int32 k = 0; k < 6; ++k)
 			{
 				const float A0 = Tw + 2.f * PI * k / 6.f, A1 = Tw + 2.f * PI * (k + 1) / 6.f;
-				const FVector O0 = (Ax * FMath::Cos(A0) + Ay * FMath::Sin(A0)) * Rad, O1 = (Ax * FMath::Cos(A1) + Ay * FMath::Sin(A1)) * Rad;
-				Face(Foot + O0, TopP + O0, TopP + O1); Face(Foot + O0, TopP + O1, Foot + O1); Face(TopP + O0, Point, TopP + O1);
+				const FVector D0 = Ax * FMath::Cos(A0) + Ay * FMath::Sin(A0), D1 = Ax * FMath::Cos(A1) + Ay * FMath::Sin(A1);
+				const FVector F0 = Foot + D0 * Rk[k], F1 = Foot + D1 * Rk[(k + 1) % 6], T0 = TopP + D0 * Rk[k] * Taper, T1 = TopP + D1 * Rk[(k + 1) % 6] * Taper;
+				const float Side = R.FRandRange(0.62f, 1.f), Cap = R.FRandRange(0.8f, 1.f);
+				Face(F0, T0, T1, Side); Face(F0, T1, F1, Side); Face(T0, Point, T1, Cap);
 			}
 		}
 		for (int32 g = 0; g < Vs.Num(); ++g)
@@ -2371,11 +2542,11 @@ void ADeepCaves::BuildThings(bool bServer)
 			G->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			G->SetCastShadow(false);
 			G->SetLightingChannels(Suns[g], true, false);
-			if (GlowBase)
+			if (GemBase)
 			{
 				const FLinearColor Ti = JeebCaves::CrystalTint(Cols[g]);
 				const FLinearColor Deep(FMath::Pow(Ti.R, 1.6f), FMath::Pow(Ti.G, 1.6f), FMath::Pow(Ti.B, 1.6f), 1.f);
-				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GlowBase, this);
+				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GemBase, this);
 				M->SetVectorParameterValue(TEXT("Tint"), Deep); M->SetVectorParameterValue(TEXT("Color"), Deep);
 				M->SetScalarParameterValue(TEXT("Glow"), CVarDeepCrystalGlow.GetValueOnGameThread());
 				G->SetMaterial(0, M);
