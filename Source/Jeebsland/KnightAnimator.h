@@ -213,6 +213,7 @@ namespace JeebAnim
 	float TrollIdleStraight();   // the troll at rest: how straight his legs may get (jeeb.Troll.IdleStraight)
 	bool TrollLogOn();          // test: jeeb.Test.TrollLog
 	bool TrollClipsOn();   // the troll plays his own Mixamo clips (jeeb.Troll.Clips, 2026-12-05; KnightAnimatorTroll.cpp)
+	bool TrollUprightGuard();   // after a fight the troll stands in his own upright rest, not the knight's sword guard (jeeb.Troll.SwingBase, 2026-12-08)
 }
 
 class FKnightAnimator
@@ -372,6 +373,8 @@ private:
 	bool bTrollOldSwing = false;     // (test builds, -TrollOldSwing: the 2026-11-21 two-handed club blows)
 	bool bTrollKnightSwing = false;  // (test builds, -TrollKnightSwing: the knight's own sword cuts on him, as 2026-11-22/23)
 	void TrollSwingOneHand(const JeebAnim::FInput& In, FPose& B, float& OutBlend, bool b2);   // the troll's own one-handed blows (2026-11-24): club and broadsword
+	void TrollSwingUpright(FPose& B, const FPose& Before, const FPose& Clip);   // the blow's trunk on an upright base, the club kept on the clip's path (2026-12-08)
+	void TrollHunchLog(const JeebAnim::FInput& In);   // test pictures: his lean, neck and head height in the blows (JEEBHUNCH)
 	float TrollHaftW = 0.f; bool bTrollHaft = false;   // (the left fist closes on the club's haft while a club blow plays)
 	float TrollLeapAir(const JeebAnim::FInput& In, FPose& B);   // returns how far the knees tuck (0..1)
 	// The troll's throwing rocks and his own armour (2026-11-22, KnightAnimatorTrollThrow.cpp)
