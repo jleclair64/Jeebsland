@@ -67,12 +67,20 @@ contact sheets with `Tools/nature_sheet.ps1`.
    house sparrow from the CC0 community library (`Art/Birds/Sources.md`). `Tools/bird_meshy.py` turns, trims (4-5k triangles), sizes
    them and writes the wing beat into the vertex alpha; `Tools/bird_import.py` makes `M_BirdTex` and one instance each. Flap, landing,
    pecking and scattering unchanged. Round 1's Blender bird (clay-black body, wire wings) is gone. Cost: +0.05 ms GPU with a flock in view.
-9. **Waterfall** (water round 2; built but **hidden**, `jeeb.Fall.Show 1` shows it; `nature_waterfall_round2.jpg`). A spring from a cleft
-   16 m up the spring cliff east of Silver Point (82081, 44974), a layered curtain (six noise layers at unrelated sizes and speeds,
-   see-through gaps, glassy lip, aerated white sides, churning foam over the last 3.5 m into the pool), the game's mossy boulder for the
-   cheeks, ribs and pool stones. Hidden because it doesn't yet pass at 20 m: the sheet still reads as a striped panel and the boulders
-   stacked at the cleft read as piled helmets (60 m view blocked by trees; 5 m view landed inside the spray). After four rounds of tuning
-   the next step is a different method: a hand-sculpted cliff notch with the water channel (Blender or Meshy), not more noise.
+9. **Waterfall** (set piece, 2026-12-08; **shown by default** now, `jeeb.Fall.Show 0` hides it; `nature_waterfall_setpiece.jpg`
+   left before / right after at 20 m, noon and low sun; `nature_waterfall_views.jpg` 60 m, 5 m, chute, 45 m from above). Four rounds of
+   tuning a noise curtain fitted to the bare cliff failed at 20 m, so the method changed: `Tools/fall_rock.py` (Blender, about a minute)
+   sculpts the rock as a signed distance field round the drawn ground and lays the water along the channel cut in it. A spring from a
+   cleft high on the slope runs down a chute with one small step, over a rounded lip as a 6 m fall into a basin on a jutting ledge, then
+   two strands of unequal width from notches in the ledge into the foaming pool (spray ring, mist). The rock hugs the cliff and is
+   painted with the ground's own stone, chiselled into flat tilted cells (crisp edges, no boulders); cell borders are blended and the
+   field blurred one voxel, which removed the sawtooth edges the first close-ups showed. Checks: 20 m and 60 m views read as a natural
+   two-tier fall; close-ups at 1-3 m, noon and low sun, show no shattering, holes or flecks; smear film (HIGH, 120 fps, camera sliding
+   and turning past both tiers) stays single and crisp; 462 water points: none inside the rock. Frame cost (solo, HIGH, on/off/on, GPU):
+   +0.28 ms at 20 m, +0.22 at 60 m, +0.09 at 5 m (about 0.2-0.28 M more triangles). Deterministic: built from committed files
+   (`Content/Data/FallRock0.bin`, `FallPiece0.csv`); terrain untouched, no terrain hash changes. Still weak: the chute's water is a flat
+   pale ribbon seen from above; the upper fall's top edge is straight; the rock has no collision (clients only), so you can walk into
+   its ledges; seen from right under the fall the rock is plain.
 10. **Shores and rapids** (water round 2): the river sheets now carry the channel's own coordinates (UV0: across and down the river,
    restarting only where its middle is calm, as UVs are half floats) and their outer ring (UV1.x; WorldTerrain.cpp, a small commented
    change). Shore foam fades out on that ring, so the pale straight line along the sheet's edge is gone; the lapping foam is back on

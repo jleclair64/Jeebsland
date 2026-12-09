@@ -17,20 +17,19 @@ class UDecalComponent;
 // best (drop x steepness; at least 6 m, rising at least 0.7 m a metre; up to two, 150 m apart) get a fall. Today one qualifies: on the
 // main river where it runs in under the mountainside east of Silver Point (82081, 44974).
 //
-// Round 3 (2026-12-08, agent water: the ribbon fitted to the ground read as flat white panels with the rock cutting through): a set
-// piece instead. The face is measured densely (the drawn ground every 25 cm, 5 m either side of the water) and the water comes out of a
-// spring mouth in the cliff at the highest point from which it can fall free (where the face bulges out the curtain is pushed out to
-// clear it, never into it), framed by a mouth of chiselled rocks (two cheeks, a lintel, a back wall in shade, a lip slab the water
-// rolls over; M_Ground's own rock, so they match the cliff). The water is layered: the main curtain (bowed, widening as it falls), a
-// thinner, faster veil in front of it, a side spill from a notch beside the mouth, a foam pool where it lands that streams away
-// downstream, a ring of rising spray and a soft spray mist (a local fog volume, only within 250 m). M_Waterfall
-// (Tools/water_material.py): see-through, unlit (lit by the light of the hour), streaks that speed up as the water falls (their texture
-// coordinate is the time since the water left the lip, so they stretch like real falling water), ragged edges, Pixel Animation and
-// Responsive AA so TSR does not smear it. Visual only, no collision (rock that only clients drew would fight the server's movement):
-// clients build it, never a dedicated server; the same on every machine (fixed seeds, the terrain's own heights and meshes).
+// The set piece (2026-12-08, agent lights; four rounds of tuning a noise curtain fitted to the bare face failed at 20 m: a striped
+// panel, and borrowed boulders at the cleft read as piled helmets). A sculpted rock outcrop with a real channel, made once in Blender
+// (Tools/fall_rock.py) from the drawn ground round the fall (measured by a run with -FallSite) and kept in Content/Data
+// (FallRock<i>.bin, FallPiece<i>.csv): the rock hugs the drawn cliff (about half a metre proud, sinking under it at its edges) and is
+// chiselled into flat faces and strata, painted with the ground's own M_Ground stone, so it runs on into the cliff without a seam. The
+// water follows it: a spring from a cleft high on the slope, a narrowing chute with one step, a lip that throws a 6 m fall into a basin
+// on a jutting ledge, and two strands of unequal width from notches in the ledge's rim into the pool; foam, spray and a soft mist where
+// each lands. M_Waterfall (Tools/water_material.py): see-through, unlit (lit by the light of the hour), streaks that speed up as the
+// water falls, Pixel Animation and Responsive AA so TSR does not smear it. Visual only, no collision (rock that only clients drew would
+// fight the server's movement): clients build it, never a dedicated server; the same on every machine (fixed data, the terrain's own
+// heights and meshes). If the ground under it changes, the game logs a JEEBFALL warning and the rock must be made again.
 // The same actor lays the rivers' and lake's wet bank band (JeebWaterLook::BuildShore).
-// Live: jeeb.Fall.Show (0 hides), jeeb.Fall.Bright, jeeb.Fall.Mist. Log JEEBFALL (every candidate, the face, the chosen spring height
-// and how far the face pushed the curtain; -FallDump: the ground along every river every 20 m).
+// Live: jeeb.Fall.Show (0 hides), jeeb.Fall.Bright, jeeb.Fall.Mist. Log JEEBFALL (every candidate and the set piece).
 UCLASS()
 class AWaterfalls : public AActor
 {
@@ -47,10 +46,10 @@ private:
 	void Build();
 	UPROPERTY() TArray<UProceduralMeshComponent*> Meshes;
 	UPROPERTY() TArray<UProceduralMeshComponent*> Rocks;
-	UPROPERTY() TArray<class UInstancedStaticMeshComponent*> Boulders;   // (water round 2: the game's mossy boulder for the cheeks, ribs and pool stones)
 	UPROPERTY() TArray<ULocalFogVolumeComponent*> Mists;
 	UPROPERTY() TArray<UDecalComponent*> Shore;
-	UPROPERTY() UMaterialInstanceDynamic* Mid = nullptr;
+	UPROPERTY() TArray<UMaterialInstanceDynamic*> Mids;   // (one per height the water lands at: its churning foam is over the last 3.5 m)
+	TArray<FVector> MistAt;
 	int32 ShowNow = -1;
 	float MistNow = -1.f;
 };
