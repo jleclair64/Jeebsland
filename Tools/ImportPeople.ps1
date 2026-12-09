@@ -39,4 +39,10 @@ if (Test-Path $content) { Remove-Item -Recurse -Force $content }
 $exe = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $out = & $exe (Join-Path $proj 'Jeebsland.uproject') "-ExecutePythonScript=$((Join-Path $PSScriptRoot 'people_import.py').Replace([string][char]92, '/'))"   # (forward slashes: Unreal read "\townbuild2" in a copy's path as a tab) -unattended -nosplash -stdout -FullStdOutLogOutput
 $out | Select-String -Pattern 'PEOPLEDIAG|Traceback|Error:' | ForEach-Object { Write-Host $_.Line }
-if ($out -match 'PEOPLEDIAG done') { Write-Host 'People imported.'; exit 0 } else { Write-Host 'People import FAILED.'; exit 1 }
+if ($out -match 'PEOPLEDIAG done') { Write-Host 'People imported.' } else { Write-Host 'People import FAILED.'; exit 1 }
+# (2026-12-08, agent creatures) the runt's walk is the goblin's crouch walk bound to his rig (his own Run_02 lifts his feet for a fifth of the cycle: 17-19% slide;
+# this one 7%); his old Run_02 stays as A_TrollRunt_Run02 for the gait lab's before/after. ImportPeople wiped /Game/People, so both are put back.
+$rb = Join-Path $proj 'Saved\RuntBuild'
+& $blender -b -P (Join-Path $PSScriptRoot 'trollrunt_walk_export.py') -- $rb "Walk=$(Join-Path $art 'Goblin\Goblin_crouch.glb'):Cautious_Crouch_Walk_Forward_inplace:1.398" "Run02=$(Join-Path $art 'TrollRunt\TrollRunt_walk.glb'):Run_02:1.0" 2>&1 | Select-String 'RUNTWALK.*clip|Traceback|Error' | ForEach-Object { Write-Host $_.Line }
+$env:RUNT_BUILD = $rb; $env:RUNT_KEYS = 'Walk,Run02'
+& $exe (Join-Path $proj 'Jeebsland.uproject') "-ExecutePythonScript=$((Join-Path $PSScriptRoot 'trollrunt_walk_import.py').Replace([string][char]92, '/'))" -unattended -nosplash -stdout -FullStdOutLogOutput | Select-String 'RUNTCLIPS|Traceback|Error:' | ForEach-Object { Write-Host $_.Line }

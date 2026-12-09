@@ -108,3 +108,20 @@ in the world (NpcBody.cpp "JeebFeet", in `FNpcAnimProxy::FeetPass` after the pos
   bodies. Town guards and foe knights (actors sharing the knight's animator) are left out of foot IK: updated only now and then when far,
   their feet jumped up to 86 cm between updates. One client hit an engine skinning assert (SkeletalRenderGPUSkin.cpp line 336) in the first
   try; the same assert is in a client log from 2026-11-19, before this work.
+
+## 2026-12-08 troll runt walk (agent creatures)
+- **Problem:** the runt walked on Meshy's Run_02 (feet down 22% of the cycle, 75% leg lift): 17-19% slide in the gait lab (330 cm/s).
+- **Method:** surveyed every walk/run clip on the Meshy rig (Blender, `Tools/trollrunt_walk_export.py`: binds another rig's action to the runt's rig by
+  bone name, location keys scaled by hip height). Foot-down share per foot: Run_02 0.22, goblin sprint 0.33, goblin crouch walk 0.45, Walking_Woman 0.56-0.60,
+  Slow_Orc_Walk 0.65, Quick_Walk 0.65, Casual_Walk 0.70 (orc walk is 25 cm/s on the runt: far too slow; casual 46). Tried in the lab on the runt:
+  Walking_Woman 6-10%, Quick_Walk 13%, goblin crouch walk 6-9%.
+- **Chosen:** the goblin's crouch walk on the runt's rig (hunched, suits him; planted foot 99 cm/s at his size, plays at the 3x cap at 330 cm/s, rest by
+  the stride stretch). Runt speed unchanged (330, NpcLife.cpp). `People.csv` TrollRunt WalkSpeed 99.4, WalkSink 0.
+- **Measured** (gait lab, 50 m lanes, 60 s phases, median of ~300 lines): runt 19% -> 7% (quartiles 5-15); in a 2-lane run 11%, 9-lane runs 6%: it moves
+  with frame rate, so call it 6-11. Controls in the same run: Townsman 0%, Goblin scurry 7%, Guard run 11% (the doc's 7% was a different lane count);
+  no code or clip of theirs changed. Slide falls as speed rises (absolute residual ~15 cm/s): 130-220 cm/s read 8-9%.
+- **Why not under 7 for sure:** the metric counts every frame the lowest toe is within 3 cm of the floor, and a 48 cm leg's foot sits there for the first
+  frames of every swing. Tried raising the swing with Blender IK baked to rotations: the solver went wild without poles (dropped).
+- **Pictures:** `motion_runt_walk_before_after.jpg` (top before, bottom after, 120 fps HIGH, moving camera: crisp, no ghost copies). Look: a low scuttle,
+  arms forward; ask the owner whether it is too gollum-like (Walking_Woman retarget is the upright alternative: `Tools/trollrunt_walk_export.py`).
+- **Tools:** lab labels `TrollRunt_walk` (new) and `TrollRunt_run02` (old clip, `/Game/People/A_TrollRunt_Run02`); `Tools/ImportPeople.ps1` now rebuilds both.
