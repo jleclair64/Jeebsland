@@ -612,6 +612,7 @@ namespace
 			bool bPeakMap = false;   // (PeakMap = 1: the peaks come from Content/Data/SilverPeaks.r16, Tools/silver_peaks.js, not the Peak lines)
 			TArray<FPeak> Peaks;
 			float Dip = 0.f, DropVar = 0.f, Pinch = 0.f, PinchFrom = 26.f, TreadFall = 0.f, WallBed = 1.f, WallJoint = 0.f, PitFill = 0.f;
+			float WearSlope = 0.f, WearRadius = 1400.f, WearTalus = 50.f, WearKeepFrom = 24.f, WearKeepTo = 30.f; int32 WearPasses = 0;   // (2026-12-09: Wear = slope, radius m, settle passes, settle degrees)
 			uint32 Hash = 0;
 		};
 		const FShapeCfg& Cfg()
@@ -644,6 +645,7 @@ namespace
 					else if (K == TEXT("WallJoint")) R.WallJoint = N[0] * 100.f;
 					else if (K == TEXT("PitFill")) R.PitFill = N[0];
 					else if (K == TEXT("PeakMap")) R.bPeakMap = N[0] > 0.5f;
+					else if (K == TEXT("Wear") && N.Num() >= 4) { R.WearSlope = N[0]; R.WearRadius = FMath::Clamp(N[1] * 100.f, 400.f, 3000.f); R.WearPasses = FMath::Clamp(FMath::RoundToInt(N[2]), 0, 60); R.WearTalus = FMath::Clamp(N[3], 30.f, 80.f); if (N.Num() >= 6) { R.WearKeepFrom = N[4]; R.WearKeepTo = FMath::Max(N[5], N[4] + 0.01f); } }
 				}
 				R.bOn = true;
 				UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT shape: %d peaks (map %d), cliff dip %.3f, drop var %.0f cm, pinch %.2f from %.0f deg, tread fall %.2f, wall beds %.2f, joints %.0f cm, pit fill %.0f; hash=%08x"),
@@ -736,6 +738,23 @@ namespace
 		// Content/Data/SilverPeaks.r16 from Tools/silver_peaks.js: world-aligned, 2 m cells, cm over Hb, 0 where there is no peak. Laid over
 		// the finished mountain by a plain maximum: the tool has already blended it into the ground it was made on, ridges, gullies,
 		// scree fans and all, and kept it off the village, the road, the ladders' stretch of cliff and the Deeps' mouths.)
+		// (2026-12-09, agent terrain, owner: "more natural"; the cliff's ragged ends stood up as columns and fins up to 88 m tall, a repeat, so
+		// measured (Tools/mount_columns.js) and worn away at the source instead of retuning the noise that makes them) GWear: a 2 m grid of
+		// height changes laid on the mountain's own shape before the summit peaks (JeebOpen::SilverPrepare works it out on the ground
+		// without the peaks, GNoPeaks); 0 until then.
+		struct FWearGrid { bool bReady = false; FVector2D O = FVector2D::ZeroVector; int32 N = 0; TArray<float> V; };
+		FWearGrid GWear;
+		bool GNoPeaks = false;
+		float WearAt(const FVector2D& P)
+		{
+			if (!GWear.bReady) return 0.f;
+			const float Gx = (P.X - GWear.O.X) / 200.f, Gy = (P.Y - GWear.O.Y) / 200.f;
+			const int32 I = FMath::FloorToInt(Gx), J = FMath::FloorToInt(Gy);
+			if (I < 0 || J < 0 || I >= GWear.N - 1 || J >= GWear.N - 1) return 0.f;
+			const float Fx = Gx - I, Fy = Gy - J;
+			const float* D = GWear.V.GetData(); const int32 N = GWear.N;
+			return FMath::Lerp(FMath::Lerp(D[I * N + J], D[(I + 1) * N + J], Fx), FMath::Lerp(D[I * N + J + 1], D[(I + 1) * N + J + 1], Fx), Fy);
+		}
 		struct FPeakMap { int32 N = 0, Cell = 200; FVector2D O = FVector2D::ZeroVector; TArray<uint16> V; };
 		const FPeakMap& PeakMap()
 		{
@@ -758,6 +777,7 @@ namespace
 		{
 			float Best = -1.0e9f;
 			if (OutNear) *OutNear = 0.f;
+			if (GNoPeaks) return Best;   // (the wear is worked out on the mountain without its peaks)
 			if (Cfg().bPeakMap)
 			{
 				const FPeakMap& M = PeakMap();
@@ -887,6 +907,7 @@ namespace
 			// village, just outside its level top on the side away from the road and clear of the cliff's ladders, with a lower tooth beyond it
 			// where the long shoulder ridge leaves the summit; steep enough all round to draw as the cliff's stone. Over the cliff's blend, so
 			// the blend never cuts it.
+			H += WearAt(P);   // (2026-12-09: columns and slots worn away, before the peaks: they were sculpted on the worn ground)
 			if (Cfg().bOn)
 			{
 				// (a soft maximum, 6 m wide: the peak grows out of the slope instead of meeting it in a crease; none at the village's edge)
@@ -1305,9 +1326,16 @@ bool JeebOpen::SilverWallsAt(float X, float Y)
 }
 const TArray<FVector2D>& JeebOpen::SilverRoadLine() { return SM::Road().Line; }
 
+void JeebOpen::SilverReset()
+{
+	SM::GWear = SM::FWearGrid();
+	SM::GPits = SM::FPitGrid();
+}
+
 void JeebOpen::SilverPrepare()
 {
 	const double T0 = FPlatformTime::Seconds();
+	SilverReset();
 	if (SM::Entry().Road < 0) return;
 	SM::Road();
 	// the rolls: the village's plots, plaza and doors first (they do not read the ground), then a 2 m grid of gentle noise over the top,
@@ -1419,6 +1447,148 @@ void JeebOpen::SilverPrepare()
 	// the pits were searched on ground that already had the first time's fill in it, found other pits (hash 4a64ece8, the server d3b170ee),
 	// and the whole mountain's ground, ladders and the Deeps' rock then differed from the server's. Searched on the bare ground every time.)
 	SM::GPits = SM::FPitGrid();
+	// (2026-12-09, agent terrain) The wear, before the pits (which then drain whatever it leaves). On the mountain without its peaks:
+	// 1. a morphological opening (SilverShape.ini Wear: slope, radius): whatever is narrower than twice the radius comes down to the
+	//    ground round it (the opening by a flat disc), but keeps a point with sides of the slope as wide as it was (the opening by a cone;
+	//    the higher of the two), so a 6 m fin 60 m tall becomes a 6 m crag and a broad buttress or a real wall stays; then the closing,
+	//    which fills slots the same way. (The cone alone, the first try, also wore the cliff's own steps into one 62 degree ramp wherever
+	//    a ledge was narrower than its wall was tall; the flat disc leaves every wall and ledge as it is.)
+	// 2. a short settling (passes, degrees) only round what was cut: the stumps shed scree onto their feet.
+	// Only on the cliff's half of the mountain (within 65 degrees of the cliff's middle, eased out to 75: the columns stood at the cliff's
+	// ends), never on the village, the road and its houses, water, or the ladders' stretch of cliff (within 24 degrees, eased in to 30).
+	SM::GWear = SM::FWearGrid();
+	if (SM::Cfg().WearSlope > 0.f)
+	{
+		const double T1 = FPlatformTime::Seconds();
+		TGuardValue<bool> NoPeaks(SM::GNoPeaks, true);
+		SM::FWearGrid G;
+		G.N = 2 * FMath::CeilToInt(SilverReach / 200.f) + 1; G.O = C - FVector2D(1.f, 1.f) * 200.f * (G.N / 2);
+		const int32 N = G.N, NN = N * N;
+		TArray<float> Z, M, Fd; Z.SetNumUninitialized(NN); M.SetNumZeroed(NN); Fd.SetNumUninitialized(NN);
+		const SM::FMountRoad& Rd = SM::Road();
+		const float PhiE = SM::Entry().PhiE;
+		for (int32 i = 0; i < N; ++i)
+			for (int32 j = 0; j < N; ++j)
+			{
+				const int32 k = i * N + j; const FVector2D P = G.O + FVector2D(i * 200.f, j * 200.f);
+				Z[k] = JeebTerrain::HeightAt(P.X, P.Y);
+				const float D = FVector2D::Distance(P, C);
+				const float Cl = FMath::RadiansToDegrees(FMath::Abs(SM::Ang(FMath::Atan2(P.Y - C.Y, P.X - C.X) - PhiE - PI)));
+				const bool bHold = i < 2 || j < 2 || i >= N - 2 || j >= N - 2 || Z[k] < JeebWorld::RiverLevel + 400.f || JeebWorld::WaterEdge(P.X, P.Y) < 600.f || JeebOpen::SilverOnPad(P.X, P.Y, 800.f);
+				Fd[k] = bHold ? 0.f : 1.f;
+				M[k] = Smooth(SM::Rs + 600.f, SM::Rs + 1400.f, D) * (1.f - Smooth(SilverReach - 6000.f, SilverReach - 2500.f, D)) * Smooth(SM::Cfg().WearKeepFrom, SM::Cfg().WearKeepTo, Cl) * (1.f - Smooth(65.f, 75.f, Cl)) * Smooth(0.3f, 0.9f, JeebOpen::SilverMountW(P.X, P.Y));
+			}
+		for (int32 q = 0; q < Rd.Q.Num(); ++q)   // (the road, its bench and 11 m of bank each side)
+		{
+			const int32 I0 = FMath::RoundToInt((Rd.Q[q].X - G.O.X) / 200.f), J0 = FMath::RoundToInt((Rd.Q[q].Y - G.O.Y) / 200.f);
+			for (int32 a = -8; a <= 8; ++a) for (int32 b = -8; b <= 8; ++b)
+			{
+				const int32 i = I0 + a, j = J0 + b; if (i < 0 || j < 0 || i >= N || j >= N) continue;
+				if (FVector2D::Distance(G.O + FVector2D(i * 200.f, j * 200.f), Rd.Q[q]) < SM::Bench + 1100.f) Fd[i * N + j] = 0.f;
+			}
+		}
+		// (the held cells stay 0 and the wear eases in over about 12 m beside them)
+		{
+			TArray<uint8> Keep; Keep.SetNumUninitialized(NN);
+			for (int32 k = 0; k < NN; ++k) Keep[k] = Fd[k] == 0.f;
+			for (int32 Pass = 0; Pass < 8; ++Pass)
+			{
+				const TArray<float> Was = Fd;
+				for (int32 i = 1; i < N - 1; ++i)
+					for (int32 j = 1; j < N - 1; ++j)
+					{
+						const int32 k = i * N + j; if (Keep[k]) continue;
+						float Sum = 0.f; for (int32 a = -1; a <= 1; ++a) for (int32 b = -1; b <= 1; ++b) Sum += Was[(i + a) * N + j + b];
+						Fd[k] = Sum / 9.f;
+					}
+			}
+			for (int32 k = 0; k < NN; ++k) M[k] *= Smooth(0.35f, 0.95f, Fd[k]);
+		}
+		// the cone's cells, and the box of cells that matter
+		const int32 Rc = FMath::CeilToInt(SM::Cfg().WearRadius / 200.f);
+		struct FOff { int32 A, B; float W; };
+		TArray<FOff> Offs;
+		for (int32 a = -Rc; a <= Rc; ++a) for (int32 b = -Rc; b <= Rc; ++b) { const float Dd = FMath::Sqrt(float(a * a + b * b)) * 200.f; if (Dd <= SM::Cfg().WearRadius + 1.f) Offs.Add({ a, b, Dd * SM::Cfg().WearSlope }); }
+		int32 I0 = N, I1 = -1, J0 = N, J1 = -1;
+		for (int32 i = 0; i < N; ++i) for (int32 j = 0; j < N; ++j) if (M[i * N + j] > 0.f) { I0 = FMath::Min(I0, i); I1 = FMath::Max(I1, i); J0 = FMath::Min(J0, j); J1 = FMath::Max(J1, j); }
+		G.V.SetNumZeroed(NN);
+		int32 Cut = 0, Filled = 0, Zone = 0; float CutMax = 0.f, FillMax = 0.f, Moved = 0.f; FVector2D CutAt = C;
+		if (I1 >= 0)
+		{
+			// (each pass over the box grown by what the later passes still read; outside it the pass keeps its input)
+			auto Pass = [&](const TArray<float>& Src, TArray<float>& Out, bool bMin, int32 Grow, float Cone)
+			{
+				Out = Src;
+				const int32 a0 = FMath::Max(0, I0 - Grow * Rc), a1 = FMath::Min(N - 1, I1 + Grow * Rc), b0 = FMath::Max(0, J0 - Grow * Rc), b1 = FMath::Min(N - 1, J1 + Grow * Rc);
+				for (int32 i = a0; i <= a1; ++i)
+					for (int32 j = b0; j <= b1; ++j)
+					{
+						float V = bMin ? 1.0e9f : -1.0e9f;
+						for (const FOff& O : Offs)
+						{
+							const int32 x = i + O.A, y = j + O.B; if (x < 0 || y < 0 || x >= N || y >= N) continue;
+							const float Q = bMin ? Src[x * N + y] + O.W * Cone : Src[x * N + y] - O.W * Cone;
+							if (bMin ? Q < V : Q > V) V = Q;
+						}
+						Out[i * N + j] = V;
+					}
+			};
+			TArray<float> A1, A2, A3, A4, B1, B2;
+			Pass(Z, A1, true, 3, 1.f); Pass(A1, A2, false, 2, 1.f);    // the opening: columns and fins down, by the cone
+			Pass(Z, B1, true, 3, 0.f); Pass(B1, B2, false, 2, 0.f);    // and by the flat disc
+			for (int32 k = 0; k < NN; ++k) A2[k] = FMath::Max(A2[k], B2[k]);
+			Pass(A2, A3, false, 1, 1.f); Pass(A3, A4, true, 0, 1.f);   // the closing: slots filled
+			Pass(A2, B1, false, 1, 0.f); Pass(B1, B2, true, 0, 0.f);
+			for (int32 k = 0; k < NN; ++k) A4[k] = FMath::Min(A4[k], B2[k]);
+			TArray<float> Hn = Z, Wz; Wz.SetNumZeroed(NN);
+			for (int32 k = 0; k < NN; ++k)
+			{
+				if (M[k] <= 0.f) continue;
+				Hn[k] = Z[k] + M[k] * (A4[k] - Z[k]);
+				const float Dz = Hn[k] - Z[k];
+				if (Dz < -100.f) { ++Cut; if (-Dz > CutMax) { CutMax = -Dz; CutAt = G.O + FVector2D((k / N) * 200.f, (k % N) * 200.f); } }
+				if (Dz > 100.f) { ++Filled; FillMax = FMath::Max(FillMax, Dz); }
+				if (FMath::Abs(Dz) > 200.f) Wz[k] = 1.f;
+			}
+			// the settling: 4 m round what changed by 2 m or more, eased
+			for (int32 Pp = 0; Pp < 4; ++Pp)
+			{
+				const TArray<float> Was = Wz;
+				for (int32 i = 1; i < N - 1; ++i)
+					for (int32 j = 1; j < N - 1; ++j)
+					{
+						float Mx = 0.f, Sum = 0.f;
+						for (int32 a = -1; a <= 1; ++a) for (int32 b = -1; b <= 1; ++b) { const float V = Was[(i + a) * N + j + b]; Mx = FMath::Max(Mx, V); Sum += V; }
+						Wz[i * N + j] = Pp < 2 ? Mx : Sum / 9.f;
+					}
+			}
+			for (int32 k = 0; k < NN; ++k) { Wz[k] *= M[k]; if (Wz[k] > 0.5f) ++Zone; }
+			const float Tal = FMath::Tan(FMath::DegreesToRadians(SM::Cfg().WearTalus)) * 200.f;
+			const int32 Nb[8][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } };
+			TArray<float> Dh; Dh.SetNumUninitialized(NN);
+			for (int32 It = 0; It < SM::Cfg().WearPasses; ++It)
+			{
+				FMemory::Memzero(Dh.GetData(), NN * sizeof(float));
+				for (int32 i = 1; i < N - 1; ++i)
+					for (int32 j = 1; j < N - 1; ++j)
+					{
+						const int32 k = i * N + j; if (Wz[k] <= 0.01f) continue;
+						float Best = 0.f; int32 Bq = -1;
+						for (int32 n = 0; n < 8; ++n) { const int32 q = k + Nb[n][0] * N + Nb[n][1]; const float Ex = Hn[k] - Hn[q] - Tal * (n < 4 ? 1.f : UE_SQRT_2); if (Ex > Best) { Best = Ex; Bq = q; } }
+						if (Bq < 0 || Wz[Bq] <= 0.01f) continue;
+						const float Mv = 0.3f * Best * FMath::Min(Wz[k], Wz[Bq]);
+						Dh[k] -= Mv; Dh[Bq] += Mv; Moved += Mv;
+					}
+				for (int32 k = 0; k < NN; ++k) Hn[k] += Dh[k];
+			}
+			for (int32 k = 0; k < NN; ++k) { const float Dz = Hn[k] - Z[k]; G.V[k] = FMath::Abs(Dz) < 1.f ? 0.f : Dz; }
+		}
+		G.bReady = true;
+		const uint32 Hh = FCrc::MemCrc32(G.V.GetData(), G.V.Num() * sizeof(float));
+		SM::GWear = MoveTemp(G);
+		UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT wear: cone %.2f (%.0f deg) over %.0f m: %d cells of 2 m cut by 1 m+ (most %.1f m at %.0f %.0f), %d filled (most %.1f m); settled %d cells, %d passes at %.0f deg, %.0f m3 moved; hash=%08x; %.0f ms"),
+			SM::Cfg().WearSlope, FMath::RadiansToDegrees(FMath::Atan(SM::Cfg().WearSlope)), SM::Cfg().WearRadius / 100.f, Cut, CutMax / 100.f, CutAt.X, CutAt.Y, Filled, FillMax / 100.f, Zone, SM::Cfg().WearPasses, SM::Cfg().WearTalus, Moved * 4.f / 100.f, Hh, (FPlatformTime::Seconds() - T1) * 1000.0);
+	}
 	if (SM::Cfg().PitFill > 0.f)
 	{
 		const double T1 = FPlatformTime::Seconds();

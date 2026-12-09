@@ -1361,6 +1361,19 @@ namespace
 			}
 		};
 		for (const TPair<int32, int32>& Mp : Must) { if (Mp.Key < Cand.Num()) Walk(Mp.Key); if (Mp.Value < Cand.Num()) Walk(Mp.Value); }
+		// (2026-12-09, agent terrain: a piece of a level's grid with no mouth or spiral foot on it was never walked: with the cliff's ends
+		// reshaped that was 90 points of level 1 and both its rooms. Every piece of three points or more gets its maze; the joining below ties it in.)
+		for (int32 k = 0; k < NL; ++k)
+		{
+			TArray<int32> Order; for (const TPair<FIntPoint, int32>& G : GridOf[k]) Order.Add(G.Value);
+			Order.Sort();
+			for (const int32 n : Order)
+			{
+				if (Seen[n] || Gone[n] || Cand[n].Num() == 0) continue;
+				int32 Size = 0; { TSet<int32> In; TArray<int32> Q; Q.Add(n); In.Add(n); while (Q.Num()) { const int32 C = Q.Pop(); ++Size; for (const int32 O : Cand[C]) if (!In.Contains(O)) { In.Add(O); Q.Add(O); } } }
+				if (Size >= 3) Walk(n);
+			}
+		}
 		// (loops: about one grid edge in seven not in the tree)
 		TArray<TPair<int32, int32>> Loops;
 		for (int32 a = 0; a < Cand.Num(); ++a)
@@ -1389,7 +1402,8 @@ namespace
 		// piece that holds a mouth to the foot mouth's piece by the nearest pair of points on one level, until all five mouths meet)
 		{
 			const FMouth* FootM = GMouths.FindByPredicate([](const FMouth& M) { return M.Kind == 3; });
-			for (int32 Pass = 0; Pass < 12 && FootM; ++Pass)
+			TArray<bool> NoJoin; NoJoin.Init(false, GNodes.Num());   // (pieces that found no pair: left out, the others still tried)
+			for (int32 Pass = 0; Pass < 40 && FootM; ++Pass)
 			{
 				TArray<int32> Comp; Comp.Init(-1, GNodes.Num());
 				{
@@ -1397,13 +1411,17 @@ namespace
 					while (Q.Num()) { const int32 C = Q.Pop(); for (const int32 O : GNodes[C].Links) if (Comp[O] < 0) { Comp[O] = 0; Q.Add(O); } }
 				}
 				int32 Lost = -1;
-				for (const FMouth& M : GMouths) if (M.Node >= 0 && Comp[M.Node] < 0) { Lost = M.Node; break; }
+				for (const FMouth& M : GMouths) if (M.Node >= 0 && Comp[M.Node] < 0 && !NoJoin[M.Node]) { Lost = M.Node; break; }
+				for (int32 n = 0; n < GNodes.Num() && Lost < 0; ++n) if (Comp[n] < 0 && !NoJoin[n] && GNodes[n].Level >= 0 && GNodes[n].Links.Num() > 0) Lost = n;   // (and every walked piece with no mouth)
 				if (Lost < 0) break;
 				{
 					TArray<int32> Q; Q.Add(Lost); Comp[Lost] = 1;
 					while (Q.Num()) { const int32 C = Q.Pop(); for (const int32 O : GNodes[C].Links) if (Comp[O] < 0) { Comp[O] = 1; Q.Add(O); } }
 				}
 				int32 Ba = -1, Bb = -1; float Bd = 1.0e18f;
+				// (2026-12-09, agent terrain: with the cliff's ends reshaped no pair stood within 90 m, the piece stayed cut off and two rooms found
+				// no place: the search now widens to 160 m and 260 m before giving up; the rock over the passage is asked for as before)
+				for (const float JoinReach : { 9000.f, 16000.f, 26000.f }) if (Ba < 0)
 				for (int32 a = 0; a < GNodes.Num(); ++a)
 				{
 					if (Comp[a] != 0 || GNodes[a].Mouth >= 0 || GNodes[a].Level < 0) continue;
@@ -1411,13 +1429,13 @@ namespace
 					{
 						if (Comp[b] != 1 || GNodes[b].Mouth >= 0 || GNodes[b].Level != GNodes[a].Level) continue;
 						const float D = FVector::DistSquared(GNodes[a].P, GNodes[b].P);
-						if (D >= Bd || D > FMath::Square(9000.f)) continue;
+						if (D >= Bd || D > FMath::Square(JoinReach)) continue;
 						TArray<FVector> P; Bowed(GNodes[a].P, GNodes[b].P, 0.f, P);
 						if (PathCover(P, 520.f, 250.f, 0) < NeedCover) continue;
 						Bd = D; Ba = a; Bb = b;
 					}
 				}
-				if (Ba < 0) { UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP a mouth's passages join nothing else (no near pair with rock enough)")); break; }
+				if (Ba < 0) { UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP a mouth's passages join nothing else (no near pair with rock enough)")); for (int32 n = 0; n < GNodes.Num(); ++n) if (Comp[n] == 1) NoJoin[n] = true; continue; }
 				TArray<FVector> P; Bowed(GNodes[Ba].P, GNodes[Bb].P, 0.f, P);
 				AddTunnel(MoveTemp(P), Ba, Bb, 0, 250.f, 520.f);
 				UE_LOG(LogTemp, Log, TEXT("JEEBDEEP joined a cut-off piece: level %d, %.0f m"), GNodes[Ba].Level, FMath::Sqrt(Bd) / 100.f);

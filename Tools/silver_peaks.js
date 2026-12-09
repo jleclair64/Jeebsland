@@ -28,12 +28,19 @@ const G = Float64Array.from(G0, v => v / 100);
 // the cliff's middle is 180, the road's side within 75; Oak Hill sees the mountain from about -58, so a peak near +120 stands behind
 // the village from there)
 const PEAKS = [
-  { name: 'summit', b: 106, d: 150, top: 150, rb: 100, a3: 0.24, a5: 0.10, ph: 0.7, exp: 0.78 },
+  { name: 'summit', b: 106, d: 150, top: +(opts.summit || 170), rb: 100, a3: 0.24, a5: 0.10, ph: 0.7, exp: 0.78 },
   { name: 'shoulder', b: 124, d: 170, top: 70, rb: 70, a3: 0.22, a5: 0.12, ph: 2.3, exp: 0.8 },
   { name: 'tooth', b: -112, d: 116, top: 14, rb: 36, a3: 0.25, a5: 0.10, ph: 4.1, exp: 0.85 },
 ];
 const RIDGES = [{ a: 0, b: 1, sag: 30, rb: 62 }];   // (a summit ridge from the summit to the shoulder, with a saddle)
 const GUARD = 2.2;                                   // (m up per m out from 6 m past the village's edge: nothing looms over it)
+// (2026-12-09) RAMP: the first 24 m of the guard are a snow slope of RAMPUP m per m (37 degrees, walkable), steepening to GUARD over
+// 10 m, so the Summit Mouth sits in a smooth slope instead of at the foot of a 65 degree wall drawn as jagged facets. The mouth is
+// searched in the steepest rise by the village, so this MOVES it (to the far side of the top, by the tooth) and the Deeps are laid out
+// anew. --ramp=-1: no ramp (the mouth then went 29 m below the village on the cliff's side: worse).
+// EDGE: on the cliff's side the peaks rise no faster than this many m per m in from where they are kept off, so their edge there is a
+// steep face, never a wall cut along whatever the ground does (the columns along the cliff's ends, when the rule was by raw height).
+const RAMP = +(opts.ramp || 24), RAMPUP = +(opts.rampup || 0.75), EDGE = +(opts.edge || 3);
 const DETAIL = 7;                                    // (m of ridged noise on the faces)
 const DROPS = +(opts.drops || 70000);
 
@@ -66,8 +73,11 @@ const ridgeF = x => 1 - 2 * Math.abs(Math.sin(0.5 * x));
 const road = meta.silverRoad, houses = meta.houses || [];
 // (the Deeps' cliff, summit, road and foot mouths, x y and floor in m, as JEEBDEEP logs them on the mountain without peaks; kept clear
 // round the mouth and above its floor less 15 m: the ground far below a cliff mouth may still change)
-const mouths = [[55878, 63607, 133.6], [51455, 66442, 143.4], [50800, 64700, 198.8], [63073, 36870, 124.3], [39890, 23512, 34.7]];
-const M = new Float64Array(N * N), T = new Float64Array(N * N), W = new Float64Array(N * N);
+// (2026-12-09: the Summit Mouth is searched in the peaks' own slope beside the village, so it is not in this list)
+const mouths = [[55978, 63481, 140.0], [51455, 66442, 143.4], [63073, 36870, 124.3], [39890, 23512, 34.7]];
+// (the ground smoothed over 12 m, for the rule by height below: the cliff's ledges and rubble no longer cut the peaks' edge into shreds)
+const Gb = (() => { let a = G; for (let p = 0; p < 2; ++p) { const o = new Float64Array(N * N), r = 6; for (let i = 0; i < N; ++i) for (let j = 0; j < N; ++j) { let v = 0, n = 0; for (let c = -r; c <= r; ++c) { const y = j + c; if (y >= 0 && y < N) { v += a[i * N + y]; ++n; } } o[i * N + j] = v / n; } const q = new Float64Array(N * N); for (let i = 0; i < N; ++i) for (let j = 0; j < N; ++j) { let v = 0, n = 0; for (let c = -r; c <= r; ++c) { const x = i + c; if (x >= 0 && x < N) { v += o[x * N + j]; ++n; } } q[i * N + j] = v / n; } a = q; } return a; })();
+const M = new Float64Array(N * N), T = new Float64Array(N * N), W = new Float64Array(N * N), MC = new Float64Array(N * N);
 const X = i => g.x0 + i * St, Y = j => g.y0 + j * St;
 // a coarse bucket of road points for the distance
 const RB = new Map(); const rk = (x, y) => Math.floor(x / 4000) + ',' + Math.floor(y / 4000);
@@ -82,17 +92,30 @@ for (let i = 0; i < N; ++i) for (let j = 0; j < N; ++j) {
   const deg = angd((Math.atan2(y - cy, x - cx) - PhiE) * 180 / Math.PI);
   let m = smooth(Rs + 6, Rs + 16, R);
   m *= smooth(72, 88, Math.abs(deg));                                // (the road's side)
-  m *= smooth(25, 33, Math.abs(angd(deg - 180)));                    // (the ladders' stretch of cliff)
+  let mc = smooth(30, 46, Math.abs(angd(deg - 180)));
+  m *= mc;                    // (the ladders' stretch of cliff; 2026-12-09: was 25-33, the peaks stood in among the cliff's ledges)
   m *= smooth(28, 42, roadDist(x, y));
   // (the road's houses keep their hillside: the first try stood a crag wall right behind the wizard's house)
   for (const h of houses) m *= smooth(45, 70, Math.hypot(h[0] - x, h[1] - y) / 100);
   // (the cliff's side: the peaks stop at the ground 70-100 m up, so the trench at the cliff's foot keeps its way out; the first try
   // dammed it into an 87 m pit and its hollow fill buried a cave mouth)
-  if (Math.abs(angd(deg - 180)) < 62) m *= smooth(70, 100, G[i * N + j]);
+  if (Math.abs(angd(deg - 180)) < 62) { const q = smooth(+(opts.lo || 30), +(opts.lo || 30) + 30, Gb[i * N + j]); m *= q; mc *= q; }
+  MC[i * N + j] = mc;   // (the cliff-side rules alone: EDGE is measured from their edge)
   for (const [mx, my, mz] of mouths) m *= 1 - (1 - smooth(22, 36, Math.hypot(x - mx, y - my) / 100)) * smooth(mz - 25, mz - 15, G[i * N + j]);
   m *= 1 - smooth(N * Cell / 2 - 60, N * Cell / 2 - 20, Math.max(Math.abs(x - cx), Math.abs(y - cy)) / 100);   // (the map's edge)
   M[i * N + j] = m;
 }
+
+// how far in from the mask's edge each cell is (m; a two-pass chamfer)
+const ED = new Float64Array(N * N);
+{
+  for (let k = 0; k < N * N; ++k) ED[k] = MC[k] <= 0.01 ? 0 : 1e9;
+  const a = Cell, b = Cell * Math.SQRT2;
+  for (let i = 1; i < N - 1; ++i) for (let j = 1; j < N - 1; ++j) { const k = i * N + j; ED[k] = Math.min(ED[k], ED[k - N] + a, ED[k - 1] + a, ED[k - N - 1] + b, ED[k - N + 1] + b); }
+  for (let i = N - 2; i > 0; --i) for (let j = N - 2; j > 0; --j) { const k = i * N + j; ED[k] = Math.min(ED[k], ED[k + N] + a, ED[k + 1] + a, ED[k + N + 1] + b, ED[k + N - 1] + b); }
+}
+const GT = [0]; for (let d = 1; d <= 700; ++d) GT.push(GT[d - 1] + (RAMP > 0 ? RAMPUP + (GUARD - RAMPUP) * smooth(RAMP - 5, RAMP + 5, d - 0.5) : GUARD));
+const guard = d => { if (d <= 0) return 0; const i = Math.min(699, Math.floor(d)); return GT[i] + (GT[i + 1] - GT[i]) * (d - i); };
 
 // ---------------------------------------------------------------- the sculpt
 const pos = p => { const b = PhiE + p.b * Math.PI / 180; return [cx + Math.cos(b) * p.d * 100, cy + Math.sin(b) * p.d * 100]; };
@@ -130,7 +153,7 @@ for (let i = 0; i < N; ++i) for (let j = 0; j < N; ++j) {
   const over = h - G[k], wr = smooth(0, 35, over);
   h += wr * DETAIL * (ridged(x / 7000, y / 7000, 91) - 0.42) + wr * 3 * perlin(x / 1300, y / 1300, 95);
   const R = Math.hypot(x - cx, y - cy) / 100;
-  h = Math.min(h, Top + GUARD * Math.max(0, R - Rs - 6));
+  h = Math.min(h, Top + guard(R - Rs - 6));
   T[k] = h; mx = Math.max(mx, h);
 }
 // laid onto the ground: a soft maximum 8 m wide (the peak grows out of the slope), then faded by the mask
@@ -138,7 +161,7 @@ const S = new Float64Array(N * N);
 for (let k = 0; k < N * N; ++k) {
   const a = G[k], b = T[k];
   const kk = 8, sm = Math.max(a, b) + 0.25 * Math.max(kk - Math.abs(a - b), 0) ** 2 / kk;
-  S[k] = a + M[k] * (sm - a);
+  S[k] = Math.min(a + M[k] * (sm - a), a + EDGE * ED[k]);
 }
 
 // ---------------------------------------------------------------- the rain (particle erosion, after Hans Beyer / Sebastian Lague)
@@ -211,6 +234,21 @@ for (let it = 0; it < 6; ++it)
     const k = i * N + j; if (M[k] <= 0 || E[k] <= G[k]) continue;
     for (const q of [k + 1, k - 1, k + N, k - N]) { const dz = E[k] - E[q] - tal2; if (dz > 0 && M[q] > 0) { const mv = Math.min(dz * 0.5, E[k] - G[k]); E[k] -= mv; E[q] += mv; } }
   }
+
+// (2026-12-09: no fins or pillars: the same wear as the mountain under the peaks gets (OpenWorld.cpp, SilverShape.ini Wear), gentler: an
+// opening by a cone of FINSLOPE over FINR m. A crest thinner than twice FINR with sides steeper than that comes down to a ridge of that
+// slope; pyramids, arêtes and walls stay. The rain had cut the arêtes of the small peaks into rows of teeth.)
+const FINSLOPE = +(opts.finslope || 2.4), FINR = +(opts.finr || 10);
+if (FINSLOPE > 0) {
+  const r = Math.round(FINR / Cell), offs = [];
+  for (let a = -r; a <= r; ++a) for (let b = -r; b <= r; ++b) { const d = Math.hypot(a, b) * Cell; if (d <= FINR + 0.01) offs.push([a, b, d * FINSLOPE]); }
+  const pass = (src, lo) => { const o = Float64Array.from(src); for (let i = r; i < N - r; ++i) for (let j = r; j < N - r; ++j) { let v = lo ? 1e9 : -1e9; for (const [a, b, w] of offs) { const q = src[(i + a) * N + j + b] + (lo ? w : -w); if (lo ? q < v : q > v) v = q; } o[i * N + j] = v; } return o; };
+  const op = pass(pass(E, true), false); let cut = 0, most = 0;
+  // (not on the summit and its ridge to the shoulder, FINHERO m round them: the one bold jagged crest is meant)
+  const FINHERO = +(opts.finhero || 70), A = P[0].xy, B = P[1].xy, hero = k => { const x = X(Math.floor(k / N)), y = Y(k % N), vx = B[0] - A[0], vy = B[1] - A[1]; const t = Math.min(1, Math.max(0, ((x - A[0]) * vx + (y - A[1]) * vy) / (vx * vx + vy * vy))); return smooth(FINHERO, FINHERO + 40, Math.hypot(x - A[0] - vx * t, y - A[1] - vy * t) / 100); };
+  for (let k = 0; k < N * N; ++k) { if (M[k] <= 0) continue; const z = Math.max(G[k], E[k] + M[k] * hero(k) * (op[k] - E[k])); if (E[k] - z > 1) { ++cut; most = Math.max(most, E[k] - z); } E[k] = z; }
+  console.log(`fins: ${cut} cells cut by 1 m+, most ${most.toFixed(1)} m`);
+}
 
 // (no new hollows: a peak can close a basin against the cliff (an 87 m deep one on the first try). A priority flood from the map's
 // edge raises every closed hollow inside the mask to its spill level plus a 1.5% fall, so it drains like a cirque's floor; cells
