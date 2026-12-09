@@ -125,3 +125,20 @@ server's. That was there without the pads too (`-NoMouthPads`), from the pit fil
 
 - See the pictures; owner to judge live.
 - Section 5's two notes (the Summit Mouth's cross-slope walls, the tree before the Foot Mouth).
+
+## 6. Mouths finished (2026-12-08, agent mouths, second pass)
+
+Picture `caves_mouths_finish.jpg` (left: section 5, right: now; each mouth from about 10 m and 30 m).
+- **Green floors inside the mouths:** picked (`pick=`): the first 2.5 m of floor at every mouth is DeepCaves' own mesh on the world's ground
+  material, drawn with its floor moss (a flat green carpet), and the cave rock's own moss took over near the mouths. Now `MouthGrass()` fades
+  the apron's grass out of the floor from the frame's front to 2 m in (none at the two cliff mouths, which have no apron), and the cave rock's
+  floor moss only starts about 3.5 m in. The floor in the mouth is bare cave rock.
+- **Summit Mouth's stone walls:** picked: not Silver Point's pad walls but WorldTerrain's own steep faces (chunk of the mountain), long
+  jagged triangles. Two causes: the ground smoothing holds a 25 m disc round every Deeps mouth, so the mountain's cliff facets stayed unrelaxed
+  there (now 10 m at the Summit Mouth only, `GroundSmooth.cpp`); and the pad's cut was capped at 4.5 m and faded out over 10 m. The Summit pad
+  now has `Soft` (Terrain.h): a gentler cut (0.5), reach 42 m, cap 14 m, fade from 9 m (cut up to 13.2 m, fill 7.4 m).
+- **Trees before the Foot Mouth:** `JeebDeep::Apron` (the apron's length plus 3 m, 8 m each side, wobbled edge) via `JeebCaves::CoveredSolid`
+  keeps trees, bushes and stones off every mouth's apron (OakForest, Bushes, ForestFloor). Grass is unaffected.
+- **Houses hash:** logged every hashed value in full precision on both sides: x, y, yaw and all pad walls are bit-identical; only Z differs,
+  by at most 0.07 cm, because the seat reads the mesh's own box (the server holds the collision model, a slightly different mesh). Z is no
+  longer hashed (it follows from the ground and mesh). House hashes now match.

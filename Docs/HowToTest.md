@@ -613,3 +613,4 @@ Test switches: `-ShotBoxes` (the horse lab draws the hurt boxes itself), `-Horse
 ## Troll runt walk (2026-12-08)
 Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should scuttle in a low crouch with feet planted, not skate. Numbers:
 `bash Tools/gait_lab.sh 40 -GaitLabOnly=TrollRunt_walk,TrollRunt_run02` (new, old clip; median slide about 7% against 19%).
+- **Mouths finished (2026-12-08):** walk to each of the five Deeps mouths: the floor just inside should be bare cave rock (no green carpet), grass from the apron fading out within about 2 m; no tree stands on the apron in front of the Foot Mouth; the Summit Mouth sits in a smooth snow slope with no big angular stone walls beside it. `bash Tools/mouth_shots.sh shots|walk` (Docs/Polish/caves_mouths_finish.jpg), `bash Tools/map_net.sh 200` (every hash equal, houses too).

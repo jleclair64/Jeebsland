@@ -49,7 +49,7 @@ namespace
 			for (const JeebTerrain::FBuildingPad& P : JeebTerrain::BuildingPads()) Discs.Add({ P.Mid, P.Reach + 400.f });
 			// (the caves: their mouths, and the ground over every passage and chamber, which has as little as 3 m of rock over it)
 			if (JeebCaves::On()) for (const JeebCaves::FCave& C : JeebCaves::All()) { Discs.Add({ C.Mouth, 3000.f }); for (int32 s = 0; s < C.St.Num(); s += 2) { const JeebCaves::FStation& St = C.St[s]; const int32 R = FMath::CeilToInt((St.HalfW + 1200.f) / 200.f); for (int32 a = -R; a <= R; ++a) for (int32 b = -R; b <= R; ++b) if (a * a + b * b <= R * R) Bench.Add(Key(St.P.X + a * 200.f, St.P.Y + b * 200.f)); } }
-			for (const JeebDeep::FMouth& M : JeebDeep::Mouths()) Discs.Add({ FVector2D(M.At), 2500.f });
+			for (const JeebDeep::FMouth& M : JeebDeep::Mouths()) Discs.Add({ FVector2D(M.At), M.Kind == 0 ? 1000.f : 2500.f });   // (2026-12-08: the Summit Mouth, in a steep snow slope, kept its jagged cliff facets inside the 25 m disc: only its pad (9 m) is held now)
 			auto AddLine = [&](const TArray<FVector2D>& L, int32 R2)
 			{
 				for (int32 i = 0; i < L.Num(); i += 3)   // (every 1.8 m)
