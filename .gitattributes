@@ -4,3 +4,6 @@
 *.png binary
 *.wav binary
 *.sh text eol=lf
+*.bin binary
+*.f32 binary
+*.u8 binary
