@@ -108,7 +108,6 @@ the sky) and `light_dusk_night_before_after.jpg` (sun 5 degrees up, the river at
   (probe: C +3, hue unchanged) if the owner wants richer evenings.
 - At 5 degrees up the meadow is mostly in shade, lit by the sky: plants h 133, C 11, lightness 22 (was 11): readable, cool-green.
 - ~~The ferns glow a vivid unlit green at dusk~~ FIXED 2026-12-08 (agent dusk): M_Fern had a 3% emissive (colour x 0.03, not light-dependent) that the night exposure lifted to neon; probes with the sun off and with the sky off left it unchanged. M_Fern now has no emissive; `Tools/fern_material.py` rebuilds just the material. Noon unchanged. `light_ferns_dusk_before_after.jpg` (top: close, -1 degree; bottom: the wood edge, left before).
-  pictures, before and after alike).
 - The sunset sky: the old golden colour also made the evening sky orange overhead; now the overhead sky stays blue and the colour
   is at the horizon and in the clouds, as in nature. If the owner misses the orange evening sky, `jeeb.Light.SunTemp 0` shows the old.
 - Not judged live by the owner yet. Frame cost: unchanged by design (colours, exposure and one transmittance query when the sun
