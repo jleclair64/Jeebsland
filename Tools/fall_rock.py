@@ -326,10 +326,36 @@ M = smax(M, -C, 0.2)
 bx, bu, bz = BASIN
 basin = ((np.sqrt(((PX - bx) / 1.35) ** 2 + ((PU - bu) / 1.75) ** 2 + ((PZ - (bz + 0.25)) / 0.55) ** 2) - 1.0) * 0.55).astype(np.float32)
 M = smax(M, -basin, 0.15)
-for u_lo, u_hi, z_lip in ((-3.0, -1.05, 7.58), (0.25, 0.95, 7.63)):
-    notch = planes_sdf([through((0, 0, -1), (0, 0, z_lip)), through((-1, 0, 0), (2.0, 0, 0)),
-                        through(unit((0, -1, -0.35)), (0, u_lo, z_lip)), through(unit((0, 1, -0.35)), (0, u_hi, z_lip))])
+# (2026-12-09, agent lights: from the pool at 5 m the wide strand started at a straight edge, the flat sill of its notch meeting the ledge's
+# front in a ruler-straight corner.) Each notch's floor is now worn: lower in its middle (the water has cut it), wavering along its length
+# at two unrelated sizes, and it rolls over the ledge's front as a rounded lip (a bullnose 24-40 cm in radius, its own radius wavering),
+# set back in the middle so the lip is a shallow bay in plan; under it a groove worn down the face fades out 1.5 m lower. The chisel's flat
+# cells and the bedding grooves keep off the lip (LIPZONE), or they would cut it straight again.
+NOTCHES = ((-3.0, -1.05, 7.58, 0.10), (0.25, 0.95, 7.63, 0.06))   # (u from, u to, the sill's height at its sides, how much lower its middle is worn)
+
+
+def notch_lip(u, u_lo, u_hi, z_lip, dip):
+    """the worn lip at u (numpy or float): its height, how far out its front stands (x) and the bullnose's radius"""
+    uc, hw = (u_lo + u_hi) / 2, (u_hi - u_lo) / 2
+    a = np.clip(1 - ((u - uc) / hw) ** 2, 0, 1)
+    zl = z_lip - dip * a + 0.035 * np.sin(u * 4.1 + 1.3) + 0.02 * np.sin(u * 9.7 + 0.4)
+    xf = 3.74 - 0.16 * a + 0.05 * np.sin(u * 5.3 + 0.7)
+    r = 0.32 + 0.08 * np.sin(u * 3.3 + 2.0)
+    return zl, xf, r
+
+
+LIPZONE = np.zeros(M.shape, dtype=np.float32)
+for u_lo, u_hi, z_lip, dip in NOTCHES:
+    zl, xf, r = notch_lip(PU, u_lo, u_hi, z_lip, dip)
+    qx, qz = PX - (xf - r), PZ - (zl - r)
+    quad = (np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qz, 0) ** 2) + np.minimum(np.maximum(qx, qz), 0) - r).astype(np.float32)
+    sides = planes_sdf([through(unit((0, -1, -0.35)), (0, u_lo, z_lip)), through(unit((0, 1, -0.35)), (0, u_hi, z_lip))])
+    notch = np.maximum(np.maximum(2.0 - PX, sides), -quad).astype(np.float32)
     M = smax(M, -notch, 0.12)
+    uc, hw = (u_lo + u_hi) / 2, (u_hi - u_lo) / 2
+    near_lip = (1 - ss(0.45, 0.9, np.sqrt((PX - xf) ** 2 + (PZ - zl) ** 2))) * (1 - ss(hw, hw + 0.45, np.abs(PU - uc)))
+    LIPZONE = np.maximum(LIPZONE, near_lip.astype(np.float32))
+    del zl, xf, r, qx, qz, quad, sides, notch, near_lip
 # the hollow behind the upper fall (the water drops in front of a shaded recess) and the spring's cleft
 alcove = planes_sdf([through((-1, 0, 0), (-0.6, 0, 0)), through(unit((0, -1, 0.2)), (0, -2.85, 0)), through(unit((0, 1, 0.2)), (0, 0.1, 0)),
                      through((0, 0, -1), (0, 0, LEDGE_TOP + 0.3)), through(unit((0.4, 0, 1)), (0.5, 0, 12.5))])
@@ -408,15 +434,16 @@ def cell_cut(idx):
 c1, c2 = cell_cut(bidx), cell_cut(bidx2)
 gap = np.sqrt(best2) - np.sqrt(best)   # (in cell units: 0 on the border)
 w = 0.5 + 0.5 * np.clip(gap / 0.12, 0, 1)
-F[bi] = (c1 * w + c2 * (1 - w)).astype(np.float32)
+lz = LIPZONE[bi]
+F[bi] = ((c1 * w + c2 * (1 - w)) * (1 - lz) + m0 * lz).astype(np.float32)   # (2026-12-09: no flat cells on the notches' rounded lips)
 # strata: shallow grooves along the bedding every 0.7-1.1 m, wavering, never in the water's way (big flat faces read as layered stone)
 zb = P[:, 2] + 0.25 * np.sin(P[:, 0] * 0.43 + P[:, 1] * 0.31) + 0.18 * np.sin(P[:, 1] * 0.9 - P[:, 0] * 0.2)
 ph = zb / 0.9 + 0.3 * np.sin(P[:, 0] * 0.17 + 1.3)
 tri_w = 1 - np.abs(2 * (ph - np.floor(ph)) - 1)
 groove = np.clip((tri_w - 0.82) / 0.18, 0, 1) ** 1.5 * (0.035 + 0.035 * (0.5 + 0.5 * np.sin(P[:, 1] * 0.6 + P[:, 0] * 0.35)))
 dryv = C[bi] > 0.25
-F[bi] = F[bi] + np.where(dryv, groove, 0.0).astype(np.float32)
-del P, cell, best, bidx, best2, bidx2, c1, c2, gap, w, m0, zb, ph, tri_w, groove, dryv
+F[bi] = F[bi] + (np.where(dryv, groove, 0.0) * (1 - lz)).astype(np.float32)   # (nor straight grooves along them)
+del P, cell, best, bidx, best2, bidx2, c1, c2, gap, w, m0, zb, ph, tri_w, groove, dryv, lz
 # (round 4: the 10 cm grid cannot hold a knife edge: the mesher left sawteeth along the sharpest facet edges. A soft blur of about one
 # voxel rounds every edge to a 10-15 cm bevel the grid can draw, and takes off flakes too thin to be stone)
 for _ in range(2):
@@ -457,7 +484,29 @@ if tri_now > TARGET_TRIS:
 me = ob.data
 bm = bmesh.new(); bm.from_mesh(me)
 bmesh.ops.triangulate(bm, faces=bm.faces[:])
-# (drop slivers and anything that floats free: only the biggest piece and pieces over 2 m3 stay)
+# (drop slivers and anything that floats free: only the biggest piece and pieces of 500 corners or more stay. 2026-12-09: this was
+# only a comment until now, so a 40 cm lump the mesher left loose on the cliff right of the lip (frame 1.8, -6.6, 12.7 m) showed as a
+# small pale "jug" in low sun, solid in FallCol0 too, and a 20 cm sliver sat in the spring's cleft)
+bm.verts.ensure_lookup_table()
+seen = set(); pieces = []
+for v0 in bm.verts:
+    if v0.index in seen:
+        continue
+    stack = [v0]; seen.add(v0.index); comp = []
+    while stack:
+        v = stack.pop(); comp.append(v)
+        for e in v.link_edges:
+            o = e.other_vert(v)
+            if o.index not in seen:
+                seen.add(o.index); stack.append(o)
+    pieces.append(comp)
+pieces.sort(key=len, reverse=True)
+loose = [p for p in pieces[1:] if len(p) < 500]
+for p in loose:
+    c = sum((v.co for v in p), __import__("mathutils").Vector()) / len(p)
+    print("FALLROCK dropped a loose piece: %d corners at %.2f %.2f %.2f" % (len(p), c.x, c.y, c.z))
+bmesh.ops.delete(bm, geom=[v for p in loose for v in p], context="VERTS")
+print("FALLROCK %d pieces, %d dropped" % (len(pieces), len(loose)))
 bm.to_mesh(me); bm.free()
 me.set_sharp_from_angle(angle=math.radians(38))
 me.update()
@@ -507,13 +556,13 @@ print("FALLROCK bounds x %.1f..%.1f u %.1f..%.1f z %.1f..%.1f" % (lo[0], hi[0], 
 
 
 # ---------------------------------------------------------------- the water
-def fall_path(x, u, z, vh, hw0, hw1, stop_z):
-    """a free fall from (x, z) at vh m/s along x, until it meets the rock or stop_z"""
+def fall_path(x, u, z, vh, hw0, hw1, stop_z, vz=0.0):
+    """a free fall from (x, z) at vh m/s along x (and vz m/s up), until it meets the rock or stop_z"""
     out = []
     t = 0.0
     while True:
         t += 0.05
-        xx = x + vh * t; zz = z - 4.9 * t * t
+        xx = x + vh * t; zz = z + vz * t - 4.9 * t * t
         fr = min(1.0, (z - zz) / max(z - stop_z, 0.1))
         hit = zz <= stop_z or (t > 0.2 and sample(F, np.array([[xx, u, zz]]))[0] < 0.0)
         out.append((xx, u, max(zz, stop_z), hw0 + (hw1 - hw0) * fr))
@@ -543,12 +592,25 @@ sheets.append(dict(u=LIP[1], share=0.95, uoff=0.0, bow=32.0, endz=BASIN[2], pts=
 veil = [(LIP[0], LIP[1], LIP[2] + LIFT + 0.03, 0.72)] + fall_path(LIP[0], LIP[1], LIP[2] + LIFT + 0.03, 1.6, 0.74, 1.35, BASIN[2])
 sheets.append(dict(u=LIP[1], share=0.42, uoff=7.31, bow=22.0, endz=BASIN[2], pts=veil, al=[0.3] + [1.0] * (len(veil) - 1), lip=1))
 # the two strands from the ledge's notches into the pool, each with a wider, thinner veil of its own
-for uc, hw, share, uoff, zl in ((-2.0, 0.9, 0.95, 3.77, 7.58), (0.6, 0.32, 0.85, 1.93, 7.63)):
-    head = [(BASIN[0] + 0.3, uc, BASIN[2] + 0.06, hw * 0.9), (LEDGE_FRONT - 0.3, uc, zl + LIFT, hw)]
-    fall = fall_path(LEDGE_FRONT - 0.2, uc, zl + LIFT, 1.15, hw, hw * 1.6, -0.3)
-    sheets.append(dict(u=uc, share=share, uoff=uoff, bow=10.0 + 22 * hw, endz=0.0, pts=head + fall, al=[0.0, 0.7] + [1.0] * len(fall), lip=2))
-    fv = fall_path(LEDGE_FRONT - 0.15, uc, zl + LIFT + 0.02, 1.3, hw * 1.15, hw * 2.1, -0.3)
-    sheets.append(dict(u=uc, share=0.3, uoff=uoff + 5.13, bow=18.0 + 22 * hw, endz=0.0, pts=[(LEDGE_FRONT - 0.3, uc, zl + LIFT + 0.02, hw * 1.05)] + fv, al=[0.0] + [1.0] * len(fv), lip=1))
+# (2026-12-09) Each strand runs over its notch's worn floor, then hugs the rounded lip (NOTCHES above) for 60 degrees of it, where it is
+# too fast for the curve and leaves along its tangent (about 1.25 m/s), so from below the water is seen pouring round a lip, not
+# starting at an edge.
+for (uc, hw, share, uoff), (u_lo, u_hi, z_lip, dip) in zip(((-2.0, 0.9, 0.95, 3.77), (0.6, 0.32, 0.85, 1.93)), NOTCHES):
+    zl, xf, rr = (float(v) for v in notch_lip(uc, u_lo, u_hi, z_lip, dip))
+    head = [(BASIN[0] + 0.3, uc, BASIN[2] + 0.06, hw * 0.9), (xf - rr - 0.25, uc, zl + LIFT, hw)]
+    al = [0.0, 0.7]
+    for th in (20.0, 40.0, 60.0):
+        s_, c_ = math.sin(math.radians(th)), math.cos(math.radians(th))
+        head.append((xf - rr + (rr + LIFT) * s_, uc, zl - rr + (rr + LIFT) * c_, hw * (1.0 + 0.02 * th / 60.0))); al.append(0.75 + 0.25 * th / 60.0)
+    x6, _, z6, _ = head[-1]
+    fall = fall_path(x6, uc, z6, 0.62, hw * 1.02, hw * 1.6, -0.3, vz=-1.08)
+    sheets.append(dict(u=uc, share=share, uoff=uoff, bow=10.0 + 22 * hw, endz=0.0, pts=head + fall, al=al + [1.0] * len(fall), lip=2))
+    vhead = [(xf - rr - 0.1, uc, zl + LIFT + 0.02, hw * 1.05)]
+    for th in (30.0, 60.0):
+        s_, c_ = math.sin(math.radians(th)), math.cos(math.radians(th))
+        vhead.append((xf - rr + (rr + LIFT + 0.02) * s_, uc, zl - rr + (rr + LIFT + 0.02) * c_, hw * 1.08))
+    fv = fall_path(vhead[-1][0], uc, vhead[-1][2], 0.75, hw * 1.12, hw * 2.1, -0.3, vz=-1.2)
+    sheets.append(dict(u=uc, share=0.3, uoff=uoff + 5.13, bow=18.0 + 22 * hw, endz=0.0, pts=vhead + fv, al=[0.0] + [1.0] * (len(vhead) - 1 + len(fv)), lip=1))
 pads = [("foam", BASIN[0] - 0.05, BASIN[1], BASIN[2] + 0.02, 1.05, 0.15), ("spray", BASIN[0] + 0.1, BASIN[1], BASIN[2], 1.5, 1.0),
         ("foam", LEDGE_FRONT + 1.4, -1.2, 0.0, 2.7, 1.6), ("spray", LEDGE_FRONT + 1.35, -1.3, 0.0, 3.4, 1.9), ("mist", LEDGE_FRONT + 1.5, -1.0, 0.0, 6.5, 0)]
 
@@ -566,14 +628,39 @@ with open(OUT_CSV, "w", newline="\n") as f:
         arc = 0.0
         for k, ((x, u, z, hw), al) in enumerate(zip(s["pts"], s["al"])):
             if k: arc += math.dist((s["pts"][k - 1][0], s["pts"][k - 1][2]), (x, z))
-            # (once it falls free its sides wander at two lengths, so a strand never has ruler edges)
-            wander = 1.0 + (0.13 * math.sin(arc / 1.3 + s["uoff"]) + 0.08 * math.sin(arc / 0.47 + 2.0 * s["uoff"] + 1.1)) * min(1.0, max(0.0, (arc - v0) / 1.5))
-            row += ["%.1f" % (x * 100), "%.1f" % (u * 100), "%.1f" % (z * 100), "%.1f" % (hw * wander * 100), "%.2f" % al]
+            # (once it falls free its sides wander at two lengths, so a strand never has ruler edges. 2026-12-09: the upper fall's
+            # shoulders looked boxy at 20 m: both sides swelled together by up to 21% a metre or two under the lip, a narrow neck stepping
+            # out to a wider body. Now each side wanders on its own, by a third of that, and eases in over the first 3 m of the fall, so
+            # the sheet widens evenly as it falls and its two edges never mirror each other.)
+            ramp = float(ss(0.4, 3.0, arc - v0))
+            wl = 1.0 + ramp * (0.06 * math.sin(arc / 2.1 + s["uoff"]) + 0.035 * math.sin(arc / 0.83 + 2.0 * s["uoff"] + 1.1))
+            wr = 1.0 + ramp * (0.06 * math.sin(arc / 1.7 + 1.9 * s["uoff"] + 2.3) + 0.035 * math.sin(arc / 0.67 + s["uoff"] + 0.4))
+            uu, hh = u + hw * (wr - wl) / 2, hw * (wl + wr) / 2
+            row += ["%.1f" % (x * 100), "%.1f" % (uu * 100), "%.1f" % (z * 100), "%.1f" % (hh * 100), "%.2f" % al]
         f.write(",".join(row) + "\n")
     for kind, x, u, z, a, b in pads:
         f.write("%s,%.1f,%.1f,%.1f,%.1f,%.2f\n" % (kind, x * 100, u * 100, z * 100, a * 100, b if kind == "foam" else b * 100))
     for x, u in ((-12, -6), (-12, 4), (-8, -1), (-5, -6), (-5, 4), (-2, -6), (-2, 4), (0, -6), (2, 4), (5, -7), (8, 4), (-15, -1)):
         f.write("check,%.0f,%.0f,%.1f\n" % (x * 100, u * 100, float(ground(np.array([x]), np.array([u]))[0]) * 100))
+    # (2026-12-09) the frame in the world (from site0.json), and where the rock stands on the ground: a 50 cm grid in the frame, 1 where
+    # the rock covers the drawn ground (the field is rock 10 cm over it at a cell's middle or any corner), grown by one cell. The game
+    # keeps trees, bushes, stones, ferns and litter off it (Waterfalls.cpp JeebFall::Covered; a stone had come up through the rock right
+    # of the lip). frame: foot x, y, down x, y, the river's level (cm). cover: x0, u0 (cm), step (cm), nx, nu, then nx*nu digits, u fastest.
+    f.write("frame,%.1f,%.1f,%.6f,%.6f,%.1f\n" % (meta["foot"][0], meta["foot"][1], meta["down"][0], meta["down"][1], meta["river"]))
+    CS = 0.5
+    cx0, cu0 = X0 + 0.5, U0 + 0.5
+    cnx, cnu = int((X1 - 0.5 - cx0) / CS), int((U1 - 0.5 - cu0) / CS)
+    cov = np.zeros((cnx, cnu), dtype=bool)
+    for ci in range(cnx):
+        for dx_, du_ in ((0.5, 0.5), (0, 0), (1, 0), (0, 1), (1, 1)):
+            xq = np.full(cnu, cx0 + (ci + dx_) * CS)
+            uq = cu0 + (np.arange(cnu) + du_) * CS
+            zq = ground(xq, uq) + 0.1
+            cov[ci] |= sample(F, np.stack([xq, uq, zq], axis=1)) < 0.0
+    grown = cov.copy()
+    grown[1:] |= cov[:-1]; grown[:-1] |= cov[1:]; grown[:, 1:] |= cov[:, :-1]; grown[:, :-1] |= cov[:, 1:]
+    f.write("cover,%.0f,%.0f,%.0f,%d,%d,%s\n" % (cx0 * 100, cu0 * 100, CS * 100, cnx, cnu, "".join("1" if b else "0" for b in grown.ravel())))
+print("FALLROCK cover: %d of %d half-metre cells" % (int(grown.sum()), grown.size))
 print("FALLROCK wrote %s: %d sheets" % (OUT_CSV, len(sheets)))
 
 # ---------------------------------------------------------------- the water's way checked: in the open (over the rock and over the drawn ground)

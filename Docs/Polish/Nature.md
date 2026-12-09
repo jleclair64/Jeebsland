@@ -98,6 +98,21 @@ contact sheets with `Tools/nature_sheet.ps1`.
    thinner sheet). Still wrong: from the pool at 5 m the wide strand starts at a straight edge (the flat sill of its notch in the rock,
    not the water); the upper fall's shoulders are a little boxy at 20 m; a small pale jug-like prop sits on the rock right of the lip in
    low sun (unidentified, it was inside the rock before); from the ground at 60 m trees hide the fall from both spots tried, so the 60 m row is from a raised spot (after) beside the old 60 m view (before, another spot).
+   (d) *Finish round 2 (2026-12-09, `nature_waterfall_lip.jpg`: 20 m noon, pool 5 m, 60 m bank; left before, right after):*
+   the notches' flat sills are now worn bullnose lips (Tools/fall_rock.py `notch_lip`: dipped in the middle, wavy along the edge,
+   rounded over a 30 cm radius, with a groove under them; the chisel and the bedding grooves are kept off the lip) and the strands hug
+   them before falling. The upper fall's boxy shoulders came from both sides of the sheet swelling together 1.5-2.5 m below the lip;
+   now each side wanders on its own, half as much (Python and Waterfalls.cpp). The "jug" was a 38 x 33 x 44 cm loose chip of rock
+   (43 corners) on the cliff right of the lip: fall_rock.py's "drop loose pieces" step was a comment with no code; it now drops every
+   island under 500 corners from the drawn rock and the solid. View: two deterministic lanes from the river banks 60 m downstream
+   (worked out from the river's line, logged as `JEEBFALL keep clear: view lanes from ...`) plus the rock's own footprint
+   (`cover` line in FallPiece0.csv) keep trees, wild bushes, ferns and mossy stones off through JeebCaves::CoveredSolid;
+   `-FallNoClear` (non-Shipping) shows the old forest. Hashes: JEEBFALL solid ea7a97b5 (was cadbdca1), built ca59fe63 (was f9c83d18),
+   matching on a server and a player (`Tools/fall_net.sh`; forest hash matches too); JEEBFOREST fea51b62 unchanged. The banks 60 m downstream turned out to be open already (no trees or bushes in the lanes,
+   22 ferns go): last round's hidden 60 m views were from guessed spots inside the forest, so the lanes only keep the view open.
+   Walk test (`Tools/fall_walk.sh`): all 22 legs end within 1.5 m, no STUCK or UNDER-GROUND. Smear film (HIGH, 120 fps, moving
+   camera, 20 m and lip): crisp. Cost (solo, HIGH, GPU, interleaved old/new twice, 20 m view): 4.87 vs 4.86 ms, no change.
+   Still wrong: from the 60 m banks the fall is small in the frame (a 6 m drop) behind a wide pool.
 10. **Shores and rapids** (water round 2): the river sheets now carry the channel's own coordinates (UV0: across and down the river,
    restarting only where its middle is calm, as UVs are half floats) and their outer ring (UV1.x; WorldTerrain.cpp, a small commented
    change). Shore foam fades out on that ring, so the pale straight line along the sheet's edge is gone; the lapping foam is back on

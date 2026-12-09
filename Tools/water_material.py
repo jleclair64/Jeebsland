@@ -7,7 +7,7 @@
 # see-through and tints what is under it by depth: clear in the shallows by the banks, teal over a metre or so, deep blue-green
 # further down, so the shore has no hard colour edge and the knight's legs show when he wades. The sky and the banks reflect
 # in it (screen-space reflections and the sky light), more at grazing angles (Fresnel), and the sun glints on small wind
-# ripples: a ripple picture at two sizes crossing each other plus a slow broad swell. Rivers flow: the sheets carry the
+# ripples: two ripple pictures at unrelated sizes crossing each other plus a gentle long undulation (2026-12-09). Rivers flow: the sheets carry the
 # river's direction in their vertex colours (R, G = direction x 0.5 + 0.5, B = 0; still water is white), and the ripples drift
 # downstream (a flow map: two copies half a cycle apart, faded across so the drift never visibly resets). A soft broken foam
 # line where the water meets the bank or a wading leg. Far away the ripples calm and roughen so they never shimmer.
@@ -161,7 +161,7 @@ class Graph:
             unreal.log_warning("WATERDIAG could not connect to " + str(prop))
 
 
-def build(normal_tex, foam_tex, streak_tex=None):
+def build(normal_tex, foam_tex, streak_tex=None, normal2_tex=None):
     mat = fresh_material("M_Water")
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
@@ -206,17 +206,35 @@ def build(normal_tex, foam_tex, streak_tex=None):
     off0r = turn(off0)   # (turned like yx)
     off1r = turn(off1)
 
-    # The ripples: one picture at 4.2 m drifting with the wind, the same turned 35 degrees at 2.3 m drifting across it
+    # The ripples (2026-12-09, agent lights: the real fix for the blotchy water, OpenWorld.md item 5). Until now one picture at 4.2 m,
+    # the same turned 35 degrees at 2.3 m and once more at 29 m as a "swell" with the largest weight: the old picture kept most of its
+    # slope in its longest waves, so the swell and the 4.2 m sampling tilted whole metre-wide patches at once and the sky's reflection
+    # broke into blotchy cells. Now two finer pictures with a peaked spectrum (water_textures.py version 3: no big lumps), each its own
+    # waves: T_WaterN at 2.9 m drifting with the wind (about 12 cm/s), T_WaterN2, the fine chop, at 1.17 m turned 63 degrees drifting
+    # across it the other way (7 cm/s); their sizes are unrelated (2.48 times), so their repeats never line up near or at 20-60 m. A
+    # gentle third sampling of T_WaterN at 8.3 m, turned -24 degrees and slow, gives long soft undulations (a fifth of the slope, not
+    # the half the swell had). Same number of texture samples as before.
+    C63, S63 = math.cos(math.radians(63.0)), math.sin(math.radians(63.0))
+    Cm24, Sm24 = math.cos(math.radians(-24.0)), math.sin(math.radians(-24.0))
+
+    def turn_by(v, ca, sa):
+        vx, vy = g.mask(v, True, False), g.mask(v, False, True)
+        return g.append(g.addn(g.mul(vx, ca), g.mul(vy, -sa)), g.addn(g.mul(vx, sa), g.mul(vy, ca)))
+    xq = turn_by(xy, C63, S63)
+
     def ripple_a(off):
-        return g.tex(normal_tex, g.addn(g.mul(g.subn(xy, off), 1.0 / 420.0), g.muln(t, g.c2(0.011, 0.006))), True)
+        return g.tex(normal_tex, g.addn(g.mul(g.subn(xy, off), 1.0 / 290.0), g.muln(t, g.c2(0.034, 0.021))), True)
 
     def ripple_b(off):
-        return g.tex(normal_tex, g.addn(g.mul(g.subn(yx, off), 1.0 / 230.0), g.muln(t, g.c2(-0.013, 0.010))), True)
+        return g.tex(normal2_tex, g.addn(g.mul(g.add(g.subn(xq, turn_by(off, C63, S63)), 37.0), 1.0 / 117.0), g.muln(t, g.c2(-0.050, 0.036))), True)
 
     na = g.lerp(ripple_a(off0), ripple_a(off1), blend)
-    nb = g.lerp(ripple_b(off0r), ripple_b(off1r), blend)
-    swell = g.tex(normal_tex, g.addn(g.mul(g.add(xy, 5100.0), 1.0 / 2900.0), g.muln(t, g.c2(0.0024, -0.0016))), True)
-    slope = g.addn(g.addn(g.mul(g.mask(na, True, True), 0.42), g.mul(g.mask(nb, True, True), 0.30)), g.mul(g.mask(swell, True, True), 0.45))
+    nb = g.lerp(ripple_b(off0), ripple_b(off1), blend)
+    swell = g.tex(normal_tex, g.addn(g.mul(g.add(turn_by(xy, Cm24, Sm24), 5100.0), 1.0 / 830.0), g.muln(t, g.c2(0.0062, -0.0041))), True)
+    # (the samplings' tilts are turned back into the world's frame: a picture laid turned has its slopes turned too)
+    sb = turn_by(g.mask(nb, True, True), C63, -S63)
+    sw = turn_by(g.mask(swell, True, True), Cm24, -Sm24)
+    slope = g.addn(g.addn(g.mul(g.mask(na, True, True), 0.46), g.mul(sb, 0.36)), g.mul(sw, 0.22))
     calm = g.lerpc(1.0, 0.30, far)   # far away the ripples calm (no shimmer)
     slope = g.muln(g.muln(slope, calm), g.scalar("Ripple", RIPPLE))
     slope = g.muln(slope, g.add(g.mul(rapid, RAPID_RIPPLE - 1.0), 1.0))   # (choppier in the rapids)
@@ -510,9 +528,10 @@ if os.environ.get("JEEB_WATER_ONLY", "") == "fall":
     build_waterfall(foam_tex, streak_tex)
 else:
     normal_tex = import_texture(water_textures.water_normal(), "T_WaterN", normal=True)
+    normal2_tex = import_texture(water_textures.water_normal2(), "T_WaterN2", normal=True)
     foam_tex = import_texture(water_textures.water_foam(), "T_WaterFoam")
     streak_tex = import_texture(water_textures.fall_streak(), "T_FallStreak")
-    build(normal_tex, foam_tex, streak_tex)
+    build(normal_tex, foam_tex, streak_tex, normal2_tex)
     build_waterfall(foam_tex, streak_tex)
     build_shore_wet(foam_tex)
 unreal.log("WATERDIAG water material built")

@@ -33,6 +33,21 @@ class UDecalComponent;
 // JEEBFALL warning and the rock must be made again.
 // The same actor lays the rivers' and lake's wet bank band (JeebWaterLook::BuildShore).
 // Live: jeeb.Fall.Show (0 hides), jeeb.Fall.Bright, jeeb.Fall.Mist. Log JEEBFALL (every candidate and the set piece).
+// (2026-12-09, agent lights) The ground the set piece keeps clear, asked by everything that grows or lies on the ground (JeebCaves::
+// CoveredSolid: trees, bushes, the forest floor's ferns, stones and litter): where its rock covers the drawn ground (FallPiece0.csv
+// "cover", 50 cm cells, grown by one), and two view lanes, from the river's banks 60 m downstream (along the river's own line) to the falls,
+// 4 m wide at the bank widening to 9 m, their edges broken by noise, so the fall is seen from the bank and not only from the air. Fixed
+// data and the river's line (WorldMap.h), read once on first ask: the same on the server and every player (trees are solid there; the
+// forest's hash covers it). The frame (foot, down) is FallPiece0.csv's "frame" line, the one the rock was made in; AWaterfalls warns if the
+// fall it finds stands elsewhere. Test pictures: -FallNoClear (non-Shipping) keeps nothing clear, for before/after.
+namespace JeebFall
+{
+	bool Covered(float X, float Y);      // under the set piece's rock
+	bool ViewLane(float X, float Y);     // in a view lane from the downstream banks
+	inline bool KeepClear(float X, float Y) { return Covered(X, Y) || ViewLane(X, Y); }
+	void Views(TArray<FVector2D>& Eyes, FVector2D& Target);   // the lanes' bank ends and the spot they look at (for the log and test eyes)
+}
+
 UCLASS()
 class AWaterfalls : public AActor
 {

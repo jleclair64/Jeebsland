@@ -180,6 +180,125 @@ namespace
 	}
 }
 
+// (2026-12-09, agent lights) What the set piece keeps clear (Waterfalls.h JeebFall). Read once, on first ask, from any thread (a function
+// static: the forest's planners ask from their worker threads)
+namespace
+{
+	struct FFallClear
+	{
+		bool bOn = false;
+		FVector2D Foot = FVector2D::ZeroVector, Down = FVector2D(1.f, 0.f), Across = FVector2D(0.f, 1.f);
+		float CX0 = 0.f, CU0 = 0.f, CStep = 50.f; int32 CNX = 0, CNU = 0; TArray<uint8> Cover;   // (the frame's 50 cm grid, u fastest)
+		FBox2D CoverBox = FBox2D(ForceInit);
+		FVector2D Eye[2], Target = FVector2D::ZeroVector;
+		FBox2D LaneBox = FBox2D(ForceInit);
+	};
+	constexpr float LaneAlong = 6000.f;    // how far down the river the lanes start (cm along its line)
+	constexpr float LaneBack = 350.f;      // the eye stands this far up the bank from the water's edge
+	constexpr float LaneNear = 400.f, LaneFar = 900.f;   // the lane's half width at the eye and at the fall
+	const FFallClear& FallClear()
+	{
+		static const FFallClear C = []()
+		{
+			FFallClear R;
+#if !UE_BUILD_SHIPPING
+			if (FParse::Param(FCommandLine::Get(), TEXT("FallNoClear"))) return R;
+#endif
+			FString Text;
+			if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data") / TEXT("FallPiece0.csv")))) return R;
+			TArray<FString> Lines; Text.ParseIntoArrayLines(Lines);
+			bool bFrame = false;
+			for (const FString& L : Lines)
+			{
+				TArray<FString> P; L.ParseIntoArray(P, TEXT(","));
+				if (P.Num() >= 6 && P[0] == TEXT("frame"))
+				{
+					R.Foot = FVector2D(FCString::Atof(*P[1]), FCString::Atof(*P[2]));
+					R.Down = FVector2D(FCString::Atof(*P[3]), FCString::Atof(*P[4])).GetSafeNormal();
+					R.Across = FVector2D(-R.Down.Y, R.Down.X);
+					bFrame = true;
+				}
+				else if (P.Num() >= 7 && P[0] == TEXT("cover"))
+				{
+					R.CX0 = FCString::Atof(*P[1]); R.CU0 = FCString::Atof(*P[2]); R.CStep = FMath::Max(1.f, FCString::Atof(*P[3]));
+					R.CNX = FCString::Atoi(*P[4]); R.CNU = FCString::Atoi(*P[5]);
+					if (P[6].Len() == R.CNX * R.CNU) { R.Cover.SetNumUninitialized(P[6].Len()); for (int32 i = 0; i < P[6].Len(); ++i) R.Cover[i] = P[6][i] == TEXT('1') ? 1 : 0; }
+					else R.CNX = R.CNU = 0;
+				}
+			}
+			if (!bFrame) return R;
+			R.bOn = true;
+			auto W = [&](float X, float U) { return R.Foot + R.Down * X + R.Across * U; };
+			if (R.CNX > 0)
+			{
+				R.CoverBox += W(R.CX0, R.CU0); R.CoverBox += W(R.CX0 + R.CNX * R.CStep, R.CU0); R.CoverBox += W(R.CX0, R.CU0 + R.CNU * R.CStep); R.CoverBox += W(R.CX0 + R.CNX * R.CStep, R.CU0 + R.CNU * R.CStep);
+			}
+			// the lanes: down the river's own line from the point nearest the foot (the way that runs with Down: away from the cliff), 60 m
+			// of it; an eye on each bank there, LaneBack up from the water's edge; both look at the falls' middle (3.5 m out, 1.2 m across)
+			R.Target = W(350.f, -120.f);
+			const TArray<JeebWorld::FRiver>& Rs = JeebWorld::Rivers();
+			int32 BestR = -1, BestI = 0; float BestD = 1.0e12f;
+			for (int32 r = 0; r < Rs.Num(); ++r)
+				for (int32 i = 0; i < Rs[r].Pts.Num(); ++i) { const float D = FVector2D::DistSquared(Rs[r].Pts[i], R.Foot); if (D < BestD) { BestD = D; BestR = r; BestI = i; } }
+			if (BestR >= 0 && Rs[BestR].Pts.Num() > 2)
+			{
+				const TArray<FVector2D>& Pt = Rs[BestR].Pts;
+				const int32 N = Pt.Num();
+				const int32 S = FVector2D::DotProduct(Pt[FMath::Min(BestI + 1, N - 1)] - Pt[FMath::Max(BestI - 1, 0)], R.Down) >= 0.f ? 1 : -1;
+				int32 i = BestI; float Along = 0.f;
+				while (Along < LaneAlong && i + S >= 0 && i + S < N) { Along += FVector2D::Distance(Pt[i], Pt[i + S]); i += S; }
+				const FVector2D T = (Pt[FMath::Clamp(i + S, 0, N - 1)] - Pt[FMath::Clamp(i - S, 0, N - 1)]).GetSafeNormal();
+				const FVector2D Side(-T.Y, T.X);
+				const float Half = Rs[BestR].Halfs.IsValidIndex(i) ? Rs[BestR].Halfs[i] : Rs[BestR].HalfWidth;
+				R.Eye[0] = Pt[i] + Side * (Half + LaneBack);
+				R.Eye[1] = Pt[i] - Side * (Half + LaneBack);
+				for (int32 e = 0; e < 2; ++e) { R.LaneBox += R.Eye[e]; }
+				R.LaneBox += R.Target;
+				R.LaneBox = R.LaneBox.ExpandBy(LaneFar * 1.3f);
+			}
+			return R;
+		}();
+		return C;
+	}
+}
+
+bool JeebFall::Covered(float X, float Y)
+{
+	const FFallClear& C = FallClear();
+	if (!C.bOn || C.CNX <= 0 || !C.CoverBox.IsInside(FVector2D(X, Y))) return false;
+	const FVector2D Q = FVector2D(X, Y) - C.Foot;
+	const int32 I = FMath::FloorToInt((FVector2D::DotProduct(Q, C.Down) - C.CX0) / C.CStep), J = FMath::FloorToInt((FVector2D::DotProduct(Q, C.Across) - C.CU0) / C.CStep);
+	return I >= 0 && J >= 0 && I < C.CNX && J < C.CNU && C.Cover[I * C.CNU + J] != 0;
+}
+
+bool JeebFall::ViewLane(float X, float Y)
+{
+	const FFallClear& C = FallClear();
+	const FVector2D P(X, Y);
+	if (!C.bOn || !C.LaneBox.bIsValid || !C.LaneBox.IsInside(P)) return false;
+	// (the edges wander +-20% at 7 m and +-8% at 2.3 m, so the lane reads as a glade's ragged edge, not a cut)
+	const float Rag = 1.f + 0.2f * FMath::PerlinNoise2D(P / 700.f + FVector2D(3.7f, 1.1f)) + 0.08f * FMath::PerlinNoise2D(P / 230.f + FVector2D(9.3f, 5.2f));
+	for (int32 e = 0; e < 2; ++e)
+	{
+		const FVector2D A = C.Eye[e], AB = C.Target - A;
+		const float L2 = AB.SizeSquared();
+		if (L2 < 1.f) continue;
+		const float T = FVector2D::DotProduct(P - A, AB) / L2;
+		if (T < -0.03f || T > 0.95f) continue;
+		const float D = FVector2D::Distance(P, A + AB * FMath::Clamp(T, 0.f, 1.f));
+		if (D < FMath::Lerp(LaneNear, LaneFar, FMath::Clamp(T, 0.f, 1.f)) * Rag) return true;
+	}
+	return false;
+}
+
+void JeebFall::Views(TArray<FVector2D>& Eyes, FVector2D& Target)
+{
+	const FFallClear& C = FallClear();
+	Eyes.Reset();
+	if (C.bOn && C.LaneBox.bIsValid) { Eyes.Add(C.Eye[0]); Eyes.Add(C.Eye[1]); }
+	Target = C.Target;
+}
+
 TArray<FVector> AWaterfalls::Feet;
 TArray<FVector> AWaterfalls::Lips;
 TArray<FVector2D> AWaterfalls::Downs;
@@ -426,7 +545,10 @@ void AWaterfalls::Build(bool bVisual)
 			};
 			for (int32 r = 0; r < Pts.Num(); ++r)
 			{
-				const float HW = PW[r] * (1.f + 0.08f * FMath::Sin(Arc[r] / 210.f + S.UOff) + 0.05f * FMath::Sin(Arc[r] / 77.f + 2.1f + 1.7f * S.UOff));
+				// (2026-12-09: both sides used to swell together by up to 13% here, on top of the file's own wander, and the upper fall read as a
+				// narrow neck stepping out to boxy shoulders at 20 m; each side now wanders on its own, by about 8%)
+				const float HWl = PW[r] * (1.f + 0.05f * FMath::Sin(Arc[r] / 230.f + S.UOff) + 0.03f * FMath::Sin(Arc[r] / 71.f + 2.1f + 1.7f * S.UOff));
+				const float HWr = PW[r] * (1.f + 0.05f * FMath::Sin(Arc[r] / 190.f + 1.3f * S.UOff + 2.4f) + 0.03f * FMath::Sin(Arc[r] / 83.f + 0.6f + 1.1f * S.UOff));
 				const float GBot = Smooth01(S.EndZ - 40.f, S.EndZ + 40.f, Pts[r].Y);
 				// (2026-12-08, finish: the upper fall's top edge was a ruler line) Round the lip the water pours over it as over the rock's own
 				// rounded lip: the sides reach the edge first (the rock's lip curves back at its ends), so near the lip each column is laid a
@@ -440,6 +562,7 @@ void AWaterfalls::Build(bool bVisual)
 				for (int32 k = 0; k < NC; ++k)
 				{
 					const float Uc = -1.f + 2.f * k / (NC - 1);
+					const float HW = Uc < 0.f ? HWl : HWr;
 					const float Ak = Arc[r] + LipW * (24.f * Uc * Uc + 7.f * FMath::Sin(1.9f * k + 3.1f * S.UOff) * FMath::Abs(Uc));
 					FVector2D Pk, Tn; float PAk;
 					At(Ak, Pk, Tn, PAk);
@@ -569,6 +692,15 @@ void AWaterfalls::Build(bool bVisual)
 			C.River, C.Foot.X, C.Foot.Y, Pc.T.Num() / 3, Pc.Sheets.Num(), Rows, Pc.Pads.Num(), Off);
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBFALL built %d falls of %d candidates in %.2f s; hash=%08x (first drawn ground off the heights by over 1 m: %s)"), Picked.Num(), Cands.Num(), FPlatformTime::Seconds() - T0, Hash, GFirstHit.IsEmpty() ? TEXT("none") : *GFirstHit);
+	// (2026-12-09) the ground kept clear round the set piece (JeebFall, read by the forest before this): where it is, and a warning if the
+	// fall found today stands away from the frame the rock and the clearing were made in
+	{
+		TArray<FVector2D> Eyes; FVector2D Tgt;
+		JeebFall::Views(Eyes, Tgt);
+		FString E; for (const FVector2D& Q : Eyes) E += FString::Printf(TEXT(" %.0f %.0f"), Q.X, Q.Y);
+		UE_LOG(LogTemp, Log, TEXT("JEEBFALL keep clear: view lanes from%s to %.0f %.0f%s"), Eyes.Num() ? *E : TEXT(" (none)"), Tgt.X, Tgt.Y,
+			Picked.Num() && Eyes.Num() && FVector2D::Distance(Picked[0].Foot, Tgt) > 1500.f ? TEXT(" -- WARNING: the fall found today is not where FallPiece0.csv's frame says: run Tools/fall_rock.py again") : TEXT(""));
+	}
 	GFallWorld = nullptr; GFallSelf = nullptr;
 
 	// the rivers' and lake's wet bank band (WaterLook.cpp; players only)

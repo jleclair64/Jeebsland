@@ -1,6 +1,7 @@
 #include "Caves.h"
 #include "JeebTuning.h"
 #include "DeepCaves.h"
+#include "Waterfalls.h"
 #include "Terrain.h"
 #include "WorldMap.h"
 #include "MapRework.h"
@@ -1482,4 +1483,5 @@ void ACaves::BuildBossDress(bool bServer)
 		Built, Sets.Num(), Goblins, (Bones.T[0].Num() + Bones.T[1].Num()) / 3, C->Chests.Num(), Missing);
 }
 
-bool JeebCaves::CoveredSolid(float X, float Y) { return Covered(X, Y) || JeebDeep::Apron(X, Y); }
+// (2026-12-09) and the waterfall set piece's rock and its view lanes from the river's banks (Waterfalls.h JeebFall)
+bool JeebCaves::CoveredSolid(float X, float Y) { return Covered(X, Y) || JeebDeep::Apron(X, Y) || JeebFall::KeepClear(X, Y); }

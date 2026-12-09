@@ -20,7 +20,13 @@ Contact sheets: `ow_survey_noon.jpg`, `ow_survey_dusk.jpg`, `ow_survey_night.jpg
    only a few lone trees in the glades; OakForest.cpp stream 9899). The forest hash changes (same on every machine).
 5. **Busy water** (`ow_before_water_snow.jpg` row 2 -> `ow_after_water.jpg`). PARTLY: ripple 1.0 -> 0.5 and near roughness
    0.02 -> 0.07 (WaterLook.cpp defaults; LOOK tab sliders still work). Calmer, softer glints, but the ripple normal picture's
-   blotchy cell shape still shows; a real fix is a new ripple normal (two finer scrolling normals) in the water material. Open.
+   blotchy cell shape still shows. DONE 2026-12-09 (`water_ripples.jpg`: near, river mid, 60 m pool; left before, right after):
+   a new ripple normal. Tools/water_textures.py version 3 paints both pictures from a peaked wave spectrum (no long-wave lumps, so
+   no cells): T_WaterN (peak 11 waves a tile) at 2.9 m and a new T_WaterN2 (peak 17) at 1.17 m turned 63 degrees, scrolling in
+   different directions, plus a gentle swell from T_WaterN at 8.3 m turned -24 degrees (was a 29 m swell weighted 0.45, the main
+   blotch source). Weights 0.46 / 0.36 / 0.22; same sample count. Ripple, Roughness and RoughnessFar keep their names, so the LOOK tab
+   sliders and `jeeb.Water.Ripple` / `jeeb.Water.Rough` still work. Checked near, 20-60 m and from 75 m above: no repeat or cells.
+   Smear film (HIGH, 120 fps, moving camera, river near and mid): crisp, no ghost copies. Cost (solo, HIGH, GPU, interleaved old/new twice, river by the bridge): 5.89 vs 5.97 ms, +0.08 ms.
 6. **Snow**: was blown-out paper white with grass blades standing through it. FIXED: Snow colour 0.82/0.85/0.90 -> 0.68/0.71/0.77
    with soft light/shade drifts in M_Ground; grass now thins ahead of the snow and is gone before it reads white (GroundMask
    GrassAmount 0.04-0.38, was 0.2-0.75).
