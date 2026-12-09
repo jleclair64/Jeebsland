@@ -619,9 +619,164 @@ namespace
 	}
 }
 
+// The blows on an upright base (2026-12-08, the hunch's third approach; two rounds of key numbers and a trunk turned upright over the clip
+// left him hunched). Measured (JEEBHUNCH, drawn mesh): the hunch was the Mixamo axe clips' own spine and neck curl (they bend a man over his
+// axe) laid over the knight's crouched sword guard, and that guard again after every blow. Now, standing: his own upright rest is the base
+// (legs, hips), the clip's trunk, neck and head keep their twists (the coil into the blow) but lose most of their bends, the trunk leans a
+// set share of the clip's lean, and the right fist goes back exactly where the old pose put it, turned the same way, so the club runs on the
+// same path and the server's hit boxes (they ride the rig's blade bone) see the same reach; where the straighter trunk leaves the fist out of
+// reach, his hips step in toward it with the feet planted. A pure function of the pose: every machine draws the same.
+static TAutoConsoleVariable<FString> CVarTrollSwingBase(TEXT("jeeb.Troll.SwingBase"), TEXT("1_0.85_12_0.3_45_30_6"),
+	TEXT("The troll's blows on an upright base: On (0: as before, the clip's bent trunk over the sword guard, and that guard after a fight)_Straight (share of the clip's trunk, neck and head bends taken out; their twists stay)_MaxLean (degrees the trunk may lean ahead)_LeanShare (share of the clip's own lean kept)_Step (cm at most his hips step in so the fist keeps the club's path)_Stance (cm the left foot stands ahead of the right)_Sink (cm his hips go down)."), ECVF_Default);
+
+namespace
+{
+	struct FSwingBase { bool bOn = true; float Straight = 0.85f, MaxLean = 12.f, LeanShare = 0.3f, Step = 45.f, Stance = 30.f, Sink = 6.f; };
+	static FSwingBase ReadSwingBase()
+	{
+		FSwingBase S;
+		TArray<FString> P;
+		CVarTrollSwingBase.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_"));
+		if (P.Num() >= 1) S.bOn = FCString::Atof(*P[0]) > 0.f;
+		if (P.Num() >= 7)
+		{
+			S.Straight = FMath::Clamp(FCString::Atof(*P[1]), 0.f, 1.f); S.MaxLean = FCString::Atof(*P[2]); S.LeanShare = FCString::Atof(*P[3]);
+			S.Step = FMath::Max(FCString::Atof(*P[4]), 0.f); S.Stance = FCString::Atof(*P[5]); S.Sink = FCString::Atof(*P[6]);
+		}
+		return S;
+	}
+}
+bool JeebAnim::TrollUprightGuard() { return ReadSwingBase().bOn; }
+
+void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPose& Clip)
+{
+	const FSwingBase S = ReadSwingBase();
+	// what the old pose did with the club: the right fist's place and turn, the elbow's side
+	FQuat HR0;
+	const FVector G0 = BonePos(Before, RHand, &HR0);
+	const FVector Hint0 = BonePos(Before, RFore) - (BonePos(Before, RArm) + G0) * 0.5f;
+	// the clip's own lean (its hips to the base of its neck; + ahead)
+	const FVector D0 = BonePos(Clip, Neck) - BonePos(Clip, Hips);
+	const float Pitch0 = FMath::RadiansToDegrees(FMath::Atan2(float(D0.Y), float(D0.Z)));
+	// the feet: where his rest stands them (on his drawn mesh), the left ahead and the right back by half the stance each
+	FQuat FQ[2];
+	FVector F[2] = { TrollAt(B, LFoot) + FVector(0.f, 0.5f * S.Stance, 0.f), TrollAt(B, RFoot) - FVector(0.f, 0.5f * S.Stance, 0.f) };
+	BonePos(B, LFoot, &FQ[0]); BonePos(B, RFoot, &FQ[1]);
+	// the hips: the old pose's turn about the up axis (the chest's facing into the blow comes from it and the clip's coil), a little down
+	{
+		auto YawOf = [this](const FQuat& Q) { const FVector Fw = (Q * RefRot[Bone[Hips]].Inverse()).RotateVector(FVector(0.f, 1.f, 0.f)); return FMath::Atan2(float(-Fw.X), float(Fw.Y)); };   // (about +Z: + turns his front toward his right)
+		const float Yaw = YawOf(Before.Rot[Bone[Hips]]) - YawOf(B.Rot[Bone[Hips]]);
+		B.Rot[Bone[Hips]] = (FQuat(FVector::UpVector, Yaw) * B.Rot[Bone[Hips]]).GetNormalized();
+		B.Hip.Z -= S.Sink;
+	}
+	// the trunk, neck and head as the clip has them, each bone's bend off his upright bind pose cut by Straight, its twist about its own
+	// length (the coil) kept
+	for (const int32 E : { Spine, Spine1, Spine2, Neck, Head, LShoulder, LArm, LFore, LHand, RShoulder, RArm, RFore, RHand }) B.Rot[Bone[E]] = Clip.Rot[Bone[E]];
+	const int32 Chain[5][2] = { { Spine, Spine1 }, { Spine1, Spine2 }, { Spine2, Neck }, { Neck, Head }, { Head, -1 } };
+	for (const auto& C : Chain)
+	{
+		const int32 i = Bone[C[0]];
+		FVector Ax = C[1] >= 0 ? RefPos[Bone[C[1]]] : RefRot[i].Inverse().RotateVector(RefPos[i]);
+		if (!Ax.Normalize()) continue;
+		const FQuat D = (RefRot[i].Inverse() * B.Rot[i]).GetNormalized();
+		const FVector V = FVector(D.X, D.Y, D.Z);
+		const FVector P = Ax * FVector::DotProduct(V, Ax);
+		FQuat Tw(P.X, P.Y, P.Z, D.W);
+		if (Tw.SizeSquared() < 1e-8f) Tw = FQuat::Identity; else Tw.Normalize();
+		const FQuat Sw = (D * Tw.Inverse()).GetNormalized();
+		B.Rot[i] = (RefRot[i] * FQuat::Slerp(FQuat::Identity, Sw, 1.f - S.Straight) * Tw).GetNormalized();
+	}
+	// then the lean into the blow: a share of the clip's own, never more than MaxLean ahead (or a third of it back)
+	TrollStandTall(B, FMath::Clamp(Pitch0 * S.LeanShare, -S.MaxLean / 3.f, S.MaxLean), 1.f);
+	// the step in: if the fist can't reach the old grip place from the straighter shoulder, the hips go toward it (level) by what is missing
+	const float Arm = float(FVector::Dist(BonePos(B, RArm), BonePos(B, RFore)) + FVector::Dist(BonePos(B, RFore), BonePos(B, RHand))) * 0.985f;
+	{
+		const FVector Sh = BonePos(B, RArm);
+		const FVector D = G0 - Sh;
+		FVector Flat(D.X, D.Y, 0.f);
+		if (D.Size() > Arm && Flat.Normalize())
+		{
+			const float Bq = float(FVector::DotProduct(D, Flat)), Cq = float(D.SizeSquared()) - Arm * Arm, Disc = Bq * Bq - Cq;
+			const float T = FMath::Clamp(Disc >= 0.f ? Bq - FMath::Sqrt(Disc) : Bq, 0.f, S.Step);
+			B.Hip += Flat * T;
+		}
+	}
+	// ...and down as far as the further foot needs to stay on the floor (a lunge: the knees bend, the trunk stays up)
+	{
+		const int32 Us[2] = { LUp, RUp }, Ks[2] = { LLeg, RLeg }, Fs[2] = { LFoot, RFoot };
+		float Drop = 0.f;
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const float Leg = 0.97f * float(FVector::Dist(TrollBind[Us[i]], TrollBind[Ks[i]]) + FVector::Dist(TrollBind[Ks[i]], TrollBind[Fs[i]]));
+			const FVector D = TrollAt(B, Us[i]) - F[i];
+			const float H2 = float(D.X * D.X + D.Y * D.Y);
+			if (Leg > 1.f && H2 < Leg * Leg) Drop = FMath::Max(Drop, float(D.Z) - FMath::Sqrt(Leg * Leg - H2));
+		}
+		B.Hip.Z -= FMath::Clamp(Drop, 0.f, 30.f);
+	}
+	// the feet stay planted: the legs reach for them (on his drawn mesh), the knees bending ahead, the soles keeping their turn
+	{
+		const int32 Us[2] = { LUp, RUp }, Ks[2] = { LLeg, RLeg }, Fs[2] = { LFoot, RFoot };
+		for (int32 i = 0; i < 2; ++i)
+		{
+			TrollReach(B, Us[i], Ks[i], Fs[i], F[i], FVector(i ? -0.15f : 0.15f, 1.f, 0.f));
+			FQuat Q;
+			BonePos(B, Fs[i], &Q);
+			TurnInMesh(B, Fs[i], FQ[i] * Q.Inverse());
+		}
+	}
+	// the right fist back on the old pose's place and turn: the club on the same path. The elbow is swung round the shoulder-to-fist line
+	// (7 tries, 30 degrees apart, at most a quarter turn off the old side, so the elbow never swings up into an odd place) to the straightest wrist, so the last pass's wrist cap (TrollArmsClear) has nothing to bend: the club's
+	// line stays the old one. A small preference for the old elbow's side breaks near-ties.
+	{
+		const FVector Sh = BonePos(B, RArm);
+		const FVector Line = (G0 - Sh).GetSafeNormal();
+		FVector H0 = Hint0 - Line * FVector::DotProduct(Hint0, Line);
+		if (!H0.Normalize()) H0 = FVector(-1.f, 0.f, 0.f);
+		FPose Best = B;
+		float BestCost = 1e9f;
+		for (int32 k = -3; k <= 3; ++k)
+		{
+			const float Deg = 30.f * k;
+			FPose T = B;
+			L.ReachTo(T, RArm, RFore, RHand, G0, FQuat(Line, FMath::DegreesToRadians(Deg)).RotateVector(H0));
+			FQuat Now;
+			const FVector Wr = BonePos(T, RHand, &Now);
+			TurnInMesh(T, RHand, HR0 * Now.Inverse());
+			const FVector Fore = (Wr - BonePos(T, RFore)).GetSafeNormal();
+			const FVector Hand = HR0.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollFistR)).GetSafeNormal();
+			const float Bend = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(FVector::DotProduct(Fore, Hand)), -1.f, 1.f)));
+			const float Cost = FMath::Max(Bend - 30.f, 0.f) + 0.05f * FMath::Abs(Deg);
+			if (Cost < BestCost) { BestCost = Cost; Best = T; }
+		}
+		B = Best;
+	}
+}
+
+// (test pictures, -JeebShot) His hunch in numbers, on his drawn mesh (our mesh space: +Y ahead, +Z up): Lean the hips-to-neck line's angle
+// ahead of upright, Upper the chest-to-neck line's, NeckA the neck-to-head line's (a head hung forward of the hump reads high here), HeadOverSh
+// how far his head joint stands above his shoulder joints (the hump), and where the club's head is (the rig's: what the hit boxes ride).
+void FKnightAnimator::TrollHunchLog(const FInput& In)
+{
+	const bool bSwing = StateKey == 30 || StateKey == 31;
+	static int32 Skip = 0;
+	if (!bSwing && (++Skip % 30) != 0) return;
+	const FVector Hp = TrollAt(Final, Hips), Ch = TrollAt(Final, Spine2), Nk = TrollAt(Final, Neck), Hd = TrollAt(Final, Head), LS = TrollAt(Final, LArm), RS = TrollAt(Final, RArm);
+	auto Ahead = [](const FVector& D) { return FMath::RadiansToDegrees(FMath::Atan2(float(D.Y), float(D.Z))); };
+	FQuat HR;
+	const FVector Hand = BonePos(Final, RHand, &HR);
+	const FVector Grip = Hand + HR.RotateVector(L.RestRot[Bone[RHand]].Inverse().RotateVector(L.TrollClubFist));
+	const FVector Tip = Grip + HR.RotateVector(L.BladeInHand).GetSafeNormal() * 110.f;
+	const FVector RigD = BonePos(Final, Neck) - BonePos(Final, Hips);
+	UE_LOG(LogTemp, Log, TEXT("JEEBHUNCH key %d u %.3f lean %.1f upper %.1f neck %.1f headZ %.1f headOverSh %.1f headAhead %.1f hipZ %.1f rigLean %.1f tip %.1f/%.1f/%.1f base %d"),
+		StateKey, In.MoveU, Ahead(Nk - Hp), Ahead(Nk - Ch), Ahead(Hd - Nk), float(Hd.Z), float(Hd.Z - 0.5f * (LS.Z + RS.Z)), float(Hd.Y - Hp.Y), float(Final.Hip.Z),
+		Ahead(RigD), float(Tip.X), float(Tip.Y), float(Tip.Z), ReadSwingBase().bOn ? 1 : 0);
+}
+
 void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBlend, bool b2)
 {
 	const auto& Tn = JeebTune::V();
+	const FPose In0 = B;   // (the pose under the blow: the upright base starts from it)
 	if (const FClip* G = Get(TEXT("Idle_SS"))) { Sample(*G, IdleT, Over, true); Overlay(B, Over, 1.f, 1.f); }
 	const float U = In.MoveU;
 	const float From = b2 ? Tn.Jab2From : Tn.Jab1From, To = b2 ? Tn.Jab2To : Tn.Jab1To;
@@ -663,6 +818,22 @@ void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBl
 		P.Rot.SetNum(Parents.Num());
 		Sample(*SC, FMath::Min(CT, SC->Len), P, false);
 		for (const int32 i : { Spine, Spine1, Spine2, Neck, Head, LShoulder, LArm, LFore, LHand, RShoulder, RArm, RFore, RHand }) B.Rot[Bone[i]] = P.Rot[Bone[i]];
+		if (ReadSwingBase().bOn)   // (2026-12-08: his own upright rest under the blow, also while the blow carries him on (the knight's guard legs were there before too), the club on the same path; above TrollSwingUpright)
+		{
+			FPose Old = B;
+			Old.Hip = Over.Hip;   // (the old pose stood on the sword guard's hips: with the guard gone from under him, they come from its clip)
+			TrollClubClear(Old);   // (the old club path as it was drawn and hit, kept clear of his head, belly and the floor by the old body, and the arm
+			TrollArmsClear(In, Old);   // out of the old trunk with the wrist capped, as the last pass did to it: the fist goes there)
+			B = In0;
+			if (const FClip* TI = Get(TEXT("TrollIdle")))
+			{
+				const float KeepArm = TrollRestArmWant;   // (his free arm is the clip's here, not the rest's hanging one)
+				Sample(*TI, IdleT, B, true);
+				TrollIdleTall(B, *TI);
+				TrollRestArmWant = KeepArm;
+			}
+			TrollSwingUpright(B, Old, P);
+		}
 		TrollClubClear(B);
 		OutBlend = 0.12f;
 		return;

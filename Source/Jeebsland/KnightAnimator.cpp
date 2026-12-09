@@ -481,7 +481,8 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 		// Just after a fight he stays on guard a moment, in the stance the sword clips start and end in, so one move runs into the next
 		// without his feet moving; then he eases back to rest
 		bOnGuard = CombatT > 0.f && !bBow && Kind != JeebItems::K_Staff;   // (2026-11-18: the staff has no sword stance; after a cast he stands at rest, the staff upright, the left arm down)
-		if (bOnGuard)
+		// (2026-12-08: not the troll: the knight's crouched sword guard after his blows was half of his hunch; he stands in his own upright rest)
+		if (bOnGuard && !(L.bTroll && TrollClipsOn() && TrollUprightGuard()))
 			if (const FClip* G = Get(TEXT("Idle_SS"))) { Sample(*G, IdleT, Out, true); return; }
 		// (2026-12-05, owner: "redo all the troll movement with mixamo") the troll stands in his own brute's idle (Mixamo Mutant Breathing Idle)
 		if (L.bTroll && TrollClipsOn())
@@ -934,6 +935,8 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 		}
 		if (TrollComp && (TrollComp->WasRecentlyRendered(0.25f) || In.bShotLog)) TrollPose();
 		if (TrollComp && L.bTroll && JeebAnim::TrollLogOn()) TrollLogLine(In);
+		static const bool bHunchLog = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));
+		if (L.bTroll && bHunchLog) TrollHunchLog(In);   // (2026-12-08, test runs: the blows' hunch in numbers, JEEBHUNCH)
 	}
 
 	// A check for the logs (test pictures only): the biggest jump of any bone between two frames: pops show here before they show in a picture

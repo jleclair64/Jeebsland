@@ -1386,7 +1386,8 @@ void AKnightCharacter::TickHitboxes(float Dt)
 		}
 		bHitPrevValid = true;
 #if !UE_BUILD_SHIPPING
-		if (bShotFace && bIsTroll && bSword && NumBoxes > 0)   // (test runs: where the troll's blow carries its hit balls, in his own frame: X ahead, Y right, Z from his middle; log JEEBTROLLTIP)
+		static const bool bTipLog = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));   // (2026-12-08: also in -ShotEyes films, not only -ShotMove)
+		if ((bShotFace || bTipLog) && bIsTroll && bSword && NumBoxes > 0)   // (test runs: where the troll's blow carries its hit balls, in his own frame: X ahead, Y right, Z from his middle; log JEEBTROLLTIP)
 			UE_LOG(LogTemp, Log, TEXT("JEEBTROLLTIP blow %d T %.2f first %s last %s"), AttackDir == JabSecond ? 2 : 1, T, *GetActorTransform().InverseTransformPosition(HitLive[HitLive.Num() - NumBoxes].B).ToCompactString(), *GetActorTransform().InverseTransformPosition(HitLive.Last().B).ToCompactString());
 #endif
 		if (bShotFace && bSweep)   // test pictures: how low the sweep's tip runs (log: JEEBSWEEP)
