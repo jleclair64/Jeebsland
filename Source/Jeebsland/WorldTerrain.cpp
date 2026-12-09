@@ -76,6 +76,36 @@ float JeebTerrain::MouthPad(float X, float Y, float H)
 	return H;
 }
 
+// ------------------------------------------------------------------------------------------------ Steele Creek's fighting ring, dug in
+// (2026-12-08, agent terrain) The ring (ASteelePit, PitFight.cpp) used to stand on the flat pad of the old Fight pit plot, a rope square
+// level with the town. Now its floor and the two gate boxes are sunk PitDepth below the pad (SteeleCreek.h Pit* numbers, the same sizes as
+// the ring's), with a PitMargin round the walls, and the bank eases back up to the pad over PitEase (smoothstep: no crease, nothing steeper
+// than about 20 degrees, so it is walkable). Spectators on the rim look down into it. The floor height is the plot's own pad Level less the
+// depth, not the ground there, so the floor is exactly level. Worked out from fixed numbers only: the same on every machine. Called by
+// JeebTerrain::HeightAt (Terrain.h) after the pads (so the pad's height is what is dug), before the TownLab swap. -NoPitDig: the flat pad
+// (test pictures; every machine of a test needs the same switch).
+float JeebTerrain::PitDig(float X, float Y, float H)
+{
+	struct FPit { bool bOn = false; FVector2D C = FVector2D::ZeroVector; float Floor = 0.f; };
+	static const FPit Pit = []()
+	{
+		FPit P;
+		if (!JeebSteele::Enabled() || FParse::Param(FCommandLine::Get(), TEXT("NoPitDig"))) return P;
+		if (const JeebSteele::FPlot* Pl = JeebSteele::FindPlot(TEXT("FightPit"))) { P.bOn = true; P.C = Pl->Centre; P.Floor = Pl->Level - JeebSteele::PitDepth; }
+		return P;
+	}();
+	if (!Pit.bOn) return H;
+	using namespace JeebSteele;
+	const float Reach = PitRing + PitGateD + PitMargin + PitEase;
+	const float Lx = X - Pit.C.X, Ly = Y - Pit.C.Y;   // (the ring is not turned: its X is the world's X (north), its gates lie along Y (east and west))
+	if (FMath::Abs(Lx) > Reach || FMath::Abs(Ly) > Reach) return H;
+	// distance outside the floor's shape: the square, and the two gate boxes (a strip PitGateW wide reaching PitRing + PitGateD out each side)
+	auto BoxSD = [](float Px, float Py, float Hx, float Hy) { const float Dx = FMath::Max(FMath::Abs(Px) - Hx, 0.f), Dy = FMath::Max(FMath::Abs(Py) - Hy, 0.f); return FMath::Sqrt(Dx * Dx + Dy * Dy); };
+	const float Sd = FMath::Min(BoxSD(Lx, Ly, PitRing + PitMargin, PitRing + PitMargin), BoxSD(Lx, Ly, PitGateW * 0.5f + PitMargin, PitRing + PitGateD + PitMargin));
+	const float K = 1.f - JeebWorld::Smooth01(0.f, PitEase, Sd);
+	return K > 0.f ? FMath::Lerp(H, FMath::Min(H, Pit.Floor), K) : H;
+}
+
 // (2026-12-06) the stone walls' facets, measured: the angle between every two stone triangles that share an edge (a crease a flat
 // face makes against its neighbour). Logged JEEBROCK facets by BuildFine, before and after the walls are rounded.
 namespace JeebWallFacets

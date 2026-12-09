@@ -4,6 +4,7 @@
 #include "SkillComponent.h"
 #include "FastTravel.h"
 #include "SteeleCreek.h"
+#include "Terrain.h"
 #include "TrollGuards.h"
 #include "PvpZones.h"
 #include "PvpWins.h"
@@ -68,7 +69,7 @@ static bool FindPad(FVector2D& OutC, float& OutZ)
 	if (!JeebSteele::Enabled()) return false;
 	const JeebSteele::FPlot* P = JeebSteele::FindPlot(TEXT("FightPit"));
 	if (!P) return false;
-	OutC = P->Centre; OutZ = P->Level;
+	OutC = P->Centre; OutZ = P->Level - (FParse::Param(FCommandLine::Get(), TEXT("NoPitDig")) ? 0.f : JeebSteele::PitDepth);   // (2026-12-08: the ring's floor is dug in, WorldTerrain.cpp PitDig)
 	return true;
 }
 
@@ -207,6 +208,8 @@ void ASteelePit::BuildRing()
 		for (const FVector& E : { A, B }) { Knob(E + Side, Dia * 1.7f); Knob(E - Side, Dia * 1.7f); }
 	};
 
+	// (2026-12-08) the ring is dug in: local z 0 is the sunk floor; anything outside the walls stands on the bank (the ground there, in the ring's own z)
+	auto Gz = [&](float Lx, float Ly) { return float(JeebTerrain::HeightAt(C.X + Lx, C.Y + Ly)) - Z; };
 	// the floor: packed earth, flat on the pad, a hair proud of the ground; the gate floors too
 	Box(Earth, FVector(0.f, 0.f, 2.f), FVector(2.f * R + 60.f, 2.f * R + 60.f, 6.f));
 	for (int32 s = 0; s < 2; ++s) Box(Earth, FVector(0.f, (s == 0 ? -1.f : 1.f) * (R + GateD * 0.5f + 15.f), 2.f), FVector(GateW + 40.f, GateD + 30.f, 6.f));
@@ -226,7 +229,7 @@ void ASteelePit::BuildRing()
 	for (const FVector2D& P : Ring)
 	{
 		const FVector2D Out = (FMath::Abs(P.X) == R && FMath::Abs(P.Y) == R) ? P.GetSafeNormal() : (FMath::Abs(P.X) == R ? FVector2D(FMath::Sign(P.X), 0.f) : FVector2D(0.f, FMath::Sign(P.Y)));
-		const FVector Base(P.X + Out.X * 30.f, P.Y + Out.Y * 30.f, 0.f);
+		const FVector Base(P.X + Out.X * 30.f, P.Y + Out.Y * 30.f, FMath::Max(0.f, Gz(P.X + Out.X * 30.f, P.Y + Out.Y * 30.f)));
 		const FVector Along(-Out.Y, Out.X, 0.f);
 		BoneAt(Base + Along * 28.f + FVector(Out.X, Out.Y, 0.f) * 12.f + FVector(0, 0, 4.f), Base - Along * 22.f + FVector(0, 0, 62.f), 5.f);
 		BoneAt(Base - Along * 28.f + FVector(Out.X, Out.Y, 0.f) * 12.f + FVector(0, 0, 4.f), Base + Along * 22.f + FVector(0, 0, 62.f), 5.f);
@@ -247,7 +250,7 @@ void ASteelePit::BuildRing()
 		{
 			const float Sx = side == 0 ? 1.f : -1.f;
 			const float Y = Rs.FRandRange(-R + 60.f, R - 60.f), Off = Rs.FRandRange(55.f, 120.f), Yaw = Rs.FRandRange(0.f, 360.f), L = Rs.FRandRange(32.f, 52.f);
-			const FVector Mid(Sx * (R + Off), Y, 3.f);
+			const FVector Mid(Sx * (R + Off), Y, 3.f + Gz(Sx * (R + Off), Y));
 			const FVector Dir = FRotator(0.f, Yaw, 0.f).Vector();
 			BoneAt(Mid - Dir * L * 0.5f, Mid + Dir * L * 0.5f, Rs.FRandRange(4.f, 6.f));
 		}
@@ -276,7 +279,7 @@ void ASteelePit::BuildRing()
 		Door->RegisterComponent();
 	}
 	// the join post on the south side: a tall post with a red board and a skull
-	const FVector J(-R - 260.f, 0.f, 0.f);
+	const FVector J(-R - 260.f, 0.f, Gz(-R - 260.f, 0.f));
 	Rod(Cyl, Wood, J + FVector(0, 0, -20.f), J + FVector(0, 0, 230.f), 22.f);
 	Box(Red, J + FVector(-14.f, 0.f, 180.f), FVector(6.f, 110.f, 60.f));
 	Add(Ball, Bone, FTransform(FRotator::ZeroRotator, J + FVector(0, 0, 246.f), FVector(0.30f, 0.27f, 0.30f)));

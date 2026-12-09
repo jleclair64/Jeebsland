@@ -46,10 +46,10 @@ def place(vs, lo, hi):   # stretch a copy's box onto the box lo..hi
             s = (v.co[k] - a0[k]) / max(a1[k] - a0[k], 1e-6)
             v.co[k] = lo[k] + s * (hi[k] - lo[k])
 
-X0, X1 = -0.26, 0.11              # the doorway (1.36 m), centred on the stone base
-Z0, ZT = -0.905, -0.24            # its foot (under the ground: the model is sunk 25 cm) and the lintel's underside (2.45 m up)
+X0, X1 = -0.30, 0.15              # the doorway (0.45 units, 1.8 m at the plot's 1.12x), centred on the stone base (2026-12-08: was 1.36 m x 2.45 m, too tight for the 1.04 x 2.4 m troll)
+Z0, ZT = -0.905, -0.13            # its foot (under the ground: the model is sunk 25 cm) and the lintel's underside (about 3.1 m above the ground at 1.12x)
 FRONT_Y = -0.30
-GX0, GX1, GTOP = X0 - 0.17, X1 + 0.17, -0.10   # the stone gatehouse block round the doorway
+GX0, GX1, GTOP = X0 - 0.17, X1 + 0.17, ZT + 0.13   # the stone gatehouse block round the doorway
 
 # 1. the stone courses of the base's front (grey faces), copied up to make the gatehouse block
 band = pick(lambda c, f: c.y < -0.33 and GX0 < c.x < GX1 and -0.80 < c.z < -0.47 and grey(f))
@@ -70,22 +70,31 @@ gone = pick(lambda c, f: c.y < FRONT_Y and X0 + 1e-5 < c.x < X1 - 1e-5 and c.z <
 print("TOWERDOOR cut faces", len(gone))
 bmesh.ops.delete(bm, geom=gone, context='FACES')
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
-# 3. the door: the left leg log above the stone (bark-painted), copied six times side by side, set back; more copies as posts and lintel
-log = pick(lambda c, f: all(v.co.y < -0.22 and -0.46 < v.co.x < -0.34 and -0.15 < v.co.z < -0.03 for v in f.verts) and not pale(f))   # (whole faces only: no stray long triangles stretched into spikes)
+# 3. the door (round 3, 2026-12-08: copies of the sharpened leg logs stretched into ragged black strips with see-through gaps and torn
+# bottoms): six solid plank boxes side by side with thin dark seams, a lintel and two posts, all closed boxes. Each takes the painted colour
+# of one of the tower's own bark faces (its UV set to that face's centre), so the wood matches the logs without their pointed ends.
+log = pick(lambda c, f: all(v.co.y < -0.22 and -0.46 < v.co.x < -0.34 and -0.15 < v.co.z < -0.03 for v in f.verts) and not pale(f))
+log = [f for f in pick(lambda c, f: c.y < -0.2 and c.z > -0.9 and brown(f)) if 0.17 < sum(col(f)) / 3 < 0.5] or log   # (the brighter bark: the first try took the darkest logs, a black door)
 print("TOWERDOOR log faces", len(log))
-if log:
-    n = 6; w = (X1 - X0) / n
-    for i in range(n):
-        vs = copy(log)
-        dz = 0.012 * ((i * 5) % 3)
-        place(vs, Vector((X0 + i * w - 0.004, -0.365, Z0)), Vector((X0 + (i + 1) * w + 0.008, -0.315, ZT + 0.01 - dz)))
-    for (x0, x1, z0, z1, y0) in ((X0 - 0.06, X1 + 0.06, ZT - 0.01, ZT + 0.075, -0.43),      # lintel
-                                 (X0 - 0.055, X0 + 0.005, Z0, ZT + 0.01, -0.42),           # door posts
-                                 (X1 - 0.005, X1 + 0.055, Z0, ZT + 0.01, -0.42)):
-        vs = copy(log)
-        if x1 - x0 > z1 - z0:   # lying: turn the copy on its side first
-            bmesh.ops.rotate(bm, verts=vs, cent=sum((v.co for v in vs), Vector()) / len(vs), matrix=Matrix.Rotation(math.radians(90), 3, 'Y'))
-        place(vs, Vector((x0, y0, z0)), Vector((x1, y0 + 0.11, z1)))
+import random
+rnd = random.Random(7)
+def logs_uv():
+    f = rnd.choice(log) if log else None
+    return sum((l[uvl].uv for l in f.loops), Vector((0, 0))) / len(f.loops) if f else Vector((0.5, 0.5))
+def slab(x0, x1, y0, y1, z0, z1):
+    r = bmesh.ops.create_cube(bm, size=1.0)
+    vs = r["verts"]
+    for v in vs:
+        v.co = Vector((x0 + (v.co.x + 0.5) * (x1 - x0), y0 + (v.co.y + 0.5) * (y1 - y0), z0 + (v.co.z + 0.5) * (z1 - z0)))
+    uv = logs_uv()
+    for f in {f for v in vs for f in v.link_faces}:
+        for l in f.loops: l[uvl].uv = uv
+n = 6; w = (X1 - X0) / n
+for i in range(n):
+    slab(X0 + i * w - 0.003, X0 + (i + 1) * w + 0.003, -0.365, -0.325, Z0, ZT + 0.005)
+slab(X0 - 0.06, X1 + 0.06, -0.43, -0.32, ZT - 0.01, ZT + 0.075)   # lintel
+slab(X0 - 0.055, X0 + 0.005, -0.42, -0.31, Z0, ZT + 0.01)         # posts
+slab(X1 - 0.005, X1 + 0.055, -0.42, -0.31, Z0, ZT + 0.01)
 # 4. the tusks: one of the pale bone horns on the platform's front corners, copied either side of the door
 box = set(pick(lambda c, f: c.y < -0.2 and c.x < -0.45 and 0.15 < c.z < 0.55))
 seed = [f for f in box if pale(f)]
