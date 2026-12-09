@@ -49,7 +49,7 @@ void FKnightAnimator::RefreshWizard()
 	if (!WizComp) return;
 	const bool bRobe = bWizWorn[Piece_Chest], bBoots = bWizWorn[Piece_Legs], bHat = bWizWorn[Piece_Helmet];
 	const struct { const TCHAR* Slot; bool bOn; } Slots[] = {
-		{ TEXT("Wiz_BaseUpper"), !bRobe }, { TEXT("Wiz_RobeUpper"), bRobe },
+		{ TEXT("Wiz_BaseUpper"), !bRobe }, { TEXT("Wiz_RobeUpper"), bRobe }, { TEXT("Wiz_RobePatch"), bRobe },   // (the patch: the robe's rebuilt cloth at the hips, 2026-12-09)
 		{ TEXT("Wiz_BaseFeet"), !bBoots }, { TEXT("Wiz_RobeFeet"), bBoots },
 		{ TEXT("Wiz_HatBase"), bHat && !bRobe }, { TEXT("Wiz_HatRobe"), bHat && bRobe },
 		{ TEXT("Wiz_BookBase"), bWizBook && !bRobe }, { TEXT("Wiz_BookRobe"), bWizBook && bRobe } };

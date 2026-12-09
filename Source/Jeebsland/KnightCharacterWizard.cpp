@@ -15,6 +15,7 @@
 #include "KnightMovement.h"
 #include "Inventory.h"
 #include "Components/CapsuleComponent.h"
+#include "TimerManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -179,6 +180,35 @@ void AKnightCharacter::TickWizard(float Dt)
 				// (2026-11-22) F before the fourth tap: the rest are Fire Bolts (log JEEBSPELL on the server and on every client that sees them)
 				if (NetStep == 8) { Inv(EInvOp::EquipSpell, 3, 2); UE_LOG(LogTemp, Log, TEXT("JEEBSPELL net test: Fire Bolt into row 2 slot 1")); }
 				if (NetStep == 9 && Skills) { CycleArrows(); UE_LOG(LogTemp, Log, TEXT("JEEBSPELL net test: F, slot %d"), Skills->SpellPick); } BeginCastCharge(); ReleaseCastCharge(); UE_LOG(LogTemp, Log, TEXT("JEEBWIZARD net test: tap %d, magic I see %.0f"), NetStep - 5, Magic); }
+		}
+	}
+#endif
+#if !UE_BUILD_SHIPPING
+	// (test films, 2026-12-09: jeeb.Test.WizDo <name> runs a wizard move on this machine's own wizard whenever its value changes, so one run films
+	// many moves, each from its own -ShotEyes eye: cast (a tap), charge (held 1.2 s, then let go), dash (the staff's sprint lunge), blink (teleport
+	// ahead), block, unblock. Anything after a '!' is dropped: cast!2 casts again.)
+	if (IsLocallyControlled())
+	{
+		static TAutoConsoleVariable<FString> CVarWizDo(TEXT("jeeb.Test.WizDo"), TEXT(""), TEXT("Test films: runs this wizard move when the value changes (cast, charge, dash, blink, block, unblock)."), ECVF_Default);
+		static FString WizDoLast;
+		FString Do = CVarWizDo.GetValueOnGameThread();
+		if (Do != WizDoLast)
+		{
+			WizDoLast = Do;
+			int32 Bang = INDEX_NONE;
+			if (Do.FindChar(TEXT('!'), Bang)) Do.LeftInline(Bang);
+			UE_LOG(LogTemp, Log, TEXT("JEEBWIZDO %s"), *Do);
+			if (bBlocking && Do != TEXT("block")) StopBlock();
+			if (Do == TEXT("cast")) StartAttack(EAtkStyle::Cast, 1, 0.f);
+			else if (Do == TEXT("charge"))
+			{
+				BeginCastCharge();
+				FTimerHandle H;
+				GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this]() { ReleaseCastCharge(); }), 1.2f, false);
+			}
+			else if (Do == TEXT("dash")) StartAttack(EAtkStyle::Dash, 1, 0.f);
+			else if (Do == TEXT("blink")) StartBlink(GetActorForwardVector().GetSafeNormal2D());
+			else if (Do == TEXT("block")) StartBlock();
 		}
 	}
 #endif
