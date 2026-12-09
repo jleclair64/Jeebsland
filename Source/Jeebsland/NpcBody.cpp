@@ -934,6 +934,8 @@ namespace
 		{ TEXT("TrollRunt_walk"), TEXT("TrollRunt"), nullptr, nullptr, 1.f, 330.f, 3.f, -1.f, false, 1, -1.f },
 		// (2026-12-08: the runt's old Run_02 walk, kept for before/after: Tools/trollrunt_walk_export.py Run02, played from the Run slot)
 		{ TEXT("TrollRunt_run02"), TEXT("TrollRunt"), nullptr, TEXT("/Game/People/A_TrollRunt_Run02.A_TrollRunt_Run02"), 1.f, 330.f, 3.f, 1.f, false, 1, -1.f },
+		// (2026-12-09: the upright alternative, jeeb.Runt.Walk 1: Walking_Woman on his rig, played from the Run slot the same way)
+		{ TEXT("TrollRunt_upright"), TEXT("TrollRunt"), nullptr, TEXT("/Game/People/A_TrollRunt_Upright.A_TrollRunt_Upright"), 1.f, 330.f, 3.f, 1.f, false, 1, -1.f },
 	};
 	struct FLabWalker
 	{

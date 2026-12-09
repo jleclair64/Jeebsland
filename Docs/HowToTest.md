@@ -622,3 +622,13 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
 - **Mouths finished (2026-12-08):** walk to each of the five Deeps mouths: the floor just inside should be bare cave rock (no green carpet), grass from the apron fading out within about 2 m; no tree stands on the apron in front of the Foot Mouth; the Summit Mouth sits in a smooth snow slope with no big angular stone walls beside it. `bash Tools/mouth_shots.sh shots|walk` (Docs/Polish/caves_mouths_finish.jpg), `bash Tools/map_net.sh 200` (every hash equal, houses too).
 
 **Steele Creek's fighting ring is dug in and the watchtower has a door (2026-12-08):** fast travel to Steele Creek (or `-StartAtSteele`) and walk to the fighting ring in the middle of the camp (between the forge yard and the Great Hall): the earth floor and the two gate boxes now lie 60 cm below the grass, with a soft bank round them; the ropes' lower strand is near the rim's height and the bones lie on the bank. Queueing, wagers and fights work as before (E at the join post). By the bone gate on the north-west side, the lashed-log watchtower has a stone gatehouse and a closed plank door at its foot, about 3 m tall and 1.8 m wide, the tower now 12% bigger. Test pictures: `bash Tools/trolltown_shots.sh pit` (add `-NoPitDig` for the old flat pad) and `tower`; frame cost `bash Tools/trolltown_shots.sh cost "<eyes>"`. `Tools\ba_compose.ps1` makes the before/after jpg.
+
+## Creatures polish (2026-12-09, agent creatures; Docs/Polish/Motion.md, TrollTown.md)
+- **Troll club blows land heavy:** play as the troll with a club and click twice. On the overhead smash his weight should rock back on the wind-up,
+  then drive into the front foot as the club comes down (rear heel lifting), his knees giving and his chest and head dipping a little as it
+  lands, holding there a moment before he rises; no spring back up the frame after the hit. He should stay upright (no hunch). Same reach and
+  timing as before. Live: `jeeb.Troll.SwingWeight` On_Back_Fwd_Drop_Settle_Heel_Nod_Crunch_Second_Hold (`0` = off, the 2026-12-08 blows;
+  default `1_8_12_7_0.12_18_5_3_0.7_0.3`). Test: `WAFTER=... bash Tools/troll_swing_shots.sh sheets|smear` (`JEEBWEIGHT` lines).
+- **Watchtower door:** Steele Creek, the watchtower by the bone gate: the door should read as brown planks with battens and a brace, at noon and dusk.
+- **Runt upright walk:** at Steele Creek type `jeeb.Runt.Walk 1` and watch a runt: an upright little porter's walk instead of the crouch (`0`).
+  Pick the one you like. Slide numbers: `bash Tools/gait_lab.sh 40 -GaitLabOnly=TrollRunt_walk,TrollRunt_upright`; films `bash Tools/runt_shots.sh`.

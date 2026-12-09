@@ -136,6 +136,7 @@ private:
 	FVector LastLoc = FVector::ZeroVector;
 	float MoveSpeed = 0.f;
 	bool bShadowOn = true;
+	int32 RuntWalk = -1;   // (the troll runts: which walk plays, jeeb.Runt.Walk; -1 not a runt)
 
 	// (2026-11-18) the round (NpcLife.h) and how they stand on the ground
 	TSharedPtr<JeebLife::FRound> Round;

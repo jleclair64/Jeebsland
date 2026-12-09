@@ -18,6 +18,12 @@
 #include "Misc/Parse.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
+#include "HAL/IConsoleManager.h"
+
+// (2026-12-09, owner to pick in Play) The troll runts' walk: 0 the goblin's crouch walk on his rig (2026-12-08: 6-11% slide, a low scuttle),
+// 1 upright (Walking_Woman from the townswoman's Meshy rig, bound to his: Tools/trollrunt_walk_export.py "Upright", /Game/People/A_TrollRunt_Upright).
+// Looks only: the runts' rounds, speed and places are the server's clock (NpcLife) and do not change.
+static TAutoConsoleVariable<int32> CVarRuntWalk(TEXT("jeeb.Runt.Walk"), 0, TEXT("The troll runts' walk: 0 crouched scuttle (the goblin's crouch walk), 1 upright walk."), ECVF_Default);
 
 ANpc::ANpc()
 {
@@ -189,6 +195,7 @@ bool ANpc::BuildModel()
 		const float StartAt = float(GetTypeHash(GetNpcName()) % 1000u) * 0.0137f;
 		A->SetClips(M->Clips[0], M->Clips[1], M->Clips[2], StartAt);
 	}
+	RuntWalk = M->Name.Equals(TEXT("TrollRunt"), ESearchCase::IgnoreCase) ? 0 : -1;
 	Body = S;
 	ModelDef = M;
 	bShadowOn = true;
@@ -670,6 +677,12 @@ void ANpc::Tick(float DeltaSeconds)
 		// trolls (walk clip stride 41.6-42.1 cm/s) walk their errands at 95 cm/s = 2.26x, which the old 2x cap left sliding 12%
 		const float BodySc = GetActorScale3D().X * FMath::Max(0.1f, Body->GetRelativeScale3D().X);
 		UNpcAnimInstance* A = Cast<UNpcAnimInstance>(Body->GetAnimInstance());
+		if (A && RuntWalk >= 0 && RuntWalk != FMath::Clamp(CVarRuntWalk.GetValueOnGameThread(), 0, 1))   // (the runts' walk, live: jeeb.Runt.Walk)
+		{
+			RuntWalk = FMath::Clamp(CVarRuntWalk.GetValueOnGameThread(), 0, 1);
+			static UAnimSequence* Upright = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/People/A_TrollRunt_Upright.A_TrollRunt_Upright"));
+			A->SetClips(ModelDef->Clips[0], (RuntWalk == 1 && Upright) ? Upright : ModelDef->Clips[1], ModelDef->Clips[2], float(GetTypeHash(GetNpcName()) % 1000u) * 0.0137f);
+		}
 		// (2026-12-08, JeebFeet) the walk clip's own measured planted-foot speed at this body's size (People.csv WalkSpeed until it is measured);
 		// the stride warp, the planted-foot lock and the ground under each foot (stairs) are NpcBody.cpp's
 		const float ClipSp = (A && JeebFeet::On(8)) ? A->ClipSpeed(1, ModelDef->WalkSpeed * BodySc) : ModelDef->WalkSpeed * BodySc;

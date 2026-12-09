@@ -22,7 +22,8 @@ def hips_z(arm):
 
 for spec in argv[1:]:
     name, rest = spec.split("=", 1)
-    parts = rest.split(":")
+    k = rest.lower().index(".glb:") + 4   # (2026-12-09: a Windows path has its own colon after the drive letter)
+    parts = [rest[:k]] + rest[k + 1:].split(":")
     src_path, action = os.path.abspath(parts[0]), parts[1]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     tgt = import_arm(RUNT); tgt.name = "Armature"
