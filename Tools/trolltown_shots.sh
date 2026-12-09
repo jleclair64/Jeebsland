@@ -5,7 +5,7 @@
 #   bash Tools/trolltown_shots.sh cost          one solo window, HIGH, 1920x1080: gate, forge yard, Great Hall, then Oak Hill's plaza (JEEBEYE lines)
 # (-ShotEyes X_Y_<eye height above ground cm>_yaw_pitch_sun; the ring's middle is world -92900 -3400, its floor 433; the tower -92100 -9500)
 cd "$(dirname "$0")/.."
-PIT="-93900_-4300_230_42_-22_0+-91750_-3400_230_180_-20_0+-92900_-1900_230_-90_-15_0+-92900_-5000_230_90_-15_0+-93700_-3400_1300_0_-50_0+-93900_-3400_70_0_-3_0+-92900_-2500_70_-90_-3_0"
+PIT="-93900_-4300_230_42_-22_0+-91750_-3400_230_180_-20_0+-92900_-1900_230_-90_-15_0+-92900_-5000_230_90_-15_0+-93700_-3400_1300_0_-50_0+-94300_-3000_70_0_-3_0+-92500_-2000_70_-90_-3_0"
 # tower: centre -92100 -9500, door faces yaw 120 (dir -0.5 0.866); eyes in front of the door at distance D from the centre, looking back (yaw -60)
 TOWER="-92700_-8480_200_-60_-4_0+-92560_-8720_200_-60_-3_0+-92450_-8900_200_-60_-2_0+-91700_-8500_300_-112_-8_0+-92300_-10100_300_72_-5_0"
 run() { # name seconds switches...
