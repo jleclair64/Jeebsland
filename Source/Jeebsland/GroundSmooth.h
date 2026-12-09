@@ -12,4 +12,5 @@ namespace JeebSmooth
 {
 	void Prepare();                    // KnightGameState::BuildWorld, after everything placed from the height, before any ground is built
 	float Delta(float X, float Y);     // cm added to the ground there (0 before Prepare and while it works)
+	void Reset();                      // off until Prepare runs again (BuildWorld's start: a player's machine builds the world twice, and the second build's plans must see the same bare ground as the first)
 }

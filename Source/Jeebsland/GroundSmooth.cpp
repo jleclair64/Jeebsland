@@ -161,6 +161,12 @@ namespace
 	}
 }
 
+void JeebSmooth::Reset()
+{
+	GReady = false;
+	GGridWorld = FGridD(); GSilver = FGridD();
+}
+
 void JeebSmooth::Prepare()
 {
 	GReady = false;

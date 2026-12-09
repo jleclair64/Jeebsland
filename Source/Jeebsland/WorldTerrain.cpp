@@ -17,6 +17,64 @@ namespace JeebOpen { float SilverWallRough(const FVector& Q); }   // (OpenWorld.
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 
+// ------------------------------------------------------------------------------------------------ the Deeps' mouth pads
+// (2026-12-08, agent mouths; Docs/Polish/Caves.md section 5) Each mouth of the Deeps (DeepCaves.cpp) had a trench of air and a rock ramp
+// dug through the ground in front of it, which left a rock-faced cut below the Road Mouth's road and a dark tongue at the Foot Mouth. Now
+// the ground itself is shaped instead: level at the mouth's floor across the frame's width and out to the pad's Len, then rising or falling
+// back to the land at a natural slope (a cut at most PadCut steep, a fill at most PadFill), eased in over PadEase so no crease shows, and
+// fading out by PadReach. Behind the frame's front the hill rises six times as fast, so the hill over the passage is never cut away. The
+// edges wander (noise), so no straight line shows. The grass, the ground's colours and the ground mesh itself then run into the mouth.
+// Worked out from fixed numbers and the height only: the same on every machine. Called by JeebTerrain::HeightAt (Terrain.h), last.
+namespace
+{
+	TArray<JeebTerrain::FMouthPad> GMouthPads;
+	FBox2D GMouthPadBox(ForceInit);
+	constexpr float PadCut = 0.75f, PadFill = 0.8f, PadEase = 300.f, PadFadeFrom = 700.f, PadReach = 1700.f, PadMax = 450.f, PadPath = 260.f, PadInset = 100.f, PadBack = 6.f;
+	inline float PadRise(float D) { return D < PadEase ? D * D / (2.f * PadEase) : D - 0.5f * PadEase; }
+	inline float PadSMin(float A, float B, float K) { const float Hh = FMath::Max(K - FMath::Abs(A - B), 0.f) / K; return FMath::Min(A, B) - Hh * Hh * K * 0.25f; }
+}
+void JeebTerrain::SetMouthPads(const TArray<FMouthPad>& Pads)
+{
+	GMouthPads = Pads;
+	GMouthPadBox = FBox2D(ForceInit);
+	for (const FMouthPad& P : Pads)
+	{
+		const float R = P.Len + P.HalfW + PadReach + 200.f;
+		GMouthPadBox += P.Lip - FVector2D(R, R);
+		GMouthPadBox += P.Lip + FVector2D(R, R);
+	}
+}
+float JeebTerrain::MouthPad(float X, float Y, float H)
+{
+	if (GMouthPads.Num() == 0 || !GMouthPadBox.IsInside(FVector2D(X, Y))) return H;
+	for (const FMouthPad& P : GMouthPads)
+	{
+		const FVector2D Q = FVector2D(X, Y) - P.Lip;
+		const float R = P.Len + P.HalfW + PadReach + 200.f;
+		if (Q.SizeSquared() > R * R) continue;
+		const FVector2D Lat(-P.D.Y, P.D.X);
+		const float A = float(FVector2D::DotProduct(Q, P.D)), L = float(FVector2D::DotProduct(Q, Lat));   // (A: into the hill from the frame's front)
+		const float Wob = 90.f * FMath::PerlinNoise2D(FVector2D(X, Y) / 430.f + FVector2D(4.7f, -2.3f)) + 35.f * FMath::PerlinNoise2D(FVector2D(X, Y) / 170.f + FVector2D(-1.9f, 7.1f));
+		// (two cores: the cut keeps the frame's whole width clear (HalfW), the fill only a way out as wide as the passage (PadPath), so a pit
+		// beside the way is not filled into a terrace: the Summit Mouth's apron hangs over a 9 m drop on one side)
+		const float Df = FMath::Max(0.f, -(P.Len + Wob) - A), Db = PadBack * FMath::Max(0.f, A - PadInset);
+		const float Dlc = FMath::Max(0.f, FMath::Abs(L) - (P.HalfW + Wob)), Dlf = FMath::Max(0.f, FMath::Abs(L) - (PadPath + 0.5f * Wob));
+		const float D = FMath::Sqrt(Df * Df + Db * Db + Dlc * Dlc), Dfl = FMath::Sqrt(Df * Df + Db * Db + Dlf * Dlf);
+		if (D >= PadReach) continue;
+		const float Zt = P.Z + P.Tilt * L * FMath::Clamp(-A / 300.f, 0.f, 1.f);   // (level across the floor at the lip; a road's grade 3 m out)
+		const float Lo = Zt - PadFill * PadRise(Dfl), Hi = Zt + PadCut * PadRise(D);
+		const float T = PadSMin(-PadSMin(-H, -Lo, FMath::Clamp(0.3f * Dfl, 1.f, 80.f)), Hi, FMath::Clamp(0.3f * D, 1.f, 80.f));   // (H kept between the fill's slope and the cut's, softly)
+		// (at most PadMax cut or filled past the way out, softly: where the land round a mouth is steeper than the cut and fill slopes they never
+		// meet it, and the Summit Mouth first had its hillside cut 14 m and filled 9.6 m, faded back over a few metres into stone walls; past
+		// that the ground keeps its own shape, lowered or raised, and eases back over the fade. On the way out itself there is no cap, so it
+		// stays level: a cap there sagged it 40 cm into the Summit Mouth's hollow and the caves' hidden ground showed through as a dark shard)
+		const float Cap = FMath::Lerp(1500.f, PadMax, JeebWorld::Smooth01(0.f, 300.f, Dfl));
+		const float Dz = -PadSMin(-PadSMin(T - H, Cap, 250.f), Cap, 250.f);
+		H += Dz * (1.f - JeebWorld::Smooth01(PadFadeFrom, PadReach, D));
+	}
+	return H;
+}
+
 // (2026-12-06) the stone walls' facets, measured: the angle between every two stone triangles that share an edge (a crease a flat
 // face makes against its neighbour). Logged JEEBROCK facets by BuildFine, before and after the walls are rounded.
 namespace JeebWallFacets
