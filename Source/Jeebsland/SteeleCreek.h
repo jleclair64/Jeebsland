@@ -38,6 +38,10 @@ namespace JeebSteele
 	inline bool InBox(float X, float Y, float Pad = 0.f) { return FMath::Abs(X - PosX) < BoxHalf + Pad && FMath::Abs(Y - PosY) < BoxHalf + Pad; }
 	// Where a player is put by -StartAtSteele / [Jeebsland.Testing] StartAtSteeleCreek / jeeb.Test.GoSteele (the forge yard, facing the smithy)
 	constexpr float SpawnE = -6.f, SpawnN = -2.f, SpawnYaw = 90.f;
+	// The fighting ring is dug into the ground (2026-12-08, agent terrain; JeebTerrain::PitDig in WorldTerrain.cpp, ASteelePit in PitFight.cpp).
+	// Same numbers as ASteelePit::R / GateW / GateD: the square floor (half PitRing) and the two gate boxes (half PitGateW, out to PitRing + PitGateD
+	// along world Y) are PitDepth below the pad, with a PitMargin beyond the walls, then the bank eases back to the pad over PitEase.
+	constexpr float PitRing = 550.f, PitGateW = 260.f, PitGateD = 250.f, PitDepth = 60.f, PitMargin = 35.f, PitEase = 260.f;
 
 	// ------------------------------------------------------------------ plots
 	struct FPlotDef { const TCHAR* Name; const TCHAR* Model; float E, N, Door, Scale, Lift; bool bNoPad = false; };   // (bNoPad: the palisade, 2026-11-28: sits on the land as it is, no level pad)
@@ -65,7 +69,7 @@ namespace JeebSteele
 		{ TEXT("Tanner"),      TEXT("TrollTanner"),        46.0f, 1.0f, 270.0f, 0.80f, 0.0f },   // troll armour and leather goods
 		{ TEXT("BrewHut"),     TEXT("TrollBrewHut"),       -37.0f, -26.0f, 60.0f, 1.20f, 0.0f },   // potions in skull jars
 		{ TEXT("FightPit"),    TEXT("TrollFightPit"),      -5.0f, 23.0f, 180.0f, 0.70f, 0.0f },   // the totem ring and fighting pit
-		{ TEXT("Watchtower"),  TEXT("TrollWatchtower"),    -66.0f, 31.0f, 120.0f, 1.00f, 0.0f },   // beside the bone gate
+		{ TEXT("Watchtower"),  TEXT("TrollWatchtower"),    -66.0f, 31.0f, 120.0f, 1.12f, 0.0f },   // beside the bone gate
 		{ TEXT("Cairn"),       TEXT("TrollCairn"),         8.0f, 61.5f, 190.0f, 1.00f, 0.0f },   // the ancestor cairn
 		{ TEXT("Caves"),       TEXT("TrollCaves"),         29.0f, 52.0f, 215.0f, 1.30f, 0.0f },   // cave dwellings cut into a rock face, below the quarry
 		// PLOTS_END

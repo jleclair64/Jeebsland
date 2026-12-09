@@ -46,10 +46,10 @@ def place(vs, lo, hi):   # stretch a copy's box onto the box lo..hi
             s = (v.co[k] - a0[k]) / max(a1[k] - a0[k], 1e-6)
             v.co[k] = lo[k] + s * (hi[k] - lo[k])
 
-X0, X1 = -0.26, 0.11              # the doorway (1.36 m), centred on the stone base
-Z0, ZT = -0.905, -0.24            # its foot (under the ground: the model is sunk 25 cm) and the lintel's underside (2.45 m up)
+X0, X1 = -0.30, 0.15              # the doorway (0.45 units, 1.8 m at the plot's 1.12x), centred on the stone base (2026-12-08: was 1.36 m x 2.45 m, too tight for the 1.04 x 2.4 m troll)
+Z0, ZT = -0.905, -0.13            # its foot (under the ground: the model is sunk 25 cm) and the lintel's underside (about 3.1 m above the ground at 1.12x)
 FRONT_Y = -0.30
-GX0, GX1, GTOP = X0 - 0.17, X1 + 0.17, -0.10   # the stone gatehouse block round the doorway
+GX0, GX1, GTOP = X0 - 0.17, X1 + 0.17, ZT + 0.13   # the stone gatehouse block round the doorway
 
 # 1. the stone courses of the base's front (grey faces), copied up to make the gatehouse block
 band = pick(lambda c, f: c.y < -0.33 and GX0 < c.x < GX1 and -0.80 < c.z < -0.47 and grey(f))

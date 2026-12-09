@@ -232,6 +232,7 @@ namespace JeebTerrain
 	struct FMouthPad { FVector2D Lip = FVector2D::ZeroVector, D = FVector2D(1.f, 0.f); float Z = 0.f, Len = 300.f, HalfW = 450.f, Tilt = 0.f; };
 	void SetMouthPads(const TArray<FMouthPad>& Pads);
 	float MouthPad(float X, float Y, float H);
+	float PitDig(float X, float Y, float H);   // Steele Creek's fighting ring sunk into the ground (WorldTerrain.cpp, 2026-12-08)
 
 	// ------------------------------------------------------------------ building pads
 	// (2026-11-18, owner: "Houses or structures will be half hidden underground because they were placed on hills ... feel free to just
@@ -555,6 +556,7 @@ namespace JeebTerrain
 		if (Hills == 2 && bOpen) H = JeebOpen::SilverMount(X, Y, H);   // Silver Point's mountain, laid over everything (OpenWorld.h, 2026-11-27)
 		if (Hills == 2 && bOpen && bPads) H += JeebSmooth::Delta(X, Y);   // the creases relaxed, last of all (GroundSmooth.h, 2026-12-05)
 		if (Hills == 2 && bOpen && bPads) H = MouthPad(X, Y, H);   // the Deeps' mouths: a level apron eased into each (WorldTerrain.cpp, 2026-12-08)
+		if (Hills == 2 && bPads) H = PitDig(X, Y, H);   // Steele Creek's fighting ring sunk into the ground (WorldTerrain.cpp, 2026-12-08)
 		return JeebTownLab::Active() ? JeebTownLab::Apply(X, Y, H) : H;   // (the TownLab map only: the rebuilt Oak Hill 300 m east, TownLab.h)
 	}
 

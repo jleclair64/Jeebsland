@@ -1,0 +1,13 @@
+trolltown/terrain agent resume note (2026-12-08)
+DONE (built OK, uncommitted until now -> committed WIP on agent/terrain):
+- Task 1 premise was stale: the Fight pit MODEL is no longer drawn; ASteelePit (PitFight.cpp) builds a flat rope ring. So I dug THAT ring in:
+  JeebTerrain::PitDig (WorldTerrain.cpp, called at end of HeightAt in Terrain.h), constants Pit* in SteeleCreek.h (60 cm deep, 35 cm margin, 260 cm bank ease);
+  PitFight.cpp: FindPad floor = Level-PitDepth (-NoPitDig = flat), outside bones/join post lifted with Gz() onto the bank. NoPitDig switch exists for before pictures.
+  Not yet verified visually: first noon pictures looked ambiguous (rim hides floor). Eyes 4-6 added (aerial, two low side views). Before set in Saved/terrain_scratch/before (a run with -NoPitDig was in progress when paused; may be killed/incomplete), after in Saved/Shots/tt_pit_*.png (7 eyes) -- check which are complete.
+- Task 2 premise also stale: Tools/troll_tower_door.py already existed but the asset was never rebuilt. I widened door (1.8 m x ~3.1 m at plot scale 1.12 in SteeleCreek.h PlotDefs Watchtower), rebuilt with BuildTrollTown.ps1 -Only Watchtower and imported (Content/TownLab/Troll/SM_TL_TRWatchtower*, uncommitted assets now committed).
+NEXT:
+- look at pit pictures (aerial eye 4, low eyes 5,6), fix if dig not visible; make Docs/Polish/trolltown_pit_before_after.jpg
+- bash Tools/trolltown_shots.sh tower -> check door close-ups for shattering, make Docs/Polish/trolltown_watchtower_door.jpg; check collision doorway open (walk through, -MapWalk)
+- walk test through pit lanes (cairn lane E~5.6 passes the east bank edge) 
+- cost: bash Tools/trolltown_shots.sh cost "<eyes gate+yard+hall, then Oak Hill plaza -3550_18290_170_yaw_-3_0>" (solo)
+- map_net.sh hash compare (JEEBSTEELE), notes in Docs/TrollTownPlan.md + Docs/Polish/*.md + HowToTest; delete Saved/Shots
