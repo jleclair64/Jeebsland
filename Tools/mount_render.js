@@ -20,12 +20,12 @@ const presets = {
   east: () => aim(...pol(Math.PI + 0.3, 46000), 1500, 13000), north: () => aim(...pol(Math.PI / 2, 48000), 600, 16000), west: () => aim(...pol(-Math.PI / 2, 90000), 600, 16000),
 };
 let eyes = (args[1] || 'all') === 'all' ? Object.keys(presets) : args[1].split('+');
-eyes = eyes.map(e => presets[e] ? presets[e]() : e.split('_').map(Number));
+eyes = eyes.map(e => presets[e] ? presets[e]() : e.split('_').map(v => v[0] === 'A' ? { abs: +v.slice(1) } : Number(v)));   // (Z as A12345: absolute cm, as -ShotEyes)
 const W = +(opts.w || 480), Hh = Math.round(W * 9 / 16), fov = 70 * Math.PI / 180;
 const cv = M.canvas(W, Hh * eyes.length);
 const sun = (() => { const az = -2.2, el = 0.75; return [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)]; })();
 eyes.forEach((e, n) => {
-  const [ex, ey, up, yaw, pitch] = e; const ez = H(ex, ey) + up;
+  const [ex, ey, up, yaw, pitch] = e; const ez = up.abs !== undefined ? up.abs : H(ex, ey) + up;
   const yw = yaw * Math.PI / 180, pt = pitch * Math.PI / 180;
   const fwd = [Math.cos(pt) * Math.cos(yw), Math.cos(pt) * Math.sin(yw), Math.sin(pt)], right = [-Math.sin(yw), Math.cos(yw), 0];
   const upv = [fwd[1] * right[2] - fwd[2] * right[1], fwd[2] * right[0] - fwd[0] * right[2], fwd[0] * right[1] - fwd[1] * right[0]];

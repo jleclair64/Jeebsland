@@ -581,6 +581,7 @@ void AWorldTerrain::BuildFine()
 #endif
 		}
 		constexpr int32 Chunk = 60;
+		const bool bOldRockSnow = FParse::Param(FCommandLine::Get(), TEXT("OldRockSnow"));
 		for (int32 CI = 0; CI < NX; CI += Chunk)
 			for (int32 CJ = 0; CJ < NY; CJ += Chunk)
 			{
@@ -600,7 +601,13 @@ void AWorldTerrain::BuildFine()
 						FLinearColor Cv = JeebGround::At(X, Y, Z, Up).Color();
 						if (StoneW.Num()) Cv.G = FMath::Max(Cv.G, StoneW[i * VW + j]);   // (the stone weight per point, above)
 						Col.Add(Cv);
-						UV1.Add(FVector2D(JeebOpen::SnowRaw(X, Y, Z, Up) + 1.f, JeebRework::MoorTint(X, Y) * (1.f - JeebOpen::SilverMountW(X, Y))));   /* (2026-12-06: no moor colour on Silver Point's mountain: its tawny and heather drifts showed there as small pale blobs) */   // (V, 2026-11-25: the moor's heather and tawny grass, MapRework.h)   // (2026-11-25: the snow, as the 8 m mesh gives it: the sea cliffs' patches reach into the north)
+						// (2026-12-09, agent terrain: white shards on every rock face of Silver Point's peaks: a triangle of a face a little less steep than
+						// its neighbours is ground, not wall, and took the snow in full, a flat white splinter in the stone. The snow now gives way to
+						// the stone weight: none on a face's own points (as its wall points, capped at 0.9), easing back over the 2-5 m the stone eases out.
+						// Looks only. -OldRockSnow: as before.)
+						float SnowV = JeebOpen::SnowRaw(X, Y, Z, Up) + 1.f;
+						if (StoneW.Num() && SnowV > 0.9f && !bOldRockSnow) SnowV = FMath::Lerp(SnowV, 0.9f, JeebWorld::Smooth(0.25f, 0.8f, StoneW[i * VW + j]));
+						UV1.Add(FVector2D(SnowV, JeebRework::MoorTint(X, Y) * (1.f - JeebOpen::SilverMountW(X, Y))));   /* (2026-12-06: no moor colour on Silver Point's mountain: its tawny and heather drifts showed there as small pale blobs) */   // (V, 2026-11-25: the moor's heather and tawny grass, MapRework.h)   // (2026-11-25: the snow, as the 8 m mesh gives it: the sea cliffs' patches reach into the north)
 					}
 				for (int32 i = CI; i < I1; ++i)
 					for (int32 j = CJ; j < J1; ++j)

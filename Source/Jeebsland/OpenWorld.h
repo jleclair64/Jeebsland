@@ -74,6 +74,7 @@ namespace JeebOpen
 	bool SilverOnPad(float X, float Y, float Margin);   // on one of their level pads, or within Margin of it
 	void SilverPadWalls(TArray<FTransform>& Out);       // (2026-12-07) the low dry-stone walls along the pads' falling edges: SM_WallStone pieces, pivot at the foot
 	void SilverPrepare();                           // works it out now (from Prepare), with the summit's rolls
+	void SilverReset();                             // (2026-12-09) its wear and pit fill off, at the start of every world build: plans are worked out on the bare ground
 	void SilverLogStats();
 	// (2026-11-29) the ladders up the cliff, ledge to ledge: found by SilverLadderPrepare (KnightGameState, after the Deeps are placed and
 	// before any ground is built), climbed like every other ladder, drawn by AOpenWorld; SilverLadderClear is how far a spot is from the

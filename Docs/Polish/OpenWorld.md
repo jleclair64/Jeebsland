@@ -70,3 +70,40 @@ Pictures (before left, after right): `mtn_road.jpg` (from above the road), `mtn_
 river), `mtn_cliff.jpg` (the cliff close). Open: the cliff's ragged ends still stand up as columns (spires up to +78 m at 42800 64000,
 JEEBMOUNT world list), the flat top's area is unchanged (it is the village), and the Deeps' cliff mouths moved with the new ledges
 (caves agent told).
+
+## Silver Point's mountain: columns, the Summit Mouth, white shards (2026-12-09, agent `terrain`)
+
+The owner: "keep going to make it look AAA and more natural". Three things, each measured before it was changed.
+
+| | before | after |
+|---|---|---|
+| columns round the mountain (`node Tools/mount_columns.js`: standing 8 m+ over the ground opened by a 10 m disc) | 204, 17,688 m2, tallest +99.5 m and +88 m (42450 64450) | 128, 7,352 m2; the tall ones left are the ladder stretch's own steps and the tooth's crags |
+| closed pits on the mountain | 196 | 92 |
+| cliff benches / risers per profile | 3.03 / 6.37 | 2.48 / 4.87 |
+| Oak Hill skyline: top over the village, W90/W50 | +90 m, 0.01 | +91 m, 0.01 |
+| ladders | 6 (hash b4659634) | 6 (hash b4659634, the same) |
+| Summit Mouth | 59350 58400, 217.8 m, at the foot of a 65 degree faceted wall | 43000 57800, 222.6 m, frame 15 m, in a 37 degree snow slope on the tooth's side |
+| The Deeps | 10 rooms, 401 passages | 10 rooms, 398 passages (laid out anew) |
+
+- **Columns** had two causes, found by scanning each layer alone: the cliff ends' blend noise, and the peak map cut off by raw ground
+  height along noisy ledges. New "wear" stage in `SilverPrepare` (OpenWorld.cpp; `Wear = slope, radius, passes, degrees` in
+  SilverShape.ini): a morphological opening (the higher of a flat 12 m disc and a 62 degree cone), then the closing, then ten talus
+  passes at 50 degrees where it changed the ground; only on the cliff's half, never on the ladders' stretch, the village, the road, pads
+  or water. The peak tool (`Tools/silver_peaks.js`) now masks by ground blurred over 12 m and lets a peak rise at most 3 m per m in from
+  its cliff-side edge, and wears its own fins (not the summit ridge).
+- **Summit Mouth:** the first 24 m of the peaks' guard round the village is a walkable snow slope, so the mouth sits in smooth snow.
+  This moved the mouth across the top (the search takes the steepest rise by the village). One cliff mouth moved 16 m (55878 63607 to
+  55978 63481, 140.6 m); Road, Foot and the middle cliff mouth did not move.
+- **White shards on rock** (the worst remaining thing from every view): single ground triangles on a rock face took full snow. The snow
+  weight now gives way to the stone weight (WorldTerrain.cpp; `-OldRockSnow` shows the old look).
+- **DeepCaves.cpp** (needed by the moved ground): a piece of a level's grid with no mouth or spiral on it was never walked, which lost
+  90 points and two rooms of level 1; every piece of 3+ points is now walked and joined (search widened from 90 m to 160 and 260 m).
+
+Hashes that changed: wear e946c0f8 (new), pits 1e1fd307, peaks abc72993, smoothing 0e86a56e, Deeps 06173486. Pictures (before left,
+after right): `mtn_columns.jpg`, `mtn_summit_mouth.jpg`. Still open: small teeth along the cliff's top lip; at the cliff's west end some
+narrow ledges wore into one steep slope with pines standing on it; a few brown slab facets below the new Summit Mouth; the ladder
+stretch keeps its own columns (+55 m at 50050 69850, in front of ladder 6); the peak's rock is now plain (no snow streaks).
+
+Frame cost (one solo window, 8 views, 1280x720, before = main's shape data and `-OldRockSnow`): GPU 5.54 ms before, 5.44 after;
+frame 6.49 before, 6.69 after (two late views read 0.7 ms more game-thread time with the GPU no higher; triangles drawn fell 12%).
+World build: the wear stage adds about 0.9 s. Server and client: `Tools/map_net.sh`, all 34 server hashes found on the client.
