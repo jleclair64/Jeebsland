@@ -51,7 +51,9 @@ def tex_kind(mat, node):
         if l.to_node.type in ("SEPARATE_COLOR", "SEPRGB", "SEPARATE_RGB") or l.to_socket.name in ("Metallic", "Roughness"): return "MR"
     return None
 
+SRC = {}   # (2026-12-09) each body's pictures as arrays, as saved (navy graded): {tag: {"Base": (H, W, 4), "MR": ...}}, for the hip patch and the hands
 def save_pics(ob, tag):
+    import numpy as np
     mat = ob.material_slots[0].material
     for n in mat.node_tree.nodes:
         if n.type != "TEX_IMAGE" or not n.image: continue
@@ -59,9 +61,109 @@ def save_pics(ob, tag):
         if not kind: continue
         c = n.image.copy(); c.scale(TEX, TEX)
         if kind == "Base" and tag in NAVY_ON: navy(c)
+        if kind in ("Base", "MR"):
+            a = np.empty(TEX * TEX * 4, dtype=np.float32); c.pixels.foreach_get(a)
+            SRC.setdefault(tag, {})[kind] = a.reshape(TEX, TEX, 4)
         c.filepath_raw = os.path.join(OUT, "T_Wiz_%s_%s.png" % (tag, kind)); c.file_format = "PNG"; c.save()
         bpy.data.images.remove(c)
     return mat
+
+# ---- (2026-12-09, agent knockdown) pictures carried from one surface onto another's own fresh UVs: every texel of the new surface takes the
+# colour of the nearest point of the old one (its UV found from that point's place in its triangle), so no texel samples across a UV seam.
+def src_tris(ob, keep):
+    """A world-space bmesh of the faces of ob for which keep(face, deform layer, uv layer) is true, triangulated, and its BVH."""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.transform(ob.matrix_world); bm.normal_update()
+    dl = bm.verts.layers.deform.verify(); uvl = bm.loops.layers.uv.active
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f, dl, uvl)], context="FACES")
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.faces.ensure_lookup_table()
+    return bm, BVHTree.FromBMesh(bm)
+
+def sample_at(bm, bvh, pts, pics):
+    """Colours (one array per picture in pics) at the nearest point of bm to each of pts; also the nearest face of each."""
+    import numpy as np
+    from mathutils import geometry
+    uvl = bm.loops.layers.uv.active
+    out = [np.zeros((len(pts), 4), dtype=np.float32) for _ in pics]
+    uvs = np.zeros((len(pts), 2), dtype=np.float32); faces = []
+    for i, p in enumerate(pts):
+        loc, nrm, fi, dist = bvh.find_nearest(p)
+        if fi is None: faces.append(None); continue
+        f = bm.faces[fi]; faces.append(f)
+        a, b, c = (v.co for v in f.verts)
+        w = geometry.barycentric_transform(loc, a, b, c, Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
+        uv = f.loops[0][uvl].uv * w.x + f.loops[1][uvl].uv * w.y + f.loops[2][uvl].uv * w.z
+        uvs[i] = (uv.x, uv.y)
+    for k, img in enumerate(pics):
+        h, wd = img.shape[:2]
+        x = np.clip(uvs[:, 0] % 1.0 * wd - 0.5, 0, wd - 1.001); y = np.clip(uvs[:, 1] % 1.0 * h - 0.5, 0, h - 1.001)
+        x0 = x.astype(int); y0 = y.astype(int); fx = (x - x0)[:, None]; fy = (y - y0)[:, None]
+        out[k] = (img[y0, x0] * (1 - fx) * (1 - fy) + img[y0, x0 + 1] * fx * (1 - fy) + img[y0 + 1, x0] * (1 - fx) * fy + img[y0 + 1, x0 + 1] * fx * fy)
+    return out, faces
+
+def raster(bm, W, H):
+    """Every texel centre that falls inside one of bm's UV triangles: (texel x, texel y, its 3D point)."""
+    import numpy as np
+    uvl = bm.loops.layers.uv.active
+    xs, ys, ps = [], [], []
+    for f in bm.faces:
+        uv = [(l[uvl].uv.x * W - 0.5, l[uvl].uv.y * H - 0.5) for l in f.loops]
+        co = np.array([tuple(v.co) for v in f.verts])
+        x0 = max(int(np.floor(min(u[0] for u in uv))), 0); x1 = min(int(np.ceil(max(u[0] for u in uv))), W - 1)
+        y0 = max(int(np.floor(min(u[1] for u in uv))), 0); y1 = min(int(np.ceil(max(u[1] for u in uv))), H - 1)
+        if x1 < x0 or y1 < y0: continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        (ax, ay), (bx, by), (cx, cy) = uv
+        d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(d) < 1e-12: continue
+        l0 = ((by - cy) * (gx - cx) + (cx - bx) * (gy - cy)) / d
+        l1 = ((cy - ay) * (gx - cx) + (ax - cx) * (gy - cy)) / d
+        l2 = 1 - l0 - l1
+        m = (l0 >= -1e-4) & (l1 >= -1e-4) & (l2 >= -1e-4)
+        if not m.any(): continue
+        xs.append(gx[m]); ys.append(gy[m])
+        ps.append(l0[m][:, None] * co[0] + l1[m][:, None] * co[1] + l2[m][:, None] * co[2])
+    return np.concatenate(xs), np.concatenate(ys), np.concatenate(ps)
+
+def soften(arr, filled, passes):
+    """A blur that stays inside the filled texels (each pass averages a texel with its filled neighbours), for skin carried from another shape."""
+    import numpy as np
+    a = arr.copy(); m = filled.astype(np.float32)
+    for _ in range(passes):
+        acc = a * m[..., None]; cnt = m.copy()
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+            acc += np.roll(a * m[..., None], (dy, dx), (0, 1)); cnt += np.roll(m, (dy, dx), (0, 1))
+        b = acc / np.maximum(cnt, 1e-6)[..., None]
+        a = np.where(filled[..., None], b, a)
+    return a
+
+def preview_pic(mat, name):
+    """Blender's own preview pictures show the new picture on a new slot (the game gets it through its material instance)."""
+    img = bpy.data.images.load(os.path.join(OUT, name + ".png"), check_existing=False)
+    if not mat.use_nodes: mat.use_nodes = True
+    nt = mat.node_tree; bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = img
+    nt.links.new(tx.outputs["Color"], bsdf.inputs["Base Color"])
+
+def write_pic(arr, filled, name, grow=12):
+    """Saves an (H, W, 4) array as OUT/<name>.png after spreading the filled texels' colours a few texels out (no dark seams at lower mips)."""
+    import numpy as np
+    a = arr.copy(); m = filled.copy()
+    for _ in range(grow):
+        acc = np.zeros_like(a); cnt = np.zeros(m.shape, dtype=np.float32)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            sm = np.roll(m, (dy, dx), (0, 1)); sa = np.roll(a, (dy, dx), (0, 1))
+            acc += sa * sm[..., None]; cnt += sm
+        new = (~m) & (cnt > 0)
+        a[new] = acc[new] / cnt[new][:, None]; m = m | new
+    if (~m).any(): a[~m] = a[m].mean(0)
+    a[..., 3] = 1.0
+    h, w = a.shape[:2]
+    img = bpy.data.images.new(name, w, h, alpha=True); img.pixels.foreach_set(a.ravel())
+    img.filepath_raw = os.path.join(OUT, name + ".png"); img.file_format = "PNG"; img.save()
+    bpy.data.images.remove(img)
 
 NAVY_ON = ("Robe", "Hat")   # (owner 2026-11-22: "less bright blue, somewhere between this current color and navy blue. Keep the gold trim.")
 NAVY_HUE = (185.0, 265.0)   # (degrees) the blues that are darkened; the gold trim (about 40) and the skin are left as they are
@@ -91,7 +193,7 @@ def flatten(ob):
     ob.data.update()
 
 def bind(ob):
-    ob.data.transform(arm.matrix_world.inverted()); ob.data.update()   # (the knight rig carries a scale: its meshes live in its own space)
+    ob.data.transform(arm.matrix_world.inverted(), shape_keys=True); ob.data.update()   # (shape keys too: the hands carry FistR / FistL) (the knight rig carries a scale: its meshes live in its own space)
     ob.parent = arm; ob.matrix_parent_inverse.identity(); ob.matrix_basis.identity()
     m = ob.modifiers.new("Armature", "ARMATURE"); m.object = arm
 
@@ -234,7 +336,8 @@ def clean_weights(ob, gname):
 
 LINER_IN, SHARD_MAX = 0.015, 12   # (m the lining sits inside the robe, faces in a floating bit)
 LINER_Z = (0.48, 1.04)            # (m) the band of the skirt and hips the lining covers
-def hip_liner(ob, gname):
+PATCH_ON = os.environ.get("WIZ_NOPATCH") != "1"   # (2026-12-09: the hip patch replaces the lining; WIZ_NOPATCH=1 for the 2026-11-29 lining)
+def hip_liner(ob, gname, lining=True):
     """(2026-11-29, owner: the hole at the robe's right hip.) Cutting the hand-to-thigh bridges left open rings round each hand's rest spot
     that no fill closes cleanly. Instead a lining is built behind each side of the skirt: a grid round the hips, each point cast in onto the
     robe (points that fall through a hole take their neighbours' depth), set LINER_IN inside it and given the nearest robe point's picture spot
@@ -284,6 +387,8 @@ def hip_liner(ob, gname):
         if cuff_uv and ku.find((u.x, u.y, 0))[2] < 0.004: sliv.append(f)
     bmesh.ops.delete(bm, geom=sliv, context="FACES")
     print("WIZ cuff slivers on the skirt removed:", len(sliv), "faces")
+    if not lining:
+        bm.to_mesh(ob.data); bm.free(); ob.data.update(); print("WIZ hip lining: none (the hip patch);", len(shards), "floating shard faces removed"); return
     bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
     bq = bm.copy(); dq = bq.verts.layers.deform.verify()
     armish = lambda v: sum(w for g, w in v[dq].items() if any(s in gname.get(g, "") for s in ("Arm", "Hand"))) > 0.3
@@ -345,6 +450,310 @@ def hip_liner(ob, gname):
     bm.to_mesh(ob.data); bm.free(); ob.data.update()
     print("WIZ hip lining:", made, "faces;", len(shards), "floating shard faces removed")
 
+PATCH_W = 62.0                 # (degrees) either side of each hip the new cloth reaches
+PATCH_Z = (0.56, 0.925)        # (m) from just above the hem's trim to just under the belt
+PATCH_DA, PATCH_DZ = 3.0, 0.015   # (degrees, m) its grid
+PATCH_IN = 0.002               # (m) it sits this far inside where the old cloth was, so the kept cloth round it overlaps its edge
+PATCH_TEX = (2048, 1024)       # (texels) right hip in the left half, left hip in the right half
+def hip_patch(ob, gname):
+    """(2026-12-09, agent knockdown; the hip-rest holes again: the 2026-11-29 lining showed as dark stair-step squares through the holes and as a grey
+    wash in front of the right thigh when he walked, because its points took the nearest robe point's weights, often the hand's.) The skirt's
+    side at each hip is rebuilt: a clean grid laid ON the old cloth (cast in from outside, points over a hole take their neighbours' depth), the old
+    cloth there deleted (shards, holes and the cuff's gold sliver with it), each new point weighted as the cloth under it (in its triangle, not the
+    nearest point), and the old cloth's colours carried onto the grid's own UVs (T_Wiz_Patch_*), in its own slot Wiz_RobePatch."""
+    import bmesh, numpy as np
+    from mathutils import kdtree
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
+    dl = bm.verts.layers.deform.verify(); uvl = bm.loops.layers.uv.active
+    armish = lambda v: sum(w for g, w in v[dl].items() if any(s in gname.get(g, "") for s in ("Arm", "Hand"))) > 0.3
+    cy = K["Hips"].y
+    zlo, zhi = PATCH_Z
+    na = int(round(2 * PATCH_W / PATCH_DA)) + 1; nz = int(round((zhi - zlo) / PATCH_DZ)) + 1
+    # the outer cloth, arms and hands left out (the hands rest against the skirt)
+    bq = bm.copy(); dq = bq.verts.layers.deform.verify()
+    bmesh.ops.delete(bq, geom=[f for f in bq.faces if any(sum(w for g, w in v[dq].items() if any(s in gname.get(g, "") for s in ("Arm", "Hand"))) > 0.3 for v in f.verts)], context="FACES")
+    bvh = BVHTree.FromBMesh(bq); bq.free()
+    sides = []
+    for sd, a0 in (("Right", 180.0), ("Left", 0.0)):
+        A = [math.radians(a0 - PATCH_W + i * PATCH_DA) for i in range(na)]
+        Z = [zlo + j * PATCH_DZ for j in range(nz)]
+        R = [[None] * na for _ in Z]
+        for j, z in enumerate(Z):
+            for i, a in enumerate(A):
+                d = Vector((math.cos(a), math.sin(a), 0)); c = Vector((0, cy, z))
+                hit = bvh.ray_cast(c + d * 1.0, -d, 1.0)
+                if hit[0] is not None: R[j][i] = (hit[0] - c).length
+        for _ in range(4):   # (through a hole the ray reaches something deeper, or nothing: such points take their neighbours' depth)
+            for j in range(nz):
+                for i in range(na):
+                    nb = sorted(R[jj][ii] for jj in range(j - 2, j + 3) for ii in range(i - 2, i + 3) if 0 <= jj < nz and 0 <= ii < na and R[jj][ii])
+                    if not nb: continue
+                    med = nb[len(nb) // 2]
+                    if R[j][i] is None or abs(R[j][i] - med) > 0.02: R[j][i] = med
+        for _ in range(2):   # (and a light smoothing: the grid is the cloth's broad shape, its folds stay in the picture)
+            R = [[(sum(R[jj][ii] for jj in (j - 1, j, j + 1) for ii in (i - 1, i, i + 1) if 0 <= jj < nz and 0 <= ii < na) /
+                   sum(1 for jj in (j - 1, j, j + 1) for ii in (i - 1, i, i + 1) if 0 <= jj < nz and 0 <= ii < na)) for i in range(na)] for j in range(nz)]
+        sides.append((sd, a0, A, Z, R))
+    def cell(co):
+        """(side index, fractional angle index, fractional z index, depth there) of a point, or None outside both grids."""
+        ang = math.degrees(math.atan2(co.y - cy, co.x))
+        for k, (sd, a0, A, Z, R) in enumerate(sides):
+            da = (ang - a0 + 180.0) % 360.0 - 180.0
+            fi = (da + PATCH_W) / PATCH_DA; fj = (co.z - zlo) / PATCH_DZ
+            if -0.5 <= fi <= na - 0.5 and -0.5 <= fj <= nz - 0.5:
+                return k, fi, fj, R[min(nz - 1, max(0, int(round(fj))))][min(na - 1, max(0, int(round(fi))))]
+        return None
+    def radial(co): return math.hypot(co.x, co.y - cy)
+    # what the new cloth copies: the outer cloth in and a little round the grids (not arms or hands, not what lies deeper than the cloth, and
+    # only faces that face out: Meshy's skirt has an inner layer a few mm in, painted with other parts of the picture, and a point just inside the
+    # outer cloth is often nearer to it)
+    def faces_out(f): c = f.calc_center_median(); return f.normal.dot(Vector((c.x, c.y - cy, 0)).normalized()) > 0.2
+    keep_src = lambda f, d, u: faces_out(f) and (not any(sum(w for g, w in v[d].items() if any(s in gname.get(g, "") for s in ("Arm", "Hand"))) > 0.3 for v in f.verts)) and \
+        (lambda c: c is not None and radial(f.calc_center_median()) > c[3] - 0.02)(cell(f.calc_center_median()))
+    sbm, sbvh = src_tris(ob, keep_src)
+    sdl = sbm.verts.layers.deform.verify()
+    # the old cloth inside the grids (two cells in from their edges) goes: holes, shards, the gold sliver
+    gone = []
+    for f in bm.faces:
+        if any(armish(v) for v in f.verts): continue
+        c = f.calc_center_median(); k = cell(c)
+        if k is None or not (2 <= k[1] <= na - 3 and 2 <= k[2] <= nz - 3): continue
+        if radial(c) > k[3] - 0.03: gone.append(f)
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    # the new cloth
+    slot = len(ob.data.materials)
+    pts_all = []; newf = []
+    for k, (sd, a0, A, Z, R) in enumerate(sides):
+        grid = [[None] * na for _ in Z]
+        P = [[None] * na for _ in Z]
+        for j, z in enumerate(Z):
+            for i, a in enumerate(A):
+                d = Vector((math.cos(a), math.sin(a), 0))
+                P[j][i] = Vector((0, cy, z)) + d * (R[j][i] - PATCH_IN)
+        flat = [P[j][i] for j in range(nz) for i in range(na)]
+        _, fcs = sample_at(sbm, sbvh, flat, [])
+        for j in range(nz):
+            for i in range(na):
+                nv = bm.verts.new(P[j][i]); f = fcs[j * na + i]
+                if f is not None:   # (weighted as the cloth under it: its triangle's three points, by where it lies in it)
+                    from mathutils import geometry
+                    loc = sbvh.find_nearest(P[j][i])[0]
+                    a_, b_, c_ = (v.co for v in f.verts)
+                    w = geometry.barycentric_transform(loc, a_, b_, c_, Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
+                    acc = {}
+                    for v, ww in zip(f.verts, (w.x, w.y, w.z)):
+                        for g, x in v[sdl].items(): acc[g] = acc.get(g, 0.0) + x * max(ww, 0.0)
+                    tot = sum(acc.values()) or 1.0
+                    for g, x in acc.items():
+                        if x > 1e-4: nv[dl][g] = x / tot
+                grid[j][i] = nv
+        for j in range(nz - 1):
+            for i in range(na - 1):
+                q = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]
+                f = bm.faces.new(q if sd == "Left" else list(reversed(q)))
+                f.material_index = slot
+                for l in f.loops:   # (its own UVs: angle across, height up; the right hip in the picture's left half)
+                    for jj in (j, j + 1):
+                        for ii in (i, i + 1):
+                            if l.vert is grid[jj][ii]: l[uvl].uv = ((k + (ii + 0.5) / na) / 2.0, (jj + 0.5) / nz)
+                newf.append(f)
+    bm.normal_update()
+    for f in newf:
+        c = f.calc_center_median(); out = Vector((c.x, c.y - cy, 0))
+        if f.normal.dot(out) < 0: f.normal_flip()
+    bm.to_mesh(ob.data); ob.data.update()
+    m = ob.data.materials[0].copy(); m.name = "Wiz_RobePatch"; ob.data.materials.append(m)
+    # its pictures
+    W, H = PATCH_TEX
+    pb = bmesh.new(); pb.from_mesh(ob.data)
+    bmesh.ops.delete(pb, geom=[f for f in pb.faces if f.material_index != slot], context="FACES")
+    bmesh.ops.triangulate(pb, faces=pb.faces[:])
+    xs, ys, ps = raster(pb, W, H); pb.free(); bm.free()
+    (base, mr), _ = sample_at(sbm, sbvh, [Vector(p) for p in ps], [SRC["Robe"]["Base"], SRC["Robe"]["MR"]])
+    for name, src in (("Base", base), ("MR", mr)):
+        arr = np.zeros((H, W, 4), dtype=np.float32); filled = np.zeros((H, W), dtype=bool)
+        arr[ys, xs] = src; filled[ys, xs] = True
+        write_pic(arr, filled, "T_Wiz_Patch_" + name)
+    sbm.free()
+    preview_pic(m, "T_Wiz_Patch_Base")
+    print("WIZ hip patch: %d faces, %d old cloth faces gone, %d texels" % (len(newf), len(gone), len(xs)))
+
+HANDS_SWAP = os.environ.get("WIZ_OLDHANDS") != "1"
+HAND_KEEP_IN = 0.03     # (m) the knight's hand is kept this far up the forearm from the wrist: inside the sleeve's cuff, so no gap shows at the join
+HAND_CUT_IN = 0.03      # (m) the wizard's own hand goes from this far up the forearm
+HAND_TEX = 1024
+HAND_SOFT = 40          # (passes) how much the carried skin is softened
+SRC_HAND = {}           # tag -> (bmesh, bvh) of the wizard's own skin, before it goes
+def is_skin(r, g, b):
+    """Painted skin, not cloth: warm, its blue well under its red but not gold's (gold's blue is about a third of its red)."""
+    return r > 0.3 and b < r and b > 0.42 * r and g > 0.5 * r
+
+def base_pixels(ob):
+    """The body's own colour picture as an array (the original, before any grading), for telling skin from cloth by a face's paint."""
+    import numpy as np
+    mat = ob.material_slots[0].material
+    n = next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and tex_kind(mat, n) == "Base")
+    w, h = n.image.size
+    a = np.empty(w * h * 4, dtype=np.float32); n.image.pixels.foreach_get(a)
+    return a.reshape(h, w, 4)
+
+def face_paint(f, uvl, img):
+    h, w = img.shape[:2]
+    u = sum((l[uvl].uv for l in f.loops), Vector((0, 0))) / len(f.loops)
+    return img[min(h - 1, int(u.y % 1 * h)), min(w - 1, int(u.x % 1 * w)), :3]
+
+def hand_frame(sd):
+    return K[sd + "Hand"], (K[sd + "Hand"] - K[sd + "ForeArm"]).normalized()
+
+def cut_hands(ob, gname, tag):
+    """(2026-12-09, agent knockdown; owner: his hands stayed open round the staff.) Meshy's hands have no fingers to close (fused to the thigh at
+    rest, cut free with ragged tips, and no fist could be fitted: knight_fist.py is tuned to the knight's hand). Both bodies lose their own hands
+    from just inside the cuff; one pair, the knight's own (with its proven FistR/FistL), is added by knight_hands, painted with this skin."""
+    import bmesh
+    def handw(v, dl, sd):
+        t = sum(v[dl].values()) or 1.0
+        return sum(w for g, w in v[dl].items() if gname.get(g, "") == sd + "Hand") / t
+    img = base_pixels(ob)
+    def is_hand(f, dl, uvl, sd, deep):
+        H0, A0 = hand_frame(sd)
+        n = sum(1 for v in f.verts if handw(v, dl, sd) > 0.5 and (v.co - H0).dot(A0) > -deep and (v.co - H0).length < 0.30)
+        return n >= 2 and is_skin(*face_paint(f, uvl, img))
+    bm = bmesh.new(); bm.from_mesh(ob.data); dl = bm.verts.layers.deform.verify(); uvl = bm.loops.layers.uv.active
+    SRC_HAND[tag] = src_tris(ob, lambda f, d, u: any(is_hand(f, d, u, sd, 0.0) for sd in ("Left", "Right")))
+    # (only faces painted as skin go: the cuff's rim and inside carry the hand's weights too, and cutting them by weight tore the cuff)
+    gone = [f for f in bm.faces if any(is_hand(f, dl, uvl, sd, HAND_CUT_IN) for sd in ("Left", "Right"))]
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    # (and anything left floating once the hands went: small pieces whose every point lies clear of every other piece; Meshy splits its
+    # mesh along texture seams, so pieces that share points by place are one)
+    from mathutils import kdtree
+    bm.faces.ensure_lookup_table(); bm.verts.ensure_lookup_table()
+    isl_of = {}; isles = []
+    for f in bm.faces:
+        if f.index in isl_of: continue
+        isl = []; st = [f]; isl_of[f.index] = len(isles)
+        while st:
+            g = st.pop(); isl.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h.index not in isl_of: isl_of[h.index] = len(isles); st.append(h)
+        isles.append(isl)
+    vis = {}
+    for k, isl in enumerate(isles):
+        for f in isl:
+            for v in f.verts: vis.setdefault(v.index, set()).add(k)
+    kd = kdtree.KDTree(len(bm.verts))
+    for v in bm.verts: kd.insert(v.co, v.index)
+    kd.balance()
+    bits = []
+    for k, isl in enumerate(isles):
+        if len(isl) > 12: continue
+        pts = {v for f in isl for v in f.verts}
+        if all(all(k in vis.get(i, ()) for (_, i, _) in kd.find_range(v.co, 0.004)) for v in pts): bits += isl
+    bmesh.ops.delete(bm, geom=bits, context="FACES")
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+    print("WIZ", tag, "own hands cut:", len(gone), "faces;", len(bits), "loose bit faces")
+
+FIST_SMOOTH = 6   # (passes) the closed fingers' folds smoothed: the bend lays flat facets along each knuckle
+def smooth_fists(ob):
+    """Smooths each Fist shape key where it moved (the bent fingers), as a softened copy of its own shape: points at one place (UV-seam splits)
+    move together, and points the key left alone stay put, so the hand still meets the cuff and the open hand is untouched."""
+    from mathutils import kdtree
+    me = ob.data; n = len(me.vertices)
+    basis = [v.co.copy() for v in me.vertices]
+    kd = kdtree.KDTree(n)
+    for i, p in enumerate(basis): kd.insert(p, i)
+    kd.balance()
+    grp = [min(j for (_, j, _) in kd.find_range(basis[i], 1e-5)) for i in range(n)]
+    nb = [set() for _ in range(n)]
+    for e in me.edges:
+        a, b = grp[e.vertices[0]], grp[e.vertices[1]]
+        if a != b: nb[a].add(b); nb[b].add(a)
+    roots = sorted(set(grp))
+    for kb in me.shape_keys.key_blocks[1:]:
+        co = [kb.data[i].co.copy() for i in range(n)]
+        moved = {r: min(1.0, (co[r] - basis[r]).length / 0.004) for r in roots}
+        cur = {r: co[r] for r in roots}
+        for it in range(2 * FIST_SMOOTH):   # (Taubin: a smoothing step, then a slightly larger step back, so the fingers keep their size and wrap)
+            lam = 0.5 if it % 2 == 0 else -0.53
+            new = {}
+            for r in roots:
+                if moved[r] <= 0 or not nb[r]: new[r] = cur[r]; continue
+                avg = sum((cur[q] for q in nb[r]), Vector()) / len(nb[r])
+                new[r] = cur[r] + (avg - cur[r]) * (lam * moved[r])
+            cur = new
+        for i in range(n): kb.data[i].co = cur[grp[i]]
+        print("WIZ hands smoothed", kb.name, "%d points moved" % sum(1 for r in roots if moved[r] > 0))
+
+def knight_hands():
+    """The knight's bare hands (the chain mail body's, Tools/knight_fist.py: a relaxed half curl and FistR/FistL round the grip line every weapon is
+    held on), on the same 24 bones, with fresh UVs and the wizard's skin carried onto them (T_Wiz_Hands_*), in their own slot Wiz_Hands."""
+    import bmesh, numpy as np
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True
+    import knight_fist
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=KNIGHT)
+    new = [o for o in bpy.data.objects if o not in before]
+    ob = max((o for o in new if o.type == "MESH" and not o.name.startswith("Icosphere")), key=lambda o: len(o.data.vertices))
+    knight_rig = next(o for o in new if o.type == "ARMATURE")
+    knight_rig.data.pose_position = "REST"; bpy.context.view_layer.update()   # (its world matrix carries the rig's scale only once updated)
+    flatten(ob)
+    for o in new:
+        if o is not ob: bpy.data.objects.remove(o)
+    for act in list(bpy.data.actions): bpy.data.actions.remove(act)
+    bpy.context.view_layer.update()
+    knight_fist.make_fists(ob, arm, bare=True, log=lambda s: print("WIZ hands " + s))
+    smooth_fists(ob)
+    names = {g.index: g.name.split(":")[-1] for g in ob.vertex_groups}
+    bm = bmesh.new(); bm.from_mesh(ob.data); dl = bm.verts.layers.deform.verify()
+    def keep(v):
+        t = sum(v[dl].values()) or 1.0
+        for sd in ("Left", "Right"):
+            H0, A0 = hand_frame(sd)
+            if sum(w for g, w in v[dl].items() if names.get(g) in (sd + "Hand", sd + "ForeArm")) / t > 0.9 and (v.co - H0).dot(A0) > -HAND_KEEP_IN and (v.co - H0).length < 0.30: return True
+        return False
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(keep(v) for v in f.verts)], context="FACES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+    for p in ob.data.polygons: p.use_smooth = True   # (smooth: the subdivided fingers read faceted flat)
+    ob.data.materials.clear()
+    m = bpy.data.materials.new("Wiz_Hands"); m.use_nodes = True; ob.data.materials.append(m)
+    # fresh UVs
+    while ob.data.uv_layers: ob.data.uv_layers.remove(ob.data.uv_layers[0])
+    ob.data.uv_layers.new(name="UVMap")
+    bpy.ops.object.select_all(action="DESELECT"); ob.select_set(True); bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.012)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    try: bpy.ops.mesh.customdata_custom_splitnormals_clear()   # (the glTF's own corner normals were flat on the cut and subdivided fingers)
+    except Exception as e: print("WIZ hands: no custom normals to clear", e)
+    for an in ("sharp_edge", "sharp_face"):   # (the glTF import marks edges sharp: they shaded every facet of the bent fingers flat)
+        if an in ob.data.attributes: ob.data.attributes.remove(ob.data.attributes[an])
+    print("WIZ hands: custom normals", ob.data.has_custom_normals, "attributes", [a.name for a in ob.data.attributes])
+    # the skin, from the robed man's own hands (the same man as the plain one); faces painted with cloth (the cuff's inside) left out
+    from mathutils.bvhtree import BVHTree
+    sbm, _ = SRC_HAND["Robe"]
+    suv = sbm.loops.layers.uv.active; img = SRC["Robe"]["Base"]
+    def cloth(f): return not is_skin(*face_paint(f, suv, img))
+    drop = [f for f in sbm.faces if cloth(f)]
+    bmesh.ops.delete(sbm, geom=drop, context="FACES"); sbm.faces.ensure_lookup_table()
+    sbvh = BVHTree.FromBMesh(sbm)
+    print("WIZ hands: %d cloth-painted faces left out of the skin source, %d kept" % (len(drop), len(sbm.faces)))
+    pb = bmesh.new(); pb.from_mesh(ob.data)   # (the basis: the relaxed hand, the shape the skin is taken from)
+    bmesh.ops.triangulate(pb, faces=pb.faces[:])
+    xs, ys, ps = raster(pb, HAND_TEX, HAND_TEX); pb.free()
+    (base, mr), _ = sample_at(sbm, sbvh, [Vector(p) for p in ps], [SRC["Robe"]["Base"], SRC["Robe"]["MR"]])
+    for name, src in (("Base", base), ("MR", mr)):
+        arr = np.zeros((HAND_TEX, HAND_TEX, 4), dtype=np.float32); filled = np.zeros((HAND_TEX, HAND_TEX), dtype=bool)
+        arr[ys, xs] = src; filled[ys, xs] = True
+        # (each texel took the nearest point of a differently shaped hand, so neighbouring texels come from different painted spots: a mosaic;
+        # softened into an even skin with the broad light and dark kept)
+        write_pic(soften(arr, filled, HAND_SOFT), filled, "T_Wiz_Hands_" + name)
+    preview_pic(m, "T_Wiz_Hands_Base")
+    ob.name = "WizHands"
+    print("WIZ knight hands: %d points, %d faces, shape keys %s, %d texels" % (len(ob.data.vertices), len(ob.data.polygons), [k.name for k in ob.data.shape_keys.key_blocks], len(xs)))
+    return ob
+
 def body(tag):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(ART, "wizard_%s_rigged.glb" % ("base" if tag == "Base" else "robed")))
@@ -372,7 +781,7 @@ def body(tag):
             off += o * g.weight; tot += g.weight
         if tot > 0: v.co += off / tot
     clean_weights(ob, gname)
-    if tag == "Robe" and os.environ.get("WIZ_NOLINER") != "1": hip_liner(ob, gname)
+    if tag == "Robe" and os.environ.get("WIZ_NOLINER") != "1": hip_liner(ob, gname, lining=not PATCH_ON)
     # (owner, 2026-11-22: "huge hands ... 20% smaller") each hand drawn in toward its wrist, by how much of the point follows the hand bone
     for v in ob.data.vertices:
         tot = sum(g.weight for g in v.groups)
@@ -380,6 +789,7 @@ def body(tag):
         for sd in ("Left", "Right"):
             h = sum(g.weight for g in v.groups if gname[g.group] == sd + "Hand") / tot
             if h > 0: v.co = K[sd + "Hand"] + (v.co - K[sd + "Hand"]) * (1.0 + (HAND_SCALE - 1.0) * h)
+    if HANDS_SWAP: cut_hands(ob, gname, tag)
     for g in ob.vertex_groups: g.name = "mixamorig:" + NAME.get(g.name, g.name)
     for o in new:
         if o is not ob: bpy.data.objects.remove(o)
@@ -391,6 +801,7 @@ def body(tag):
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=(0, 0, zc), plane_no=(0, 0, 1))
     bm.to_mesh(ob.data); bm.free(); ob.data.update()
     split_slots(ob, mat, ["Wiz_%sUpper" % tag, "Wiz_%sFeet" % tag], lambda p: 1 if p.center.z < zc else 0)
+    if tag == "Robe" and PATCH_ON: hip_patch(ob, gname)
     ob.name = "Wiz" + tag
     return ob
 
@@ -469,6 +880,7 @@ robe = body("Robe")
 hat_src = prop("wizard_hat.glb", "Hat")
 book_src = prop("wizard_book.glb", "Book")
 parts = [base, robe, hat_for(hat_src, base, "Base"), hat_for(hat_src, robe, "Robe"), book_for(book_src, base, "Base"), book_for(book_src, robe, "Robe")]
+if HANDS_SWAP: parts.append(knight_hands())
 bpy.data.objects.remove(hat_src); bpy.data.objects.remove(book_src)
 for p in parts: bind(p)
 bpy.context.view_layer.update()
@@ -484,8 +896,8 @@ def pictures():
     cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); s.collection.objects.link(cam); s.camera = cam
     cam.data.type = "ORTHO"; cam.data.ortho_scale = 2.3
     mid = Vector((0, 0, 1.0))
-    looks = {"naked": ("Wiz_BaseUpper", "Wiz_BaseFeet"), "full": ("Wiz_RobeUpper", "Wiz_RobeFeet", "Wiz_HatRobe", "Wiz_BookRobe"),
-             "robe_only": ("Wiz_RobeUpper", "Wiz_BaseFeet"), "hat_boots_book": ("Wiz_BaseUpper", "Wiz_RobeFeet", "Wiz_HatBase", "Wiz_BookBase")}
+    looks = {"naked": ("Wiz_BaseUpper", "Wiz_BaseFeet", "Wiz_Hands"), "full": ("Wiz_RobeUpper", "Wiz_RobePatch", "Wiz_RobeFeet", "Wiz_HatRobe", "Wiz_BookRobe", "Wiz_Hands"),
+             "robe_only": ("Wiz_RobeUpper", "Wiz_RobePatch", "Wiz_BaseFeet", "Wiz_Hands"), "hat_boots_book": ("Wiz_BaseUpper", "Wiz_RobeFeet", "Wiz_HatBase", "Wiz_BookBase", "Wiz_Hands")}
     hidden = []
     for name, on in looks.items():
         tmp = []
