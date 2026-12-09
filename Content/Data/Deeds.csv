@@ -15,7 +15,7 @@ Region,Tier,Key,Kind,Target,Count,Where,Text
 # Count: how many (level and combat: the level). Where (gather, craft, kill, buy, sell; empty = anywhere): town:<town> inside that town; near:<town>:<metres> within that many metres of its middle;
 #   deeps inside The Deeps; room:<room> inside that room of The Deeps (Crystal, Crystal2, Lake, Collapsed, Mine, Mushroom, Shrine, Lair, Library, Great).
 # Text: what the DEEDS tab says. Change the file, then restart the game and the world servers (the server's copy decides everything).
-Oak Hill,Easy,OH_E_Marta,talk,Marta,1,,Say hello to Marta Fernside, Oak Hill's steward
+Oak Hill,Easy,OH_E_Marta,talk,Marta,1,,"Say hello to Marta Fernside, Oak Hill's steward"
 Oak Hill,Easy,OH_E_Logs,gather,Logs,10,,Chop 10 logs
 Oak Hill,Easy,OH_E_Tin,gather,Tin Ore,5,,Mine 5 tin ore
 Oak Hill,Easy,OH_E_Perch,gather,Perch,3,,Catch 3 perch
@@ -74,8 +74,8 @@ The Deeps,Easy,DP_E_Wenzel,talk,Wenzel,1,,Share a word with Wenzel Cobb in the o
 The Deeps,Easy,DP_E_Mushroom,visit,room:Mushroom,1,,Wander the mushroom grotto
 The Deeps,Medium,DP_M_Lake,visit,room:Lake,1,,Find the underground lake
 The Deeps,Medium,DP_M_Crystal,visit,room:Crystal,1,,Stand among the crystals
-The Deeps,Medium,DP_M_Library,visit,room:Library,1,,Explore the buried library
-The Deeps,Medium,DP_M_Shrine,visit,room:Shrine,1,,Find the old shrine
+The Deeps,Medium,DP_M_Library,visit,room:Library,1,,"Explore the buried library, older than any school"
+The Deeps,Medium,DP_M_Shrine,visit,room:Shrine,1,,Find the old shrine where the lantern-knights kept watch
 The Deeps,Medium,DP_M_Collapsed,visit,room:Collapsed,1,,Pick through the collapsed hall
 The Deeps,Medium,DP_M_Mine,visit,room:Mine,1,,Walk the abandoned mine
 The Deeps,Hard,DP_H_Lair,visit,room:Lair,1,,Brave the goblin lair

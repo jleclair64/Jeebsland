@@ -9,6 +9,11 @@
 | The full game: starting screen, accounts, both worlds | Close the editor. `Tools\HostWorlds.bat`, wait for "Jeebsland world up", then `Tools\RunClient.bat` (twice for 2 players). Address `127.0.0.1`. Account names use only letters, numbers and spaces. |
 | See exactly what friends get | Same as above, but open `Packaged\Windows\Jeebsland.exe` instead of RunClient (only right after repackaging). |
 
+## World lore: hints in people's talk (2026-12-08, agent `lore`; Docs/Lore/WorldBible.md)
+- The world's history, factions and six mysteries are written down in `Docs/Lore/WorldBible.md` (section 10 lists every line placed). Data only: restart the game to see them, no build.
+- To hear some: in Oak Hill talk to Marta, Wil, Corin or Tobiah a few times (each visit gives the next line; the new ones come last in each person's set), and to Mother Agnes and Old Tam on their errands. In Silver Point talk to the Mayor at the Town Hall (the clock), Madame Orla Vey at the crystal shop, Gilda at the tavern and Gribble at the bank. In Steele Creek, Chieftain Gorrumak at the Great Hall and Old Mossjaw at the Cairn (go as a wizard or troll: knights are turned away).
+- Quest touches: Kindling's offer (the coal buyer), Red Hal's offer, Wil's answer after Stones in the Wood, Wenzel in The Great Goblin Grab (the gold mask), and the hover text of the Gravewarden's Amulet, Shardheart Ring and Grubnik's Signet.
+
 ## Light over the day: green evenings, a blue sky at the low sun, silver nights (2026-12-08, agent `light`; Docs/Polish/Light.md)
 - What changed: at the low sun the meadows no longer go mustard and the sky no longer goes yellow-grey (the sun was reddened twice: a golden colour by hand and the sky atmosphere's own). Noon is exactly as before. A sun a few degrees up is less murky, and nights are blue-green moonlight instead of cyan.
 - To judge it: Field, Play, LOOK tab, SKY + HAZE, drag `jeeb.Sun.Phase` to 0.26 (15 degrees up), 0.33 (5 up), 0.38 (just under) and 0.5 (night); look at the meadow west of Oak Hill, the wood's edge and the sky.
