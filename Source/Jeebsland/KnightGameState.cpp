@@ -158,6 +158,8 @@ void AKnightGameState::BuildWorld()
 	JeebTownLab::SetActive(GetWorld()->GetMapName().Contains(TEXT("TownLab")));   // (the TownLab test map: the rebuilt Oak Hill beside the real one, TownLab.h; Field never)
 	UWorld* World = GetWorld();
 	JeebTerrain::ExtraLadders().Reset();   // (MoveLab adds its own below; none in the real world)
+	JeebSmooth::Reset();   // (2026-12-08, agent mouths) the ground's smoothing off too until JeebSmooth::Prepare below: on a player's second build Silver Point's pit search saw the first build's smoothing and found other pits (client 6749cfa4, server d3b170ee), so the whole mountain differed
+	JeebTerrain::SetMouthPads({});   // (2026-12-08, agent mouths) the Deeps' mouth pads off while the plans below are worked out from the bare ground; JeebDeep::Prepare sets them again (a client builds the world twice: the second build saw the first one's pads and its ground differed from the server's)
 	JeebHills::Prepare();    // the forested hills round Oak Hill (Hills.h): worked out once, here on the game thread before anything asks for a height; logs JEEBHILLS
 	JeebOpen::Prepare();     // the open world outside those hills (OpenWorld.h): the tall northern range, rolling country, the roads between the towns; logs JEEBOPEN
 	JeebCaves::Prepare(World);   // (2026-11-27: then Silver Point's mountain road and summit rolls, OpenWorld.h, before any ground is built)

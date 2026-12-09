@@ -1415,6 +1415,10 @@ void JeebOpen::SilverPrepare()
 	SM::GRolls = MoveTemp(R);
 	UE_LOG(LogTemp, Log, TEXT("JEEBMOUNT summit rolls %.0f to %.0f cm (level under %d buildings, the plaza and every door); hash=%08x; %.0f ms"),
 		Lo, Hi, Plots.Num(), FCrc::MemCrc32(SM::GRolls.V.GetData(), SM::GRolls.V.Num() * sizeof(float)), (FPlatformTime::Seconds() - T0) * 1000.0);
+	// (2026-12-08, agent mouths: a player's machine builds the world twice, behind the starting screen and again on joining; the second time
+	// the pits were searched on ground that already had the first time's fill in it, found other pits (hash 4a64ece8, the server d3b170ee),
+	// and the whole mountain's ground, ladders and the Deeps' rock then differed from the server's. Searched on the bare ground every time.)
+	SM::GPits = SM::FPitGrid();
 	if (SM::Cfg().PitFill > 0.f)
 	{
 		const double T1 = FPlatformTime::Seconds();

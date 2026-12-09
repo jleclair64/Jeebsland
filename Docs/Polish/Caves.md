@@ -75,9 +75,53 @@ Different approach next time (stop retuning the field): sculpt the ground itself
 hook (flatten the terrain's own height to the floor in front of each lip, blended out over 10 m), so the grass, road and ground material
 run into the mouth and the rock needs no trench, ramp or cuts. For the pale slab: pick it with `-ShotEyesSet pick=` to name the mesh first.
 
+## 5. Mouth pads: the ground sculpted at each mouth (2026-12-08, agent mouths)
+
+Done as section 4 said: the ground itself is shaped, and the approach (trench of air, rock ramp, cut ground triangles) is gone.
+- **`JeebTerrain::MouthPad`** (WorldTerrain.cpp, called last in `HeightAt`): in front of the Road, Foot and Summit mouths the ground is
+  level at the floor (15 cm under it, so the rock floor overlaps the grass at the lip) across the frame's width and out to the pad's
+  length, then rises or falls back to the land at 0.75 (cut) / 0.8 (fill), eased in over 3 m, faded out between 7 and 17 m. The cut keeps
+  the frame's whole width clear (9 m); the fill only a way out as wide as the passage (5.2 m), so a pit beside the way is not filled into a
+  terrace. Past the way out no more than 4.5 m is cut or filled (softly); the hill over the passage is never touched (logged: moved 0.00 m).
+  Edges wander with noise. No pad at the two cliff mouths (they open onto a sheer face).
+- **`SetPads`** (DeepCaves.cpp, end of `JeebDeep::Prepare`): the mouths are placed on the bare ground, then each pad's length (out to
+  where the ground has come down to the floor; a hollow that rises again within 15 m is filled whole) and its tilt across (the ground's
+  fall, at most 0.25; the Road Mouth's road keeps its grade) are measured and set. Everything built after (ladders, road houses, the
+  ground's smoothing, every mesh, grass and tree) sees the new ground. Log `JEEBDEEP pad <mouth>` (length, width, cut, fill, hill moved)
+  and `JEEBDEEP padmap before|after` (a 7 x 9 map of each apron in dm). `-NoMouthPads` (test builds) shows the bare ground.
+- Trees and grass tufts keep off a 6 m trodden way out over each apron (`Covered`); the grass otherwise runs right up to the frame.
+- **The pale slab** was picked (`JEEBEYEPICK ... DeepCaves ... M_Ground`, normal straight up, at the floor's height): the first 2.5 m of
+  cave are drawn with the world's ground material, measured as a ball round a point 2 m over the floor; the walls lie outside that ball,
+  but the floor cut it in a disc 3 m across, coloured as worn rock. A floor point from the frame's front in now takes the cave rock like
+  the walls beside it (`MouthFloor`). Gone at all five mouths.
+- Numbers: Road Mouth level 3.0 m out (cut up to 4.5 m, fill 2.2 m), Foot 2.5 m (cut 1.7, fill 2.8; tilt 0.25), Summit 6.5 m (cut 5.5,
+  fill 5.6 past the way out; tilt -0.25). Plan hash unchanged `b5da5975`; pads `753649b7`; Deeps mesh `c536ab0e` (was `57cfe8af`);
+  finished ground (JEEBOPEN) `efca45f8` (was `271112e4`), JEEBHILLS `600173d6` (was `74130da8`), JEEBSMOOTH Silver Point `5e0fe64f`.
+- **Walk:** `-DeepWalk=3_4+1_2+2_0 -DeepWalkEnds=6`: **30 of 30 legs** into and out of all five mouths.
+- Pictures: `caves_mouth_pads.jpg` (left the pictures of section 4, right the same views now), `caves_mouth_pads_10m_30m.jpg` (each mouth
+  from about 10 m and 30 m). Test: `bash Tools/mouth_shots.sh shots|walk|cost`.
+- Two rounds: first the Summit's apron had no cap and cut its hillside 14 m deep (stone walls); then a cap sagged the way out 40 cm into
+  its hollow and the caves' hidden ground showed through as a dark shard (picked). Now the way out itself is never capped.
+
+Still to judge: the Summit Mouth sits on a steep cross-slope; 30 m out the mountain's own stone walls stand to its left (they are there
+without the pad too, `-NoMouthPads`; the 4.5 m cut makes them a little taller). A tree now stands about 10 m in front of the Foot Mouth
+(the approach used to keep 10 m clear), so from 30 m it reads as a cave in the woods.
+
+**Drip film (120 fps, HIGH, camera turning; `caves_drip_film.jpg`):** a falling drop is one crisp copy in every frame, no ghost or trail.
+
+**Frame cost (solo, HIGH, 1920x1080, editor game build, `bash Tools/mouth_shots.sh cost`), frame / GPU ms:** Great cavern 6.4 / 5.2,
+lit passage 7.3 / 4.8, Road Mouth from 10 m 5.5 / 4.1, Foot Mouth 6.3 / 5.4, Summit Mouth 6.3 / 4.3 (all well under the 7.1 ms of 140 fps).
+
+**Server and player build the same world** (`bash Tools/map_net.sh 200`, hash values compared): pads `753649b7`, plan `b5da5975`,
+Silver Point's pits `d3b170ee`, ladders `b4659634`, smoothing `5e0fe64f`, JEEBHILLS `600173d6`, JEEBOPEN `efca45f8`, Deeps mesh
+`c536ab0e`, forest `cdf06a18` all equal on both builds of the player's machine (houses differ only because the server makes solids only).
+It did not at first: a player's machine builds the world twice (behind the starting screen, then on joining), and the second build's plans
+were worked out on ground that still held the first build's pads, smoothing and Silver Point pit fill. The pit search then found other
+pits (player `4a64ece8`/`6749cfa4`, server `d3b170ee`) and the whole mountain, its ladders and the Deeps' rock differed from the
+server's. That was there without the pads too (`-NoMouthPads`), from the pit fill. Now `BuildWorld` starts on the bare ground every time:
+`JeebSmooth::Reset()` and no pads at its start, the pit grid cleared before its search, the same pads set again on a second build.
+
 ## Open
 
-- See the pictures below; owner to judge live.
-- Not run after the mouth fix (stopped by the coordinator): the 120 fps drip film, the solo frame cost on HIGH, and a server+player hash
-  and join-time check on the final build (last checked before the merge: hashes matched, join 38.3 s).
-- Mouth looks above (Road cut, Foot spill, pale slab).
+- See the pictures; owner to judge live.
+- Section 5's two notes (the Summit Mouth's cross-slope walls, the tree before the Foot Mouth).

@@ -225,6 +225,13 @@ namespace JeebTerrain
 	constexpr float GroundHalfForBlend = 16000.f;
 	inline float HeightAt(float X, float Y, bool bCap = true, int32 Hills = 2, bool bPads = true, bool bOpen = true);
 	float RoadEaseDelta(float X, float Y);   // (RoadSlope.cpp: Oak Hill's roads eased to a walk, 2026-11-20)
+	// (2026-12-08, agent mouths) the ground sculpted into a level apron in front of each mouth of the Deeps, running into the mouth's floor
+	// (WorldTerrain.cpp, MouthPad). JeebDeep::Prepare sets the pads once its mouths are placed (their search reads the ground without them);
+	// before that, and with none, the ground is unchanged. Lip: the middle of the frame's front at the floor; D: the way in; Z: the apron's
+	// height; Len: how far out it stays level; HalfW: its half width; Tilt: the ground's fall across it (cm per cm, a road's grade).
+	struct FMouthPad { FVector2D Lip = FVector2D::ZeroVector, D = FVector2D(1.f, 0.f); float Z = 0.f, Len = 300.f, HalfW = 450.f, Tilt = 0.f; };
+	void SetMouthPads(const TArray<FMouthPad>& Pads);
+	float MouthPad(float X, float Y, float H);
 
 	// ------------------------------------------------------------------ building pads
 	// (2026-11-18, owner: "Houses or structures will be half hidden underground because they were placed on hills ... feel free to just
@@ -547,6 +554,7 @@ namespace JeebTerrain
 		if (Hills == 2 && bOpen) H = JeebOpen::NorthAlps(X, Y, H);   // the northern range's ridges and gullies (OpenWorld.h, 2026-11-29)
 		if (Hills == 2 && bOpen) H = JeebOpen::SilverMount(X, Y, H);   // Silver Point's mountain, laid over everything (OpenWorld.h, 2026-11-27)
 		if (Hills == 2 && bOpen && bPads) H += JeebSmooth::Delta(X, Y);   // the creases relaxed, last of all (GroundSmooth.h, 2026-12-05)
+		if (Hills == 2 && bOpen && bPads) H = MouthPad(X, Y, H);   // the Deeps' mouths: a level apron eased into each (WorldTerrain.cpp, 2026-12-08)
 		return JeebTownLab::Active() ? JeebTownLab::Apply(X, Y, H) : H;   // (the TownLab map only: the rebuilt Oak Hill 300 m east, TownLab.h)
 	}
 
