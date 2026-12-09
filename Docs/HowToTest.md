@@ -609,3 +609,6 @@ Test switches: `-ShotBoxes` (the horse lab draws the hurt boxes itself), `-Horse
 - **Shores (2026-12-08):** a damp dark band on the banks just above the water (decals; `jeeb.Water.Wet` 0 off, `jeeb.Water.WetHeight` 28 cm) ; gentle lapping foam at the water's edge (`jeeb.Water.Foam`, 0.6; 0 none), faded out at the river sheet's own edge. Rapids: white streaks laid down the channel. Water test pictures: `bash Tools/water_shots.sh NAME fall|water|<eyes>`.
 
 - **Ferns at dusk (2026-12-08):** in an oak or pine wood, set the sun to -1 degrees (jeeb.Time / the night sliders) and look at a fern bed: the ferns should be as dark as the grass beside them, not neon green. Noon looks as before.
+## Troll runt walk (2026-12-08)
+Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should scuttle in a low crouch with feet planted, not skate. Numbers:
+`bash Tools/gait_lab.sh 40 -GaitLabOnly=TrollRunt_walk,TrollRunt_run02` (new, old clip; median slide about 7% against 19%).
