@@ -81,6 +81,23 @@ contact sheets with `Tools/nature_sheet.ps1`.
    (`Content/Data/FallRock0.bin`, `FallPiece0.csv`); terrain untouched, no terrain hash changes. Still weak: the chute's water is a flat
    pale ribbon seen from above; the upper fall's top edge is straight; the rock has no collision (clients only), so you can walk into
    its ledges; seen from right under the fall the rock is plain.
+   **Finish (2026-12-08):** (a) *Solid rock on every machine.* `fall_rock.py` now also writes `Content/Data/FallCol0.bin`, the rock
+   cut to 6000 triangles (from 70k; half the surface within 1.4 cm of the drawn rock, 99% within 5 cm, the worst 10 cm), run alone with
+   `-- colonly`. `AWaterfalls` is now spawned on the server too and builds only that hidden, climbable (`JeebClimb`) solid there; players
+   build it plus the look. Its places, rounded to the centimetre, go into the hash: server and player both log `JEEBFALL solid ...
+   hash=cadbdca1` and `built ... hash=f9c83d18` (`Tools/fall_net.sh`; the built hash was 02c0ec3f before, changed by the solid).
+   Scripted walk (`Tools/fall_walk.sh`, 22 points): round the pool along the ledge foot, onto the ledge top, across its basin and off
+   the front, up the low east rock and from the pool into the ledge, plus down the chute from above its step: all 18 legs reach their points, nothing stuck or under the ground. Pictures of the knight on the ledge top, the chute
+   wall, the low rock and in the pool by the ledge: `nature_waterfall_solid.jpg`. (b) *Chute water* (`water_material.py`, M_Waterfall
+   only): above the lip the sheet is dark slate water, deeper in the middle, with the rapids' streak picture laid in its own across/down
+   coordinates, scrolling at 2.2 and 3 m/s, and white where it breaks over the step; less opaque, so the rock shows through at its sides.
+   (c) *Rounded lip:* the upper fall's top follows the lip: the edge bows forward in the middle and droops at the sides, each column
+   starting a little apart, thinner and more see-through at the sides. Before/after (20 m, 60 m, from above, 5 m at the lip):
+   `nature_waterfall_finish.jpg`. Smear film (HIGH, 120 fps, moving camera, 20 m, lip and chute from above): single and crisp. Cost
+   (solo, HIGH, GPU, 20 m, on/off three times each): 4.89 vs 4.64 ms, **+0.25 ms** (was +0.28; the chute's extra samples are paid by the
+   thinner sheet). Still wrong: from the pool at 5 m the wide strand starts at a straight edge (the flat sill of its notch in the rock,
+   not the water); the upper fall's shoulders are a little boxy at 20 m; a small pale jug-like prop sits on the rock right of the lip in
+   low sun (unidentified, it was inside the rock before); from the ground at 60 m trees hide the fall from both spots tried, so the 60 m row is from a raised spot (after) beside the old 60 m view (before, another spot).
 10. **Shores and rapids** (water round 2): the river sheets now carry the channel's own coordinates (UV0: across and down the river,
    restarting only where its middle is calm, as UVs are half floats) and their outer ring (UV1.x; WorldTerrain.cpp, a small commented
    change). Shore foam fades out on that ring, so the pale straight line along the sheet's edge is gone; the lapping foam is back on

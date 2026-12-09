@@ -402,6 +402,29 @@ def build_waterfall(foam_tex, streak_tex):
     opmax = g.node(unreal.MaterialExpressionMax); g.link(op_fall, opmax, "A"); g.link(g.muln(g.muln(g.mul(near, 0.9), keep), va), opmax, "B"); op_fall = opmax
     col_fall = g.lerp(g.vector("Water", (0.22, 0.32, 0.36)), g.vector("White", (0.86, 0.90, 0.93)), white)
 
+    # -- (2026-12-08, finish) the water running down the chute (V under -0.15 m: before it leaves the lip). It was the falling water's
+    # look, a pale even ribbon seen from above. Now it is water over rock: dark teal in the middle of the channel, lighter and clearer at
+    # its shallow sides, with white streaks laid down the channel and running down it at 2.2 and 3 m/s (the rapids' method in M_Water:
+    # the streak picture in the channel's own coordinates), plus a finer foam sampling; where the vertex alpha says the water is
+    # thick and fast (the step and the lip, about 0.8; the calm chute about 0.3) most of it breaks white. A little sky sheen at
+    # grazing angles. (Round 2: the first was bright opaque turquoise with short dashes: now a dim slate-green body the rock shows
+    # through, about half see-through in the middle, and the streaks are twice as long.) It lies 8 cm over its bed, so its depth fade is 8 cm, not the falling water's 50.
+    chute = g.sat(g.mul(g.add(v, 0.15), -3.0))
+    cs1 = mono(streak_tex, g.append(g.mul(u, 1.0 / 0.9), g.mul(g.subn(v, g.mul(t, 2.2)), 1.0 / 3.2)))
+    cs2 = mono(streak_tex, g.append(g.add(g.mul(u, 1.0 / 0.45), 0.37), g.add(g.mul(g.subn(v, g.mul(t, 3.0)), 1.0 / 2.0), 0.5)))
+    cf = mono(foam_tex, g.append(g.add(g.mul(u, 1.0 / 0.6), 0.21), g.mul(g.subn(v, g.mul(t, 2.6)), 1.0 / 1.3)))
+    cn = g.addn(g.addn(g.mul(cs1, 0.4), g.mul(cs2, 0.3)), g.mul(cf, 0.3))
+    brk = g.sat(g.mul(g.add(va, -0.42), 2.6))
+    cwhite = g.sat(g.mul(g.subn(cn, g.lerpc(0.6, 0.26, brk)), 2.0))
+    cbody = g.lerp(g.vector("ChuteShallow", (0.035, 0.045, 0.042)), g.vector("ChuteDeep", (0.012, 0.022, 0.024)), g.sat(g.add(g.mul(r, 1.6), -0.2)))
+    camv = g.node(unreal.MaterialExpressionCameraVectorWS)
+    graze = g.one(unreal.MaterialExpressionOneMinus, g.one(unreal.MaterialExpressionAbs, g.mask(camv, False, False, True)))
+    sheen = g.muln(g.vector("ChuteSky", (0.30, 0.38, 0.46)), g.muln(g.muln(graze, graze), graze))
+    col_chute = g.addn(g.lerp(cbody, g.vector("White", (0.86, 0.90, 0.93)), g.mul(cwhite, 0.9)), sheen)
+    op_chute = g.muln(g.muln(g.sat(g.addn(g.lerpc(0.22, 0.5, r), g.mul(cwhite, 0.5))), g.sat(g.mul(r, 3.0))), gg)
+    col_fall = g.lerp(col_fall, col_chute, chute)
+    op_fall = g.lerp(op_fall, op_chute, chute)
+
     # -- the pool's foam, streaming outward
     p1 = mono(foam_tex, g.append(g.mul(u, 1.0 / 2.2), g.mul(g.subn(v, g.mul(t, 0.55)), 1.0 / 2.4)))
     p2 = mono(foam_tex, g.append(g.add(g.mul(u, 1.0 / 0.95), 0.3), g.mul(g.subn(v, g.mul(t, 0.9)), 1.0 / 1.1)))
@@ -420,7 +443,7 @@ def build_waterfall(foam_tex, streak_tex):
         fade = g.node(unreal.MaterialExpressionDepthFade, fade_distance_default=50.0)
         g.link(op, fade, "Opacity")
         # (50 cm on the falling water where it meets the rock and the river; 3 cm on the pool, which lies 3 cm over the water; 1.2 m on the spray)
-        fd = g.addn(g.addn(g.mul(w_fall, 50.0), g.mul(w_pool, 3.0)), g.mul(w_spray, 120.0))
+        fd = g.addn(g.addn(g.muln(w_fall, g.lerpc(50.0, 8.0, chute)), g.mul(w_pool, 3.0)), g.mul(w_spray, 120.0))
         g.link(fd, fade, "FadeDistance")
         op = fade
     except Exception as e:
@@ -480,10 +503,16 @@ def build_shore_wet(foam_tex):
     unreal.log("WATERDIAG built M_ShoreWet")
 
 
-normal_tex = import_texture(water_textures.water_normal(), "T_WaterN", normal=True)
-foam_tex = import_texture(water_textures.water_foam(), "T_WaterFoam")
-streak_tex = import_texture(water_textures.fall_streak(), "T_FallStreak")
-build(normal_tex, foam_tex, streak_tex)
-build_waterfall(foam_tex, streak_tex)
-build_shore_wet(foam_tex)
+if os.environ.get("JEEB_WATER_ONLY", "") == "fall":
+    # (2026-12-08: only M_Waterfall, from the pictures already in the project; M_Water, M_ShoreWet and the pictures stay as they are)
+    foam_tex = unreal.EditorAssetLibrary.load_asset("/Game/T_WaterFoam")
+    streak_tex = unreal.EditorAssetLibrary.load_asset("/Game/T_FallStreak")
+    build_waterfall(foam_tex, streak_tex)
+else:
+    normal_tex = import_texture(water_textures.water_normal(), "T_WaterN", normal=True)
+    foam_tex = import_texture(water_textures.water_foam(), "T_WaterFoam")
+    streak_tex = import_texture(water_textures.fall_streak(), "T_FallStreak")
+    build(normal_tex, foam_tex, streak_tex)
+    build_waterfall(foam_tex, streak_tex)
+    build_shore_wet(foam_tex)
 unreal.log("WATERDIAG water material built")
