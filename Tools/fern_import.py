@@ -34,7 +34,7 @@ with open(_path, 'r') as _f:
 _g = {'__file__': _path, '__name__': 'build_materials_defs'}
 exec(compile(_head, _path, 'exec'), _g)
 #                     name      texture         tint                 lean cm  tips  lift
-_g['build_foliage']('M_Fern', 'Ferns/T_Fern', (1.0, 1.0, 1.0, 0.0), 7.0, True, 0.25, param=True, gain=1.0, glow_amt=0.03, sss=0.35)
+_g['build_foliage']('M_Fern', 'Ferns/T_Fern', (1.0, 1.0, 1.0, 0.0), 7.0, True, 0.25, param=True, gain=1.0, glow_amt=0.0, sss=0.35)   # (no glow: 0.03 of the colour showed as neon green at dusk, 2026-12-08)
 mat = lib.load_asset('/Game/M_Fern')
 if mat is None: raise RuntimeError('FERNDIAG M_Fern was not built')
 

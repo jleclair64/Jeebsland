@@ -387,10 +387,11 @@ def build_foliage(name, tex_name, tint_rgb, strength, tip_only, lift, param=Fals
     col = palette.grade_plant(mat, col, share=True if evergreen else None)   # the palette's knobs (identity at the defaults)
     lib.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
     subsurface(mat, col, sss)
-    glow = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -250, -100)   # a faint glow so deep shade is never pitch black
-    lib.connect_material_expressions(col, "", glow, "A")
-    glow.set_editor_property("const_b", glow_amt)
-    lib.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if glow_amt > 0.0:   # a faint glow so deep shade is never pitch black (none for the ferns: it showed neon green at dusk)
+        glow = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -250, -100)   # a faint glow so deep shade is never pitch black
+        lib.connect_material_expressions(col, "", glow, "A")
+        glow.set_editor_property("const_b", glow_amt)
+        lib.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     rough = lib.create_material_expression(mat, unreal.MaterialExpressionConstant, -700, 300)
     rough.set_editor_property("r", 1.0)
     lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
