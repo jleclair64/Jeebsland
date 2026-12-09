@@ -142,3 +142,29 @@ Pictures: `wizard_robe_motion.jpg` (rows: side walk, side run, back walk, front 
 - **Hands:** the wizard's own Meshy hands (no fist morphs; open fingers with dark nail shards round the staff) are cut out and the knight's bare hands put in, with the knight's `FistR`/`FistL` (`knight_fist.make_fists`), painted in his skin, morphs smoothed (Taubin, size kept) so the knuckles are not faceted. Blender check with a 3 cm rod on the grip line (`Saved/knockdown_scratch/wiz_hand_rod.py` in the copy): fingers wrap it, none pass through. In game the right fist closes round the staff in walk, run and cast.
 - **Still wrong:** a small dark-grey shard by the belt on the right hip (in the before too, from the Meshy belt/sleeve, not the patch); a brownish smudge on the patch near the right hem when running; the hands read a little low-poly very close up (the knight's bare hands are the same); the sleeve's jagged inner cuff edge shows from below.
 - **Book on the belt:** already hangs upright (long side up); the old "landscape" note was out of date. Nothing changed.
+## 2026-12-09 runt walk: upright choice (agent creatures)
+Picture: `motion_runt_upright.jpg` (left the crouch walk, right the upright walk; 120 fps HIGH, moving camera).
+- **New:** `jeeb.Runt.Walk` 0 crouch (default) / 1 upright, live in Play (looks only, each machine its own). The upright clip is the townswoman's
+  Walking_Woman retargeted to the runt (`Tools/trollrunt_walk_export.py`, imported by `Tools/ImportPeople.ps1` as `/Game/People/A_TrollRunt_Upright`).
+- **Slide (gait lab, `TrollRunt_walk,TrollRunt_upright`):** crouch median 11% (quartiles 9-12), upright 10% (8-12); townsman reference 1%.
+  Both clips' planted feet move 85-90 cm/s in the clip, which the speed match takes out.
+- **Films:** crisp, no ghost copies on either. The upright walk reads as a small busy porter with his sack; the crouch is the scuttle.
+
+## 2026-12-09 troll club blows land heavy (agent creatures)
+Picture: `motion_troll_impact.jpg` (side and three-quarter around the impact; left the 2026-12-08 upright blow, right with the weight).
+- **Measured first (JEEBWEIGHT, new log):** the upright blow's reach step followed the fist frame by frame: at the impact his hips went 35 cm
+  in and 11 cm down, then 4 frames later back to 9 cm and 0. A spring back up right after the hit, which read light.
+- **New (`jeeb.Troll.SwingWeight`, live; `TrollSwingUpright`):** On_Back_Fwd_Drop_Settle_Heel_Nod_Crunch_Second_Hold, default
+  `1_8_12_7_0.12_18_5_3_0.7_0.3`. Over the wind-up the hips rock 8 cm back over the rear foot; from the start of the hit they drive 12 cm into the
+  front foot, landing just before the club; the rear heel lifts 18 degrees (toes flat); at the impact the knees give 7 cm and the chest and head
+  dip 3 and 5 degrees, peaking 0.12 of the blow later, then he rises through the follow-through. The step and drop the reach needs no longer
+  spring back: they ease back over 0.3 s (Hold). The backhand gets 70% of it. Lean stays about 6 degrees (no hunch).
+- **Hit balls unchanged (JEEBTROLLTIP, the server's):** the fist goes exactly where it went, but two later passes reacted to the new body:
+  TrollClubClear (fixed: the club is cleared once on the unweighted body) and TrollArmsClear's wrist cap, which turned the club 45 cm at its head
+  after the impact (found by tracing the hand through every pass). Through the hit frames the weighted blow's hand now takes the turn that
+  pass gave the unweighted arm. Result, weight off vs on: blow 1 within 1-4 cm through every frame from u 0.36 (12 cm at the club's head on
+  the first two wind-up frames, behind him); blow 2 within 4-7 cm from u 0.44 (12 cm at its first wind-up frame); max reach 144/143 and
+  133/132 cm, same timing. Nothing the server decides changed.
+- **Checks:** JEEBHUNCH weight off -> on: lean max 8.3 -> 8.5 degrees (mean 2.2 -> 2.3), head over shoulders min 7.5 -> 7.5 cm, hips at the
+  impact 105 -> 96 cm. 120 fps HIGH film with a moving camera: crisp, no ghost copies. No motion-reviewer round (the owner judges it live).
+- **Still:** the backhand's first wind-up frames sit 8 cm further out (reach 111 vs 103 at its start; max reach unchanged).

@@ -373,7 +373,7 @@ private:
 	bool bTrollOldSwing = false;     // (test builds, -TrollOldSwing: the 2026-11-21 two-handed club blows)
 	bool bTrollKnightSwing = false;  // (test builds, -TrollKnightSwing: the knight's own sword cuts on him, as 2026-11-22/23)
 	void TrollSwingOneHand(const JeebAnim::FInput& In, FPose& B, float& OutBlend, bool b2);   // the troll's own one-handed blows (2026-11-24): club and broadsword
-	void TrollSwingUpright(FPose& B, const FPose& Before, const FPose& Clip);   // the blow's trunk on an upright base, the club kept on the clip's path (2026-12-08)
+	void TrollSwingUpright(FPose& B, const FPose& Before, const FPose& Clip, float U = -1.f, float From = 0.3f, float To = 0.8f, float UEnd = 1.4f, bool b2 = false);   // the blow's trunk on an upright base, the club kept on the clip's path (2026-12-08); U..UEnd: the weight into the blow (jeeb.Troll.SwingWeight, 2026-12-09)
 	void TrollHunchLog(const JeebAnim::FInput& In);   // test pictures: his lean, neck and head height in the blows (JEEBHUNCH)
 	float TrollHaftW = 0.f; bool bTrollHaft = false;   // (the left fist closes on the club's haft while a club blow plays)
 	float TrollLeapAir(const JeebAnim::FInput& In, FPose& B);   // returns how far the knees tuck (0..1)
@@ -388,6 +388,8 @@ private:
 	FVector TrollAt(const FPose& P, int32 E) const;   // where joint E is on the troll's own drawn mesh for pose P (our mesh space); the rig file's joints (BonePos) sit elsewhere
 	void TrollReach(FPose& P, int32 Upper, int32 Mid, int32 End, const FVector& Target, const FVector& Hint);   // ReachTo on the mesh's own joints
 	float TrollRestArmWant = 0.f, TrollRestArmW = 0.f;   // the free arm hung at rest (eased): TrollArmsClear leaves it where the rest pose put it
+	FVector TrollHoldStep = FVector::ZeroVector; float TrollHoldDrop = 0.f; uint64 TrollHoldFrame = 0;   // (the blows' step and lunge, held and eased back: jeeb.Troll.SwingWeight Hold, 2026-12-09)
+	FQuat TrollClubHandQ = FQuat::Identity, TrollClubHandTurn = FQuat::Identity; float TrollClubHandW = 0.f; uint64 TrollClubHandFrame = 0;   // (a weighted blow: the club hand's turn TrollArmsClear gives the body without the weight, 2026-12-09)
 	FVector TrollBind[JeebAnim::B_Count]; bool bTrollBind = false;   // his mesh's joints at the bind pose (TrollAt), measured once
 	void TrollIdleTall(FPose& B, const FClip& Clip);   // the mutant idle stood up: hips raised, knees straightened, chest up (2026-12-05)   // cm his hips are sunk for the long stride (eased)
 	FVector TrollPlantPrev = FVector::ZeroVector; int32 TrollPlantFoot = -1; float TrollSlideSum = 0.f, TrollSlideT = 0.f; int32 TrollSlideN = 0;   // (the foot-slide log)

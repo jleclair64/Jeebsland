@@ -632,3 +632,12 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
 | Robe at the hips | Walk and run beside him (side, front, back): the old dark stair-step squares and grey shards at the right hip are gone; the skirt is plain navy with the gold vent trim. No legs through the cloth. |
 | Test switch (not in Shipping) | `jeeb.Test.WizDo cast|charge|dash|blink|block|unblock` runs that move on your own wizard (a new value each time; `cast!2` repeats). |
 | Rebuild | `Tools/ImportWizard.ps1` (editor closed). `WIZ_OLDHANDS=1` keeps his own open hands, `WIZ_NOPATCH=1` the old hip lining (for before pictures). |
+## Creatures polish (2026-12-09, agent creatures; Docs/Polish/Motion.md, TrollTown.md)
+- **Troll club blows land heavy:** play as the troll with a club and click twice. On the overhead smash his weight should rock back on the wind-up,
+  then drive into the front foot as the club comes down (rear heel lifting), his knees giving and his chest and head dipping a little as it
+  lands, holding there a moment before he rises; no spring back up the frame after the hit. He should stay upright (no hunch). Same reach and
+  timing as before. Live: `jeeb.Troll.SwingWeight` On_Back_Fwd_Drop_Settle_Heel_Nod_Crunch_Second_Hold (`0` = off, the 2026-12-08 blows;
+  default `1_8_12_7_0.12_18_5_3_0.7_0.3`). Test: `WAFTER=... bash Tools/troll_swing_shots.sh sheets|smear` (`JEEBWEIGHT` lines).
+- **Watchtower door:** Steele Creek, the watchtower by the bone gate: the door should read as brown planks with battens and a brace, at noon and dusk.
+- **Runt upright walk:** at Steele Creek type `jeeb.Runt.Walk 1` and watch a runt: an upright little porter's walk instead of the crouch (`0`).
+  Pick the one you like. Slide numbers: `bash Tools/gait_lab.sh 40 -GaitLabOnly=TrollRunt_walk,TrollRunt_upright`; films `bash Tools/runt_shots.sh`.

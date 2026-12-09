@@ -648,9 +648,56 @@ namespace
 }
 bool JeebAnim::TrollUprightGuard() { return ReadSwingBase().bOn; }
 
-void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPose& Clip)
+// The weight into the blow (2026-12-09, review of the upright base: "the impact reads a little more arm-driven and lighter"). Only his body
+// moves: the right fist still goes exactly where the old pose had it (TrollSwingUpright's last step), so the club's path, the hit window
+// and the server's hit balls are as before. In the wind-up his hips go back over the rear (right) foot and up a little; they drive over the
+// front (left) foot ahead of the arm (the hips lead, the club arrives last) and land there at the impact; the knees then give under the
+// blow for a moment (a settle: the hips drop and come most of the way back up by the end of the hit window), the rear heel comes up off the
+// floor as the weight leaves it, and the head and chest dip with the landing. Over the pause after the blow he eases back toward his stance.
+// All pure functions of the blow's progress (U): every machine draws the same.
+static TAutoConsoleVariable<FString> CVarTrollSwingWeight(TEXT("jeeb.Troll.SwingWeight"), TEXT("1_8_12_7_0.12_18_5_3_0.7_0.3"),
+	TEXT("The troll's weight in his blows: On (0: as 2026-12-08)_Back (cm his hips go back over the rear foot in the wind-up)_Fwd (cm over the front foot at the impact)_Drop (cm the knees give at the impact)_Settle (share of the hit window the give takes to reach its lowest)_Heel (degrees the rear heel lifts)_Nod (degrees the head dips at the impact)_Crunch (degrees the chest dips)_Second (all of it times this for the backhand)_Hold (seconds: the step in and the lunge the fist needed ease back over this instead of springing back the next frame; 0 off)."), ECVF_Default);
+namespace
+{
+	struct FSwingWeight { bool bOn = true; float Back = 8.f, Fwd = 12.f, Drop = 7.f, Settle = 0.12f, Heel = 18.f, Nod = 5.f, Crunch = 3.f, Second = 0.7f, Hold = 0.3f; };
+	static FSwingWeight ReadSwingWeight()
+	{
+		FSwingWeight S;
+		TArray<FString> P;
+		CVarTrollSwingWeight.GetValueOnAnyThread().ParseIntoArray(P, TEXT("_"));
+		if (P.Num() >= 1) S.bOn = FCString::Atof(*P[0]) > 0.f;
+		if (P.Num() >= 9)
+		{
+			S.Back = FCString::Atof(*P[1]); S.Fwd = FCString::Atof(*P[2]); S.Drop = FCString::Atof(*P[3]); S.Settle = FMath::Max(FCString::Atof(*P[4]), 0.02f);
+			S.Heel = FCString::Atof(*P[5]); S.Nod = FCString::Atof(*P[6]); S.Crunch = FCString::Atof(*P[7]); S.Second = FCString::Atof(*P[8]);
+			if (P.Num() >= 10) S.Hold = FMath::Max(FCString::Atof(*P[9]), 0.f);
+		}
+		return S;
+	}
+}
+
+void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPose& Clip, float U, float From, float To, float UEnd, bool b2)
 {
 	const FSwingBase S = ReadSwingBase();
+	// the weight's curves at this point of the blow: Shift (-1 back over the rear foot .. +1 over the front), Give (0..1, the knees under
+	// the impact), HeelW (0..1, the rear heel up)
+	FSwingWeight Wt = ReadSwingWeight();
+	if (U < 0.f) Wt.bOn = false;
+	float Shift = 0.f, Give = 0.f, HeelW = 0.f, LogStep = 0.f, LogDrop = 0.f;
+	FQuat HeelQ = FQuat::Identity;
+	if (Wt.bOn)
+	{
+		const float K = b2 ? Wt.Second : 1.f;
+		Wt.Back *= K; Wt.Fwd *= K; Wt.Drop *= K; Wt.Heel *= K; Wt.Nod *= K; Wt.Crunch *= K;
+		const float Ui = From + 0.7f * (To - From);   // (the impact: TrollSwingOneHand puts the clip's fastest frame here)
+		if (U < From) Shift = -FMath::SmoothStep(0.f, From * 0.88f, U);
+		else if (U < Ui) Shift = FMath::Lerp(-1.f, 1.f, FMath::SmoothStep(From, From + 0.85f * (Ui - From), U));   // (the hips land just before the club)
+		else Shift = 1.f - 0.6f * FMath::SmoothStep(To, UEnd, U);
+		const float Pk = Ui + Wt.Settle * (To - From);
+		if (U > Ui - 0.04f && U <= Pk) Give = FMath::SmoothStep(Ui - 0.04f, Pk, U);
+		else if (U > Pk) Give = 1.f - 0.75f * FMath::SmoothStep(Pk, To + 0.15f, U) - 0.25f * FMath::SmoothStep(To + 0.15f, UEnd, U);
+		HeelW = FMath::SmoothStep(From + 0.3f * (Ui - From), Ui, U) * (1.f - FMath::SmoothStep(To, UEnd, U));
+	}
 	// what the old pose did with the club: the right fist's place and turn, the elbow's side
 	FQuat HR0;
 	const FVector G0 = BonePos(Before, RHand, &HR0);
@@ -662,12 +709,37 @@ void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPo
 	FQuat FQ[2];
 	FVector F[2] = { TrollAt(B, LFoot) + FVector(0.f, 0.5f * S.Stance, 0.f), TrollAt(B, RFoot) - FVector(0.f, 0.5f * S.Stance, 0.f) };
 	BonePos(B, LFoot, &FQ[0]); BonePos(B, RFoot, &FQ[1]);
+	const FVector Ball = TrollAt(B, RToe) - FVector(0.f, 0.5f * S.Stance, 0.f);   // (the rear foot's ball: its heel comes up about it)
 	// the hips: the old pose's turn about the up axis (the chest's facing into the blow comes from it and the clip's coil), a little down
 	{
 		auto YawOf = [this](const FQuat& Q) { const FVector Fw = (Q * RefRot[Bone[Hips]].Inverse()).RotateVector(FVector(0.f, 1.f, 0.f)); return FMath::Atan2(float(-Fw.X), float(Fw.Y)); };   // (about +Z: + turns his front toward his right)
 		const float Yaw = YawOf(Before.Rot[Bone[Hips]]) - YawOf(B.Rot[Bone[Hips]]);
 		B.Rot[Bone[Hips]] = (FQuat(FVector::UpVector, Yaw) * B.Rot[Bone[Hips]]).GetNormalized();
 		B.Hip.Z -= S.Sink;
+	}
+	// the weight: the hips over the rear foot (and up a little) in the wind-up, over the front foot at the impact, down as the knees give;
+	// the rear heel up about the ball of the foot as the weight leaves it
+	float HeelDeg = 0.f;
+	if (Wt.bOn)
+	{
+		FVector ToFront = F[0] - (F[0] + F[1]) * 0.5f;
+		ToFront.Z = 0.f;
+		const FVector Dir = (FVector(0.f, 0.6f, 0.f) + 0.4f * ToFront.GetSafeNormal()).GetSafeNormal();
+		B.Hip += Dir * (Shift >= 0.f ? Shift * Wt.Fwd : Shift * Wt.Back);
+		B.Hip.Z += FMath::Max(-Shift, 0.f) * 0.3f * Wt.Drop - Give * Wt.Drop;
+		HeelDeg = HeelW * Wt.Heel;
+		if (HeelDeg > 0.1f)
+		{
+			FVector Side = FVector::CrossProduct(FVector::UpVector, FVector(Ball.X - F[1].X, Ball.Y - F[1].Y, 0.f));
+			if (Side.Normalize())
+			{
+				FQuat Q(Side, FMath::DegreesToRadians(HeelDeg));
+				if (FVector(Ball + Q.RotateVector(F[1] - Ball)).Z < F[1].Z) Q = FQuat(Side, -FMath::DegreesToRadians(HeelDeg));
+				F[1] = Ball + Q.RotateVector(F[1] - Ball);
+				FQ[1] = (Q * FQ[1]).GetNormalized();
+				HeelQ = Q;
+			}
+		}
 	}
 	// the trunk, neck and head as the clip has them, each bone's bend off his upright bind pose cut by Straight, its twist about its own
 	// length (the coil) kept
@@ -688,6 +760,25 @@ void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPo
 	}
 	// then the lean into the blow: a share of the clip's own, never more than MaxLean ahead (or a third of it back)
 	TrollStandTall(B, FMath::Clamp(Pitch0 * S.LeanShare, -S.MaxLean / 3.f, S.MaxLean), 1.f);
+	// (the weight: the chest and head dip as the blow lands, + X tips back)
+	if (Wt.bOn && Give > 0.001f)
+	{
+		TurnInMesh(B, Spine2, FQuat(FVector::XAxisVector, -FMath::DegreesToRadians(Wt.Crunch * Give)));
+		TurnInMesh(B, Head, FQuat(FVector::XAxisVector, -FMath::DegreesToRadians(Wt.Nod * Give)));
+	}
+	// (the hold, 2026-12-09: measured, the step in below followed the fist frame by frame: 35 cm in and 11 down at the impact, back to 9 and
+	// 0 four frames later, a spring back that read light. Now what the hips stepped and sank keeps, easing back over Hold seconds; the fist
+	// still goes exactly where it went, and the step below adds whatever is still missing)
+	const bool bHold = Wt.bOn && Wt.Hold > 0.f;
+	FVector Held = FVector::ZeroVector, StepV = FVector::ZeroVector;
+	float HeldDrop = 0.f;
+	if (bHold)
+	{
+		const bool bGoing = TrollHoldFrame != 0 && GFrameCounter - TrollHoldFrame <= 2;
+		const float K = bGoing ? FMath::Exp(-FMath::Max(PrevDt, 0.f) / Wt.Hold) : 0.f;
+		Held = TrollHoldStep * K; HeldDrop = TrollHoldDrop * K;
+		B.Hip += Held;
+	}
 	// the step in: if the fist can't reach the old grip place from the straighter shoulder, the hips go toward it (level) by what is missing
 	const float Arm = float(FVector::Dist(BonePos(B, RArm), BonePos(B, RFore)) + FVector::Dist(BonePos(B, RFore), BonePos(B, RHand))) * 0.985f;
 	{
@@ -699,6 +790,8 @@ void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPo
 			const float Bq = float(FVector::DotProduct(D, Flat)), Cq = float(D.SizeSquared()) - Arm * Arm, Disc = Bq * Bq - Cq;
 			const float T = FMath::Clamp(Disc >= 0.f ? Bq - FMath::Sqrt(Disc) : Bq, 0.f, S.Step);
 			B.Hip += Flat * T;
+			StepV = Flat * T;
+			LogStep = T;
 		}
 	}
 	// ...and down as far as the further foot needs to stay on the floor (a lunge: the knees bend, the trunk stays up)
@@ -712,7 +805,11 @@ void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPo
 			const float H2 = float(D.X * D.X + D.Y * D.Y);
 			if (Leg > 1.f && H2 < Leg * Leg) Drop = FMath::Max(Drop, float(D.Z) - FMath::Sqrt(Leg * Leg - H2));
 		}
-		B.Hip.Z -= FMath::Clamp(Drop, 0.f, 30.f);
+		Drop = FMath::Clamp(Drop, 0.f, 30.f);
+		if (bHold) Drop = FMath::Max(Drop, HeldDrop);
+		B.Hip.Z -= Drop;
+		LogDrop = Drop;
+		if (bHold) { TrollHoldStep = (Held + StepV).GetClampedToMaxSize(S.Step); TrollHoldDrop = Drop; TrollHoldFrame = GFrameCounter; }
 	}
 	// the feet stay planted: the legs reach for them (on his drawn mesh), the knees bending ahead, the soles keeping their turn
 	{
@@ -724,6 +821,7 @@ void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPo
 			BonePos(B, Fs[i], &Q);
 			TurnInMesh(B, Fs[i], FQ[i] * Q.Inverse());
 		}
+		if (HeelDeg > 0.1f) TurnInMesh(B, RToe, HeelQ.Inverse());   // (the toes stay flat on the floor while the heel is up)
 	}
 	// the right fist back on the old pose's place and turn: the club on the same path. The elbow is swung round the shoulder-to-fist line
 	// (7 tries, 30 degrees apart, at most a quarter turn off the old side, so the elbow never swings up into an odd place) to the straightest wrist, so the last pass's wrist cap (TrollArmsClear) has nothing to bend: the club's
@@ -751,6 +849,16 @@ void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPo
 		}
 		B = Best;
 	}
+#if !UE_BUILD_SHIPPING
+	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));
+	if (bLog && U >= 0.f)   // (test runs: the weight and what the reach still needed; Miss: how far the fist ended from the old pose's, the club's path)
+	{
+		const FVector Mid = (F[0] + F[1]) * 0.5f, Hp = TrollAt(B, Hips);
+		UE_LOG(LogTemp, Log, TEXT("JEEBWEIGHT blow %d u %.3f shift %.2f give %.2f heel %.1f step %.1f drop %.1f hipZ %.1f hipAhead %.1f overFront %.2f miss %.1f w %d"),
+			b2 ? 2 : 1, U, Shift, Give, HeelDeg, LogStep, LogDrop, float(B.Hip.Z), float(Hp.Y - Mid.Y), float(FVector::DotProduct(FVector(Hp.X - F[1].X, Hp.Y - F[1].Y, 0.f), FVector(F[0].X - F[1].X, F[0].Y - F[1].Y, 0.f)) / FMath::Max(float(FVector(F[0].X - F[1].X, F[0].Y - F[1].Y, 0.f).SizeSquared()), 1.f)),
+			float(FVector::Dist(BonePos(B, RHand), G0)), Wt.bOn ? 1 : 0);
+	}
+#endif
 }
 
 // (test pictures, -JeebShot) His hunch in numbers, on his drawn mesh (our mesh space: +Y ahead, +Z up): Lean the hips-to-neck line's angle
@@ -832,7 +940,32 @@ void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBl
 				TrollIdleTall(B, *TI);
 				TrollRestArmWant = KeepArm;
 			}
-			TrollSwingUpright(B, Old, P);
+			// (2026-12-09, the weight into the blow: the club's path is the one the body without the weight gives, so the hit balls the
+			// server uses don't move. The club is cleared once on that body (TrollClubClear), the weighted body's fist goes exactly there, and
+			// through the hit frames the last pass (TrollArmsClear) gives the club hand that body's turn: measured with JEEBFIST, its wrist cap
+			// turned the club after the impact on the unweighted arm and not on the weighted one, 45 cm at the club's head.)
+			if (ReadSwingWeight().bOn)
+			{
+				FPose Ref = B;
+				TrollSwingUpright(Ref, Old, P);   // (no U: no weight)
+				TrollClubClear(Ref);
+				{
+					FPose T = Ref;
+					TrollClubHandFrame = 0;
+					FQuat Pre;
+					BonePos(T, RHand, &Pre);
+					TrollArmsClear(In, T);
+					BonePos(T, RHand, &TrollClubHandQ);
+					TrollClubHandTurn = TrollClubHandQ * Pre.Inverse();   // (what that pass turned the hand by)
+					// (only around the hit frames: before them the blend into the blow is still easing his hand, after them his own wrist again)
+					TrollClubHandW = FMath::SmoothStep(From - 0.12f, From, U) * (1.f - FMath::SmoothStep(To, To + 0.12f, U));
+					TrollClubHandFrame = GFrameCounter;
+				}
+				TrollSwingUpright(B, Ref, P, U, From, To, UEnd, b2);
+				OutBlend = 0.12f;
+				return;
+			}
+			TrollSwingUpright(B, Old, P, U, From, To, UEnd, b2);
 		}
 		TrollClubClear(B);
 		OutBlend = 0.12f;
@@ -1401,6 +1534,8 @@ static TAutoConsoleVariable<float> CVarTrollWristMax(TEXT("jeeb.Troll.WristMax")
 
 void FKnightAnimator::TrollArmsClear(const FInput& In, FPose& B)
 {
+	FQuat ClubHandIn;   // (the club hand's turn coming in: a weighted blow turns it as this pass did on the body without the weight, at the end)
+	BonePos(B, RHand, &ClubHandIn);
 	float Rad = 48.f, Fwd = 12.f;
 	{
 		TArray<FString> P;
@@ -1465,6 +1600,15 @@ void FKnightAnimator::TrollArmsClear(const FInput& In, FPose& B)
 			const FVector Axis = FVector::CrossProduct(Hand, Fore).GetSafeNormal();
 			if (!Axis.IsNearlyZero()) TurnInMesh(B, RHand, FQuat(Axis, FMath::DegreesToRadians(Ang - MaxDeg)));
 		}
+	}
+	// (a weighted club blow, this frame: the club hand takes the turn this pass gave it on the body without the weight, not the turn it
+	// gives the weighted arm, so the club's line, and the hit balls on it, stay that body's; eased back to his own after the hit frames.
+	// The caller of TrollSwingUpright sets it.)
+	if (bClub && TrollClubHandFrame == GFrameCounter && TrollClubHandW > 0.001f)
+	{
+		FQuat Now;
+		BonePos(B, RHand, &Now);
+		TurnInMesh(B, RHand, FQuat::Slerp(Now, TrollClubHandTurn * ClubHandIn, FMath::Clamp(TrollClubHandW, 0.f, 1.f)) * Now.Inverse());
 	}
 }
 
