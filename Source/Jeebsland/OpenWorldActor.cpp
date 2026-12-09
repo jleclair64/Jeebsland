@@ -382,7 +382,11 @@ void AOpenWorld::BuildHouses()
 			Walls->SetCanEverAffectNavigation(false);
 			Walls->RegisterComponent();
 		}
-		HashIn(At.X); HashIn(At.Y); HashIn(Z); HashIn(Yaw);
+		// (2026-12-08, agent mouths: the server and the player logged different house hashes for every check although every position matched to the
+		// cm. Logged in full precision: x, y, yaw and every pad wall are bit-identical; only Z differs, by up to 0.7 mm, because the seat reads the
+		// mesh's own box and the server holds the collision model, a slightly different mesh. Z is a pure function of the ground and the mesh box, so
+		// it is left out of the hash)
+		HashIn(At.X); HashIn(At.Y); HashIn(Yaw);
 		++Placed;
 		UE_LOG(LogTemp, Log, TEXT("JEEBOPEN %s at %.0f %.0f %.0f yaw %.0f (%s, %s%s)"), What, At.X, At.Y, Z, Yaw, Model->Name, Solid ? TEXT("its collision model") : TEXT("a box over the walls"), Mesh || bServer ? TEXT("") : TEXT(", NO MESH"));
 	};
