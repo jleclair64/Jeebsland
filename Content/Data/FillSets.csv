@@ -465,3 +465,6 @@ PetFeed,HayBale,1.95,0.4,0,0,1,
 HerbStoop,FlowerBoxIvy,0,0.25,0,0,1,
 HerbStoop,PotRound,0.9,0.28,0,0,1,turn=180
 HerbStoop,WateringCan,-0.95,0.3,0,25,1,
+# Grave (row, 2026-12-09): one grave: a stone at its head and a planted bed along it (no headstone model exists yet); the graveyard plot lays them in rows
+Grave,WallPillarEnd,-1.0,0,0,90,0.8,
+Grave,TulipBed,0.2,0,0,0,0.85,

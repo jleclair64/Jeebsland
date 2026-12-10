@@ -24,7 +24,7 @@ House 23,OakHill,HouseYard,23,,picket,10,3.5,auto,8018,
 House 24,OakHill,Garden,24,,picket,8,3.5,auto,8019,
 House 25,OakHill,HouseYard,25,,picket,8,3.5,auto,8020,
 Allotment,OakHill,Allotment,-1,33 -19;53 -19;53 -12;33 -12,picket,0,0,auto,8021,behind the southeast road's houses (2026-11-18 layout)
-Graveyard,OakHill,Graveyard,-1,39.6 -9.4;55.4 -9.4;55.4 6.4;39.6 6.4,pillar,0,0,auto,8022,the churchyard round the church's east end (2026-11-18 layout; the old Churchyard yard row went: this is it)
+Graveyard,OakHill,Graveyard,-1,41.6 -9.6;57.8 -9.6;57.8 5.2;41.6 5.2,pillar,0,0,auto,8022,(2026-12-09: east of the church clear of its wall and of house 13; its graves are placed by its use now) the churchyard round the church's east end (2026-11-18 layout; the old Churchyard yard row went: this is it)
 East paddock,OakHill,Paddock,-1,74 -47.9;88.2 -47.9;88.2 -37.1;74 -37.1,stick,0,0,auto,8023,
 South paddock,OakHill,Paddock,-1,-31 -76;-15 -76;-15 -63;-31 -63,stick,0,0,auto,8024,
 East farm,OakHill,Farm,-1,77.2 4.9;88 4.9;88 17.4;77.2 17.4,stone,0,0,auto,8026,

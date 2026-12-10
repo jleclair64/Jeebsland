@@ -1556,7 +1556,7 @@ struct FFillBuilder
 		if (Tries.Num() == 0) return 0;
 		// (2026-12-09: a hand row stands whole or not at all: without its main piece (its first), or with under two thirds of the pieces
 		// that may not be dropped, nothing of it is placed, so no crate, pot or rope is left standing alone)
-		if (!bAll && bWholeSets && Wanted > 0 && (bHeroLost || Got * 3 < Wanted * 2))
+		if (!bAll && bWholeSets && Wanted > 0 && ((bHeroLost && bHeroRule) || Got * 3 < Wanted * 2))
 		{
 			St.Skipped.FindOrAdd(TEXT("notwhole"))++;
 			if (OutWhy) *OutWhy += TEXT("; the row is left out (not whole)");
@@ -1679,7 +1679,7 @@ struct FFillBuilder
 			// (2026-12-09, owner: "random items littered around Oak Hill": a hand row used to place whichever of its pieces fitted, so a set
 			// that lost its main piece to a road, a slope or a wall left its small pieces standing alone (a rope and a crate, three pots by a
 			// road, a barrel and a rock on the river bank). Oak Hill's and Silver Point's rows now stand whole or not at all (PlaceSet))
-			bWholeSets = (Pass == 0 || bSilver) && !bOldSets;
+			bWholeSets = (Pass == 0 || bSilver) && !bOldSets; bHeroRule = bWholeSets;
 			bSilverKeeps = bSilver && !bOldSets;
 			if (bSilver)
 				for (int32 i = 0; i < JeebSilver::Plots().Num(); ++i)
@@ -1748,7 +1748,21 @@ struct FFillBuilder
 					if (BestD < 1.0e9f && BestD > 1.f)
 					{
 						const FVector2D Away = (At - Best).GetSafeNormal();
-						At = Best + Away * (Cell * 0.5f + 70.f);
+						// (2026-12-09: 70 cm for every lamp left the wide stone lamp post (95 cm across) 22 cm from the road, inside the 40 cm the road
+						// check asks of anything that is not a thin post, so all nine stone lamps were refused and their streets stood dark. Now the
+						// lamp's own half width plus the check's margin and 5 cm)
+						float Off = 70.f;
+						if (!bOldSets)
+						{
+							const FSet* Ls = D.Sets.Find(R.Set);
+							const FKind* Lk = KindOf(Ls && Ls->Pieces.Num() > 0 ? Ls->Pieces[0].Kind : KindName(R.Set));
+							if (Lk)
+							{
+								const bool bThin = Lk->Height > 150.f && FMath::Max(Lk->FootX, Lk->FootY) < 60.f;
+								Off = FMath::Max(70.f, 0.5f * FMath::Max(Lk->FootX, Lk->FootY) + FMath::Max(FMath::Abs(Lk->FootCX), FMath::Abs(Lk->FootCY)) + (bThin ? 20.f : 40.f) + 5.f);
+							}
+						}
+						At = Best + Away * (Cell * 0.5f + Off);
 						if (R.Set.StartsWith(TEXT("Lamp"))) RowYaw = YawOf(-Away);
 					}
 				}
@@ -1764,10 +1778,10 @@ struct FFillBuilder
 			if (FStats* St = Stats.Find(Key)) St->Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
 			UE_LOG(LogTemp, Log, TEXT("JEEBFILL %s rows %d, %d with pieces left out (JEEBFILL OAKROW lines)"), Key, Rows, Failed);
 		}
-		bGoodsHere = false; bWholeSets = false; bSilverKeeps = false;
+		bGoodsHere = false; bWholeSets = false; bSilverKeeps = false; bHeroRule = false;
 	}
 	// (2026-12-09) hand rows that stand whole or not at all, and Silver Point's doors and lanes kept clear
-	bool bWholeSets = false, bSilverKeeps = false;
+	bool bWholeSets = false, bSilverKeeps = false, bHeroRule = false;   // (bHeroRule: hand rows only: without its first piece a row is left out)
 	bool bOldSets = TestSwitch(TEXT("FillOldSets"));   // (-FillOldSets, test only: the old piece-by-piece rows and the old banner snap, for before pictures)
 	// Where a Silver Point building's door is along its front wall (cm, the model's own X): the painted door where measured, else the middle
 	static float SilverDoorX(const JeebSilver::FPlot& P)
@@ -2444,7 +2458,9 @@ struct FFillBuilder
 					// (an open set, a farmstead or a hayfield, is laid out like a hand row: each piece that fits is placed)
 					FString W;
 					bSnugOk = false;
+					bWholeSets = !bOldSets;   // (2026-12-09: a plot's open set, a hayfield or a farmstead, also stands whole or not at all: one bale alone in a paddock was litter)
 					const int32 Got1 = PlaceSet(U.Set, Pts[k], Yaw, VarSeed + uint32(k), true, U.Anchor != EAnchor::Open, Pl.Zone, St, &W);
+					bWholeSets = false;
 					bSnugOk = true;
 					if (Got1 > 0) { ++Got; ++Sets; }
 					else Whys.FindOrAdd(W)++;
