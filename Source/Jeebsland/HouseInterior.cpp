@@ -26,12 +26,12 @@
 #include "ProceduralMeshComponent.h"
 
 static TAutoConsoleVariable<float> CVarIntCam(TEXT("jeeb.Interior.Cam"), 0.5f, TEXT("The open house: the camera arm's share of its usual length while he stands inside (1 = as outside)."));
-static TAutoConsoleVariable<float> CVarIntExposure(TEXT("jeeb.Interior.Exposure"), 0.0f, TEXT("The rooms' brightness: stops of exposure added while the camera is inside (negative = darker room). Since 2026-12-09 the clock's lifts (low sun, dusk, night) no longer apply inside, so this is the room's whole exposure over the noon one, day and night (2026-11-22 -1.4, 2026-12-06 -1.0 on top of the lifts)."));
+static TAutoConsoleVariable<float> CVarIntExposure(TEXT("jeeb.Interior.Exposure"), -0.3f, TEXT("The rooms' brightness: stops of exposure added while the camera is inside (negative = darker room). Since 2026-12-09 the clock's lifts (low sun, dusk, night) no longer apply inside, so this is the room's whole exposure over the noon one, day and night (2026-11-22 -1.4, 2026-12-06 -1.0 on top of the lifts)."));
 // (2026-12-09, owner: "the wizard houses are wayyy too bright"; Docs/Polish/Interiors.md "Brightness") measured in a Silver Point wizard home:
 // nearly all the light came from the shadowless fills and the window light (the sky light and the sun added nothing inside), and the clock's
 // exposure lifts added about 2 stops all night and up to 4 round dusk. The lifts stay outside now and the lamps lead.
 static TAutoConsoleVariable<float> CVarIntSkyLifts(TEXT("jeeb.Interior.SkyLifts"), 0.f, TEXT("The rooms: share of the clock's exposure lifts (low sun, dusk, twilight, night) that still apply inside (0 none, 2026-12-09; 1 the old, blown-out dusk)."));
-static TAutoConsoleVariable<float> CVarIntNightExp(TEXT("jeeb.Interior.NightExposure"), 0.f, TEXT("The rooms: extra stops of exposure inside at night (the eye adapting to the candlelight); 0 = the same exposure as by day."));
+static TAutoConsoleVariable<float> CVarIntNightExp(TEXT("jeeb.Interior.NightExposure"), 0.3f, TEXT("The rooms: extra stops of exposure inside at night (the eye adapting to the candlelight; 0 = the same exposure as by day)."));
 static TAutoConsoleVariable<float> CVarIntFillNight(TEXT("jeeb.Interior.FillNight"), 1.f, TEXT("The rooms: the soft fill's share at night (it stands for the lamps' bounce, which does not fade at night; 0.25 until 2026-12-09)."));
 static TAutoConsoleVariable<float> CVarIntReach(TEXT("jeeb.Interior.LightReach"), 400.f, TEXT("The open house: its lights are on only while the camera is within this many cm of the room (inside it, or just outside the door)."));
 static TAutoConsoleVariable<float> CVarIntLight(TEXT("jeeb.Interior.Light"), 0.85f, TEXT("The open house: every light inside times this."));
@@ -652,8 +652,12 @@ void AHouseInterior::Tick(float Dt)
 		// (2026-11-22: this volume's own bias never took: ADayNight's grade sets the bias each frame. The room's darkening goes
 		// through ADayNight::IndoorBias instead, from whichever house the camera is in)
 
-		if (Post->BlendWeight > 0.001f)
+		// (2026-12-09: two rooms built near each other both wrote the exposure, the last one each frame winning: the room the camera is most inside wins)
+		static uint64 BestFrame = 0; static float BestW = 0.f;
+		if (BestFrame != GFrameCounter) { BestFrame = GFrameCounter; BestW = 0.f; }
+		if (Post->BlendWeight > 0.001f && Post->BlendWeight >= BestW)
 		{
+			BestW = Post->BlendWeight;
 			// (2026-12-09) the room's own exposure, day and night; the clock's lifts give way to it (ADayNight::IndoorShare, DayNight.cpp)
 			const float Nt = FMath::Clamp(ADayNight::Night, 0.f, 1.f);
 			ADayNight::IndoorBias = Post->BlendWeight * (CVarIntExposure.GetValueOnGameThread() + Nt * CVarIntNightExp.GetValueOnGameThread());
@@ -685,10 +689,8 @@ void AHouseInterior::Tick(float Dt)
 		for (const UPointLightComponent* L : Lights) if (L && L->IsVisible()) Lamp += L->Intensity;
 		for (const UPointLightComponent* L : FillLights) if (L && L->IsVisible()) { Fill += L->Intensity; ++NFill; }
 		if (WindowLight && WindowLight->IsVisible()) Win = WindowLight->Intensity;
-		float Bias = 0.f;
-		if (const APlayerController* P = GetWorld()->GetFirstPlayerController()) if (P->PlayerCameraManager) Bias = P->PlayerCameraManager->GetCameraCacheView().PostProcessSettings.AutoExposureBias;
-		UE_LOG(LogTemp, Log, TEXT("JEEBINTLIGHT %s (%s): %d lamps %.0f lm, %d fills %.0f lm, window %.0f lm; room bias %.2f, share %.2f, exposure bias now %.2f, night %.2f dusk %.2f"),
-			*PlotId, *RoomFile, Lights.Num(), Lamp, NFill, Fill, Win, ADayNight::IndoorBias, ADayNight::IndoorShare, Bias, ADayNight::Night, ADayNight::Dusk);
+		UE_LOG(LogTemp, Log, TEXT("JEEBINTLIGHT %s (%s): %d lamps %.0f lm, %d fills %.0f lm, window %.0f lm; room exposure %.2f stops, clock lifts kept %.2f, night %.2f dusk %.2f"),
+			*PlotId, *RoomFile, Lights.Num(), Lamp, NFill, Fill, Win, ADayNight::IndoorBias, 1.f - ADayNight::IndoorShare, ADayNight::Night, ADayNight::Dusk);
 	}
 #endif
 }

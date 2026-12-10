@@ -330,7 +330,11 @@ void AKnightCharacter::ApplyGraphics()
 	// at twice the output size and smooths the edges it has to rebuild after movement (TAA quality 2 on LOW); a firmer
 	// sharpening on LOW, whose TAA upscale is softer
 	Set(TEXT("sg.AntiAliasingQuality"), 3);
-	GEngine->Exec(W, bLowest ? TEXT("r.Tonemapper.Sharpen 1.2") : TEXT("r.Tonemapper.Sharpen 1.0"));
+	// (2026-12-09, owner: shadows "grainy ... softer and less rigid/spotty") measured on one still frame, one change at a time, in a room, the
+	// forest and the town: no shadow setting (filter, search kernel, map resolution, contact shadows, AO quality) moved the grain past the
+	// noise; this sharpening did: it lifts every pixel's leftover TSR/AO speckle into visible grain (1.0 to 0: grain -35 to -44%).
+	// HIGH 1.0 -> 0.4, MEDIUM/LOW 1.2 -> 0.6 (Docs/Polish/Interiors.md "Grain"); r.Tonemapper.Sharpen tries others live.
+	GEngine->Exec(W, bLowest ? TEXT("r.Tonemapper.Sharpen 0.6") : TEXT("r.Tonemapper.Sharpen 0.4"));
 	UE_LOG(LogTemp, Log, TEXT("JEEBLOOK graphics %s at %d%%"), bBlack ? TEXT("LOW") : (bLowest ? TEXT("MEDIUM") : TEXT("HIGH")), FMath::RoundToInt(RenderScale * 100.f));
 }
 
