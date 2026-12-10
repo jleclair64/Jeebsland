@@ -1,0 +1,12 @@
+# Painted doors of the building designs that get a walk-in room (Tools/interior_fit.py; Docs/Interiors/WalkIn.md). One row per design.
+# Model: JeebOakHill::Models() name. Mesh: the drawn mesh (its _Col beside it). Side: the door's wall in the model frame (+Y, +X, -Y, -X).
+# DoorX: the painted door's middle along that wall (cm; turned with the wall: for +Y it is the model's X; Tools/door_front.py).
+# DoorW, DoorH: the doorway to cut (cm; at least 95 wide for a knight). Optional: FaceY, Floor (else measured), X0,X1,Y0,Y1,H (a given room box, else grown).
+Model,Mesh,Side,DoorX,DoorW,DoorH,FaceY,Floor,X0,X1,Y0,Y1,H
+SilverHome,/Game/TownLab/Silver/SM_TL_SPHome,+Y,0,130,205,,,,,,,
+SilverPetShop,/Game/TownLab/Silver/SM_TL_SPPetShop,+Y,5,140,225,,,,,,,
+SilverCrystalShop,/Game/TownLab/Silver/SM_TL_SPCrystalShop,+Y,190,120,220,,,,,,,
+SilverWandShop,/Game/TownLab/Silver/SM_TL_SPWandShop,+Y,-85,95,220,,,,,,,
+SilverStore,/Game/TownLab/Silver/SM_TL_SPStore,+Y,-5,150,210,,,,,,,
+SilverPotionShop,/Game/TownLab/Silver/SM_TL_SPPotionShop,+Y,5,150,240,,,,,,,
+SilverSmith,/Game/TownLab/Silver/SM_TL_SPSmith,+Y,40,138,216,,,,,,,
