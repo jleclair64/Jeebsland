@@ -42,9 +42,9 @@ that attack players and have chests inside with valuable goods like ingots and p
   circles, the mountain and the other outposts, on gentle ground. Each gets a level pad through the existing building-pad code (trees,
   grass and ground smoothing keep off through the same checks the roadside houses use). Log `JEEBOUTPOST ... hash=`; added to
   `Tools/map_net.sh`'s list.
-- **Lore:** the old Bridge Quarrel forts and towers, now held by the Gilt Company's hired **Collectors** (cream and pale gold), who keep
+- **Lore:** the old Bridge Quarrel forts and towers, now held by the Gilt Company's hired **tollmen** (never called Collectors: canon says nobody has seen one since the Hollow Night) (cream and pale gold), who keep
   "what is owed" there. Logged in the World Bible.
-- **Garrison** (server only): `AFoeKnight` with new Foes.csv rows (`Collector`, `CollectorCaptain`), the bandits' own brain (notice,
+- **Garrison** (server only): `AFoeKnight` with new Foes.csv rows (`Tollman`, `TollCaptain`), the bandits' own brain (notice,
   chase, leash, go home, heal, respawn on the row's timer, loot and XP). A fort has a captain and four collectors (two in the yard, two
   before the gate); a tower two at its foot. They sleep while no player is within 90 m, as camps do.
 - **Chests** (server decides, `HouseLoot`): two in a fort's yard under the back walk, one on a tower's balcony. `HouseLoot.csv` gets a

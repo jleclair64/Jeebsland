@@ -33,15 +33,19 @@ namespace JeebOutposts
 	// The tower's measures, cm in its own frame (Unreal's: the door on +Y), as Tools/watchtower_open.py builds it (its WTOPEN lines)
 	namespace TowerDims
 	{
-		constexpr float Scale = 1.65f;                 // against the old SM_TL_Watchtower
+		constexpr float Scale = 1.65f;                 // against the old SM_TL_Watchtower (baked into the model: it is drawn at 1)
 		constexpr float DoorHalf = 83.f, DoorTall = 262.f;
-		constexpr float DoorInnerY = 302.f;            // the lining's inner end (the door hangs here)
-		constexpr float DoorOuterY = 395.f;            // the stone arch's face
-		constexpr float BalconyZ = 1177.f;             // the balcony floor's top
-		constexpr float WellR = 222.f;                 // the stair well in the balcony floor
+		constexpr float DoorInnerY = 286.f;            // the lining's inner end (the door hangs here)
+		constexpr float DoorOuterY = 373.f;            // the stone arch's face
+		constexpr float BalconyZ = 1179.f;             // the balcony floor's top
+		constexpr float WellR = 218.f;                 // the stair well in the balcony floor
 		constexpr float BalconyR = 420.f;              // inside the balcony's own railing
-		constexpr float ChestAngle = 110.f;            // where the hoard chest stands on the balcony (degrees, from +X toward +Y), at ChestR
-		constexpr float ChestR = 330.f;
+		constexpr float InnerR0 = 314.f, InnerRTop = 220.f;   // the inner wall's radius at the floor and under the balcony
+		// the stair: StairSteps steps turning toward bigger angles (degrees from +X toward +Y; the door is at 90), StairTurns whole turns and on to StairEndDeg
+		constexpr int32 StairSteps = 65, StairTurns = 3;
+		constexpr float StairStartDeg = 125.f, StairEndDeg = 293.f, LandingEndDeg = 333.f;
+		constexpr float ChestAngle = 90.f;             // where the hoard chest stands on the balcony, between two roof posts, at ChestR
+		constexpr float ChestR = 292.f;
 	}
 
 	struct FSite

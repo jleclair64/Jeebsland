@@ -10,7 +10,7 @@ $exe = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cm
 $work = Join-Path $proj 'Saved\KnightBuild\Outposts'
 New-Item -ItemType Directory -Force $work | Out-Null
 function RunUnreal($script, $log) {
-    & $exe (Join-Path $proj 'Jeebsland.uproject') "-ExecutePythonScript=$((Join-Path $PSScriptRoot $script).Replace('\', '/'))" -unattended -nosplash -stdout -FullStdOutLogOutput -Multiprocess -LiveCoding=false -RenderOffScreen "-abslog=$(Join-Path $proj "Saved\Logs\$log.log")"
+    & $exe (Join-Path $proj 'Jeebsland.uproject') -run=pythonscript "-script=$((Join-Path $PSScriptRoot $script).Replace('\', '/'))" -unattended -nosplash -stdout -FullStdOutLogOutput -Multiprocess -LiveCoding=false "-abslog=$(Join-Path $proj "Saved\Logs\$log.log")"
 }
 if (-not $ImportOnly) {
     if ($Export -or -not (Test-Path (Join-Path $work 'SM_TL_Watchtower_Col.fbx'))) { RunUnreal 'watchtower_export.py' 'outposts_export' | Select-String 'WTEXPORT|Traceback' | ForEach-Object { Write-Host $_.Line } }

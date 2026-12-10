@@ -178,7 +178,7 @@ namespace JeebOakHill
 			// (the fort at 1.4x since the 2026-11-18 review: at 1.0 it read as a fenced pen beside the houses; now 20.3 x 8.2 m, its
 			// palisade about 4.6 m and its blockhouses 7.3 m. LenX/LenY are the drawn size, so the plan's spacing pass sees the real one)
 			{ TEXT("OakHillFort"),        1.4f,  20.3f,  11.2f,  false, 90.f,  -709.6f, 709.8f, -281.5f, 287.8f },   // (LenY: the walls 8.2 m + a 1.5 m apron each side, so the plot, the tree clearing and the terrain flattening cover the gate's approach; the opened gate, 2026-11-18)
-			{ TEXT("OakHillWatchtower"),  1.0f,  5.3f,   5.31f,  false, 90.f,  -235.8f, 236.0f, -234.3f, 234.2f },
+			{ TEXT("OakHillWatchtower"),  1.0f,  8.75f,  8.76f,  false, 90.f,  -389.1f, 389.4f, -386.6f, 386.4f },   // (2026-12-09: the walk-in tower, SM_TL_WatchtowerOpen, 1.65 times the old one, the size baked into the model; Outposts.h)
 			{ TEXT("OakHillRuins"),       1.0f,  19.0f,  10.24f, false, 90.f,  -892.1f, 913.5f, -493.7f, 490.7f },
 		};
 		return M;

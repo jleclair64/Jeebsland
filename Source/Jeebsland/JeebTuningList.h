@@ -386,6 +386,7 @@ JEEB_TUNE(Weather, FogGrey, 0.85f)
 
 // [Loot] (2026-11-26: house containers and their locks, HouseLoot.cpp, Docs/LootPlan.md)
 JEEB_TUNE(Loot, LootRefillSeconds, 600.f)
+JEEB_TUNE(Outposts, OutpostChestRefillSeconds, 1800.f)   // (2026-12-09, Outposts.h: an outpost's hoard chest)
 JEEB_TUNE(Loot, LootPickSeconds, 1.6f)
 JEEB_TUNE(Loot, LootReach, 220.f)
 JEEB_TUNE(Loot, LootAlertChance, 0.4f)

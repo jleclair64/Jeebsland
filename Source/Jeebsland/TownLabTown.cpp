@@ -19,6 +19,7 @@
 #include "Components/PointLightComponent.h"
 #include "TownLabDecor.h"
 #include "TownLabSwaps.h"
+#include "Outposts.h"
 #include "DayNight.h"
 #include "LampLook.h"
 #include "HAL/IConsoleManager.h"
@@ -459,6 +460,10 @@ void ATownLabTown::BuildBuildings()
 		// floats AHouseInterior::PortalLift above it; E at the front door moves him in and out. -NoOpenHouse leaves it out too)
 		// (2026-12-06, phase 2: every corner house, the store, potion shop, bank, smithy, town hall and church with a room list; the street
 		// door is in front of the model's painted door, measured per design (JeebOakHill::PaintedDoorX), not the wall's middle)
+		// (2026-12-09, Outposts.h) the walk-in watchtower: its real door, the same as an outpost tower's
+		if (FCString::Strcmp(P.Model, TEXT("OakHillWatchtower")) == 0 && Path.EndsWith(TEXT("SM_TL_WatchtowerOpen")))
+			if (JeebOutposts::SpawnTowerDoor(this, TEXT("OakHillWatchtower"), FTransform(FRotator(0.f, Yaw, 0.f), At)))
+				UE_LOG(LogTemp, Log, TEXT("%s WATCHTOWER door hung at %.0f %.0f %.0f yaw %.0f"), Tag(), At.X, At.Y, At.Z, Yaw);
 		float DoorX = 0.f;
 		if (!bOpenHouse && bRealSite && !bNoOpen && P.Id && Mdl && JeebOakHill::PaintedDoorX(P.Model, DoorX) && AHouseInterior::HasRoom(P.Id))
 		{

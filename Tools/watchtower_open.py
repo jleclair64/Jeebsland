@@ -220,6 +220,10 @@ if not has_inner:
     gone = [f for f in bm.faces if 0.3 < f.calc_center_median().z < FLOOR_BOT - 0.05 and math.hypot(f.calc_center_median().x, f.calc_center_median().y) < RI(f.calc_center_median().z) - 0.02]
     print("WTOPEN stray inner faces removed", len(gone))
     bmesh.ops.delete(bm, geom=gone, context='FACES')
+# the old model's ragged bottom inside the wall (it stood through the new floor as dark shards) goes
+gone = [f for f in bm.faces if max(v.co.z for v in f.verts) < 0.5 and max(math.hypot(v.co.x, v.co.y) for v in f.verts) < RI(0.0) - 0.04]
+print("WTOPEN old bottom faces removed", len(gone))
+bmesh.ops.delete(bm, geom=gone, context='FACES')
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
 old_faces = len(bm.faces)
 
@@ -279,7 +283,7 @@ FLOOR_R = RI(0.0) + 0.12
 r0 = 0.0
 while r0 < FLOOR_R - 1e-3:
     r1 = min(FLOOR_R, r0 + 0.75)
-    ns = max(6, math.ceil(2 * math.pi * (r0 + r1) * 0.5 / 0.85))
+    ns = 28   # (the same on every ring: rings of different counts leave slivers open between their chords)
     for i in range(ns):
         b0, b1 = 2 * math.pi * i / ns, 2 * math.pi * (i + 1) / ns
         quad(pol(r0, b0, 0.03), pol(r1, b0, 0.03), pol(r1, b1, 0.03), pol(r0, b1, 0.03), V((0, 0, 1)), "stone", cell=9.0)

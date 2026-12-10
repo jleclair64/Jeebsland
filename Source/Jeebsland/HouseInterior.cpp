@@ -407,6 +407,7 @@ void AHouseInterior::TickDoor(float Dt)
 // Build reads the list and makes the solid boxes (every machine); the meshes and lights wait for LoadRoom (players' machines, near).
 void AHouseInterior::Build()
 {
+	if (bDoorOnly) return;   // (2026-12-09, a tower's door: no room list to read)
 	int32 Pieces0 = 0, Solids = 0, Missing = 0;
 	BuildFrom(FString::Printf(TEXT("Data/Interior_%s.csv"), RoomFile.IsEmpty() ? *PlotId : *RoomFile), Pieces0, Solids, Missing);
 	const FTransform Xf = GetActorTransform();
