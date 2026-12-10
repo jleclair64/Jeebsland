@@ -571,6 +571,29 @@ bool AKnightCharacter::IsIndoorsOrCave(const TCHAR*& Where) const
 	return true;
 }
 
+// (2026-12-09, owner: "fly near the mountain without ... hitting a ceiling") the ground the broom's ceiling counts from: the highest ground at
+// his spot and on two rings round it (half and the whole of BroomCeilReach), so beside Silver Point's cliff he can climb past its top. Only
+// the position decides it (the same on the server and his machine); kept per 10 m cell, as HeightAt is not free.
+static float BroomCeilGround(const FVector& Loc, float ReachM)
+{
+	const float Below = JeebTerrain::HeightAt(Loc.X, Loc.Y);
+	if (ReachM <= 0.f) return Below;
+	static TMap<FIntVector, float> Cache;
+	const FIntVector Key(FMath::FloorToInt(Loc.X / 1000.f), FMath::FloorToInt(Loc.Y / 1000.f), FMath::RoundToInt(ReachM));
+	if (const float* Got = Cache.Find(Key)) return FMath::Max(Below, *Got);
+	if (Cache.Num() > 50000) Cache.Reset();
+	const float Cx = (Key.X + 0.5f) * 1000.f, Cy = (Key.Y + 0.5f) * 1000.f;
+	float Top = JeebTerrain::HeightAt(Cx, Cy);
+	for (int32 Ring = 1; Ring <= 2; ++Ring)
+		for (int32 i = 0; i < 12; ++i)
+		{
+			const float A = (i + 0.5f * (Ring - 1)) * (2.f * PI / 12.f), R = ReachM * 100.f * Ring * 0.5f;
+			Top = FMath::Max(Top, JeebTerrain::HeightAt(Cx + R * FMath::Cos(A), Cy + R * FMath::Sin(A)));
+		}
+	Cache.Add(Key, Top);
+	return FMath::Max(Below, Top);
+}
+
 // ---------------------------------------------------------------- the flight (inside each move: the owner's machine and the server agree)
 void UKnightMovement::PhysFlying(float DeltaTime, int32 Iterations)
 {
@@ -581,6 +604,7 @@ void UKnightMovement::PhysFlying(float DeltaTime, int32 Iterations)
 	const FVector Loc = UpdatedComponent->GetComponentLocation();
 	const float Half = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	const float Above = Loc.Z - Half - JeebTerrain::HeightAt(Loc.X, Loc.Y);
+	const float AboveCeil = Loc.Z - Half - BroomCeilGround(Loc, T.BroomCeilReach);   // (the ceiling counts from the highest ground near him)
 
 	// SPRINT (owner 2026-11-24): the sprint key (bWantsFast, carried in the saved move) flies him faster, straight where the camera looks, pitch too
 	const bool bSprintNow = !bEmpty && bWantsFast;
@@ -597,8 +621,8 @@ void UKnightMovement::PhysFlying(float DeltaTime, int32 Iterations)
 		Cur = FQuat::Slerp(FQuat::FindBetweenNormals(FVector::ForwardVector, Cur), FQuat::FindBetweenNormals(FVector::ForwardVector, Dir), 1.f - FMath::Exp(-FMath::Max(0.1f, T.BroomSprintTurn) * DeltaTime)).RotateVector(FVector::ForwardVector);
 		Speed = FMath::FInterpConstantTo(Speed, Top, DeltaTime, T.BroomAccel);
 		Velocity = Cur * Speed;
-		if (Above > T.BroomCeiling * 100.f) Velocity.Z = FMath::Min(Velocity.Z, -120.f);
-		else if (Above > T.BroomCeiling * 100.f - 150.f) Velocity.Z = FMath::Min(Velocity.Z, 0.f);
+		if (AboveCeil > T.BroomCeiling * 100.f) Velocity.Z = FMath::Min(Velocity.Z, -120.f);
+		else if (AboveCeil > T.BroomCeiling * 100.f - 150.f) Velocity.Z = FMath::Min(Velocity.Z, 0.f);
 		Vz = Velocity.Z;
 	}
 	else
@@ -611,8 +635,8 @@ void UKnightMovement::PhysFlying(float DeltaTime, int32 Iterations)
 	// Up and down: Space climbs, Ctrl sinks; with no magic it hangs until it has stopped, then drifts straight down
 	// (owner 2026-11-23: the broom always sinks slowly, as if Ctrl were held; Space holds it up and climbs)
 	float VzWant = bEmpty ? (H.Size() < 60.f ? -T.BroomDrift : 0.f) : (bWantsRise ? T.BroomClimb : bWantsLetGo ? -T.BroomClimb : -T.BroomGlide);
-	if (!bEmpty && Above > T.BroomCeiling * 100.f) VzWant = FMath::Min(VzWant, -120.f);                   // (over the ceiling: eased back under it)
-	else if (!bEmpty && Above > T.BroomCeiling * 100.f - 150.f) VzWant = FMath::Min(VzWant, 0.f);         // (at the ceiling: no higher)
+	if (!bEmpty && AboveCeil > T.BroomCeiling * 100.f) VzWant = FMath::Min(VzWant, -120.f);                   // (over the ceiling: eased back under it)
+	else if (!bEmpty && AboveCeil > T.BroomCeiling * 100.f - 150.f) VzWant = FMath::Min(VzWant, 0.f);         // (at the ceiling: no higher)
 	Vz = FMath::FInterpConstantTo(Velocity.Z, VzWant, DeltaTime, 1400.f);
 	Velocity = H + FVector(0.f, 0.f, Vz);
 	}
