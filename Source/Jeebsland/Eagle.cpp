@@ -21,6 +21,10 @@ static TAutoConsoleVariable<int32> CVarEagles(TEXT("jeeb.Eagle.Count"), 5,
 	TEXT("How many eagles the server places over the wild herds when the world is built (0: none). Read once, on the server."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarEagleYaw(TEXT("jeeb.Eagle.MeshYaw"), 0.f,
 	TEXT("Degrees the eagle's two models are turned to face the way it flies (looks only)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarEaglePitch(TEXT("jeeb.Eagle.BodyPitch"), -15.f,
+	TEXT("(2026-12-09, owner: body more parallel to the ground) degrees added to the flying body's pitch, negative lowers the head (looks only)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarEagleClimb(TEXT("jeeb.Eagle.ClimbTilt"), 0.4f,
+	TEXT("(2026-12-09) share of the climb or dive angle the flying body tilts by (1 = the whole angle, as before; looks only)."), ECVF_Default);
 
 namespace
 {
@@ -459,7 +463,7 @@ void AEagle::TickLook(float Dt)
 	{
 		Bank = FMath::FInterpTo(Bank, FMath::Clamp(YawRate * 0.6f, -35.f, 35.f), Dt, 3.f);
 		const float Hs = FVector2D(Vel).Size();
-		float Pitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Vel.Z, FMath::Max(Hs, 100.f))), -40.f, 25.f);
+		float Pitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Vel.Z, FMath::Max(Hs, 100.f))) * CVarEagleClimb.GetValueOnGameThread(), -40.f, 25.f) + CVarEaglePitch.GetValueOnGameThread();   // (2026-12-09, owner: flatter in flight)
 		if (S == EEagleState::Fall) Pitch = -60.f;
 		const float Glide = FMath::Sin(T * 1.3f) * 3.f;   // (a slow rock on the air)
 		FlyBody->SetRelativeRotation(FRotator(Pitch, MeshYaw, Bank + Glide));
