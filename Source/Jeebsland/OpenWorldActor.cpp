@@ -268,6 +268,7 @@ void AOpenWorld::BuildHouses()
 	uint32 Hash = 2166136261u;
 	auto HashIn = [&](float V) { const int32 Q = FMath::RoundToInt(V * 10.f); for (int32 b = 0; b < 4; ++b) { Hash ^= uint32((Q >> (8 * b)) & 0xFF); Hash *= 16777619u; } };
 	int32 Placed = 0;
+	FTransform LastPut;   // (the last building's drawn transform: a walk-in room is placed in it, AHouseInterior::SpawnWalkIn)
 	auto Put = [&](const FKit& K, const FVector2D& At, float Yaw, const TCHAR* What, float ScaleOver = 0.f, float ZOver = -1.0e9f)
 	{
 		const JeebOakHill::FModel* Model = K.Model;
@@ -331,6 +332,7 @@ void AOpenWorld::BuildHouses()
 			UE_LOG(LogTemp, Log, TEXT("JEEBHOUSE %s: foundation %.0f cm deep under its low side (ground under its walls %.0f to %.0f, floor %.0f)"), What, Top - Bottom, GLo, GHi, Z);
 		}
 		const FTransform Xf(FRotator(0.f, Yaw, 0.f), FVector(At.X, At.Y, Z), FVector(Sc, Sc, ScaleZ));
+		LastPut = Xf;
 		if (Mesh)
 		{
 			UStaticMeshComponent* B = NewObject<UStaticMeshComponent>(this);
@@ -392,13 +394,33 @@ void AOpenWorld::BuildHouses()
 	};
 	// Silver Point (2026-11-26): the wizard village (SilverPoint.h) in place of the placeholder house
 	TMap<FString, FKit> SilverKits;
+	TSet<FString> SilverOpen;   // (the designs drawn cut open, with a walk-in room)
+	auto HasRoomsFor = [](const TCHAR* Kind) { return FCString::Strcmp(Kind, TEXT("Home")) == 0 ? AHouseInterior::HasRoom(TEXT("WizHomeW_A")) : AHouseInterior::HasRoom(*(FString(TEXT("SP_W_")) + Kind)); };
+	auto SilverPath = [&](const TCHAR* Kind, const TCHAR* ModelName) -> FString
+	{
+		const FString Closed = FString::Printf(TEXT("/Game/TownLab/Silver/SM_TL_SP%s"), Kind);
+		const FString Open = AHouseInterior::WalkInMesh(ModelName);
+		if (Open.IsEmpty() || !HasRoomsFor(Kind)) return Closed;
+		const FString Name = FPaths::GetBaseFilename(Open);
+		if (!LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s_Col.%s_Col"), *Open, *Name), nullptr, LOAD_Quiet | LOAD_NoWarn))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("JEEBOPEN %s has a fitted room but no cut-open model %s (Tools/BuildWalkIn.ps1): a step-through room"), ModelName, *Open);
+			return Closed;
+		}
+		SilverOpen.Add(Kind);
+		return Open;
+	};
 	for (const JeebSilver::FPlot& P : JeebSilver::Plots())
 	{
 		FKit* K = SilverKits.Find(P.Kind);
-		if (!K) K = &SilverKits.Add(P.Kind, Load(JeebOakHill::FindModel(P.Model), FString::Printf(TEXT("/Game/TownLab/Silver/SM_TL_SP%s"), P.Kind)));
+		if (!K) K = &SilverKits.Add(P.Kind, Load(JeebOakHill::FindModel(P.Model), SilverPath(P.Kind, P.Model)));
 		Put(*K, P.Centre, P.Yaw, *FString::Printf(TEXT("Silver Point %s"), P.Id));
-		// (2026-12-06, step-through rooms: Docs/InteriorsPlan.md phases 3 and 4) the homes by their design pool, the shops each their own
-		AHouseInterior::SpawnPortal(this, FString(TEXT("SP_")) + P.Id, FCString::Strcmp(P.Kind, TEXT("Home")) == 0 ? FString(TEXT("WizHome_*")) : FString(TEXT("SP_")) + P.Id, P.Model, P.Centre, P.Yaw, K->Model->Scale);
+		// (2026-12-06, step-through rooms: Docs/InteriorsPlan.md phases 3 and 4) the homes by their design pool, the shops each their own.
+		// (2026-12-09, agent banker: Docs/Interiors/WalkIn.md) a design with a room fitted in its shell (InteriorFits.csv) is drawn cut open and
+		// gets its room behind the door, as Oak Hill's house; the rest (the smithy's open forge, the wand shop's cluttered nook) keep the step-through
+		const bool bHome = FCString::Strcmp(P.Kind, TEXT("Home")) == 0;
+		if (SilverOpen.Contains(P.Kind)) AHouseInterior::SpawnWalkIn(this, FString(TEXT("SP_")) + P.Id, bHome ? FString(TEXT("WizHomeW_*")) : FString(TEXT("SP_W_")) + P.Id, P.Model, LastPut);
+		else AHouseInterior::SpawnPortal(this, FString(TEXT("SP_")) + P.Id, bHome ? FString(TEXT("WizHome_*")) : FString(TEXT("SP_")) + P.Id, P.Model, P.Centre, P.Yaw, K->Model->Scale);
 		if (!bServer && FCString::Strcmp(P.Kind, TEXT("TownHall")) == 0)   // (its working clock on Central time: SilverClock.h, 2026-11-27)
 			ASilverClock::PlaceOn(GetWorld(), FVector(P.Centre.X, P.Centre.Y, JeebTerrain::HeightAt(P.Centre.X, P.Centre.Y)), P.Yaw);
 	}
@@ -429,13 +451,14 @@ void AOpenWorld::BuildHouses()
 		const JeebOakHill::FModel* WizModel = JeebOakHill::FindModel(TEXT("SilverHome"));
 		FKit* Wiz = WizModel ? SilverKits.Find(TEXT("Home")) : nullptr;
 		FKit WizOwn;
-		if (WizModel && !Wiz) { WizOwn = Load(WizModel, TEXT("/Game/TownLab/Silver/SM_TL_SPHome")); Wiz = &WizOwn; }
+		if (WizModel && !Wiz) { WizOwn = Load(WizModel, SilverPath(TEXT("Home"), TEXT("SilverHome"))); Wiz = &WizOwn; }
 		for (int32 i = 0; i < RoadHouses.Num(); ++i)
 		{
 			const JeebOpen::FSilverHouse& Hs = RoadHouses[i];
 			const FKit& K = (Hs.bWizard && Wiz) ? *Wiz : House;
 			Put(K, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), *FString::Printf(TEXT("Silver Point road house %d"), i + 1));
-			if (Hs.bWizard) AHouseInterior::SpawnPortal(this, FString::Printf(TEXT("SPM%d"), i + 1), TEXT("WizHome_*"), K.Model->Name, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), K.Model->Scale);
+			if (Hs.bWizard && Wiz && SilverOpen.Contains(TEXT("Home"))) AHouseInterior::SpawnWalkIn(this, FString::Printf(TEXT("SPM%d"), i + 1), TEXT("WizHomeW_*"), K.Model->Name, LastPut);   // (the same cut-open home: its room too)
+			else if (Hs.bWizard) AHouseInterior::SpawnPortal(this, FString::Printf(TEXT("SPM%d"), i + 1), TEXT("WizHome_*"), K.Model->Name, Hs.Pos, FRotator::NormalizeAxis(Hs.FaceYaw - K.Model->DoorYaw), K.Model->Scale);
 		}
 		// (2026-12-07, towns polish) the low dry-stone walls on the pads' falling edges (JeebOpen::SilverPadWalls): drawn with TownDecor's
 		// stone wall, solid on every machine as plain hidden boxes the wall's size

@@ -55,12 +55,8 @@ namespace
 	// lining from the room's inner wall (Y 228) out to the porch face (Y 298), 216 high. The door hangs at the lining's room end,
 	// hinged on its east post (+X: he turns west to the hearth, so the open door is never between him and the camera), and swings
 	// into the room along the doorway's east side (the room keeps that clear, interior_lib.py). The hinge turns 180 (shut) to 268 (open).
-	const FVector DoorHinge(96.f, 228.f, 0.f);
-	const float DoorW = 138.f, DoorH = 216.f, DoorOpenYaw = 88.f;
-	const FVector DoorMid(27.f, 262.f, 0.f);
+	const float DoorOpenYaw = 88.f;
 	// someone here stops it shutting on them (its swing), or keeps it open (the doorway and a metre either side)
-	const FBox SwingZone(FVector(-60.f, 70.f, -60.f), FVector(110.f, 320.f, 260.f));
-	const FBox ClearZone(FVector(-100.f, 40.f, -60.f), FVector(150.f, 420.f, 260.f));
 }
 
 AHouseInterior::AHouseInterior()
@@ -149,6 +145,100 @@ AHouseInterior* AHouseInterior::SpawnPortal(AActor* Owner, const FString& Id, co
 	Room->PortalOuter = FVector(Street.X, Street.Y, JeebTerrain::HeightAt(Street.X, Street.Y));
 	Room->FinishSpawning(RoomXf);
 	UE_LOG(LogTemp, Log, TEXT("JEEBINT PORTAL ROOM %s (%s, %s): street door at %s, out yaw %.0f"), *Id, *Use, Model, *Room->PortalOuter.ToCompactString(), Room->PortalOutYaw);
+	return Room;
+}
+
+// (2026-12-09, agent banker) Walk-in rooms in any building: Docs/Interiors/WalkIn.md.
+const AHouseInterior::FFit* AHouseInterior::FindFit(const TCHAR* Model)
+{
+	static TArray<FFit> Fits;
+	static bool bRead = false;
+	if (!bRead)
+	{
+		bRead = true;
+		TArray<FString> Lines;
+		FFileHelper::LoadFileToStringArray(Lines, *(FPaths::ProjectContentDir() / TEXT("Data/InteriorFits.csv")));
+		TArray<FString> Head;
+		for (const FString& L : Lines)
+		{
+			if (L.StartsWith(TEXT("#")) || L.TrimStartAndEnd().IsEmpty()) continue;
+			TArray<FString> C; L.ParseIntoArray(C, TEXT(","), false);
+			if (Head.Num() == 0) { Head = C; continue; }
+			auto Col = [&](const TCHAR* N) -> FString { const int32 i = Head.IndexOfByKey(FString(N)); return C.IsValidIndex(i) ? C[i].TrimStartAndEnd() : FString(); };
+			auto Num = [&](const TCHAR* N) { return FCString::Atof(*Col(N)); };
+			if (Num(TEXT("Clash")) != 0.f || Num(TEXT("Leak")) != 0.f) { UE_LOG(LogTemp, Warning, TEXT("JEEBINT InteriorFits.csv: %s's room does not fit its shell (Clash/Leak): left a portal"), *Col(TEXT("Model"))); continue; }
+			FFit Ft;
+			Ft.Model = Col(TEXT("Model")); Ft.Mesh = Col(TEXT("Mesh"));
+			const FString Side = Col(TEXT("Side"));
+			Ft.SideYaw = Side == TEXT("+X") ? 90.f : Side == TEXT("-Y") ? 180.f : Side == TEXT("-X") ? -90.f : 0.f;
+			Ft.DoorX = Num(TEXT("DoorX")); Ft.FaceY = Num(TEXT("FaceY")); Ft.Floor = Num(TEXT("Floor"));
+			Ft.DoorW = Num(TEXT("DoorW")); Ft.DoorH = Num(TEXT("DoorH"));
+			Ft.Room = FBox(FVector(Num(TEXT("X0")), Num(TEXT("Y0")), 0.f), FVector(Num(TEXT("X1")), Num(TEXT("Y1")), Num(TEXT("H"))));
+			if (!Ft.Model.IsEmpty() && Ft.DoorW > 60.f && Ft.DoorH > 150.f) Fits.Add(Ft);
+		}
+	}
+	if (!Model) return nullptr;
+	for (const FFit& Ft : Fits) if (Ft.Model.Equals(Model, ESearchCase::IgnoreCase)) return &Ft;
+	return nullptr;
+}
+
+bool AHouseInterior::UseWalkIn()
+{
+#if UE_BUILD_SHIPPING
+	return true;
+#else
+	static const bool bPortals = FParse::Param(FCommandLine::Get(), TEXT("PortalRooms"));   // (-PortalRooms: the old step-through rooms, for before-and-after)
+	return !bPortals;
+#endif
+}
+
+FString AHouseInterior::WalkInMesh(const TCHAR* Model)
+{
+	const FFit* Ft = UseWalkIn() ? FindFit(Model) : nullptr;
+	return Ft ? Ft->Mesh + TEXT("Open") : FString();
+}
+
+void AHouseInterior::SetDoorSize(float W, float H)
+{
+	DoorW = W; DoorH = H;
+	DoorHinge = FVector(27.f + W * 0.5f, 228.f, 0.f);
+	DoorMid = FVector(27.f, 262.f, 0.f);
+	SwingZone = FBox(FVector(27.f - W * 0.5f - 18.f, FMath::Min(70.f, 228.f - W - 20.f), -60.f), FVector(27.f + W * 0.5f + 14.f, 320.f, H + 44.f));
+	ClearZone = FBox(FVector(27.f - W * 0.5f - 58.f, FMath::Min(40.f, 228.f - W - 50.f), -60.f), FVector(27.f + W * 0.5f + 54.f, 420.f, H + 44.f));
+}
+
+AHouseInterior* AHouseInterior::SpawnWalkIn(AActor* Owner, const FString& Id, const FString& File, const TCHAR* Model, const FTransform& MeshXf)
+{
+	UWorld* World = Owner ? Owner->GetWorld() : nullptr;
+	const FFit* Ft = FindFit(Model);
+	if (!World || !Ft) return nullptr;
+	FString Use = File;
+	if (Use.EndsWith(TEXT("*")))
+	{
+		const FString Base = Use.LeftChop(1);
+		int32 N = 0;
+		while (N < 8 && HasRoom(*FString::Printf(TEXT("%s%c"), *Base, TCHAR('A' + N)))) ++N;
+		if (N == 0) return nullptr;
+		Use = FString::Printf(TEXT("%s%c"), *Base, TCHAR('A' + int32(FCrc::StrCrc32(*Id) % uint32(N))));
+	}
+	if (!HasRoom(*Use)) return nullptr;
+	// The room list's standard frame to the model's: turned from the door's wall (+Y in the fit) back to the model's, the door's middle on
+	// DoorX, the front wall's room face on the fitted room's front (Y1), the planks' top (the list's Z 3) on the threshold
+	const FRotator Turn(0.f, -Ft->SideYaw, 0.f);
+	const FTransform Local(Turn, Turn.RotateVector(FVector(Ft->DoorX - 27.f, Ft->Room.Max.Y - 230.f, Ft->Floor - 3.f)));
+	const FTransform RoomXf = Local * FTransform(MeshXf.GetRotation(), MeshXf.GetLocation());
+	AHouseInterior* Room = World->SpawnActorDeferred<AHouseInterior>(StaticClass(), RoomXf, Owner, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Room) return nullptr;
+	Room->PlotId = Id;
+	Room->RoomFile = Use;
+	Room->bWalkIn = true;
+	Room->SetDoorSize(Ft->DoorW, Ft->DoorH);
+	// (the street spot outside its door: the shell's door face plus 80 cm, for PortalNear's counters; walk-in rooms never move anyone there)
+	Room->PortalOuter = RoomXf.TransformPosition(FVector(27.f, 230.f + (Ft->FaceY - Ft->Room.Max.Y) + 80.f, 3.f));
+	Room->PortalOutYaw = FRotator::NormalizeAxis(RoomXf.Rotator().Yaw + 90.f);
+	Room->FinishSpawning(RoomXf);
+	UE_LOG(LogTemp, Log, TEXT("JEEBINT WALK-IN ROOM %s (%s, %s): room at %s yaw %.0f, door %.0f x %.0f, key %s"), *Id, *Use, Model, *RoomXf.GetLocation().ToCompactString(),
+		RoomXf.Rotator().Yaw, Ft->DoorW, Ft->DoorH, *Room->DoorKey().ToCompactString());
 	return Room;
 }
 
@@ -261,22 +351,22 @@ void AHouseInterior::FadeTick(APlayerController* Pc, APawn* Me)
 bool AHouseInterior::InPortalRoom(const UWorld* World, const FVector& At)
 {
 	for (const TWeakObjectPtr<AHouseInterior>& R : GRooms)
-		if (R.IsValid() && R->bPortal && R->GetWorld() == World && R->RoomLocal.IsValid)
-			if (R->RoomLocal.ExpandBy(FVector(150.f, 150.f, 300.f)).IsInside(R->GetActorTransform().InverseTransformPosition(At))) return true;
+		if (R.IsValid() && (R->bPortal || R->bWalkIn) && R->GetWorld() == World && R->RoomLocal.IsValid)   // (a walk-in room: inside its walls only, it stands in the street)
+			if (R->RoomLocal.ExpandBy(R->bPortal ? FVector(150.f, 150.f, 300.f) : FVector(0.f, 0.f, 50.f)).IsInside(R->GetActorTransform().InverseTransformPosition(At))) return true;
 	return false;
 }
 
 bool AHouseInterior::PortalNear(const UWorld* World, const FVector2D& At, float RadiusCm)
 {
 	for (const TWeakObjectPtr<AHouseInterior>& R : GRooms)
-		if (R.IsValid() && R->bPortal && R->GetWorld() == World && FVector2D::Distance(FVector2D(R->PortalOuter), At) < RadiusCm) return true;
+		if (R.IsValid() && (R->bPortal || R->bWalkIn) && R->GetWorld() == World && FVector2D::Distance(FVector2D(R->PortalOuter), At) < RadiusCm) return true;
 	return false;
 }
 
 bool AHouseInterior::KeeperSpot(const UWorld* World, const FString& Id, FVector& OutAt, float& OutYaw)
 {
 	for (const TWeakObjectPtr<AHouseInterior>& R : GRooms)
-		if (R.IsValid() && R->bPortal && R->bHasKeeper && R->GetWorld() == World && R->PlotId.Equals(Id, ESearchCase::IgnoreCase))
+		if (R.IsValid() && (R->bPortal || R->bWalkIn) && R->bHasKeeper && R->GetWorld() == World && R->PlotId.Equals(Id, ESearchCase::IgnoreCase))
 		{
 			OutAt = R->GetActorTransform().TransformPosition(R->KeeperLocal);
 			OutYaw = FRotator::NormalizeAxis(R->GetActorRotation().Yaw + R->KeeperYaw);
@@ -801,6 +891,72 @@ void AHouseInterior::TickFlames(bool bOn, float Alpha)
 // 4th frame meanwhile (Saved/Shots/<ShotName>_walk_NNN.png). -OpenHouseDoorFilm instead stands him outside and films the door
 // opening at 6.5 s and shutting by itself (every 2nd frame from 6 s to 12 s, <ShotName>_door_NNN.png), the camera swaying a little.
 static TAutoConsoleVariable<int32> CVarGoHouse(TEXT("jeeb.Test.GoHouse"), 0, TEXT("Test builds, single player: N puts you just outside a walk-in house's door (1 House_CLS1 behind the church, 2 CLS2, 3 CLN2, 4 NL1, 5 FL1, 6 SE1, 7 SE2, 8 SE3, 9 SE4, 10 SW2)."));
+// -WalkInTour (test builds, single player; 2026-12-09, agent banker): every walk-in room in turn (or those named, -WalkInTour=SP_Store+SP_Home1),
+// 12 s each from 5 s: he is put 1.7 m outside its door facing it (0 s), asks E (1 s), walks in for 2.5 s (1.5 s), stands, asks E again if the door
+// has shut meanwhile (5 s, from inside), walks out for 3.5 s (5.5 s). JEEBTOUR lines every half second: where he is in the room's frame, his
+// height over its floor, his speed, the door's angle; and at 4.5 s and 9.5 s whether he got in and back out. The run quits after the last.
+// The camera follows him; -ShotEyes pictures can ride along (Tools/walkin_eyes.py writes eyes for these times from the JEEBINT WALK-IN lines).
+void AHouseInterior::WalkInTour(UWorld* World, APlayerController* Pc, APawn* Me)
+{
+#if !UE_BUILD_SHIPPING
+	static FString Want;
+	static const bool bOn = FParse::Value(FCommandLine::Get(), TEXT("WalkInTour="), Want) || FParse::Param(FCommandLine::Get(), TEXT("WalkInTour"));
+	if (!bOn || !World || !Pc || !Me) return;
+	static TArray<TWeakObjectPtr<AHouseInterior>> Tour;
+	static bool bListed = false;
+	const float Clock = World->GetTimeSeconds();
+	if (!bListed)
+	{
+		if (Clock < 4.f) return;
+		bListed = true;
+		TArray<FString> Names; Want.ParseIntoArray(Names, TEXT("+"));
+		for (const TWeakObjectPtr<AHouseInterior>& R : GRooms)
+			if (R.IsValid() && R->bWalkIn && R->GetWorld() == World && (Names.Num() == 0 || Names.Contains(R->PlotId))) Tour.Add(R);
+		Tour.Sort([](const TWeakObjectPtr<AHouseInterior>& A, const TWeakObjectPtr<AHouseInterior>& B) { return A->PlotId < B->PlotId; });
+		FString L; for (const auto& R : Tour) L += R->PlotId + TEXT(" ");
+		UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %d walk-in rooms: %s"), Tour.Num(), *L);
+	}
+	const float T0 = Clock - 5.f;
+	const int32 Idx = FMath::FloorToInt(T0 / 12.f);
+	if (T0 < 0.f) return;
+	if (Idx >= Tour.Num()) { UE_LOG(LogTemp, Log, TEXT("JEEBTOUR done")); Pc->ConsoleCommand(TEXT("quit")); return; }
+	AHouseInterior* R = Tour[Idx].Get();
+	if (!R) return;
+	const float T = T0 - Idx * 12.f;
+	const FTransform Xf = R->GetActorTransform();
+	const float Out = 230.f + FMath::Max(0.f, FVector2D::Distance(FVector2D(R->PortalOuter), FVector2D(Xf.TransformPosition(FVector(27.f, 230.f, 0.f)))) - 80.f);   // (the shell's door face, room frame)
+	const FRotator In(0.f, Xf.Rotator().Yaw - 90.f, 0.f);
+	static int32 Step = -1, Half = -1;
+	auto Once = [&](int32 S) { if (Step >= Idx * 10 + S) return false; Step = Idx * 10 + S; return true; };
+	auto Ask = [&]() { if (AKnightCharacter* K = Cast<AKnightCharacter>(Me)) K->Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, R->DoorKey()); };
+	if (Once(0))
+	{
+		Me->SetActorLocation(Xf.TransformPosition(FVector(27.f, Out + 170.f, 110.f)), false, nullptr, ETeleportType::TeleportPhysics);
+		Me->SetActorRotation(In); Pc->SetControlRotation(FRotator(-12.f, In.Yaw, 0.f));
+		UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: outside its door (face %.0f in the room's frame), door open %d"), *R->PlotId, Out, R->bDoorOpen ? 1 : 0);
+	}
+	if (T > 1.f && Once(1)) { Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: E at the door from outside; door in reach %d"), *R->PlotId, DoorInReach(Me, true) == R ? 1 : 0); }
+	if (T > 5.f && Once(2)) { const bool bWasOpen = R->bDoorOpen; if (!bWasOpen) Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: inside, door %s%s"), *R->PlotId, bWasOpen ? TEXT("still open") : TEXT("had shut: E from inside"), DoorInReach(Me, false) == R ? TEXT(", in reach") : TEXT(", NOT in reach")); }
+	const FVector L = Xf.InverseTransformPosition(Me->GetActorLocation());
+	if (T > 4.5f && Once(3)) UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: %s (%.0f, %.0f, %.0f)"), *R->PlotId, R->RoomLocal.IsInsideOrOn(FVector(L.X, L.Y, R->RoomLocal.Min.Z + 50.f)) ? TEXT("GOT IN") : TEXT("DID NOT GET IN"), L.X, L.Y, L.Z);
+	if (T > 9.5f && Once(4)) UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: %s (%.0f, %.0f, %.0f)"), *R->PlotId, L.Y > Out ? TEXT("GOT OUT") : TEXT("DID NOT GET OUT"), L.X, L.Y, L.Z);
+	const bool bInWalk = T > 1.5f && T < 4.f, bOutWalk = T > 5.5f && T < 9.f;
+	if (bInWalk || bOutWalk)
+	{
+		const FVector Dir = Xf.TransformVectorNoScale(FVector(0.f, bInWalk ? -1.f : 1.f, 0.f));
+		Me->AddMovementInput(Dir, 0.5f);
+		Me->SetActorRotation(Dir.Rotation());
+		Pc->SetControlRotation(FMath::RInterpTo(Pc->GetControlRotation(), FRotator(-12.f, Dir.Rotation().Yaw, 0.f), World->GetDeltaSeconds(), 3.f));
+	}
+	if (FMath::FloorToInt(T0 * 2.f) > Half)
+	{
+		Half = FMath::FloorToInt(T0 * 2.f);
+		UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s %.1f s: at (%.0f, %.0f) capsule middle %.0f cm over the floor, speed %.0f, door %.0f deg%s"), *R->PlotId, T, L.X, L.Y, L.Z - 3.f,
+			Me->GetVelocity().Size2D(), R->DoorAngle, Me->GetVelocity().Z < -400.f ? TEXT(", FALLING") : TEXT(""));
+	}
+#endif
+}
+
 void AHouseInterior::TestTick(float Dt)
 {
 #if !UE_BUILD_SHIPPING
@@ -809,6 +965,7 @@ void AHouseInterior::TestTick(float Dt)
 	APawn* Me = Pc ? Pc->GetPawn() : nullptr;
 	if (!Me) return;
 	TestClock += Dt;
+	if (bWalkIn) { static uint64 TourFrame = 0; if (GFrameCounter != TourFrame) { TourFrame = GFrameCounter; WalkInTour(GetWorld(), Pc, Me); } }
 	// (each room looks only at its own number, or its own name for the command line's start)
 	static const TCHAR* Order[] = { TEXT("House_CLS1"), TEXT("House_CLS2"), TEXT("House_CLN2"), TEXT("House_NL1"), TEXT("House_FL1"), TEXT("House_SE1"), TEXT("House_SE2"), TEXT("House_SE3"), TEXT("House_SE4"), TEXT("House_SW2") };
 	const int32 Go = CVarGoHouse.GetValueOnGameThread();

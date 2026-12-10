@@ -64,11 +64,24 @@ public:
 	// JeebOakHill::Models() row (its painted door: PaintedDoorX), Centre and Yaw where it stands, Scale its drawn scale. Null: no list, or the
 	// model's door is not measured. Spawned on every machine, as ATownLabTown spawns the Oak Hill ones.
 	static AHouseInterior* SpawnPortal(AActor* Owner, const FString& Id, const FString& File, const TCHAR* Model, const FVector2D& Centre, float Yaw, float Scale);
+	// (2026-12-09, agent banker: walk-in rooms in any building, Docs/Interiors/WalkIn.md) A room fitted inside a building's shell by
+	// Tools/interior_fit.py (Content/Data/InteriorFits.csv: where its painted door is, the room box that fits behind it) and cut open by
+	// Tools/interior_open.py (the model's ...Open mesh and _Col). FFit holds one design's row; WalkInMesh says which mesh to draw and
+	// make solid instead of the closed one (empty: none, or -PortalRooms); SpawnWalkIn puts the room behind the door of the building drawn at
+	// MeshXf (its door, keeper and solid boxes on every machine). The room list is written in the standard frame (door middle X 27, the front
+	// wall's room face Y 230, the planks' top Z 3: Tools/interior_walkin.py), so the door code is shared with Oak Hill's house.
+	struct FFit { FString Model, Mesh; float SideYaw = 0.f, DoorX = 0.f, FaceY = 0.f, Floor = 0.f, DoorW = 138.f, DoorH = 216.f; FBox Room = FBox(ForceInit); };
+	static const FFit* FindFit(const TCHAR* Model);
+	static bool UseWalkIn();
+	static FString WalkInMesh(const TCHAR* Model);
+	static AHouseInterior* SpawnWalkIn(AActor* Owner, const FString& Id, const FString& File, const TCHAR* Model, const FTransform& MeshXf);
+	void SetDoorSize(float W, float H);   // (before FinishSpawning; default Oak Hill's 138 x 216)
 	// (2026-12-06, interiors plan proof, Docs/InteriorsPlan.md option b) a RuneScape-style room: the house in town stays a closed shell,
 	// this room floats PortalLift cm straight above it, out of sight; E at the shell's front door (PortalOuter, on the street) puts
 	// him inside the room's door, E at the room's door puts him back on the street. The server moves him (EInvOp::HouseDoor); the
 	// room's own door never opens. Set by ATownLabTown before FinishSpawning (corner houses with a room list).
 	bool bPortal = false;
+	bool bWalkIn = false;   // (SpawnWalkIn: a room fitted in a building's shell, InteriorFits.csv; the Oak Hill house's is false too, it was built round its room)
 	FVector PortalOuter = FVector::ZeroVector;   // the street spot in front of the shell's door (ground height)
 	float PortalOutYaw = 0.f;                    // yaw from the shell's door out to the street
 	static constexpr float PortalLift = 60000.f;
@@ -91,6 +104,13 @@ public:
 	float KeeperYaw = 0.f;
 	// The house's floor height above its foot, in the house's frame (cm): the props' Z is from here
 	float FloorZ = 0.f;
+	// The doorway in the room's frame (cm; SetDoorSize): the door hangs at the front wall's room face, hinged on its +X post, and swings
+	// into the room along that side. SwingZone: nobody in it when it shuts; ClearZone: it shuts once nobody has been in it a while.
+	FVector DoorHinge = FVector(96.f, 228.f, 0.f);
+	FVector DoorMid = FVector(27.f, 262.f, 0.f);
+	float DoorW = 138.f, DoorH = 216.f;
+	FBox SwingZone = FBox(FVector(-60.f, 70.f, -60.f), FVector(110.f, 320.f, 260.f));
+	FBox ClearZone = FBox(FVector(-100.f, 40.f, -60.f), FVector(150.f, 420.f, 260.f));
 	uint32 Hash = 2166136261u;
 
 protected:
@@ -102,6 +122,7 @@ private:
 	void Build();
 	void BuildFrom(const FString& File, int32& Pieces, int32& Solids, int32& Missing);
 	void TestTick(float Dt);
+	static void WalkInTour(UWorld* World, class APlayerController* Pc, APawn* Me);   // (-WalkInTour: test builds, Docs/Interiors/WalkIn.md)
 	void NetTestTick(float Dt);
 	void LoadRoom();
 	void UnloadRoom();

@@ -1,8 +1,8 @@
 # Walk-in rooms fitted inside building shells (Tools/interior_fit.py; Docs/Interiors/WalkIn.md). cm, in the model's door frame (the door's wall turned to +Y).
 # Side: the door's wall in the model frame. DoorX along it, FaceY its outer face, Floor the threshold. X0..Y1: the room's inside, H its height. Clash/Leak: the check (0 = fits).
 Model,Mesh,Side,DoorX,FaceY,Floor,DoorW,DoorH,X0,X1,Y0,Y1,H,Clash,Leak
-SilverCrystalShop,/Game/TownLab/Silver/SM_TL_SPCrystalShop,+Y,190,198,11,120,220,-130,280,-106,154,300,0,0
-SilverHome,/Game/TownLab/Silver/SM_TL_SPHome,+Y,0,110,89,130,205,-140,140,-259,86,300,0,0
-SilverPetShop,/Game/TownLab/Silver/SM_TL_SPPetShop,+Y,5,144,9,140,225,-370,295,-315,110,270,0,0
-SilverPotionShop,/Game/TownLab/Silver/SM_TL_SPPotionShop,+Y,5,246,53,150,240,-135,220,-223,222,300,0,0
-SilverStore,/Game/TownLab/Silver/SM_TL_SPStore,+Y,-5,290,7,150,210,-165,165,-344,236,300,0,0
+SilverCrystalShop,/Game/TownLab/Silver/SM_TL_SPCrystalShop,+Y,190,197,11,130,220,-125,280,-107,153,300,0,0
+SilverHome,/Game/TownLab/Silver/SM_TL_SPHome,+Y,0,109,89,135,205,-140,140,-260,85,300,0,0
+SilverPetShop,/Game/TownLab/Silver/SM_TL_SPPetShop,+Y,5,144,9,160,225,-370,300,-315,110,270,0,0
+SilverPotionShop,/Game/TownLab/Silver/SM_TL_SPPotionShop,+Y,5,247,53,160,240,-190,220,-222,218,300,0,0
+SilverStore,/Game/TownLab/Silver/SM_TL_SPStore,+Y,-5,291,6,160,210,-165,165,-343,237,300,0,0
