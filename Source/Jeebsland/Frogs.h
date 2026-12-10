@@ -47,6 +47,7 @@ private:
 		float Seed = 0.f, Scale = 1.f;
 		float Idle = 3.f, TurnTo = 0.f, Croak = 0.f;
 		float Away = 0.f;                        // seconds the player has been far
+		float Wander = 8.f, Shown = 0.f;         // (2026-12-09) seconds until its next hop of its own; seconds since its mesh was last moved
 		UStaticMeshComponent* Comp = nullptr;
 	};
 	struct FPad { FVector Top; int64 Cell = 0; bool bTaken = false; };
@@ -69,7 +70,7 @@ private:
 	void Wake(FFrog& F);
 	void Sleep(FFrog& F);
 	void Place(FFrog& F, const FVector& Pl, float Dt);
-	void StartHop(FFrog& F, const FVector& Pl);
+	void StartHop(FFrog& F, const FVector& Pl, bool bIdle = false);   // (bIdle: a hop of its own, staying near its spot)
 	float GroundZ(float X, float Y, bool& bWet) const;
 	void PlayCroak(const FVector& At);
 };

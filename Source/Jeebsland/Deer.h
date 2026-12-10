@@ -208,11 +208,14 @@ public:
 		FVector2D Home = FVector2D::ZeroVector;
 		TArray<TWeakObjectPtr<ADeer>> Deer;
 		bool bAwake = true;
+		// (2026-12-09) a roaming herd: its home drifts within Range cm of Origin, its first spot (AnimalHerds.csv Range; 0: it stays)
+		FVector2D Origin = FVector2D::ZeroVector;
+		float Range = 0.f, DriftT = 0.f;
 	};
 	const TArray<FHerd>& GetHerds() const { return Herds; }
 	// (server) one of the herd noticed or was hurt: the others within earshot look up, or bolt with it
 	void Alarm(int32 Herd, const ADeer* By, const FVector2D& From, bool bBolt);
-	static bool GoodGround(UWorld* World, const FVector2D& P, float MaxSpread);   // dry, level, clear of solids, off roads and out of towns
+	static bool GoodGround(UWorld* World, const FVector2D& P, float MaxSpread, float TownMargin = 7000.f);   // dry, level, clear of solids, off roads and out of towns
 
 	static constexpr float SleepRange = 18000.f;   // cm from every one of a herd: no player nearer, it sleeps
 

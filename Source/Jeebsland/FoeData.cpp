@@ -292,6 +292,9 @@ namespace JeebFoes
 						D.bWild = H.S(r, TEXT("Where")).Equals(TEXT("wild"), ESearchCase::IgnoreCase);
 						D.Herds = D.bWild ? FMath::Clamp(H.I(r, TEXT("Herds"), 8), 0, 60) : 1;
 						D.Near = FVector2D(JeebOakHill::PosX + H.F(r, TEXT("North"), 0.f) * 100.f, JeebOakHill::PosY + H.F(r, TEXT("East"), 0.f) * 100.f);
+						D.Biome = H.S(r, TEXT("Biome")).ToLower();
+						D.Apart = FMath::Clamp(H.F(r, TEXT("Apart"), 250.f), 30.f, 2000.f) * 100.f;
+						D.Range = FMath::Clamp(H.F(r, TEXT("Range"), 0.f), 0.f, 600.f) * 100.f;
 						Out.Herds.Add(D);
 					}
 				UE_LOG(LogJeebFoes, Log, TEXT("Jeebsland animals: %d kinds, %d herd rows"), Out.Animals.Num(), Out.Herds.Num());

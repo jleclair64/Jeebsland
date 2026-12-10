@@ -253,12 +253,42 @@ void AAmbientBirds::Tick(float Dt)
 			F.State = EState::Fly; F.Until = T + F.Rs.FRandRange(15.f, 45.f);
 		}
 		if (!bOn) continue;
-		// the flock's middle: a slow loop round its home, kept 15 m clear of the ground under it
-		const float A = F.Phase + F.W * T;
-		FVector2D Mid2 = F.Home + FVector2D(F.R1 * FMath::Cos(A), F.R2 * FMath::Sin(1.37f * A));
-		FVector2D MidV = FVector2D(-F.R1 * FMath::Sin(A), 1.37f * F.R2 * FMath::Cos(1.37f * A)) * F.W;
-		float Z = FMath::Max(F.Ground + F.Height, JeebTerrain::HeightAt(Mid2.X, Mid2.Y) + (F.bTown ? 900.f : 1500.f));
-		if (bTestFlock && Test == 1) { Mid2 = FVector2D(Cam) + FVector2D(FRotator(0.f, CamRot.Yaw, 0.f).Vector()) * 1500.f; MidV = FVector2D::ZeroVector; Z = Cam.Z + 300.f; }
+		// the flock's middle (2026-12-09): flown like a bird, not drawn round a loop. Its heading wanders; now and then it holds a turn
+		// (the flock wheels, a turn or two) or swerves hard for a second or two (the whole flock leans over together, the outer birds
+		// catching up); past its range from home it is turned back. Kept 15 m clear of the ground under it, rising and falling slowly.
+		if (!F.bMidSet) { F.bMidSet = true; F.Mid = F.Home + FVector2D(FMath::Cos(F.Phase), FMath::Sin(F.Phase)) * F.R2 * 0.5f; F.Head = F.Phase + 1.6f; F.NextTurn = 0.f; }
+		const float FlockSpeed = F.bSmall ? 760.f : 640.f;
+		if (T > F.NextTurn)
+		{
+			const float Roll = F.Rs.FRand(), Side = F.Rs.FRand() < 0.5f ? -1.f : 1.f;
+			if (Roll < 0.22f) { F.TurnWant = Side * F.Rs.FRandRange(1.0f, 1.6f); F.NextTurn = T + F.Rs.FRandRange(0.9f, 2.0f); }          // a swerve
+			else if (Roll < 0.45f) { F.TurnWant = Side * F.Rs.FRandRange(0.4f, 0.7f); F.NextTurn = T + F.Rs.FRandRange(7.f, 16.f); }     // a wheel
+			else { F.TurnWant = Side * F.Rs.FRandRange(0.f, 0.3f); F.NextTurn = T + F.Rs.FRandRange(2.f, 6.f); }                        // on, bending a little
+		}
+		{
+			float Want = F.TurnWant;
+			const FVector2D ToHome = F.Home - F.Mid;
+			if (ToHome.SizeSquared() > FMath::Square(F.R1))   // (at the edge of its range: round toward home, however it was turning)
+			{
+				const float Ang = FMath::FindDeltaAngleRadians(F.Head, FMath::Atan2(ToHome.Y, ToHome.X));
+				Want = FMath::Clamp(Ang * 1.2f, -1.1f, 1.1f);
+				if (FMath::Abs(Ang) < 0.3f) F.NextTurn = FMath::Min(F.NextTurn, T + 1.5f);
+			}
+			F.TurnRate = FMath::FInterpTo(F.TurnRate, Want, Dt, 2.2f);
+			F.Head = FMath::UnwindRadians(F.Head + F.TurnRate * Dt);
+			F.Wave += Dt;
+		}
+		FVector2D MidV = FVector2D(FMath::Cos(F.Head), FMath::Sin(F.Head)) * FlockSpeed;
+		F.Mid += MidV * Dt;
+		FVector2D Mid2 = F.Mid;
+		float Z = FMath::Max(F.Ground + F.Height + 350.f * FMath::Sin(0.17f * F.Wave + F.Phase) + 180.f * FMath::Sin(0.41f * F.Wave), JeebTerrain::HeightAt(Mid2.X, Mid2.Y) + (F.bTown ? 900.f : 1500.f));
+		if (bTestFlock && Test == 1)   // (test pictures: the flock wheels round a point 15 m in front of the camera)
+		{
+			const float Aw = 0.7f * T;
+			Mid2 = FVector2D(Cam) + FVector2D(FRotator(0.f, CamRot.Yaw, 0.f).Vector()) * 1500.f + FVector2D(FMath::Cos(Aw), FMath::Sin(Aw)) * 900.f;
+			MidV = FVector2D(-FMath::Sin(Aw), FMath::Cos(Aw)) * 630.f; Z = Cam.Z + 300.f;
+			F.Mid = Mid2; F.Head = FMath::UnwindRadians(Aw + 0.5f * PI); F.TurnRate = 0.7f;
+		}
 		const FVector Mid(Mid2.X, Mid2.Y, Z);
 		if (bTestFlock && Test == 1)   // (test pictures: birds far from the wheel are put on it at once instead of flying half a minute in)
 			for (int32 i = 0; i < F.Num; ++i) if (FVector::DistSquared(Birds[F.First + i].Pos, Mid) > FMath::Square(6000.f)) Birds[F.First + i].bFresh = true;
@@ -326,11 +356,16 @@ void AAmbientBirds::Tick(float Dt)
 			FBird& B = Birds[F.First + i];
 			UStaticMeshComponent* C = Bodies[F.First + i];
 			UMaterialInstanceDynamic* M = Mats[F.First + i];
-			// where the flock wants this bird when wheeling: its own loop round the flock's middle
-			const float Ab = B.Phase + B.Speed * T;
-			const FVector WheelP(Mid.X + B.Radius * FMath::Cos(Ab), Mid.Y + B.Radius * FMath::Sin(Ab), Mid.Z + B.Tilt * FMath::Sin(Ab + B.Bob) + 120.f * FMath::Sin(0.7f * T + B.Bob));
-			const FVector2D Tan = FVector2D(-FMath::Sin(Ab), FMath::Cos(Ab)) * (B.Speed * B.Radius);
-			const FVector WheelV(Tan + MidV, B.Tilt * FMath::Cos(Ab + B.Bob) * B.Speed);
+			// where the flock wants this bird (2026-12-09): its own place in the flock, carried along and turned with the flock's heading
+			// (so a swerve swings the whole flock round), drifting slowly within it; no loops of its own any more. In a turn the flock
+			// tips: the birds on the outside ride higher.
+			const float Ab = B.Phase + 0.12f * B.Speed * T;
+			const FVector2D Fw2(FMath::Cos(F.Head), FMath::Sin(F.Head)), Rt2(-Fw2.Y, Fw2.X);
+			const float OffF = B.Radius * FMath::Cos(Ab) * 1.25f, OffR = B.Radius * FMath::Sin(Ab) * 0.8f;
+			const FVector2D Slot2 = Mid2 + Fw2 * OffF + Rt2 * OffR;
+			const FVector WheelP(Slot2.X, Slot2.Y, Mid.Z + 0.6f * B.Tilt * FMath::Sin(Ab + B.Bob) + 90.f * FMath::Sin(0.7f * T + B.Bob) - OffR * FMath::Clamp(F.TurnRate * 0.45f, -0.5f, 0.5f));
+			// (its place moves with the middle, and round it as the flock turns)
+			const FVector WheelV(MidV + (Fw2 * -OffR + Rt2 * OffF) * F.TurnRate, 0.f);
 			if (B.bFresh) { B.Pos = WheelP; B.Vel = WheelV; B.Yaw = FMath::RadiansToDegrees(FMath::Atan2(WheelV.Y, WheelV.X)); }
 
 			if (B.bPerched)

@@ -16,6 +16,8 @@
 #include "OakHill.h"
 #include "TownLab.h"
 #include "Eagle.h"
+#include "PvpZones.h"
+#include "Canopy.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimationPoseData.h"
 #include "AnimationRuntime.h"
@@ -835,6 +837,8 @@ void ADeer::TickMind(float Dt)
 		return;
 	}
 
+	// (2026-12-09) no animal stays inside a town (it cannot walk or be chased in: Clear; this is the last net): straight home
+	if (!bGoHome && JeebFoes::InTown(Me.X, Me.Y, 0.f)) { bGoHome = true; Goal = Home; SetState(EDeerState::Walk, TEXT("it is inside a town: goes home")); return; }
 	// The quiet life: graze, stand, look round, amble to a new patch near the herd's home (or back to it after a flight)
 	if (St == EDeerState::Walk)
 	{
@@ -992,10 +996,10 @@ ADeerHerds::ADeerHerds()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-bool ADeerHerds::GoodGround(UWorld* World, const FVector2D& P, float MaxSpread)
+bool ADeerHerds::GoodGround(UWorld* World, const FVector2D& P, float MaxSpread, float TownMargin)
 {
 	if (!InWorld(P, 3000.f)) return false;
-	if (JeebFoes::InTown(P.X, P.Y, 7000.f)) return false;
+	if (JeebFoes::InTown(P.X, P.Y, TownMargin)) return false;
 	if (JeebWorld::InWater(P.X, P.Y) || JeebFoes::DeepWater(P.X, P.Y)) return false;
 	float Half = 0.f;
 	const float Rd = JeebWorld::RiverDistance(P.X, P.Y, Half);   // (call, then compare: ReviewLessons "Code pitfalls")
@@ -1041,7 +1045,7 @@ void ADeerHerds::SpawnHerd(FName Key, int32 Kind, const FVector2D& Home, int32 C
 {
 	FRandomStream R(Seed);
 	FHerd H;
-	H.Key = Key; H.Kind = Kind; H.Home = Home;
+	H.Key = Key; H.Kind = Kind; H.Home = Home; H.Origin = Home;
 	const int32 HerdIdx = Herds.Num();
 	float TestRespawn = 0.f;
 #if !UE_BUILD_SHIPPING
@@ -1070,23 +1074,80 @@ void ADeerHerds::SpawnHerd(FName Key, int32 Kind, const FVector2D& Home, int32 C
 	Herds.Add(H);
 }
 
+// Where a kind may live (AnimalHerds.csv Biome, 2026-12-09): words joined by "+", all of which must hold.
+//   any (or blank), north (THE FROZEN NORTH and the land north of it and of Silver Point's foot), south (well south of Oak Hill),
+//   woods (trees stand round it), open (no trees over it), wet (within 130 m of a river or lake), high (mountains and rocky hills allowed)
+namespace
+{
+	struct FBiome
+	{
+		bool bNorth = false, bSouth = false, bWoods = false, bOpen = false, bWet = false, bHigh = false;
+		explicit FBiome(const FString& S)
+		{
+			TArray<FString> Words;
+			S.ParseIntoArray(Words, TEXT("+"));
+			for (FString W : Words)
+			{
+				W.TrimStartAndEndInline();
+				bNorth |= W == TEXT("north"); bSouth |= W == TEXT("south"); bWoods |= W == TEXT("woods");
+				bOpen |= W == TEXT("open"); bWet |= W == TEXT("wet"); bHigh |= W == TEXT("high");
+			}
+		}
+		static bool North(const FVector2D& P)
+		{
+			static const int32 Zone = JeebPvp::Zones().IndexOfByPredicate([](const JeebPvp::FZone& Z) { return Z.Name == TEXT("Snowy North"); });
+			return P.X > 45000.f || (Zone != INDEX_NONE && JeebPvp::Zones()[Zone].Contains(P.X, P.Y));
+		}
+		static float Trees(const FVector2D& P)   // the share of nine spots within 12 m that stand under a canopy
+		{
+			int32 N = JeebCanopy::Cover(P.X, P.Y) > 0.2f ? 1 : 0;
+			for (int32 a = 0; a < 8; ++a) N += JeebCanopy::Cover(P.X + FMath::Cos(a * PI / 4.f) * 1200.f, P.Y + FMath::Sin(a * PI / 4.f) * 1200.f) > 0.2f ? 1 : 0;
+			return N / 9.f;
+		}
+		bool Fits(const FVector2D& P) const
+		{
+			if (bNorth && !North(P)) return false;
+			if (bSouth && P.X > JeebOakHill::PosX - 30000.f) return false;
+			if (bWet && JeebWorld::WaterEdge(P.X, P.Y) > 13000.f) return false;
+			if (bWoods || bOpen)
+			{
+				const float T = Trees(P);
+				if (bWoods && T < 0.3f) return false;
+				if (bOpen && T > 0.15f) return false;
+			}
+			return true;
+		}
+	};
+}
+
 void ADeerHerds::Build()
 {
 	const double T0 = FPlatformTime::Seconds();
 	const TArray<JeebFoes::FHerdDef>& Defs = JeebFoes::Herds();
 	TArray<FVector2D> Camps;
 	for (TActorIterator<AFoeCamps> It(GetWorld()); It; ++It) for (const AFoeCamps::FCamp& C : It->GetCamps()) Camps.Add(C.At);
-	auto Ok = [&](const FVector2D& P, float Apart, float MaxSpread) -> bool
+	// (2026-12-09, the placement fix) Spacing is per kind. The old rule kept every herd 250 m from EVERY other herd: 21 such circles
+	// cover 4.1 km2, more than the whole 3.9 km2 map, so the 19 stag herds placed first left room for nothing else (0 wolves, bears,
+	// boar, moose and wild foxes). Now two herds of the SAME animal keep Apart, herds of different animals only 60 m.
+	enum { R_Biome, R_Hills, R_Near, R_Camp, R_Ground, R_Count };
+	int32 Why[R_Count] = {};
+	auto Ok = [&](const FVector2D& P, int32 Kind, float Apart, float Others, float MaxSpread, float TownMargin) -> bool
 	{
-		for (const FHerd& H : Herds) if (FVector2D::DistSquared(H.Home, P) < Apart * Apart) return false;
-		for (const FVector2D& C : Camps) if (FVector2D::DistSquared(C, P) < FMath::Square(9000.f)) return false;
-		return GoodGround(GetWorld(), P, MaxSpread);
+		for (const FHerd& H : Herds) if (FVector2D::DistSquared(H.Home, P) < FMath::Square(H.Kind == Kind ? Apart : Others)) { ++Why[R_Near]; return false; }
+		for (const FVector2D& C : Camps) if (FVector2D::DistSquared(C, P) < FMath::Square(9000.f)) { ++Why[R_Camp]; return false; }
+		if (!GoodGround(GetWorld(), P, MaxSpread, TownMargin)) { ++Why[R_Ground]; return false; }
+		return true;
 	};
 	const FVector2D Plaza(JeebOakHill::PosX, JeebOakHill::PosY);
-	int32 Total = 0;
+	int32 Total = 0, Short = 0;
+	TArray<int32> KindHerds, KindAnimals;
+	KindHerds.SetNumZeroed(JeebFoes::Animals().Num()); KindAnimals.SetNumZeroed(JeebFoes::Animals().Num());
 	for (int32 d = 0; d < Defs.Num(); ++d)
 	{
 		const JeebFoes::FHerdDef& D = Defs[d];
+		const JeebFoes::FAnimalDef& A = DefOf(D.Animal);
+		// the animals that attack live further from the towns: 150 m past a town's edge (the others 70 m)
+		const float TownMargin = A.Temper >= 2 ? 15000.f : 7000.f;
 		FRandomStream R(9101 + d * 53);
 		if (!D.bWild)
 		{
@@ -1099,37 +1160,56 @@ void ADeerHerds::Build()
 					const int32 N = Rr < 1.f ? 1 : FMath::Max(6, FMath::RoundToInt(2.f * PI * Rr / 500.f));
 					for (int32 k = 0; k < N; ++k)
 					{
-						const float A = 2.f * PI * k / N + Rr * 0.00041f;
-						const FVector2D P = D.Near + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Rr;
-						if (Ok(P, 12000.f, Pass == 0 ? 200.f : 380.f)) { At = P; bFound = true; break; }
+						const float Ang = 2.f * PI * k / N + Rr * 0.00041f;
+						const FVector2D P = D.Near + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * Rr;
+						if (Ok(P, D.Animal, 12000.f, 6000.f, Pass == 0 ? 200.f : 380.f, TownMargin)) { At = P; bFound = true; break; }
 					}
 				}
-			if (!bFound) { UE_LOG(LogTemp, Warning, TEXT("JEEBDEER herd %s: no good ground within 80 m of its spot; left out"), *D.Key.ToString()); continue; }
+			if (!bFound) { ++Short; UE_LOG(LogTemp, Error, TEXT("JEEBDEER CHECK FAIL %s: no good ground within 80 m of its spot; left out"), *D.Key.ToString()); continue; }
 			const int32 Count = R.RandRange(D.Min, D.Max);
 			SpawnHerd(D.Key, D.Animal, At, Count, 9101 + d * 53);
-			Total += Count;
+			Total += Count; ++KindHerds[D.Animal]; KindAnimals[D.Animal] += Count;
 			UE_LOG(LogTemp, Log, TEXT("JEEBDEER herd %s at %.0f %.0f (%.0f m north, %.0f m east of Oak Hill's plaza; %.0f m from its spot): %d %s"), *D.Key.ToString(), At.X, At.Y,
-				(At.X - Plaza.X) / 100.f, (At.Y - Plaza.Y) / 100.f, FVector2D::Distance(At, D.Near) / 100.f, Count, *DefOf(D.Animal).Name);
+				(At.X - Plaza.X) / 100.f, (At.Y - Plaza.Y) / 100.f, FVector2D::Distance(At, D.Near) / 100.f, Count, *A.Name);
 			continue;
 		}
-		// wild herds: spread over the whole world, by the same rules, off the mountains and the rocky hills
-		int32 Made = 0;
-		for (int32 Try = 0; Try < 6000 && Made < D.Herds; ++Try)
-		{
-			const FVector2D P(R.FRandRange(JeebWorld::MinX + 6000.f, JeebWorld::MaxX - 6000.f), R.FRandRange(JeebWorld::MinY + 6000.f, JeebWorld::MaxY - 6000.f));
-			if (JeebWorld::MountainMask(P) > 0.25f || JeebWorld::RockMask(P) > 0.35f) continue;
-			if (!Ok(P, 25000.f, 220.f)) continue;
-			const int32 Count = R.RandRange(D.Min, D.Max);
-			const FName Key(*FString::Printf(TEXT("%s%d"), *D.Key.ToString(), Made + 1));
-			SpawnHerd(Key, D.Animal, P, Count, 9101 + d * 53 + Made * 17);
-			++Made; Total += Count;
-			UE_LOG(LogTemp, Log, TEXT("JEEBDEER herd %s at %.0f %.0f (%.0f m north, %.0f m east of Oak Hill's plaza): %d %s"), *Key.ToString(), P.X, P.Y,
-				(P.X - Plaza.X) / 100.f, (P.Y - Plaza.Y) / 100.f, Count, *DefOf(D.Animal).Name);
-		}
-		if (Made < D.Herds) UE_LOG(LogTemp, Warning, TEXT("JEEBDEER %s: room for only %d of %d wild herds"), *D.Key.ToString(), Made, D.Herds);
+		// wild herds: spread over the kind's own country (Biome), off the mountains and the rocky hills unless it says "high"
+		const FBiome Biome(D.Biome);
+		for (int32& W : Why) W = 0;
+		int32 Made = 0, Tries = 0;
+		// two rounds: the full rule, then (only if the kind is still short) half the spacing to its own kind and rougher ground
+		for (int32 Round = 0; Round < 2 && Made < D.Herds; ++Round)
+			for (int32 Try = 0; Try < 6000 && Made < D.Herds; ++Try)
+			{
+				++Tries;
+				const FVector2D P(R.FRandRange(JeebWorld::MinX + 6000.f, JeebWorld::MaxX - 6000.f), R.FRandRange(JeebWorld::MinY + 6000.f, JeebWorld::MaxY - 6000.f));
+				if (!Biome.Fits(P)) { ++Why[R_Biome]; continue; }
+				if (!Biome.bHigh && (JeebWorld::MountainMask(P) > 0.25f || JeebWorld::RockMask(P) > 0.35f)) { ++Why[R_Hills]; continue; }
+				if (!Ok(P, D.Animal, Round == 0 ? D.Apart : D.Apart * 0.5f, 6000.f, (Biome.bHigh ? 420.f : 220.f) * (Round == 0 ? 1.f : 1.5f), TownMargin)) continue;
+				const int32 Count = R.RandRange(D.Min, D.Max);
+				const FName Key(*FString::Printf(TEXT("%s%d"), *D.Key.ToString(), Made + 1));
+				SpawnHerd(Key, D.Animal, P, Count, 9101 + d * 53 + Made * 17);
+				Herds.Last().Range = D.Range;
+				Herds.Last().DriftT = R.FRandRange(60.f, 240.f);
+				++Made; Total += Count; ++KindHerds[D.Animal]; KindAnimals[D.Animal] += Count;
+				UE_LOG(LogTemp, Log, TEXT("JEEBDEER herd %s at %.0f %.0f (%.0f m north, %.0f m east of Oak Hill's plaza): %d %s"), *Key.ToString(), P.X, P.Y,
+					(P.X - Plaza.X) / 100.f, (P.Y - Plaza.Y) / 100.f, Count, *A.Name);
+			}
+		// the check (the last run placed 0 of most kinds and nothing said so loudly): under half its herds is a FAIL
+		const bool bFail = Made * 2 < D.Herds;
+		Short += bFail ? 1 : 0;
+		const FString Line = FString::Printf(TEXT("JEEBDEER CHECK %s %s: %d of %d wild herds (biome \"%s\", %.0f m apart) in %d tries; turned down: %d not its country, %d mountain or rock, %d too near a herd, %d near a camp, %d poor ground"),
+			bFail ? TEXT("FAIL") : (Made < D.Herds ? TEXT("SHORT") : TEXT("PASS")), *D.Key.ToString(), Made, D.Herds, *D.Biome, D.Apart / 100.f, Tries, Why[R_Biome], Why[R_Hills], Why[R_Near], Why[R_Camp], Why[R_Ground]);
+		if (bFail) { UE_LOG(LogTemp, Error, TEXT("%s"), *Line); }
+		else { UE_LOG(LogTemp, Log, TEXT("%s"), *Line); }
 	}
+	FString Counts;
+	for (int32 k = 0; k < KindHerds.Num(); ++k) Counts += FString::Printf(TEXT("%s%s %d in %d"), k ? TEXT(", ") : TEXT(""), *DefOf(k).Key.ToString(), KindAnimals[k], KindHerds[k]);
+	UE_LOG(LogTemp, Log, TEXT("JEEBDEER counts (animals in herds): %s"), *Counts);
 	UE_LOG(LogTemp, Log, TEXT("JEEBDEER %d animals in %d herds, placed in %.1f ms"), Total, Herds.Num(), (FPlatformTime::Seconds() - T0) * 1000.0);
-	{   // (2026-11-26) the eagles circle over the herds' homes (Eagle.cpp)
+	if (Short > 0) { UE_LOG(LogTemp, Error, TEXT("JEEBDEER CHECK placement FAIL: %d herd rows got under half their herds (see the CHECK FAIL lines)"), Short); }
+	else { UE_LOG(LogTemp, Log, TEXT("JEEBDEER CHECK placement PASS: every herd row has at least half its herds")); }
+	{   // (2026-11-26) the eagles fly over the herds' homes (Eagle.cpp)
 		TArray<FVector2D> Homes;
 		for (const FHerd& H : Herds) Homes.Add(H.Home);
 		AEagle::SpawnAll(GetWorld(), Homes);
@@ -1171,6 +1251,42 @@ void ADeerHerds::TickSleep()
 			if (Near < 1.0e8f) { UE_LOG(LogTemp, Log, TEXT("JEEBDEER herd %s %s (nearest player %.0f m)"), *H.Key.ToString(), bAwake ? TEXT("wakes") : TEXT("sleeps"), Near / 100.f); }   // (not the first pass on an empty server)
 		}
 		for (const TWeakObjectPtr<ADeer>& D : H.Deer) if (D.IsValid()) D->SetSleeping(!bAwake);
+		// (2026-12-09) a roaming herd (AnimalHerds.csv Range): every few minutes, while it is quiet, its home moves to other good ground
+		// within Range of its first spot. Awake, the animals walk there; asleep (nobody within 180 m of it or of the new place) they are there.
+		if (H.Range > 0.f && (H.DriftT -= 0.5f) <= 0.f)
+		{
+			H.DriftT = FMath::FRandRange(100.f, 260.f);
+			bool bQuiet = true;
+			for (const TWeakObjectPtr<ADeer>& D : H.Deer)
+				if (D.IsValid()) { const EDeerState S = D->StateNow(); bQuiet &= !(S == EDeerState::Flee || S == EDeerState::Alert || S == EDeerState::Chase || S == EDeerState::Strike); }
+			for (int32 t = 0; t < 6 && bQuiet; ++t)
+			{
+				const float A = FMath::FRandRange(0.f, 2.f * PI);
+				const FVector2D Q = H.Origin + FVector2D(FMath::Cos(A), FMath::Sin(A)) * H.Range * FMath::Sqrt(FMath::FRandRange(0.05f, 1.f));
+				if (FVector2D::Distance(Q, H.Home) < 2500.f || !GoodGround(GetWorld(), Q, 420.f, DefOf(H.Kind).Temper >= 2 ? 15000.f : 7000.f)) continue;
+				bool bFree = true;
+				for (const FHerd& O : Herds) bFree &= (&O == &H) || FVector2D::DistSquared(O.Home, Q) > FMath::Square(6000.f);
+				if (!bAwake) for (const FVector2D& P : Players) bFree &= FVector2D::DistSquared(P, Q) > FMath::Square(SleepRange + 2000.f);
+				if (!bFree) continue;
+				UE_LOG(LogTemp, Log, TEXT("JEEBDEER herd %s moves on %.0f m to %.0f %.0f (%.0f m from its first spot; %s)"), *H.Key.ToString(), FVector2D::Distance(Q, H.Home) / 100.f, Q.X, Q.Y,
+					FVector2D::Distance(Q, H.Origin) / 100.f, bAwake ? TEXT("walking: players are near") : TEXT("unseen"));
+				H.Home = Q;
+				int32 i = 0;
+				for (const TWeakObjectPtr<ADeer>& D : H.Deer)
+				{
+					if (!D.IsValid()) continue;
+					D->Home = Q;
+					++i;
+					if (D->IsDown()) continue;
+					if (bAwake) { D->bGoHome = true; continue; }
+					const float Ang = 2.4f * i;
+					const FVector2D P = Q + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * (250.f + 110.f * i);
+					D->SetActorLocation(FVector(P.X, P.Y, JeebFoes::Ground(P.X, P.Y)));
+					D->Goal = P; D->SendMove();
+				}
+				break;
+			}
+		}
 	}
 }
 
@@ -1428,6 +1544,128 @@ struct FDeerTestDriver
 		}
 	}
 
+	// (2026-12-09) -JeebDeerTest -DeerTestWolves: the animals that attack, online. The first player is stood 12 m from a wolf pack (the
+	// second 60 m off, watching): does the pack come, does a bite take health off him, does his blow bring one down with the XP and the
+	// drops his, and do they give up once he stands in a town. Counts by kind of what each player should have been sent are logged for
+	// the players' own JEEBDEERCLIENT counts to be checked against.
+	static FString KindsNear(ADeerHerds* C, const FVector& At, float R)
+	{
+		TMap<FString, int32> N;
+		for (const ADeerHerds::FHerd& Hh : C->Herds) for (const TWeakObjectPtr<ADeer>& D : Hh.Deer) if (D.IsValid() && FVector::Dist(D->GetActorLocation(), At) < R) N.FindOrAdd(DefOf(D->Kind()).Key.ToString())++;
+		N.KeySort([](const FString& A, const FString& B) { return A < B; });
+		FString S;
+		for (const TPair<FString, int32>& P : N) S += FString::Printf(TEXT(" %s %d"), *P.Key, P.Value);
+		return S.IsEmpty() ? TEXT(" none") : S;
+	}
+	static void Wolves(ADeerHerds* C, float Dt)
+	{
+		static TWeakObjectPtr<AKnightCharacter> P1, P2;
+		static TWeakObjectPtr<ADeer> Prey;
+		static float StageT = 0.f, Hp0 = 0.f;
+		static int32 Passes = 0, Fails = 0, XP0 = 0, Hunt0 = 0, Pack = INDEX_NONE;
+		C->TestClock += Dt; StageT += Dt;
+		if (C->TestClock < C->TestNext || C->Herds.Num() == 0) return;
+		UWorld* W = C->GetWorld();
+		auto Next = [&](float Wait) { ++C->TestStage; StageT = 0.f; C->TestNext = C->TestClock + Wait; };
+		auto Check = [&](bool bOk, const FString& What) { Log(FString::Printf(TEXT("%s: %s"), bOk ? TEXT("PASS") : TEXT("FAIL"), *What)); (bOk ? Passes : Fails)++; };
+		AKnightCharacter* K = P1.Get();
+		const int32 Want = FMath::Max(1, []() { int32 N = 1; FParse::Value(FCommandLine::Get(), TEXT("DeerTestPlayers="), N); return N; }());
+		if (C->TestStage > 0 && C->TestStage < 900 && (!K || !C->Herds.IsValidIndex(Pack))) { C->TestStage = 900; }
+		switch (C->TestStage)
+		{
+		case 0:
+		{
+			TArray<AKnightCharacter*> Ks;
+			for (TActorIterator<AKnightCharacter> It(W); It; ++It) if (It->GetController()) Ks.Add(*It);
+			if ((Ks.Num() < Want && C->TestClock < 150.f) || Ks.Num() == 0) { C->TestNext = C->TestClock + 1.f; StageT = 0.f; return; }
+			if (StageT < 8.f) return;
+			P1 = Ks[0]; P2 = Ks.Num() > 1 ? Ks[1] : nullptr;
+			FString KindKey = TEXT("Wolf");
+			FParse::Value(FCommandLine::Get(), TEXT("DeerTestKind="), KindKey);
+			for (int32 h = 0; h < C->Herds.Num() && Pack == INDEX_NONE; ++h) if (DefOf(C->Herds[h].Kind).Key.ToString() == KindKey) Pack = h;
+			Check(Pack != INDEX_NONE, FString::Printf(TEXT("a %s herd exists (%d herds in all)"), *KindKey, C->Herds.Num()));
+			if (Pack == INDEX_NONE) { C->TestStage = 900; return; }
+			Next(0.5f); return;
+		}
+		case 1:
+		{
+			const ADeerHerds::FHerd& H = C->Herds[Pack];
+			// from the side away from the nearest town, so nothing of a town's stands between them
+			FVector2D Away(1.f, 0.f);
+			for (int32 a = 0; a < 8; ++a) { const FVector2D Dir(FMath::Cos(a * PI / 4.f), FMath::Sin(a * PI / 4.f)); if (ADeerHerds::GoodGround(W, H.Home + Dir * 1200.f, 500.f)) { Away = Dir; break; } }
+			Place(K, H.Home + Away * 1200.f, H.Home);
+			if (P2.IsValid()) Place(P2.Get(), H.Home + Away * 6000.f, H.Home);
+			Hp0 = K->GetHealth();
+			Log(FString::Printf(TEXT("%s stands 12 m from pack %s (home %.0f %.0f) with %.0f health:%s"), *K->GetName(), *H.Key.ToString(), H.Home.X, H.Home.Y, Hp0, *States(H, FVector2D(K->GetActorLocation()))));
+			Next(1.f); return;
+		}
+		case 2:
+		{
+			const ADeerHerds::FHerd& H = C->Herds[Pack];
+			const int32 Coming = Count(H, EDeerState::Chase) + Count(H, EDeerState::Strike);
+			if (Coming > 0) { Check(true, FString::Printf(TEXT("%d of the pack come for him %.1f s later:%s"), Coming, StageT, *States(H, FVector2D(K->GetActorLocation())))); Next(0.5f); return; }
+			if (StageT > 20.f) { Check(false, FString::Printf(TEXT("the pack comes within 20 s:%s"), *States(H, FVector2D(K->GetActorLocation())))); C->TestStage = 900; return; }
+			C->TestNext = C->TestClock + 0.5f; return;
+		}
+		case 3:
+		{
+			const ADeerHerds::FHerd& H = C->Herds[Pack];
+			if (K->GetHealth() < Hp0) { Check(true, FString::Printf(TEXT("a bite landed %.1f s later: his health %.0f -> %.0f (the server took it off)"), StageT, Hp0, K->GetHealth())); Next(0.2f); return; }
+			if (StageT > 25.f) { Check(false, FString::Printf(TEXT("a bite lands within 25 s:%s"), *States(H, FVector2D(K->GetActorLocation())))); Next(0.2f); return; }
+			C->TestNext = C->TestClock + 0.25f; return;
+		}
+		case 4:   // his blow: the server's own damage call, from him, enough to bring the nearest one down
+		{
+			const ADeerHerds::FHerd& H = C->Herds[Pack];
+			ADeer* D = Nearest(H, FVector2D(K->GetActorLocation()));
+			if (!D) { C->TestStage = 900; return; }
+			Prey = D;
+			USkillComponent* Sk = K->FindComponentByClass<USkillComponent>();
+			XP0 = Sk->GetXPTotal(ESkillType::Attack) + Sk->GetXPTotal(ESkillType::Archery); Hunt0 = Sk->GetXPTotal(ESkillType::Hunting);
+			const int32 Was = D->Hp->Cur;
+			const int32 Half = D->Hp->ApplyDamage(Was / 2, K, false);
+			Log(FString::Printf(TEXT("his first blow on %s takes %d of %d; it is %s"), *D->GetName(), Half, Was, D->IsDown() ? TEXT("down") : TEXT("standing")));
+			D->Hp->ApplyDamage(999, K, false);
+			Next(1.5f); return;
+		}
+		case 5:
+		{
+			ADeer* D = Prey.Get();
+			USkillComponent* Sk = K->FindComponentByClass<USkillComponent>();
+			const int32 XP = Sk->GetXPTotal(ESkillType::Attack) + Sk->GetXPTotal(ESkillType::Archery) - XP0, Hunt = Sk->GetXPTotal(ESkillType::Hunting) - Hunt0;
+			FString What;
+			const int32 Drops = D ? DropsNear(W, D->GetActorLocation(), 400.f, &What) : 0;
+			Check(D && D->IsDown() && XP > 0 && Hunt > 0 && Drops > 0, FString::Printf(TEXT("it is down and the kill is his: +%d fighting XP, +%d Hunting XP, %d drops beside it%s"), XP, Hunt, Drops, *What));
+			Log(FString::Printf(TEXT("sent to %s (within 160 m):%s"), *K->GetName(), *KindsNear(C, K->GetActorLocation(), 16000.f)));
+			if (P2.IsValid()) Log(FString::Printf(TEXT("sent to %s (within 160 m):%s"), *P2->GetName(), *KindsNear(C, P2->GetActorLocation(), 16000.f)));
+			Next(6.f); return;
+		}
+		case 6:   // into a town: they give up
+		{
+			const FVector2D Town(JeebOakHill::PosX, JeebOakHill::PosY);
+			Place(K, Town, Town + FVector2D(100.f, 0.f));
+			Next(3.f); return;
+		}
+		case 7:
+		{
+			const ADeerHerds::FHerd& H = C->Herds[Pack];
+			const int32 Coming = Count(H, EDeerState::Chase) + Count(H, EDeerState::Strike);
+			float Far = 0.f;
+			for (const TWeakObjectPtr<ADeer>& D : H.Deer) if (D.IsValid() && !D->IsDown()) Far = FMath::Max(Far, float(FVector2D::Distance(FVector2D(D->GetActorLocation()), H.Home)));
+			Check(Coming == 0 && Far < DefOf(H.Kind).Leash + 500.f, FString::Printf(TEXT("with him in Oak Hill none chase, and none is further than its leash from home (%.0f m of %.0f):%s"), Far / 100.f, DefOf(H.Kind).Leash / 100.f, *States(H, H.Home)));
+			int32 InTowns = 0, All = 0;
+			for (const ADeerHerds::FHerd& Hh : C->Herds) for (const TWeakObjectPtr<ADeer>& D : Hh.Deer) if (D.IsValid()) { ++All; InTowns += JeebFoes::InTown(D->GetActorLocation().X, D->GetActorLocation().Y, 0.f) ? 1 : 0; }
+			Check(InTowns == 0, FString::Printf(TEXT("%d of %d animals stand inside a town"), InTowns, All));
+			Log(FString::Printf(TEXT("DONE: %d passed, %d failed"), Passes, Fails));
+			C->TestStage = 1000; return;
+		}
+		case 900:
+			Log(FString::Printf(TEXT("STOPPED early: %d passed, %d failed"), Passes, Fails));
+			C->TestStage = 1000; return;
+		default: return;
+		}
+	}
+
 	// A player's machine: what reaches it
 	static void Client(ADeerHerds* C, float Dt)
 	{
@@ -1458,10 +1696,12 @@ struct FDeerTestDriver
 		int32 N = 0, Fleeing = 0;
 		ADeer* Fleer = nullptr;
 		FString Near;
+		TMap<FString, int32> ByKind;
 		for (TActorIterator<ADeer> It(C->GetWorld()); It; ++It)
 		{
 			ADeer* D = *It;
 			++N;
+			ByKind.FindOrAdd(DefOf(D->Kind()).Key.ToString())++;
 			const uint8 State = uint8(D->StateNow()) | (D->IsHidden() ? 64 : 0);
 			uint8& Was = Seen.FindOrAdd(D, 255);
 			if (State != Was) { UE_LOG(LogTemp, Log, TEXT("JEEBDEERCLIENT %s is %s%s at %s, hp %d/%d"), *D->GetName(), Names[State & 15], (State & 64) ? TEXT(", hidden") : TEXT(""), *D->GetActorLocation().ToCompactString(), D->Hp->Cur, D->Hp->Max); Was = State; }
@@ -1475,6 +1715,7 @@ struct FDeerTestDriver
 		if (!bFleeShot && Fleeing >= 2 && ShotAt < 0.f) { bFleeShot = true; Shot(TEXT("flee"), Fleer); }
 		if (Clock < NextLog) return;
 		NextLog = Clock + 2.f;
+		{ ByKind.KeySort([](const FString& A, const FString& B) { return A < B; }); FString S; for (const TPair<FString, int32>& P : ByKind) S += FString::Printf(TEXT(" %s %d"), *P.Key, P.Value); UE_LOG(LogTemp, Log, TEXT("JEEBDEERCLIENT t=%.0f %s has been sent:%s"), Clock, *K->GetName(), S.IsEmpty() ? TEXT(" none") : *S); }
 		UE_LOG(LogTemp, Log, TEXT("JEEBDEERCLIENT t=%.0f %s at %.0f %.0f: %d animals sent here;%s"), Clock, *K->GetName(), Me.X, Me.Y, N, *Near);
 	}
 };
@@ -1523,7 +1764,8 @@ void ADeerHerds::Tick(float DeltaSeconds)
 	}
 	static const bool bTest = FParse::Param(FCommandLine::Get(), TEXT("JeebDeerTest"));
 	if (!bTest) return;
-	if (GetNetMode() == NM_DedicatedServer) FDeerTestDriver::Server(this, DeltaSeconds);
+	static const bool bWolves = FParse::Param(FCommandLine::Get(), TEXT("DeerTestWolves"));
+	if (GetNetMode() == NM_DedicatedServer) { if (bWolves) FDeerTestDriver::Wolves(this, DeltaSeconds); else FDeerTestDriver::Server(this, DeltaSeconds); }
 	else if (GetNetMode() == NM_Client) FDeerTestDriver::Client(this, DeltaSeconds);
 #endif
 }

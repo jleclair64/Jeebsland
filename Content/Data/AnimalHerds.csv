@@ -1,23 +1,32 @@
-Key,Animal,Count,Where,North,East,Herds
+Key,Animal,Count,Where,North,East,Herds,Biome,Apart,Range
 # Where the herds live (2026-11-22, Docs/DeerPlan.md). The animals are in Animals.csv.
 # Animal: a Key from Animals.csv. Count: how many in each herd ("4" or "3-5").
 # Where: plaza = near the spot North / East metres from Oak Hill's plaza (negative: south / west). The server moves each herd to the nearest good ground within 80 m:
-#   dry, fairly level, 15 m or more from a road, 70 m from any town, 90 m from a bandit camp, clear of trees and rocks. It logs where (JEEBDEER herd).
-# Where: wild = Herds more herds spread over the whole open world by the same rules, 250 m or more apart, never on mountains (North / East unused).
+#   dry, fairly level, 15 m or more from a road, 70 m from any town (150 m for the animals that attack), 90 m from a bandit camp, clear of trees and rocks. It logs where (JEEBDEER herd).
+# Where: wild = Herds more herds spread over the open world by the same rules (North / East unused).
+# (2026-12-09, the placement fix: the old rule kept every herd 250 m from every other, which filled the map after the stags and left 0 wolves, bears, boar, moose and wild foxes.)
+#   Biome: the country this row lives in, words joined by +: any (or blank), north (THE FROZEN NORTH and the land north of about 480 m north of Oak Hill), south (300 m or more
+#     south of Oak Hill), woods (among trees), open (no trees over it), wet (within 130 m of a river or lake), high (mountains and rocky hills allowed; without it, never on them).
+#   Apart: metres between two herds of the SAME animal (blank 250). Herds of different animals only keep 60 m apart.
+#   Range: metres the herd's home drifts from its first spot every few minutes (blank or 0: it stays), so packs and bears wander their country.
+# The server logs one line per row (JEEBDEER CHECK PASS / SHORT / FAIL with the reasons spots were turned down); FAIL = under half the herds asked for. Check it after any change here.
 # Change the file, then restart the game and the world servers (only the server reads it).
-OakNorth,Stag,3-5,plaza,330,60,
-OakWest,Stag,3-4,plaza,260,-280,
-OakSouth,Stag,3-5,plaza,-360,-160,
-OakEast,Stag,3-4,plaza,-150,360,
-OakFar,Stag,4-5,plaza,460,300,
-Wild,Stag,3-5,wild,,,14
+OakNorth,Stag,3-5,plaza,330,60,,,,
+OakWest,Stag,3-4,plaza,260,-280,,,,
+OakSouth,Stag,3-5,plaza,-360,-160,,,,
+OakEast,Stag,3-4,plaza,-150,360,,,,
+OakFar,Stag,4-5,plaza,460,300,,,,
+Wild,Stag,3-5,wild,,,14,any,250,
 # (2026-11-24, Docs/AnimalsPlan2.md) rabbits and a fox near Oak Hill to find quickly; the rest wild. Wolves only wild (packs).
-OakRabbits,Rabbit,1-2,plaza,210,170,
-OakFox,Fox,1,plaza,-260,260,
-WildRabbits,Rabbit,1-2,wild,,,14
-WildFox,Fox,1,wild,,,10
-WildBoar,Boar,2-4,wild,,,8
-WildWolves,Wolf,3-4,wild,,,6
-WildMoose,Moose,1-2,wild,,,6
-# (2026-11-26) bears: alone, wild only.
-WildBear,Bear,1,wild,,,5
+OakRabbits,Rabbit,1-2,plaza,210,170,,,,
+OakFox,Fox,1,plaza,-260,260,,,,
+WildRabbits,Rabbit,1-2,wild,,,14,any,200,
+# (2026-12-09, owner's numbers) 18 foxes: the one by Oak Hill and 17 wild, alone, each wandering 60 m.
+WildFox,Fox,1,wild,,,17,any,180,60
+WildBoar,Boar,2-4,wild,,,8,woods,220,40
+# (2026-12-09, owner) wolves in the north: packs in THE FROZEN NORTH and the northern woods, mountains and all, roaming 120 m.
+WildWolves,Wolf,3-4,wild,,,6,north+high,170,120
+# a few moose by the rivers and lakes (each rolls fight or flee once: Animals.csv Temper moody)
+WildMoose,Moose,1-2,wild,,,5,wet,250,60
+# (2026-11-26) bears: alone, wild only. (2026-12-09, owner) a few, wandering in the south (200 m).
+WildBear,Bear,1,wild,,,4,south,300,200

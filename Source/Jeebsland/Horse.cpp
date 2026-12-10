@@ -11,6 +11,8 @@
 #include "FoeData.h"
 #include "Terrain.h"
 #include "WorldMap.h"
+#include "Deer.h"
+#include "Canopy.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DrawDebugHelpers.h"
@@ -72,7 +74,8 @@ namespace JeebHorse
 			if (!JeebQuests::MarkSpot(Col(TEXT("North")) + TEXT(" ") + Col(TEXT("East")), D.Pos)) { UE_LOG(LogTemp, Error, TEXT("Jeebsland horses: Stables.csv: bad place for %s"), *D.Key.ToString()); continue; }
 			JeebQuests::MarkSpot(Col(TEXT("WildNorth")) + TEXT(" ") + Col(TEXT("WildEast")), D.Wild);
 			D.Yaw = FCString::Atof(*Col(TEXT("Yaw")));
-			D.WildCount = FMath::Clamp(FCString::Atoi(*Col(TEXT("WildCount"))), 0, 8);
+			D.WildCount = FMath::Clamp(FCString::Atoi(*Col(TEXT("WildCount"))), 0, 16);
+			D.WildHerds = FMath::Clamp(FCString::Atoi(*Col(TEXT("WildHerds"))), 1, 6);
 			All.Add(D);
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBHORSE %d stables"), All.Num());
@@ -1076,9 +1079,42 @@ void AStable::BuildYard()
 	UE_LOG(LogTemp, Log, TEXT("JEEBHORSE stable %s built at %.0f %.0f (%d props), wild meadow %.0f %.0f"), *Def.Key.ToString(), Def.Pos.X, Def.Pos.Y, N, Def.Wild.X, Def.Wild.Y);
 }
 
+// (server, 2026-12-09, owner: 10 wild horses, "spread a few herds") the meadows: the stable's own (Stables.csv), and WildHerds - 1 more
+// found in the open country by the herds' own rule (ADeerHerds::GoodGround: dry, level, off the roads, 70 m from towns), under no
+// trees, off the mountains, 300 m or more from each other. A fixed seed: the same meadows every time the world starts.
+void AStable::FindMeadows()
+{
+	Meadows.Reset();
+	Meadows.Add(Def.Wild);
+	FRandomStream R(int32(GetTypeHash(Def.Key) % 10000u) + 4242);
+	for (int32 Try = 0; Try < 4000 && Meadows.Num() < Def.WildHerds; ++Try)
+	{
+		const FVector2D P(R.FRandRange(JeebWorld::MinX + 8000.f, JeebWorld::MaxX - 8000.f), R.FRandRange(JeebWorld::MinY + 8000.f, JeebWorld::MaxY - 8000.f));
+		if (JeebWorld::MountainMask(P) > 0.2f || JeebWorld::RockMask(P) > 0.3f || IsInPvpZone(FVector(P.X, P.Y, 0.f))) continue;
+		bool bOk = JeebCanopy::Cover(P.X, P.Y) < 0.05f;
+		for (int32 a = 0; a < 6 && bOk; ++a) bOk = JeebCanopy::Cover(P.X + FMath::Cos(a * PI / 3.f) * 1200.f, P.Y + FMath::Sin(a * PI / 3.f) * 1200.f) < 0.05f;
+		for (const FVector2D& M : Meadows) bOk &= FVector2D::DistSquared(M, P) > FMath::Square(30000.f);
+		if (!bOk || !ADeerHerds::GoodGround(GetWorld(), P, 200.f)) continue;
+		Meadows.Add(P);
+		UE_LOG(LogTemp, Log, TEXT("JEEBHORSE wild meadow %d at %.0f %.0f (%.0f m north, %.0f m east of the stable)"), Meadows.Num(), P.X, P.Y, (P.X - Def.Pos.X) / 100.f, (P.Y - Def.Pos.Y) / 100.f);
+	}
+	if (Meadows.Num() < Def.WildHerds) UE_LOG(LogTemp, Warning, TEXT("JEEBHORSE CHECK %s: only %d of %d wild meadows found"), Meadows.Num() * 2 < Def.WildHerds ? TEXT("FAIL") : TEXT("SHORT"), Meadows.Num(), Def.WildHerds);
+}
+
 void AStable::SpawnWild()
 {
-	const FVector2D C = Def.Wild;
+	if (Meadows.Num() == 0) FindMeadows();
+	// the meadow that is shortest of its share (the first ones take the odd horses)
+	int32 Pick = 0, BestShort = -1000;
+	for (int32 m = 0; m < Meadows.Num(); ++m)
+	{
+		int32 Have = 0;
+		for (const TWeakObjectPtr<AHorse>& H : Wild) if (H.IsValid() && FVector2D::DistSquared(H->WildHome(), Meadows[m]) < 1.f) ++Have;
+		const int32 Share = Def.WildCount / Meadows.Num() + (m < Def.WildCount % Meadows.Num() ? 1 : 0);
+		if (Share - Have > BestShort) { BestShort = Share - Have; Pick = m; }
+	}
+	for (TActorIterator<AKnightCharacter> It(GetWorld()); It && WildClock >= 7.f; ++It) if (FVector2D::Distance(FVector2D(It->GetActorLocation()), Meadows[Pick]) < 6000.f) return;   // (never appearing in front of a player)
+	const FVector2D C = Meadows[Pick];
 	for (int32 Try = 0; Try < 8; ++Try)
 	{
 		FRandomStream R(WildSeed++);
@@ -1088,6 +1124,7 @@ void AStable::SpawnWild()
 		AHorse* H = GetWorld()->SpawnActorDeferred<AHorse>(AHorse::StaticClass(), Xf, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!H) return;
 		H->SetupHorse(this, true, nullptr, false, WildSeed * 7 + 3);
+		H->SetWildHome(C);
 		H->FinishSpawning(Xf);
 		Wild.Add(H);
 		UE_LOG(LogTemp, Log, TEXT("JEEBHORSE wild horse %s at %.0f %.0f (%s)"), *H->GetName(), P.X, P.Y, *Def.Key.ToString());
@@ -1108,14 +1145,15 @@ void AStable::Tick(float DeltaSeconds)
 	Wild.RemoveAll([](const TWeakObjectPtr<AHorse>& H) { return !H.IsValid() || !H->IsWild(); });
 	WildClock += DeltaSeconds;
 	// keep the meadow stocked: at first all at once, then one at a time, every minute, while nobody stands right there
-	const bool bFirst = WildClock < 5.f;
+	if (WildClock < 2.f) return;   // (2026-12-09: the meadows are looked for once the world round them is solid)
+	const bool bFirst = WildClock < 7.f;
 	if (Wild.Num() < Def.WildCount && (bFirst || WildClock > 60.f))
 	{
 		bool bWatched = false;
-		for (TActorIterator<AKnightCharacter> It(GetWorld()); It && !bFirst; ++It) bWatched |= FVector2D::Distance(FVector2D(It->GetActorLocation()), Def.Wild) < 2500.f;
+		// (which meadow, and whether a player stands there: SpawnWild)
 		if (!bWatched)
 		{
-			if (!bFirst) WildClock = 5.f;
+			if (!bFirst) WildClock = 7.f;
 			if (bFirst) while (Wild.Num() < Def.WildCount) { const int32 Was = Wild.Num(); SpawnWild(); if (Wild.Num() == Was) break; }
 			else SpawnWild();
 		}

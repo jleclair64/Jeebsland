@@ -12,7 +12,9 @@ class UStaticMeshComponent;
 class UHealthComponent;
 class UMaterialInstanceDynamic;
 
-enum class EEagleState : uint8 { Circle, Land, Perch, Peck, Leave, Fall, Down };
+enum class EEagleState : uint8 { Circle, Land, Perch, Peck, Leave, Fall, Down };   // (Circle: in the air, flying its moves)
+// (server, 2026-12-09) the move a bird in the air is flying (Eagle.cpp "the flight")
+enum class EEagleFlight : uint8 { Thermal, Glide, Eight, Swoop, Stoop, Contour };
 
 UCLASS()
 class AEagle : public AActor
@@ -63,6 +65,22 @@ private:
 	void TickServer(float Dt);
 	void TickLook(float Dt);
 	bool Fly(const FVector& To, float Want, float Dt);   // steers toward To; true when there
+	// (server, 2026-12-09) the flight: a chain of moves steered by one rule
+	EEagleFlight Mode = EEagleFlight::Thermal;
+	float ModeT = 0.f, ModeFor = 20.f, OrbitR = 4000.f, OrbitDir = 1.f, Turned = 0.f, TurnRate = 0.f, SpeedNow = 1100.f, Vz = 0.f, WindA = 0.f, ContourT = 0.f;
+	int32 Phase = 0, Lobe = 0, MoveCount = 0;
+	bool bLogMoves = false;
+	FVector2D ColA = FVector2D::ZeroVector, ColB = FVector2D::ZeroVector, Wind = FVector2D::ZeroVector, ContourDir = FVector2D(1.f, 0.f);
+	FVector Aim = FVector::ZeroVector, Aim2 = FVector::ZeroVector;
+	void TickFlight(float Dt);
+	void StartMove(EEagleFlight M);
+	void NextMove();
+	void Steer(const FVector2D& Dir, float WantZ, float WantSpeed, float MaxTurn, float MaxClimb, float MaxSink, float Clear, float Dt);
+	FVector2D OrbitDirAt(const FVector2D& C, float R, float Way) const;
+	FVector2D SpotNear(const FVector2D& From, float Lo, float Hi);
+	// (players' machines) the smoothed copy of the sent velocity it is carried on at, and how old the last sent place is
+	FVector SmVel = FVector::ZeroVector, LastRepLoc = FVector::ZeroVector;
+	float RepAge = 0.f, LookPitch = 0.f;
 	bool FindPerch(FVector& Out);
 	void OnHurt(AActor* From);
 	void Die(AActor* From);
