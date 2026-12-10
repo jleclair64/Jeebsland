@@ -8,6 +8,7 @@
 //   - his starting kit and what he may wear are in SkillComponent.cpp and Inventory.h (CanEquip); his body in KnightAnimatorWizard.cpp.
 // Numbers: Content/Data/Tuning.ini [Wizard].
 #include "KnightCharacter.h"
+#include "KnightAnimator.h"
 #include "SpellFx.h"
 #include "SkillComponent.h"
 #include "Misc/CommandLine.h"
@@ -209,6 +210,10 @@ void AKnightCharacter::TickWizard(float Dt)
 			else if (Do == TEXT("dash")) StartAttack(EAtkStyle::Dash, 1, 0.f);
 			else if (Do == TEXT("blink")) StartBlink(GetActorForwardVector().GetSafeNormal2D());
 			else if (Do == TEXT("block")) StartBlock();
+			else if (Do.StartsWith(TEXT("amulet")) && Skills)   // (2026-12-09: amulet<N> wears the Nth amulet of Accessories.csv, for pictures of each model)
+				Skills->Worn[JeebItems::K_Amulet] = JeebItems::GearId(JeebItems::K_Amulet, FCString::Atoi(*Do.Mid(6)));
+			else if (Do == TEXT("hatoff") || Do == TEXT("haton"))   // (2026-12-09: the hat on or off, for pictures of the hair under it)
+				{ if (Anim.IsValid()) Anim->SetWizardHatShown(Do == TEXT("haton")); }
 		}
 	}
 #endif

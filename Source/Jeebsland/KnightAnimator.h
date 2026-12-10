@@ -301,6 +301,7 @@ private:
 	void CastPose(const JeebAnim::FInput& In, FPose& B, float& OutBlend);   // a wand's or staff's cast (KnightAnimatorCast.cpp, 2026-11-18)
 	void StaffCarry(const JeebAnim::FInput& In, FPose& B, int32 Act, float Dt);   // the staff held upright at his side, standing, walking and running (KnightAnimatorCast.cpp)
 	float StaffW = 0.f;
+	float StaffElbowMean = -1000.f;   // (2026-12-09) the wizard's right elbow's slow mean distance out from his hips while carrying the staff (StaffCarry: ElbowCalm)
 	float PhaseTime(const FClip& C, float P) const { return L.PhaseTime(C, P); }
 	void Accum(const FPose& P, float W, FPose& Sum, float& SumW) const { L.Accum(P, W, Sum, SumW); }
 	void Finish(FPose& Sum, float SumW) const { L.Finish(Sum, SumW); }
@@ -355,8 +356,12 @@ private:
 	class USkeletalMeshComponent* WizComp = nullptr;
 	void MakeWizardMesh(AActor* Owner);
 	void RefreshWizard();
+	void PitWeights(TMap<FName, float>& Curves) const;   // (2026-12-09) the armpit corrective keys by the upper arms' swing (KnightAnimatorWizard.cpp)
 public:
 	void SetWizard() { bWizard = true; }
+	bool bWizHatOff = false;   // (test pictures, jeeb.Test.WizDo hatoff/haton, 2026-12-09)
+	void SetWizardHatShown(bool bOn) { bWizHatOff = !bOn; RefreshWizard(); }
+	bool WizardHatShown() const { return bWizard && bWizWorn[JeebAnim::Piece_Helmet] && !bWizHatOff; }
 	bool IsWizard() const { return bWizard; }
 	void SetWizardBook(bool bOn) { if (bWizBook != bOn) { bWizBook = bOn; RefreshWizard(); } }
 	class USkeletalMeshComponent* WizardMesh() const { return WizComp; }

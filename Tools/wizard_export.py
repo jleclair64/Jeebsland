@@ -445,6 +445,72 @@ def rigid_belt(ob, gname, tag):
         set_weights(ob, v, new, idx); n += 1
     print("WIZ %s belt %.3f-%.3f m: %d points on the hips" % (tag, lo, hi, n))
 
+# ---- (2026-12-09, owner: "his armpit stretches when he runs"; weights retuned twice without a gain, so a different method) Pose-space
+# corrections: for each armpit, the cloth is skinned with the upper arm swung forward, back and out (PIT_POSES, about the shoulder joint, forearm and
+# hand with it, as Unreal's linear blend does), then the faces between arm and body are relaxed toward their rest edge lengths (the torso and the arm
+# themselves held), and that fix is stored as a shape key in the rest pose (undone through each point's blended turn). The game sets each key by how
+# far the upper arm has swung that way from its rest against the chest (FKnightAnimator::SetFists, PitWeights).
+# MEASURED (2026-12-09, edges within 16 cm of each armpit, 95% stretch / worst, no key -> key): right arm forward 45 1.27/2.70 -> 1.25/2.06, back 45
+# 1.24/2.35 -> 1.24/1.73; left arm forward 45 1.13/1.76 -> 1.26/1.76, out 40 1.12/1.59 -> 1.29/1.96. No clear gain, so OFF (WIZ_PITKEYS=1 builds them; the
+# game drives them only if the mesh has them).
+PIT_POSES = (("Fwd", Vector((1, 0, 0)), -45.0), ("Back", Vector((1, 0, 0)), 45.0), ("Out", Vector((0, 1, 0)), -40.0))   # (axis, degrees for the left arm (+X is his left); the right arm's out turn is mirrored)
+PIT_R, PIT_FULL = 0.20, 0.13   # (m) round each armpit (10 cm under the shoulder joint) the fix reaches, full strength within PIT_FULL
+PIT_ITERS = 200
+def pit_keys(ob, gname, tag):
+    import numpy as np
+    from mathutils import kdtree
+    me = ob.data; n = len(me.vertices)
+    P0 = np.array([tuple(v.co) for v in me.vertices])
+    kd = kdtree.KDTree(n)
+    for v in me.vertices: kd.insert(v.co, v.index)
+    kd.balance()
+    root = np.array([min(j for (_, j, _) in kd.find_range(me.vertices[i].co, 1e-5)) for i in range(n)])   # (points at one place, split along texture seams, move as one)
+    ed = set()
+    for e in me.edges:
+        a, b = root[e.vertices[0]], root[e.vertices[1]]
+        if a != b: ed.add((min(a, b), max(a, b)))
+    E = np.array(sorted(ed)); L0 = np.linalg.norm(P0[E[:, 0]] - P0[E[:, 1]], axis=1)
+    if not me.shape_keys: ob.shape_key_add(name="Basis", from_mix=False)
+    for sd, s in (("Left", "L"), ("Right", "R")):
+        chain = {sd + "Arm", sd + "ForeArm", sd + "Hand"}
+        sh = np.zeros(n)
+        for v in me.vertices:
+            t = sum(g.weight for g in v.groups) or 1.0
+            sh[v.index] = sum(g.weight * (1.0 if gname.get(g.group) in chain else 0.33 if gname.get(g.group) == sd + "Shoulder" else 0.0) for g in v.groups) / t   # (the collar bone a third of the way)
+        c = np.array(tuple(K[sd + "Arm"]))
+        d = np.linalg.norm(P0 - (c - [0, 0, 0.10]), axis=1)
+        fade = np.clip((PIT_R - d) / (PIT_R - PIT_FULL), 0, 1)
+        free = (d < PIT_R) & (sh < 0.99) & (root == np.arange(n))   # (the arm itself is held; the body round the armpit, out to PIT_R, gives with it)
+        fr = np.where(free)[0]
+        inE = free[E[:, 0]] | free[E[:, 1]]
+        Ef, Lf = E[inE], L0[inE]
+        for nm, ax, deg in PIT_POSES:
+            if nm == "Out" and sd == "Right": deg = -deg
+            R = np.array(Matrix.Rotation(math.radians(deg), 3, ax))
+            Pp = P0 + (((P0 - c) @ R.T + c) - P0) * sh[:, None]   # (skinned: each point turned by its share of the arm)
+            Q = Pp.copy()
+            for _ in range(PIT_ITERS):   # (each free point moves to the average of where its edges, at rest length, would put it)
+                acc = np.zeros_like(Q); cnt = np.zeros(n)
+                a, b = Ef[:, 0], Ef[:, 1]
+                dv = Q[a] - Q[b]; ln = np.maximum(np.linalg.norm(dv, axis=1), 1e-9)[:, None]
+                ta = Q[b] + dv / ln * Lf[:, None]; tb = Q[a] - dv / ln * Lf[:, None]
+                np.add.at(acc, a, ta); np.add.at(cnt, a, 1); np.add.at(acc, b, tb); np.add.at(cnt, b, 1)
+                m = free & (cnt > 0)
+                Q[m] = Q[m] * 0.5 + (acc[m] / cnt[m][:, None]) * 0.5
+            dlt = Q - Pp
+            dlt[~free] = 0.0
+            # back to the rest pose: the skinned turn at each point is (1 - share) I + share R
+            out = np.zeros_like(dlt)
+            for i in fr:
+                M = np.eye(3) * (1 - sh[i]) + R * sh[i]
+                out[i] = np.linalg.solve(M, dlt[i])
+            out = out[root]   # (seam copies move with their first point)
+            kb = ob.shape_key_add(name="Pit%s%s%s" % (nm, s, "" if tag == "Robe" else "B"), from_mix=False)
+            co = P0 + out
+            kb.data.foreach_set("co", co.ravel())
+            def st(X): L = np.linalg.norm(X[Ef[:, 0]] - X[Ef[:, 1]], axis=1) / np.maximum(Lf, 1e-6); return np.percentile(L, 95), L.max()
+            print("WIZ %s %s armpit %s: %d free points, edge stretch 95%%/max %.2f/%.2f -> %.2f/%.2f, most moved %.1f cm" % (tag, sd, nm, len(fr), *st(Pp), *st(Pp + dlt), np.linalg.norm(dlt, axis=1).max() * 100))
+
 HAIR_IN = 0.012                # (m) the hair under the hat is drawn in this far inside the crown's inner wall
 HAIR_FROM = (-0.035, -0.018)   # (m, from the brim's plane) below the first nothing moves; from the second up, all of it
 def hat_hair(bd, hat_ob, frame, tag):
@@ -959,6 +1025,7 @@ def body(tag):
     bm.to_mesh(ob.data); bm.free(); ob.data.update()
     split_slots(ob, mat, ["Wiz_%sUpper" % tag, "Wiz_%sFeet" % tag], lambda p: 1 if p.center.z < zc else 0)
     if tag == "Robe" and PATCH_ON: hip_patch(ob, gname)
+    if FIX2 and os.environ.get("WIZ_PITKEYS") == "1": pit_keys(ob, gname, tag)   # (off: measured no clear gain, see pit_keys)
     ob.name = "Wiz" + tag
     return ob
 
