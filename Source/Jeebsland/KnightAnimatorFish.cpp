@@ -66,8 +66,8 @@ void FKnightAnimator::FishCastOver(const FInput& In, FPose& B, float Dt)
 	else
 	{
 		const float From = WindAt(10.f);
-		CT = T < WhipAt ? FMath::Lerp(From, TRel, FMath::Pow(T / WhipAt, 1.5f)) : FMath::Min(TRel + 0.8f * (T - WhipAt), FMath::Min(TRel + 0.4f, TC->Len));
-		Fade = 1.f - FMath::SmoothStep(0.5f, 1.1f, T);   // (then into the fishing stance: the pole held out over the water)
+		CT = T < WhipAt ? FMath::Lerp(From, TRel, FMath::Pow(T / WhipAt, 1.5f)) : FMath::Min(TRel + 0.5f * (T - WhipAt), FMath::Min(TRel + 0.07f, TC->Len));   // (a cast stops the pole high, out over the water: only the first of the throw's follow-through, which would carry it down to his knees)
+		Fade = 1.f - FMath::SmoothStep(0.3f, 0.85f, T);   // (then into the fishing stance: the pole held out over the water)
 		Cock = Deep * (1.f - FMath::SmoothStep(0.f, WhipAt, T));
 	}
 	FPose P;
