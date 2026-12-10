@@ -50,7 +50,7 @@ namespace
 	constexpr int32 HoardTier = 4;        // HouseLoot.csv
 	constexpr float PadYard = 300.f;      // level ground this far round the walls (before JeebTerrain::PadFlat)
 	constexpr float Apart = 9000.f;       // between outposts
-	constexpr float SearchR = 20000.f;    // how far from its spot an outpost may settle
+	constexpr float SearchR = 30000.f;    // how far from its spot an outpost may settle
 
 	bool GPlaced = false, GPadsOn = false;
 	TArray<JeebOutposts::FSite> GSites;
@@ -138,6 +138,8 @@ namespace
 		if (JeebWorld::CoastY(Q.X) - Q.Y < 3000.f) return 4;
 		if (JeebFoes::InTown(Q.X, Q.Y, 8000.f) || JeebSteele::InBox(Q.X, Q.Y, 6000.f)) return 5;
 		if (JeebOpen::SilverMountW(Q.X, Q.Y) > 0.f) return 6;
+		// (the northern range's ridges are laid over the pads, HeightAt: a pad there would not be level. Only where the range leaves the ground alone)
+		if (FMath::Abs(JeebOpen::NorthAlps(Q.X, Q.Y, 1000.f) - 1000.f) > 3.f || FMath::Abs(JeebOpen::NorthAlps(Q.X, Q.Y, 6000.f) - 6000.f) > 3.f) return 6;
 		for (const JeebOpen::FSite& S : JeebOpen::Sites()) if (FVector2D::DistSquared(Q, S.Pos) < FMath::Square(S.Radius + 3000.f)) return 7;
 		if (JeebBridge::InBox(Q.X, Q.Y) || JeebCaves::CoveredSolid(Q.X, Q.Y) || JeebStones::KeepOut(Q.X, Q.Y, 2500.f)) return 8;
 		if (JeebTerrain::PathClearance(Q.X, Q.Y) < 600.f) return 9;
@@ -285,6 +287,22 @@ AHouseInterior* JeebOutposts::SpawnTowerDoor(AActor* Owner, const FString& Id, c
 	Door->SwingZone = FBox(FVector(-DoorHalf - 20.f, DoorInnerY - 2.f * DoorHalf - 30.f, -60.f), FVector(DoorHalf + 30.f, DoorInnerY + 10.f, DoorTall + 20.f));
 	Door->ClearZone = FBox(FVector(-DoorHalf - 60.f, DoorInnerY - 2.f * DoorHalf - 80.f, -60.f), FVector(DoorHalf + 60.f, DoorOuterY + 130.f, DoorTall + 20.f));
 	Door->FinishSpawning(At);
+	// two small warm lights inside (the stair is dark with the door shut): no shadows, only near
+	if (!Owner->IsNetMode(NM_DedicatedServer))
+		for (int32 i = 0; i < 2; ++i)
+		{
+			UPointLightComponent* L = NewObject<UPointLightComponent>(Door);
+			L->SetupAttachment(Door->GetRootComponent());
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetRelativeLocation(i == 0 ? FVector(-120.f, -90.f, 250.f) : FVector(110.f, 60.f, 820.f));
+			L->SetIntensityUnits(ELightUnits::Lumens);
+			L->SetIntensity(520.f);
+			L->SetLightColor(FLinearColor(1.f, 0.68f, 0.38f));
+			L->SetAttenuationRadius(750.f);
+			L->SetCastShadows(false);
+			L->MaxDrawDistance = 5000.f; L->MaxDistanceFadeRange = 800.f;
+			L->RegisterComponent();
+		}
 	return Door;
 }
 
@@ -556,7 +574,7 @@ void AOutposts::TestTick(float Dt)
 			FHitResult Hit;
 			if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(W.X, W.Y, ZFrom + 150.f), FVector(W.X, W.Y, ZFrom - 150.f), ECC_Pawn, Qp)) { ++NoFloor; Where += FString::Printf(TEXT(" [%s: no floor]"), What); return ZFrom; }
 			const float Z = Hit.ImpactPoint.Z;
-			if (GetWorld()->OverlapBlockingTestByChannel(FVector(W.X, W.Y, Z + 122.f + 6.f), FQuat::Identity, ECC_Pawn, Body, Qp)) { ++Blocked; Where += FString::Printf(TEXT(" [%s: blocked]"), What); }
+			if (GetWorld()->OverlapBlockingTestByChannel(FVector(W.X, W.Y, Z + 122.f + 24.f), FQuat::Identity, ECC_Pawn, Body, Qp)   /* (lifted over the next step's nose: a body standing square on a winding stair always touches it) */) { ++Blocked; Where += FString::Printf(TEXT(" [%s: blocked]"), What); }
 			const int32 Q = FMath::RoundToInt((Z - Z0) * 2.f); H = (H ^ uint32(Q)) * 16777619u;
 			return Z;
 		};

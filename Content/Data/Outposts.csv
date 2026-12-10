@@ -1,7 +1,7 @@
 Key,Name,Kind,North,East,Face,Foes,Chests
 # The outposts in the PvP lands (2026-12-09, Source/Jeebsland/Outposts.cpp, Docs/OutpostsPlan.md): stone watchtowers you can walk into and climb, and log forts, held by tollmen who attack players.
 # Kind: tower or fort. North, East: metres in the world's own axes (as PvpZones.csv: X north, Y east), roughly where it should stand; the game settles it on the nearest good level ground inside a PvP zone
-#   (up to 200 m away: off water, roads, towns, the mountain, caves, and 90 m from the next outpost). The log line JEEBOUTPOST says where each ended up; a spot with no good ground is left out with a warning.
+#   (up to 300 m away: off water, roads, towns, the mountains, caves, and 90 m from the next outpost). The log line JEEBOUTPOST says where each ended up; a spot with no good ground is left out with a warning.
 # Face: the bearing its door or gate faces, degrees (0 = north, 90 = east, 180 = south, -90 = west).
 # Foes: Foes.csv keys, "Key xN" for several, separated by ; (the first stands in the fort's yard: put the captain first). They sleep while no player is within 90 m and stand again after their row's Respawn.
 # Chests: hoard chests (HouseLoot.csv tier 4, never locked; refill after [Outposts] OutpostChestRefillSeconds in Tuning.ini). A fort's stand under the plank walk at the back, a tower's on its balcony.
@@ -9,7 +9,7 @@ Key,Name,Kind,North,East,Face,Foes,Chests
 # Every machine builds them from this file and the server places the tollmen and fills the chests, so change it, then restart the game and the world servers. New rows change the ground there (a level pad).
 ChestModel,/Game/Interior/Chest/SM_Int_Chest
 TollgateFort,Tollgate Fort,fort,-450,700,0,TollCaptain;Tollman x4,2
-LedgerFort,Ledger Fort,fort,-850,1100,-90,TollCaptain;Tollman x4,2
+LedgerFort,Ledger Fort,fort,-600,870,-90,TollCaptain;Tollman x4,2
 QuarrelWatch,Quarrel Watch,tower,-300,1000,180,Tollman x2,1
 TallyWatch,Tallyman's Watch,tower,-650,500,90,Tollman x2,1
 SouthWatch,Southwatch,tower,-950,750,0,Tollman x2,1
