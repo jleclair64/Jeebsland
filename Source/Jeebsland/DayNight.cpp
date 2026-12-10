@@ -243,6 +243,8 @@ FVector ADayNight::SunDir = FVector::UpVector;
 FVector ADayNight::MoonDir = FRotator(30.f, 205.f, 0.f).Vector();   // (15 degrees up until 2026-11-17; higher now it lights the night)
 float ADayNight::FixedPhase = -1.f;
 float ADayNight::IndoorBias = 0.f;
+float ADayNight::IndoorShare = 0.f;
+uint64 ADayNight::IndoorShareFrame = 0;
 float ADayNight::Storm = 0.f;
 float ADayNight::ValleyMist = 0.f;
 
@@ -710,7 +712,11 @@ void ADayNight::TickLook(float High)
 		// (2026-12-06 polish: the sky's lifts (low sun, night, twilight, the dusk lift, the storm) followed the clock underground too, up to
 		// about 4 stops at dusk, so a cave's torches blew out bright whenever evening came round, e.g. after a long boss fight. Inside a
 		// cave only the cave's own lift applies.)
-		const float SkyShare = 1.f - FMath::Clamp(ACaves::CameraInside, 0.f, 1.f);
+		// (2026-12-09, agent lights: the same inside a room. Measured in a Silver Point wizard home: these lifts added about 2 stops all night
+		// and up to about 4 round dusk, so the candle-lit rooms blew out to pastel whenever the sun was low; the room's own exposure,
+		// jeeb.Interior.Exposure, applies there instead. IndoorShare counts only while a room still writes it, so nothing is left stale.)
+		const float InRoom = GFrameCounter <= IndoorShareFrame + 2 ? FMath::Clamp(IndoorShare, 0.f, 1.f) : 0.f;
+		const float SkyShare = 1.f - FMath::Max(FMath::Clamp(ACaves::CameraInside, 0.f, 1.f), InRoom);
 		S.AutoExposureBias = Exposure.GetValueOnGameThread() + SkyShare * (LowLift.GetValueOnGameThread() * (1.f - High) + JeebNight::Exposure.GetValueOnGameThread() * Night
 			+ JeebNight::Twilight.GetValueOnGameThread() * (1.f - FMath::SmoothStep(0.f, 7.f, FMath::Abs(SunElevation)))
 			+ FMath::Max(0.f, JeebNight::DuskLift.GetValueOnGameThread()) * JeebNight::DuskShapeAt(SunElevation) - 0.3f * Storm
