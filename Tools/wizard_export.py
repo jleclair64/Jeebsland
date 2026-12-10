@@ -292,7 +292,8 @@ def clean_weights(ob, gname):
         tot = sum(g.weight for g in v.groups)
         if 0 < tot and abs(tot - 1.0) > 1e-3:
             for g in v.groups: g.weight /= tot
-    if FIX2: torso_off_forearms(ob, gname, idx)
+    if FIX2 and os.environ.get("WIZ_NOSIDE") != "1": torso_off_forearms(ob, gname, idx)
+    if FIX2 and os.environ.get("WIZ_NOSIDECUT") != "1": cut_sleeve_body(ob, gname)
     # Meshy fused each hand to the thigh it rested on: triangles bridging a hand/arm point and a leg point stretch into long spikes when
     # either moves. Those bridges are cut out (they lie hidden where hand meets robe in the rest pose).
     cls = []
@@ -337,6 +338,10 @@ def clean_weights(ob, gname):
 
 FIX2 = os.environ.get("WIZ_NOFIX2") != "1"   # (2026-12-09 second pass: side hole, belt, hair under the hat; WIZ_NOFIX2=1 builds the look before it)
 SLEEVE_R = 0.11    # (m) points further than this from the forearm-to-hand line are not the sleeve's or the hand's
+SIDE_LO = float(os.environ.get("WIZ_SIDELO", "0.10"))   # (m) above the hips joint: from here up the side's forearm share goes more and more to the upper arm
+SIDE_ARM = float(os.environ.get("WIZ_SIDEARM", "0.6"))   # (share of it at the elbow's height; measured 2026-12-10 with fix2_flaps.py: 0.6 stretches the side least)
+SIDE_TOP = float(os.environ.get("WIZ_SIDETOP", "0.0"))   # (m) under the elbow joint's height by this much
+BODY_X = float(os.environ.get("WIZ_BODYX", "0.235"))   # (m) (2026-12-10) and only points inside the body's side (the first in-game films: the sleeve's own inner cloth, taken too, hung off him as long flaps)
 def torso_off_forearms(ob, gname, idx):
     """(2026-12-09, owner: "There's a hole in the side of the wizard still, also his armpit stretches when he runs".) Meshy's rig gave the torso's
     side above the belt (where the forearms rest in its A-pose) forearm and hand weights. Those points went with the arm, and the faces between
@@ -356,19 +361,46 @@ def torso_off_forearms(ob, gname, idx):
             def seg(p0, p1):
                 d = p1 - p0; t = max(0.0, min(1.0, (p - p0).dot(d) / max(d.dot(d), 1e-9))); return (p - (p0 + d * t)).length
             if min(seg(a, b), seg(b, c)) < SLEEVE_R: continue
+            if abs(p.x) > BODY_X or p.z > a.z - SIDE_TOP: continue   # (and below the elbow: higher up the arm's own share keeps the underarm whole)
             if p.z < K["Hips"].z + 0.03: continue   # (the waist and up only: below it the hands rest on the thighs, which the cuts below handle)
             # nearer his middle than the forearm's line at that height (the sleeve hangs outside the body)
             t = max(0.0, min(1.0, (a.z - p.z) / max(a.z - c.z, 1e-6)))
             if p.x * sgn > (a.x + (c.x - a.x) * t) * sgn - 0.04: continue
+            lost = sum(x for gi, x in w.items() if gi in lose)
             for gi in lose & set(w): ob.vertex_groups[gi].remove([v.index])
-            if sum(x for gi, x in w.items() if gi not in lose) < 1e-3:
-                ob.vertex_groups[idx.get("Hips" if p.z < K["Spine"].z else "Spine")].add([v.index], 1.0, "REPLACE")
+            # (2026-12-10: what the forearm held goes to the upper arm near the elbow's height and to the body near the belt, so the side still
+            # swings with the shoulder like the underarm above it, but no longer lifts with the forearm; all to the body made long flaps)
+            zb, za = K["Hips"].z + SIDE_LO, a.z - SIDE_TOP
+            fa = SIDE_ARM * max(0.0, min(1.0, (p.z - zb) / max(za - zb, 1e-6)))
+            body = idx.get("Hips" if p.z < K["Spine"].z else "Spine")
+            if fa > 1e-3: ob.vertex_groups[idx[sd + "Arm"]].add([v.index], lost * fa, "ADD")
+            if fa < 1 - 1e-3: ob.vertex_groups[body].add([v.index], lost * (1 - fa), "ADD")
             moved += 1
     for v in ob.data.vertices:
         tot = sum(g.weight for g in v.groups)
         if 0 < tot and abs(tot - 1.0) > 1e-3:
             for g in v.groups: g.weight /= tot
     print("WIZ torso points off the forearms:", moved)
+
+def cut_sleeve_body(ob, gname):
+    """(2026-12-10) Where Meshy fused the sleeve to his side (the forearms rest there in its A-pose), faces joining a sleeve point (mostly the
+    forearm's or hand's) to a body point (hardly any arm at all) stretch into flaps when the arm lifts: they are cut, waist to armpit."""
+    import bmesh
+    cls = []
+    for v in ob.data.vertices:
+        t = max(sum(g.weight for g in v.groups), 1e-6); c = 0
+        for sd in ("Left", "Right"):
+            fa = sum(g.weight for g in v.groups if gname[g.group] in (sd + "ForeArm", sd + "Hand")) / t
+            if fa > 0.5: c = 1
+        arm = sum(g.weight for g in v.groups if gname[g.group].endswith(("Arm", "ForeArm", "Hand", "Shoulder"))) / t
+        if arm < 0.15: c = 2
+        cls.append(c)
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    zlo, zhi = K["Hips"].z + 0.03, max(K["LeftForeArm"].z, K["RightForeArm"].z) + 0.08
+    cut = [f for f in bm.faces if zlo < f.calc_center_median().z < zhi and {cls[v.index] for v in f.verts} >= {1, 2}]
+    bmesh.ops.delete(bm, geom=cut, context="FACES_ONLY")
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+    print("WIZ sleeve-to-body faces cut:", len(cut))
 
 def weights_of(v, gname):
     t = sum(g.weight for g in v.groups) or 1.0
@@ -1004,7 +1036,7 @@ def body(tag):
         if tot > 0: v.co += off / tot
     clean_weights(ob, gname)
     if tag == "Robe" and os.environ.get("WIZ_NOLINER") != "1": hip_liner(ob, gname, lining=not PATCH_ON)
-    if FIX2: rigid_belt(ob, gname, tag)
+    if FIX2 and os.environ.get("WIZ_NOBELT") != "1": rigid_belt(ob, gname, tag)
     # (owner, 2026-11-22: "huge hands ... 20% smaller") each hand drawn in toward its wrist, by how much of the point follows the hand bone
     for v in ob.data.vertices:
         tot = sum(g.weight for g in v.groups)
