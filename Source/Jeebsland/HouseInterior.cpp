@@ -55,12 +55,8 @@ namespace
 	// lining from the room's inner wall (Y 228) out to the porch face (Y 298), 216 high. The door hangs at the lining's room end,
 	// hinged on its east post (+X: he turns west to the hearth, so the open door is never between him and the camera), and swings
 	// into the room along the doorway's east side (the room keeps that clear, interior_lib.py). The hinge turns 180 (shut) to 268 (open).
-	const FVector DoorHinge(96.f, 228.f, 0.f);
-	const float DoorW = 138.f, DoorH = 216.f, DoorOpenYaw = 88.f;
-	const FVector DoorMid(27.f, 262.f, 0.f);
-	// someone here stops it shutting on them (its swing), or keeps it open (the doorway and a metre either side)
-	const FBox SwingZone(FVector(-60.f, 70.f, -60.f), FVector(110.f, 320.f, 260.f));
-	const FBox ClearZone(FVector(-100.f, 40.f, -60.f), FVector(150.f, 420.f, 260.f));
+	// (2026-12-09, outposts: DoorHinge, DoorW, DoorH, DoorMid, SwingZone and ClearZone are now members with these same values as their defaults, HouseInterior.h, so the stone watchtower can hang a bigger door in its own doorway)
+	const float DoorOpenYaw = 88.f;
 }
 
 AHouseInterior::AHouseInterior()
@@ -333,7 +329,7 @@ void AHouseInterior::SetDoorOpen(bool bOpen)
 // (the server's decides), the mesh only where someone can see it.
 void AHouseInterior::BuildDoor()
 {
-	if (!RoomLocal.IsValid) return;
+	if (!RoomLocal.IsValid && !bDoorOnly) return;
 	DoorPivot = NewObject<USceneComponent>(this, TEXT("DoorPivot"));
 	DoorPivot->SetupAttachment(RootComponent);
 	DoorPivot->SetMobility(EComponentMobility::Movable);
