@@ -249,7 +249,7 @@ float ADayNight::ValleyMist = 0.f;
 // (2026-12-08, agent lights; the owner's nature list: "valley morning mist" and "light shafts through the forest canopy at low sun")
 namespace JeebNature
 {
-	static TAutoConsoleVariable<float> CanopyShafts(TEXT("jeeb.Look.CanopyShafts"), 1.f, TEXT("Shafts of sunlight through the forest canopy at the low sun (looking toward the sun from under the trees): 0 none, 1 as set, 2 twice as strong. Live."));
+	static TAutoConsoleVariable<float> CanopyShafts(TEXT("jeeb.Look.CanopyShafts"), 0.5f, TEXT("(2026-12-09, owner: glare reduced by 50%, was 1) Shafts of sunlight through the forest canopy at the low sun (looking toward the sun from under the trees): 0 none, 1 as set, 2 twice as strong. Live."));
 	static TAutoConsoleVariable<float> ValleyMistHeld(TEXT("jeeb.Mist.Valley"), -1.f, TEXT("Morning mist in the valleys: negative by the clock (it gathers before dawn, is thickest round sunrise and burns off as the sun climbs past about 15 degrees), 0 never, 0..1 held at that much. Live."));
 	static TAutoConsoleVariable<float> MistDensity(TEXT("jeeb.Mist.Density"), 0.12f, TEXT("The valley mist's thickness at its height (the height fog's second layer; the day's haze is about 0.01-0.03). Live."));
 	static TAutoConsoleVariable<float> MistHeight(TEXT("jeeb.Mist.Height"), 4.f, TEXT("Metres over the rivers' surface where the valley mist has its full thickness (thicker below, thinning above). Live."));
