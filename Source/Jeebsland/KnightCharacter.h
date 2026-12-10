@@ -95,6 +95,10 @@ enum class EInvOp : uint8
 	BoxSearch,      // (2026-11-26, HouseLoot.h) At: an unlocked house container's spot: search it
 	BoxPick,        // At: a locked house container's spot: start picking its lock (the server finishes it, FinishBoxPick)
 	Smelt,          // (2026-11-27, the metals rework) A: the bar (its EItemType), B: how many to smelt (the server makes as many as the ores and the pack allow)
+	FishWind,       // (2026-12-09, Docs/FishingPlan.md) the left button went down with a pole in hand: the wind-up starts (the server keeps its own clock)
+	FishCancel,     // the wind-up let down without a cast
+	FishCast,       // let go: A the charge x 1000 as the player saw it, At a point the way the float should go (the server works out where it lands)
+	CatchFrog,      // At: where that frog lives (E beside a frog; the server checks the place, the pace and the pack)
 };
 
 // Knight built from basic shapes. Also creates its own keyboard/mouse
@@ -288,6 +292,50 @@ public:
 	void FishCaught(class AFishingSpot* Spot, EItemType Item, float Size);
 	UFUNCTION(Client, Reliable) void ClientFishBite(FVector_NetQuantize At);
 	UFUNCTION(Client, Reliable) void ClientFishCatch(FVector_NetQuantize At, uint8 Item, float Size);
+	// The cast and frog bait (2026-12-09, Docs/FishingPlan.md, KnightCharacterFish.cpp). Fish: 0 nothing, 1 winding up (the button held), 2 the line is out
+	// (a fishing spot's cast under way), 3 a cast that found no fish or no water (the float flies, then comes back), 4 on the player's own machine only:
+	// let go, waiting for the server's word. The server decides where the float lands (DoFishCast) and replicates it; every machine draws the float and line.
+	uint8 FishPhase() const { return Fish; }
+	bool IsWindingRod() const { return Fish == 1; }
+	float FishChargeFrac() const;                                // 0..1 of the wind-up, from this machine's own clock
+	bool RodInHand() const;
+	FVector FishFloatAt() const { return FishFloatShown; }       // where the float is drawn (the catch comes up from here)
+	FVector RodTipWorld() const;
+	bool FishAimPoint(FVector& Out, int32& OutWhat) const;       // (the player's own machine) where the float would land now; OutWhat 0 dry ground, 1 water with no fish near, 2 fish
+	int32 BaitUses() const { return BaitLeft; }                  // fish left on the hooked frog (the owner's machine and the server know)
+	bool HasBait() const { return BaitLeft > 0; }
+	void FishBaitUsed();                                         // (server) a fish was landed on it
+	void FishBiteShown();                                        // (the player's own machine) the float goes under
+	bool FrogInReach(FVector& OutHome, FVector& OutPos) const;   // (the player's own machine) a frog to catch with E
+	void FishPress();                                            // the left button with a pole in hand
+	void FishRelease();
+	void FishCancel();
+	void TickFish(float Dt);
+	void DoFishWind();                                           // (server)
+	void DoFishCast(const FVector& Toward, float Charge);        // (server)
+	void DoCatchFrog(const FVector& Home);                       // (server)
+#if !UE_BUILD_SHIPPING
+	void FishAutoCast(const FVector& At);                        // (tests) wind up and cast so the float lands as near At as the pole reaches
+#endif
+	UFUNCTION(Client, Reliable) void ClientFishSync(uint8 Phase);   // the server refused: back to what it has
+	UFUNCTION(NetMulticast, Reliable) void MulticastFrogCaught(FVector_NetQuantize Home, float Seconds);
+	UPROPERTY(ReplicatedUsing = OnRep_Fish) uint8 RepFish = 0;
+	UPROPERTY(Replicated) FVector_NetQuantize RepFishFloat;
+	UPROPERTY(Replicated) uint8 BaitLeft = 0;
+	UFUNCTION() void OnRep_Fish();
+	void SetFish(uint8 Phase);
+	uint8 Fish = 0;
+	float FishWindT = 0.f, FishCastT = 0.f;                      // seconds into the wind-up / since the cast, on this machine
+	float FishChargeAtCast = 0.f;
+	double FishWindAt = 0.0, LastFrogCatch = -10.0, FishBiteLocalAt = -100.0;   // (server: when the wind-up began, the last frog; own machine: the bite)
+	FVector FishFloatShown = FVector::ZeroVector, FishFloatLocal = FVector::ZeroVector, FishTipAtCast = FVector::ZeroVector;
+	FVector FishAutoAt = FVector::ZeroVector; float FishAutoCharge = -1.f;
+	UPROPERTY() class UStaticMeshComponent* FishFloatTop = nullptr;
+	UPROPERTY() class UStaticMeshComponent* FishFloatLow = nullptr;
+	UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> FishLine;
+	void FishDraw(float Dt);
+	void TickFishCastTest(float Dt);   // (non-Shipping, FishCastTest.cpp: -FishCastNetTest on the server, -FishCastDo=A|B on players' machines)
+	float FishNetT = 0.f; int32 FishNetStage = 0, FishNetWho = 0, FishNetBait = 0, FishNetRefused = 0;
 	// Trophy records (JeebRecords.h): the RECORDS tab asks; the server answers with the lines to show
 	void AskRecords();
 	UFUNCTION(Server, Reliable) void ServerAskRecords();

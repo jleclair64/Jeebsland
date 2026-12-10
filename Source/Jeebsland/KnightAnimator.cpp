@@ -903,6 +903,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 	if (CrossW > 0.005f) L.CrossLeftHand(Final, FMath::SmoothStep(0.f, 1.f, CrossW));
 	if (GreatW > 0.005f) L.BothHandsOnGrip(Final, FMath::SmoothStep(0.f, 1.f, GreatW), GreatLeftBelow);
 	if (L.bTroll) TrollThrow(In, Final, Dt);   // (the troll's sack of rocks and his throw: KnightAnimatorTrollThrow.cpp)
+	FishCastOver(In, Final, Dt);   // (the fishing cast: KnightAnimatorFish.cpp)
 	if (L.bTroll) TrollArmsClear(In, Final);   // (2026-12-05: no arm through his body, no wrist bent back on the club: KnightAnimatorTroll.cpp)
 	GripAuto(In, Final, Dt);   // (2026-12-05: jeeb.Grip.Auto, GripSolver.cpp)
 	SetFists(In, Dt);
@@ -2065,7 +2066,7 @@ int32 FKnightAnimator::ChooseAction(float Dt, const FInput& In, FPose& B, float&
 	case 75:   // fishing: the cast, then waiting
 		if (const FMove* M = Moves.Find(TEXT("FishCast")))
 		{
-			if (ActionT < M->ClipEnd - M->ClipStart) { PlayKeepOffArm = 1.f; PlayAt(TEXT("FishCast"), M->ClipStart + ActionT, 1000.f, B, &OutBlend); }
+			if (!In.bFishLineOut && ActionT < M->ClipEnd - M->ClipStart) { PlayKeepOffArm = 1.f; PlayAt(TEXT("FishCast"), M->ClipStart + ActionT, 1000.f, B, &OutBlend); }   // (a real cast comes from the wind-up: FishCastOver)
 			else if (const FClip* C = Get(TEXT("FishIdle")))
 			{
 				const int32 OffArm[4] = { LShoulder, LArm, LFore, LHand };

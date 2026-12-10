@@ -59,7 +59,11 @@ void AKnightCharacter::FillAnimInput(JeebAnim::FInput& In) const
 	In.bSitting = bSitting;
 	In.bMounted = bMounted || bOnBroom; In.bBroom = bOnBroom;   // (the broom rides astride, as the horse: KnightCharacterBroom.cpp)
 	In.bSliding = bSliding;
-	In.bFishing = bFishing;
+	In.bFishing = bFishing || Fish >= 2;   // (2026-12-09: a cast that found no fish holds the pole out too, until the float is back)
+	In.FishMode = Fish == 1 ? 1 : (Fish >= 2 && FishCastT < 1.2f) ? 2 : 0;
+	In.FishU = Fish == 1 ? FishChargeFrac() : FishChargeAtCast;
+	In.FishT = Fish == 1 ? FishWindT : FishCastT;
+	In.bFishLineOut = Fish != 0;
 	In.Emote = EmoteId; In.EmoteT = EmoteT; In.bEmoteStow = EmoteStows();   // (KnightCharacterEmote.cpp)
 	In.bDrinking = bDrinking;
 	In.DrinkU = DrinkT / FMath::Max(JeebTune::V().DrinkTime, 0.1f);
@@ -490,6 +494,14 @@ void AKnightCharacter::TickSuitTests(float Dt)
 		SetActorRotation(FRotator(0.f, ShotFaceYaw, 0.f));
 		Interact();
 		UE_LOG(LogTemp, Log, TEXT("JEEBGATHER fishnode node %s fishing %d kind %d"), ActiveNode.IsValid() ? *ActiveNode->GetName() : TEXT("none"), bFishing ? 1 : 0, SelectedKind());
+	}
+	else if (Do.StartsWith(TEXT("fishcast")))   // (2026-12-09: fishcast<hundredths of a full charge>: the wind-up held that long, then the cast, the way he faces; -ShotKind=10 for the pole)
+	{
+		SetActorRotation(FRotator(0.f, ShotFaceYaw, 0.f));
+		FishAutoAt = GetActorLocation() + FRotator(0.f, ShotFaceYaw, 0.f).Vector() * 1000.f;
+		FishAutoCharge = FMath::Clamp(FCString::Atoi(*Do.Mid(8)) / 100.f, 0.f, 3.f);   // (over 1: held at full charge a while)
+		FishPress();
+		UE_LOG(LogTemp, Log, TEXT("JEEBCAST test: phase %d kind %d, charge to %.2f"), Fish, SelectedKind(), FishAutoCharge);
 	}
 	else if (Do == TEXT("chop")) { bSwinging = true; bSideways = true; SwingPeriod = 1.25f; }
 	else if (Do == TEXT("mine")) { bSwinging = true; bSideways = false; SwingPeriod = 1.f; }

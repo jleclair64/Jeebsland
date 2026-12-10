@@ -185,6 +185,8 @@ namespace JeebAnim
 		bool bBroom = false;     // (2026-11-22) on the wizard's broom: the riding pose, raised only to the broom (jeeb.Broom.Raise)
 		bool bSliding = false;
 		bool bFishing = false;
+		// the fishing cast (2026-12-09, KnightAnimatorFish.cpp): 0 none, 1 winding up (FishU the charge 0..1, FishT seconds into it), 2 the whip and follow-through (FishT seconds since he let go, FishU its charge); bFishLineOut: this cast came from a wind-up, so the old FishCast clip is skipped
+		uint8 FishMode = 0; float FishU = 0.f, FishT = 0.f; bool bFishLineOut = false;
 		bool bDrinking = false; float DrinkU = 0.f;   // a potion on its way down: 0..1
 		bool bSwinging = false; bool bSideways = false; float SwingU = 0.f;   // a tool at work: chopping or mining
 		bool bShotLog = false;      // test pictures: log JEEBANIM
@@ -379,6 +381,8 @@ private:
 	float TrollLeapAir(const JeebAnim::FInput& In, FPose& B);   // returns how far the knees tuck (0..1)
 	// The troll's throwing rocks and his own armour (2026-11-22, KnightAnimatorTrollThrow.cpp)
 	void TrollThrow(const JeebAnim::FInput& In, FPose& B, float Dt);   // the wind-up and the overarm throw, laid over whatever he is doing
+	void FishCastOver(const JeebAnim::FInput& In, FPose& B, float Dt);   // (2026-12-09) the fishing pole's wind-up and overhead cast, laid over whatever he is doing (KnightAnimatorFish.cpp)
+	float FishW = 0.f; uint8 FishModeKept = 0; float FishTKept = 0.f, FishCKept = 0.f;
 	void TrollSackHand(const JeebAnim::FInput& In, FPose& B);          // the left fist held a little out and forward, round the sack's neck
 	float TrollThrowW = 0.f;   // how far the throw's pose is on (eased)
 	float TrollSackW = 0.f;    // how far the sack's carrying arm is on (eased; 2026-11-24)

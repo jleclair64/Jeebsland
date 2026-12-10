@@ -222,6 +222,9 @@ void AKnightCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME_CONDITION(AKnightCharacter, RepLook, COND_SkipOwner);   // the owner already wears it
 	DOREPLIFETIME_CONDITION(AKnightCharacter, RepMoveFlags, COND_SkipOwner);
 	DOREPLIFETIME(AKnightCharacter, LightBits);   // (2026-11-27: the torch and Glimmer, everyone)
+	DOREPLIFETIME(AKnightCharacter, RepFish);   // (2026-12-09: the fishing cast, everyone; KnightCharacterFish.cpp)
+	DOREPLIFETIME(AKnightCharacter, RepFishFloat);
+	DOREPLIFETIME_CONDITION(AKnightCharacter, BaitLeft, COND_OwnerOnly);
 	DOREPLIFETIME(AKnightCharacter, bInvisible);   // (2026-11-26: the invisibility potion, everyone)
 	DOREPLIFETIME(AKnightCharacter, RepEmote);   // (the owner too: it waits for the server's word)
 	DOREPLIFETIME_CONDITION(AKnightCharacter, bCastChargingRep, COND_SkipOwner);   // (2026-11-22: the charging glow, for everyone else)
@@ -493,6 +496,7 @@ void AKnightCharacter::Tick(float DeltaSeconds)
 	const bool bSpecial = TickRollSlide(Dt, bFalling, SpecialSpeed);
 	TickAttack(Dt);
 	TickBow(Dt);
+	TickFish(Dt);   // (the fishing cast, its float and line: KnightCharacterFish.cpp)
 	TickRock(Dt);   // (the troll's throwing rocks: KnightCharacterRock.cpp)
 	TickCastCharge(Dt);   // (the wand's and staff's charged shot: KnightCharacterCastAim.cpp)
 	TickKnock(Dt);

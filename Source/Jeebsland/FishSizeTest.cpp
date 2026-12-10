@@ -179,7 +179,7 @@ void AKnightCharacter::TickFishSizeTest(float Dt)
 		const JeebOakHill::FCounter* Bank = CounterFor(JeebOakHill::EShop::Bank);
 		if (!bSold && Packed < 2)
 		{
-			if (AFishingSpot* Spot = FirstRiverSpot(GetWorld())) if (FVector2D::Distance(Me, FVector2D(Spot->GetActorLocation())) < 700.f) Inv(EInvOp::Gather, 0, 0, 0, nullptr, Spot->GetActorLocation());
+			if (AFishingSpot* Spot = FirstRiverSpot(GetWorld())) if (FVector2D::Distance(Me, FVector2D(Spot->GetActorLocation())) < 700.f) FishAutoCast(Spot->GetActorLocation());   // (2026-12-09: a real cast: wind up, let go, the float on the ripples)
 		}
 		else if (!bSold && Packed == 2 && Store && FVector2D::Distance(Me, Store->At) < 300.f)
 		{

@@ -229,36 +229,28 @@ void AFishingSpot::Tick(float DeltaSeconds)
 		Swimmers[i]->SetWorldLocationAndRotation(At, FRotator(0.f, Head + (bSwimStatic ? JeebProps::FishYaw : 0.f), 0.f));
 	}
 
-	// The float and line, and a caught fish on the line
-	AActor* G = LocalFisher();
+	// A caught fish on the line. (2026-12-09: the float and line of a cast are drawn by each knight himself, wherever it landed and for everyone:
+	// KnightCharacterFish.cpp FishDraw. Here only the catch, which comes up from where his float was.)
 	const bool bCatch = Now - CatchAt < 2.2 && CatchBy.IsValid();
-	if (bCatch) G = CatchBy.Get();
+	AActor* G = bCatch ? CatchBy.Get() : nullptr;
 	const bool bOn = G != nullptr;
-	if (Bobber->IsVisible() != (bOn && !bCatch)) Bobber->SetVisibility(bOn && !bCatch);
+	if (Bobber->IsVisible()) Bobber->SetVisibility(false);
 	if (Line->IsVisible() != bOn) Line->SetVisibility(bOn);
 	if (CatchRoot && CatchRoot->IsVisible() != bCatch) CatchRoot->SetVisibility(bCatch, true);
-	if (!bOn) return;
+	if (!bOn || !CatchRoot) return;
 
-	const FVector Tip = RodTip(G);
+	const AKnightCharacter* GK = Cast<AKnightCharacter>(G);
+	const FVector Tip = GK ? GK->RodTipWorld() : RodTip(G);
 	FVector End;
-	if (bCatch && CatchRoot)
 	{
 		// up out of the water in 0.4 s, flopping hard and then weaker for 1.3 s, then hanging limp under the tip until it goes into the pack
 		const float T = float(Now - CatchAt);
 		const float Up = FMath::SmoothStep(0.f, 0.4f, T);
-		End = FMath::Lerp(Spot, Tip - FVector(0.f, 0.f, 55.f), Up);
+		End = FMath::Lerp(CatchFrom, Tip - FVector(0.f, 0.f, 55.f), Up);
 		const float Flop = T < 1.7f ? FMath::Clamp(1.7f - T, 0.f, 1.f) : 0.f;
 		const float Roll = 38.f * Flop * FMath::Sin(T * 17.f);
 		const float Bend = 22.f * Flop * FMath::Sin(T * 11.f + 1.f);
 		CatchRoot->SetWorldLocationAndRotation(End, FRotator(-90.f + Bend, G->GetActorRotation().Yaw + 90.f, Roll));   // (head up, hung by the mouth)
-	}
-	else
-	{
-		// bobbing; a bite pulls it under, shaking
-		const float SinceBite = float(Now - LocalBiteAt);
-		const float Dip = SinceBite < 0.9f ? -14.f * FMath::Sin(FMath::Min(SinceBite / 0.12f, 1.f) * HALF_PI) + 2.5f * FMath::Sin(SinceBite * 45.f) : 0.f;
-		End = Spot + FVector(0.f, 0.f, 5.f + 3.f * FMath::Sin(Clock * 3.f) + Dip);
-		Bobber->SetWorldLocation(End);
 	}
 	// The line runs from the tip of the pole to the float (or the fish)
 	const FVector D = End - Tip;
@@ -268,6 +260,14 @@ void AFishingSpot::Tick(float DeltaSeconds)
 }
 
 // ---- the server's side of a cast ----
+// (2026-12-09) (server) his float landed near enough: the cast begins here, sooner the nearer the ripples' middle it lies
+void AFishingSpot::CastAt(AKnightCharacter* Knight, const FVector& FloatPos, float WaitMul)
+{
+	if (!HasAuthority() || !Knight || IsBeingGathered()) return;
+	AimMul = FMath::Clamp(WaitMul, 0.3f, 1.f);
+	StartGathering(Knight);
+}
+
 bool AFishingSpot::BeginOwnGather(AKnightCharacter* Knight)
 {
 	bBiting = false;
@@ -283,8 +283,10 @@ void AFishingSpot::ScheduleBite()
 	const JeebTune::FValues& V = JeebTune::V();
 	const float MaxWait = FMath::Lerp(V.FishBiteMaxAt1, V.FishBiteMaxAt99, USkillComponent::PowerBlend(L));
 	const float PoleMul = FMath::Clamp(EffectiveSeconds / FMath::Max(GatherSeconds, 0.01f), 0.3f, 2.f);   // (a better pole bites sooner)
-	const float Wait = FMath::FRandRange(V.FishBiteMin, FMath::Max(V.FishBiteMin, MaxWait)) * PoleMul;
-	UE_LOG(LogTemp, Log, TEXT("JEEBFISH cast %d: Fishing %d, a bite in %.1f s (longest at this level %.1f, pole x%.2f)"), Id, L, Wait, MaxWait, PoleMul);
+	const AKnightCharacter* BaitK = Cast<AKnightCharacter>(GetCurrentGatherer());
+	const float BaitMul = (BaitK && BaitK->HasBait()) ? FMath::Clamp(V.FrogBiteMul, 0.1f, 1.f) : 1.f;   // (2026-12-09: a frog on the hook brings them sooner; the float's nearness to the ripples too)
+	const float Wait = FMath::FRandRange(V.FishBiteMin, FMath::Max(V.FishBiteMin, MaxWait)) * PoleMul * BaitMul * AimMul;
+	UE_LOG(LogTemp, Log, TEXT("JEEBFISH cast %d: Fishing %d, a bite in %.1f s (longest at this level %.1f, pole x%.2f, bait x%.2f, aim x%.2f)"), Id, L, Wait, MaxWait, PoleMul, BaitMul, AimMul);
 	FTimerHandle H;
 	GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this, Id]()
 	{
@@ -337,7 +339,10 @@ static int32 SpeciesOf(EItemType T)
 void AFishingSpot::RollYield(USkillComponent* Skills, EItemType& OutItem, int32& OutXP)
 {
 	const int32 L = Skills ? Skills->GetLevel(ESkillType::Fishing) : 1;
-	const float Roll = FMath::FRand();
+	// (2026-12-09) a frog on the hook: the better fish bite more often (FrogRareMul x their chance; sizes are untouched, so the boards' odds stay)
+	const AKnightCharacter* BaitK = Cast<AKnightCharacter>(GetCurrentGatherer());
+	const float Rare = (BaitK && BaitK->HasBait()) ? FMath::Clamp(JeebTune::V().FrogRareMul, 1.f, 3.f) : 1.f;
+	const float Roll = FMath::FRand() / Rare;
 	if (bRiver)
 	{
 		// the river: bass at any level, trout from Fishing 5, salmon from 15 (Materials.csv GatherLevel)
@@ -374,13 +379,14 @@ void AFishingSpot::OnYield(AActor* Gatherer, EItemType Item)
 		JeebRecords::Record(GetWorld(), Key, Name, S, LastSize, Note);
 		if (!Note.IsEmpty()) Tell(Gatherer, 5.f, FColor(255, 215, 90), Note);
 	}
-	if (AKnightCharacter* K = Cast<AKnightCharacter>(Gatherer)) K->FishCaught(this, Item, S >= 0 ? LastSize : 10.f);
+	if (AKnightCharacter* K = Cast<AKnightCharacter>(Gatherer)) { K->FishCaught(this, Item, S >= 0 ? LastSize : 10.f); K->FishBaitUsed(); }
 }
 
 // ---- what players' machines draw ----
 void AFishingSpot::ShowBite()
 {
 	LocalBiteAt = GetWorld()->GetTimeSeconds();
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController()) if (AKnightCharacter* K = Cast<AKnightCharacter>(PC->GetPawn())) K->FishBiteShown();   // (this machine's own player: his float goes under; looks only)
 	JeebMsg::Post(1.2f, FColor(255, 235, 120), TEXT("A bite! Click now!"));
 }
 
@@ -389,6 +395,7 @@ void AFishingSpot::ShowCatch(AActor* Knight, EItemType Item, float Size)
 	if (IsNetMode(NM_DedicatedServer) || !Knight) return;
 	CatchAt = GetWorld()->GetTimeSeconds();
 	CatchBy = Knight;
+	{ const AKnightCharacter* K = Cast<AKnightCharacter>(Knight); const FVector Fl = K ? K->FishFloatAt() : FVector::ZeroVector; CatchFrom = (!Fl.IsZero() && FVector::Dist2D(Fl, GetActorLocation()) < 1500.f) ? Fl : GetActorLocation(); }
 	for (UProceduralMeshComponent* C : CatchParts) if (C) C->DestroyComponent();
 	CatchParts.Reset();
 	if (!CatchRoot)
