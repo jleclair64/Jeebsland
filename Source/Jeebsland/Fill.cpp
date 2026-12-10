@@ -34,6 +34,10 @@
 #include "Components/SpotLightComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "Chaos/ImplicitObject.h"
+#include "Chaos/TriangleMeshImplicitObject.h"
+#include "Chaos/Convex.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
 #include "HAL/IConsoleManager.h"
@@ -160,6 +164,7 @@ void JeebFill::LoadData(FData& D)
 				K.FootX = FMath::Max(1.f, C.F(r, cFx, 0.5f) * U); K.FootY = K.Shape == EShape::Circle ? K.FootX : FMath::Max(1.f, C.F(r, cFy, C.F(r, cFx, 0.5f)) * U);
 				K.FootCX = C.F(r, cCx, 0.f) * U; K.FootCY = C.F(r, cCy, 0.f) * U;
 				K.Height = C.F(r, cH, 0.5f) * U;
+				K.MinZ = C.F(r, C.Col({ TEXT("MinZ") }), 0.f) * U;
 				const FString Co = C.S(r, cCol).ToLower();
 				K.Col = (Co.IsEmpty() || Co == TEXT("none") || Co == TEXT("no") || Co == TEXT("0") || Co == TEXT("false")) ? ECol::None
 					: (Co.StartsWith(TEXT("cap")) || Co == TEXT("thin") || Co == TEXT("pole")) ? ECol::Capsule
@@ -255,6 +260,8 @@ void JeebFill::LoadData(FData& D)
 				O.bSteele = C.S(r, cSite).StartsWith(TEXT("st"), ESearchCase::IgnoreCase);
 				O.bRel = C.S(r, cSite).StartsWith(TEXT("pl"), ESearchCase::IgnoreCase);
 				O.bSilver = C.S(r, cSite).StartsWith(TEXT("si"), ESearchCase::IgnoreCase);   // (Silver Point's plaza, 2026-12-07)
+				// (2026-12-09: Site SilverF / SilverB / SilverL / SilverR: the row stands at a wall of Silver Point building Plot, see PlaceOakHill)
+				if (O.bSilver && C.S(r, cSite).Len() == 7) O.Side = FChar::ToLower(C.S(r, cSite)[6]);
 				D.Oak.Add(O);
 			}
 		}
@@ -707,6 +714,7 @@ struct FFillBuilder
 		FString Set;
 		int32 Group = -1;   // (a hand-placed row: its pieces may join end to end, so they are never checked against each other)
 		FString Use;        // (the plot use that placed it, Placement v2; empty: a hand row or a rule zone)
+		bool bHung = false; // (hung on a wall: HungCheck)
 	};
 	TArray<FPlaced> Placed;
 	TMap<FIntPoint, TArray<int32>> PieceHash;   // ground footprints by 4 m square
@@ -1122,7 +1130,7 @@ struct FFillBuilder
 		switch (W) { case EWhy::Road: return TEXT("road"); case EWhy::Water: return TEXT("water"); case EWhy::Build: return TEXT("building"); case EWhy::Keep: return TEXT("keepclear");
 		case EWhy::Game: return TEXT("solid"); case EWhy::Tree: return TEXT("treespot"); case EWhy::Prop: return TEXT("prop"); case EWhy::Slope: return TEXT("slope"); case EWhy::Missing: return TEXT("missing"); case EWhy::Plot: return TEXT("outsideplot"); case EWhy::Goods: return TEXT("goods"); default: return TEXT("ok"); }
 	}
-	struct FTry { const FKind* Kind; FTransform Xf; FShape Foot; bool bGround, bSolid, bWalkBlock, bDrop; bool bSnug = false; };
+	struct FTry { const FKind* Kind; FTransform Xf; FShape Foot; bool bGround, bSolid, bWalkBlock, bDrop; bool bSnug = false; bool bHung = false; };
 
 	// A solid piece's collision footprint in plan (the box BuildComponents gives it): its footprint box, or for round and capsule kinds
 	// a square 85% of its width, here the circle inside that square
@@ -1163,11 +1171,114 @@ struct FFillBuilder
 	// the barrels closer to the building's wall"; the banners flat on the wall.) Every machine has the same buildings when the fill runs.
 	bool bSnugOk = true;   // (false while a plot dresses its fences and rows: never pulled through a fence onto the house behind it)
 	int32 SnugCount = 0, SnugMiss = 0, SnugTrace = 0, SnugBox = 0, SnugCells = 0;   // (lines that found the wall by the scene, the wall box, the grid)
+	// ---- The buildings' real walls (2026-12-09; owner: the town hall's lion banners "hang free beside the steps", a repeat of 2026-11-18).
+	// The old snap found a wall by the scene (which does not answer at fill time), then by OakHill.h's wall box (the walls' outer bounds:
+	// a wall set back behind a jetty, a porch or a buttress is up to a metre behind it) or the 25 cm grid. Now every hung piece is put on
+	// the building's own collision model (SM_TL_*_Col, the same file on the server and every client), by rays against its triangles
+	// themselves (no scene query, so it does not matter what the physics scene has taken in yet).
+	struct FWallMesh { const Chaos::FImplicitObject* Geo = nullptr; FTransform Xf; FBox Box; };
+	TArray<FWallMesh> WallMeshes;
+	bool bWallMeshes = false;
+	void GatherWallMeshes()
+	{
+		if (bWallMeshes) return;
+		bWallMeshes = true;
+		int32 Inst = 0, Tri = 0, Cvx = 0;
+		for (TObjectIterator<UInstancedStaticMeshComponent> It; It; ++It)
+		{
+			UStaticMesh* M = It->GetWorld() == World ? It->GetStaticMesh() : nullptr;
+			if (!M || !M->GetName().EndsWith(TEXT("_Col")) || It->GetCollisionEnabled() == ECollisionEnabled::NoCollision) continue;
+			UBodySetup* Bs = M->GetBodySetup();
+			if (!Bs) continue;
+			Bs->CreatePhysicsMeshes();
+			for (int32 i = 0; i < It->GetInstanceCount(); ++i)
+			{
+				FTransform Xf;
+				It->GetInstanceTransform(i, Xf, true);
+				const FBox Bx = M->GetBoundingBox().TransformBy(Xf).ExpandBy(10.f);
+				++Inst;
+				for (const Chaos::FTriangleMeshImplicitObjectPtr& T : Bs->TriMeshGeometries) if (T.IsValid()) { WallMeshes.Add({ T.GetReference(), Xf, Bx }); ++Tri; }
+				for (const FKConvexElem& C : Bs->AggGeom.ConvexElems) if (C.GetChaosConvexMesh().IsValid()) { WallMeshes.Add({ C.GetChaosConvexMesh().GetReference(), C.GetTransform() * Xf, Bx }); ++Cvx; }
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBFILL WALLS %d buildings with a collision model (%d triangle meshes, %d hulls) for the hung pieces"), Inst, Tri, Cvx);
+	}
+	// The nearest upright face of a building between A and B: cm from A, or -1
+	float WallRay(const FVector& A, const FVector& B) const
+	{
+		float Best = -1.f;
+		const FBox Seg = FBox(A, A) + B;
+		for (const FWallMesh& W : WallMeshes)
+		{
+			if (!W.Box.Intersect(Seg)) continue;
+			FVector S0 = W.Xf.InverseTransformPosition(A);
+			const FVector E0 = W.Xf.InverseTransformPosition(B);
+			for (int32 Step = 0; Step < 6; ++Step)
+			{
+				FVector Dir = E0 - S0;
+				const double Len = Dir.Size();
+				if (Len < 1.) break;
+				Dir /= Len;
+				Chaos::FReal Time = 0.; Chaos::FVec3 Pos, Nrm; int32 Face = -1;
+				if (!W.Geo->Raycast(S0, Dir, Len, 0., Time, Pos, Nrm, Face)) break;
+				const FVector Nw = W.Xf.TransformVectorNoScale(FVector(Nrm));
+				if (FMath::Abs(Nw.Z) < 0.6)
+				{
+					const float Dd = float(FVector::Distance(A, W.Xf.TransformPosition(FVector(Pos))));
+					if (Best < 0.f || Dd < Best) Best = Dd;
+					break;
+				}
+				S0 = FVector(Pos) + Dir * 2.;   // (a step, an eave or a sill: on past it)
+			}
+		}
+		return Best;
+	}
+	bool bHungLost = false;     // (Snug: the set has hung pieces and no wall was found behind them)
+	int32 HungNoWall = 0, HungSnapped = 0, HungUneven = 0;
+	// A set with hung pieces: moved along its own front-back line until the back of the hung piece nearest the wall is 1 cm off the
+	// wall's nearest face behind it (nine rays across each hung piece: three across, three up)
+	bool SnugHung(const FSet& S, FVector2D& At, float Yaw)
+	{
+		const float Rad = FMath::DegreesToRadians(Yaw);
+		const FVector2D Fwd(-FMath::Sin(Rad), FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
+		const float G = JeebTerrain::HeightAt(At.X, At.Y);
+		float Shift = -1.0e9f, Lo = 1.0e9f, Hi = -1.0e9f;
+		for (const FPiece& P : S.Pieces)
+		{
+			const FKind* K = KindOf(P.Kind);
+			if (!K || !(P.bHang || K->bHang)) continue;
+			const float Back = P.Pos.Y + (K->FootCY - 0.5f * K->FootY) * P.Scale;   // (the piece's back along the set's front line, cm from At)
+			const float Z0 = P.Pos.Z + K->MinZ * P.Scale, Hh = K->Height * P.Scale, Hw = 0.4f * K->FootX * P.Scale;
+			for (int32 a = -1; a <= 1; ++a)
+				for (int32 b = 0; b < 3; ++b)
+				{
+					const FVector2D Q = At + Side * (P.Pos.X + a * Hw);
+					const FVector A3(Q.X + Fwd.X * 150.f, Q.Y + Fwd.Y * 150.f, G + Z0 + Hh * (0.12f + 0.38f * b)), B3(Q.X - Fwd.X * 400.f, Q.Y - Fwd.Y * 400.f, A3.Z);
+					const float Dd = WallRay(A3, B3);
+					if (Dd < 0.f) continue;
+					const float Wall = 150.f - Dd;   // (the face, cm from At along the front line)
+					Shift = FMath::Max(Shift, Wall + 1.f - Back);
+					Lo = FMath::Min(Lo, Wall); Hi = FMath::Max(Hi, Wall);
+				}
+		}
+		if (Shift < -1.0e8f) { bHungLost = true; return false; }
+		if (Hi - Lo > 15.f && HungUneven++ < 12) UE_LOG(LogTemp, Log, TEXT("JEEBFILL HUNG uneven wall behind %s at %.0f %.0f (E %.1f N %.1f): its faces are %.0f cm apart, the piece is on the nearest"), *S.Name, At.X, At.Y, JeebOakHill::EastM(At.Y), JeebOakHill::NorthM(At.X), Hi - Lo);
+		At += Fwd * Shift;
+		++HungSnapped; ++SnugCount;
+		return true;
+	}
 	bool Snug(const FSet& S, FVector2D& At, float Yaw)
 	{
 		if (!S.bWall || !bSnugOk) return false;
 		const float Rad = FMath::DegreesToRadians(Yaw);
 		const FVector2D Fwd(-FMath::Sin(Rad), FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
+		if (!bOldSets)
+		{
+			GatherWallMeshes();
+			bool bAnyHung = false;
+			for (const FPiece& P : S.Pieces) if (const FKind* K = KindOf(P.Kind)) bAnyHung |= P.bHang || K->bHang;
+			if (bAnyHung && WallMeshes.Num() > 0) return SnugHung(S, At, Yaw);
+		}
 		float Back = -1.0e9f, Wid = 0.f;
 		bool bHung = false;
 		TArray<float> Hs;
@@ -1203,6 +1314,13 @@ struct FFillBuilder
 				// building cells (porches, footprints) start well before it. (Body traces and overlaps on the instanced buildings return
 				// nothing at fill time.)
 				float WallD = -1.f;
+				if (bSilverKeeps && WallMeshes.Num() > 0)
+				{
+					// (Silver Point has no wall boxes: its wall-backed sets find the building's own collision model)
+					const float Dd = WallRay(A3, B3);
+					if (Dd >= 0.f) { WallD = Dd; ++SnugTrace; }
+				}
+				else
 				{
 					FHitResult Hit;
 					FCollisionQueryParams Qp(SCENE_QUERY_STAT(JeebFillSnug), true, Owner);
@@ -1322,9 +1440,20 @@ struct FFillBuilder
 		}
 		FRandomStream V(int32(Seed & 0x7fffffff));
 		FVector2D At2 = At;
+		bHungLost = false;
 		const bool bSnug = Snug(*S, At2, Yaw);
 		const FShape Fr = FShape::Box(At2, FVector2D(1.f, 1.f), Yaw);
 		TArray<FTry> Tries;
+		int32 Wanted = 0, Got = 0; bool bHeroLost = false;   // (ground pieces that may not be dropped: asked for, placed; the first of them refused)
+		if (bHungLost)
+		{
+			// (a banner, sconce or awning with no wall behind it is never left hanging in the air)
+			St.Skipped.FindOrAdd(TEXT("nowall"))++;
+			UE_LOG(LogTemp, Warning, TEXT("JEEBFILL HUNG FAIL %s at %.0f %.0f (E %.1f N %.1f): no wall behind it within 4 m, left out"), *S->Name, At.X, At.Y, JeebOakHill::EastM(At.Y), JeebOakHill::NorthM(At.X));
+			++HungNoWall;
+			if (OutWhy) *OutWhy = TEXT("no wall behind a hung piece");
+			return 0;
+		}
 		for (const FPiece& P : S->Pieces)
 		{
 			const float DropRoll = V.FRand(), AltRoll = V.FRand(), TurnRoll = V.FRandRange(-1.f, 1.f);   // (always drawn: the same draws whatever is skipped)
@@ -1344,6 +1473,7 @@ struct FFillBuilder
 			T.bWalkBlock = T.bSolid && T.bGround && K->Height * P.Scale > 45.f;
 			T.bDrop = P.bDrop;
 			T.bSnug = bSnug;
+			T.bHung = P.bHang || K->bHang;
 			T.Foot = FootOf(*K, Pw, PYaw, P.Scale);
 			float Slope = 0.f;
 			const float Gz = GroundUnder(T.Foot, Slope);
@@ -1409,6 +1539,9 @@ struct FFillBuilder
 			{
 				EWhy W = Slope > K->Slope ? EWhy::Slope : Fits(T, Tries, !bAll);
 				if (W == EWhy::Ok && ClipPoly && !FootInPoly(T.Foot, *ClipPoly, 15.f)) W = EWhy::Plot;
+				const TCHAR* Kp = W == EWhy::Ok && bSilverKeeps ? SilverKeep(T.Foot) : nullptr;
+				if (Kp) { W = EWhy::Keep; if (OutWhy) *OutWhy += FString::Printf(TEXT("%s%s: %s"), OutWhy->IsEmpty() ? TEXT("") : TEXT(", "), *KName, Kp); }
+				if (!P.bDrop) { ++Wanted; if (W != EWhy::Ok && Wanted == 1) bHeroLost = true; }
 				if (W != EWhy::Ok)
 				{
 					St.Skipped.FindOrAdd(WhyName(W))++;
@@ -1416,10 +1549,19 @@ struct FFillBuilder
 					if (OutWhy) *OutWhy += FString::Printf(TEXT("%s%s: %s"), OutWhy->IsEmpty() ? TEXT("") : TEXT(", "), *KName, W == EWhy::Slope ? *FString::Printf(TEXT("slope %.0f>%.0f"), Slope, K->Slope) : WhyName(W));
 					continue;
 				}
+				if (!P.bDrop) ++Got;
 			}
 			Tries.Add(T);
 		}
 		if (Tries.Num() == 0) return 0;
+		// (2026-12-09: a hand row stands whole or not at all: without its main piece (its first), or with under two thirds of the pieces
+		// that may not be dropped, nothing of it is placed, so no crate, pot or rope is left standing alone)
+		if (!bAll && bWholeSets && Wanted > 0 && (bHeroLost || Got * 3 < Wanted * 2))
+		{
+			St.Skipped.FindOrAdd(TEXT("notwhole"))++;
+			if (OutWhy) *OutWhy += TEXT("; the row is left out (not whole)");
+			return 0;
+		}
 		const int32 Group = bAll ? -1 : NextGroup++;
 		for (const FTry& T : Tries) Commit(T, Zone, S->Name, St, Group);
 		++St.Sets;
@@ -1428,7 +1570,7 @@ struct FFillBuilder
 	int32 NextGroup = 0;
 	void Commit(const FTry& T, int32 Zone, const FString& SetName, FStats& St, int32 Group)
 	{
-		const int32 Pi = Placed.Add({ T.Kind, T.Xf, T.Foot, T.bGround, T.bSolid, T.bWalkBlock, T.bSnug, Zone, SetName, Group, CurUse });
+		const int32 Pi = Placed.Add({ T.Kind, T.Xf, T.Foot, T.bGround, T.bSolid, T.bWalkBlock, T.bSnug, Zone, SetName, Group, CurUse, T.bHung });
 		if (T.bGround)
 		{
 			Grid.Mark(T.Foot, F_PROP | (T.bWalkBlock ? F_PSOLID : 0));
@@ -1534,6 +1676,18 @@ struct FFillBuilder
 			const float SvH = Sv ? JeebSilver::RoadHeading(Sv->Pos) : 0.f;
 			if ((Pass == 0 && !OakOn()) || (bSteele && !JeebSteele::Enabled()) || (bSilver && !Sv) || !ZoneWanted(Key)) continue;
 			bGoodsHere = bSilver;
+			// (2026-12-09, owner: "random items littered around Oak Hill": a hand row used to place whichever of its pieces fitted, so a set
+			// that lost its main piece to a road, a slope or a wall left its small pieces standing alone (a rope and a crate, three pots by a
+			// road, a barrel and a rock on the river bank). Oak Hill's and Silver Point's rows now stand whole or not at all (PlaceSet))
+			bWholeSets = (Pass == 0 || bSilver) && !bOldSets;
+			bSilverKeeps = bSilver && !bOldSets;
+			if (bSilver)
+				for (int32 i = 0; i < JeebSilver::Plots().Num(); ++i)
+				{
+					const JeebSilver::FPlot& P = JeebSilver::Plots()[i];
+					UE_LOG(LogTemp, Log, TEXT("JEEBFILL SILVERPLOT %d %s: front wall E %.1f to %.1f m from its door, sides %.1f m deep, back %.1f m wide"), i, P.Id,
+						(P.WallLo.X - SilverDoorX(P)) / 100.f, (P.WallHi.X - SilverDoorX(P)) / 100.f, (P.WallHi.Y - P.WallLo.Y) / 100.f, (P.WallHi.X - P.WallLo.X) / 100.f);
+				}
 			const double T0 = FPlatformTime::Seconds();
 			int32 Failed = 0, Rows = 0;
 			for (const FOakRow& R : D.Oak)
@@ -1544,9 +1698,28 @@ struct FFillBuilder
 				FVector2D At = bSteele ? JeebSteele::ToWorld(R.E, R.N) : bSq ? FVector2D(R.N * 100.f, R.E * 100.f) : FVector2D(JeebOakHill::PosX + R.N * 100.f, JeebOakHill::PosY + R.E * 100.f);
 				// (Site "Silver": N metres out along the road in, E to its right, from the plaza's middle; Yaw from the road's heading, as SilverPoint.h's plan)
 				if (bSilver) At = Sv->Pos + JeebSilver::Dir(SvH) * (R.N * 100.f) + JeebSilver::Dir(SvH + 90.f) * (R.E * 100.f);
-				if (bSilver && JeebSilver::OnBuilding(At.X, At.Y, 0.3f)) { ++Failed; UE_LOG(LogTemp, Warning, TEXT("JEEBFILL OAKROW line %d %s: on a Silver Point building"), R.Line, *R.Set); continue; }
+				float SideYaw = 0.f; bool bSide = false;
+				if (bSilver && R.Side)
+				{
+					// (2026-12-09, Site SilverF|B|L|R: the row belongs to a wall of building Plot (JeebSilver::Plots() index) and moves with it.
+					// F the door wall, B the back, L / R the model's -X / +X side. E: metres along the wall, to the right as you face it from
+					// outside, from the door on F (the painted door where it was measured) and from the wall's middle elsewhere. N: metres out
+					// from the wall. Yaw 0 faces the set's front (+Y) straight out from the wall)
+					const TArray<JeebSilver::FPlot>& Sp = JeebSilver::Plots();
+					if (!Sp.IsValidIndex(R.Plot)) { ++Failed; UE_LOG(LogTemp, Warning, TEXT("JEEBFILL OAKROW line %d %s: no Silver Point building %d"), R.Line, *R.Set, R.Plot); continue; }
+					const JeebSilver::FPlot& P = Sp[R.Plot];
+					const FVector2D Ax = JeebSilver::Dir(P.Yaw), Ay = JeebSilver::Dir(P.Yaw + 90.f), Md = (P.WallLo + P.WallHi) * 0.5f;
+					float Th = P.Yaw + 90.f; FVector2D Org = P.Centre + Ax * SilverDoorX(P) + Ay * P.WallHi.Y;
+					if (R.Side == TCHAR('b')) { Th = P.Yaw - 90.f; Org = P.Centre + Ax * Md.X + Ay * P.WallLo.Y; }
+					else if (R.Side == TCHAR('r')) { Th = P.Yaw; Org = P.Centre + Ax * P.WallHi.X + Ay * Md.Y; }
+					else if (R.Side == TCHAR('l')) { Th = P.Yaw + 180.f; Org = P.Centre + Ax * P.WallLo.X + Ay * Md.Y; }
+					const FVector2D Out = JeebSilver::Dir(Th);
+					At = Org + JeebSilver::Dir(Th - 90.f) * (R.E * 100.f) + Out * (R.N * 100.f);
+					SideYaw = FRotator::NormalizeAxis(FMath::RadiansToDegrees(FMath::Atan2(-Out.X, Out.Y)) + R.Yaw); bSide = true;
+				}
+				if (bSilver && !bSide && JeebSilver::OnBuilding(At.X, At.Y, 0.3f)) { ++Failed; UE_LOG(LogTemp, Warning, TEXT("JEEBFILL OAKROW line %d %s: on a Silver Point building"), R.Line, *R.Set); continue; }
 				if (bSteele && JeebSteele::OnBuilding(At.X, At.Y, 0.6f)) continue;   // (2026-11-28: the troll town's new buildings and palisade stand where some of the old props were)
-				float RowYaw = bSilver ? FRotator::NormalizeAxis(R.Yaw + SvH) : R.Yaw;
+				float RowYaw = bSide ? SideYaw : bSilver ? FRotator::NormalizeAxis(R.Yaw + SvH) : R.Yaw;
 				if (R.bRel && Pass == 0)
 				{
 					// (Site "Plot", 2026-11-18: the row belongs to a building or an open plot and moves with it: E, N metres in its own
@@ -1591,7 +1764,38 @@ struct FFillBuilder
 			if (FStats* St = Stats.Find(Key)) St->Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
 			UE_LOG(LogTemp, Log, TEXT("JEEBFILL %s rows %d, %d with pieces left out (JEEBFILL OAKROW lines)"), Key, Rows, Failed);
 		}
-		bGoodsHere = false;
+		bGoodsHere = false; bWholeSets = false; bSilverKeeps = false;
+	}
+	// (2026-12-09) hand rows that stand whole or not at all, and Silver Point's doors and lanes kept clear
+	bool bWholeSets = false, bSilverKeeps = false;
+	bool bOldSets = TestSwitch(TEXT("FillOldSets"));   // (-FillOldSets, test only: the old piece-by-piece rows and the old banner snap, for before pictures)
+	// Where a Silver Point building's door is along its front wall (cm, the model's own X): the painted door where measured, else the middle
+	static float SilverDoorX(const JeebSilver::FPlot& P)
+	{
+		float X = 0.f;
+		if (JeebOakHill::PaintedDoorX(P.Model, X)) return X;
+		return (P.WallLo.X + P.WallHi.X) * 0.5f;
+	}
+	// A Silver Point piece may not stand in front of a door (1.6 m either side of its middle, 2.8 m out: the door and its swing plus 1.5 m)
+	// or in the walking middle of a lane (the high street's middle 3.2 m, a side lane's 2.4 m)
+	const TCHAR* SilverKeep(const FShape& F) const
+	{
+		const float Rad = F.Type == 1 ? F.R : FMath::Min(F.H.X, F.H.Y);
+		for (const JeebSilver::FPlot& P : JeebSilver::Plots())
+		{
+			const FVector2D Ax = JeebSilver::Dir(P.Yaw), Ay = JeebSilver::Dir(P.Yaw + 90.f);
+			const FVector2D L = F.C - (P.Centre + Ax * SilverDoorX(P) + Ay * P.WallHi.Y);
+			const float Al = FMath::Abs(float(FVector2D::DotProduct(L, Ax))), Ou = float(FVector2D::DotProduct(L, Ay));
+			if (Al < 160.f + Rad && Ou > -100.f && Ou < 280.f + Rad) return TEXT("door");
+		}
+		for (const JeebSilver::FLane& Ln : JeebSilver::Lanes())
+			for (int32 i = 0; i + 1 < Ln.Pts.Num(); ++i)
+			{
+				const FVector2D A = Ln.Pts[i], AB = Ln.Pts[i + 1] - A;
+				const float T = FMath::Clamp(float(FVector2D::DotProduct(F.C - A, AB) / FMath::Max(AB.SizeSquared(), 1.)), 0.f, 1.f);
+				if (float(FVector2D::Distance(F.C, A + AB * T)) - Rad < (Ln.W > 400.f ? 160.f : 120.f)) return TEXT("lane");
+			}
+		return nullptr;
 	}
 
 	void PlaceZones()
@@ -2533,6 +2737,42 @@ struct FFillBuilder
 			Best, JeebOakHill::EastM(Mid.Y), JeebOakHill::NorthM(Mid.X), Far, Open, Worst, JeebOakHill::EastM(WorstAt.Y), JeebOakHill::NorthM(WorstAt.X));
 	}
 
+	// Every hung piece against the real wall behind it (2026-12-09): nine rays from a metre in front of its back; the nearest face must be
+	// within 3 cm of its back. JEEBFILL HUNG FAIL lines: 0 expected, in every town.
+	void HungCheck()
+	{
+		GatherWallMeshes();
+		int32 Count = 0, Fail = HungNoWall;
+		float Worst = 0.f;
+		for (const FPlaced& P : Placed)
+		{
+			if (!P.bHung) continue;
+			++Count;
+			const float Rad = FMath::DegreesToRadians(P.Xf.Rotator().Yaw), Sc = P.Xf.GetScale3D().X;
+			const FVector2D Fwd(-FMath::Sin(Rad), FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
+			const FVector L = P.Xf.GetLocation();
+			const FVector2D Back = FVector2D(L.X, L.Y) + Fwd * ((P.Kind->FootCY - 0.5f * P.Kind->FootY) * Sc);
+			const float Z0 = L.Z + P.Kind->MinZ * Sc, Hh = P.Kind->Height * Sc, Hw = 0.4f * P.Kind->FootX * Sc;
+			float Gap = 1.0e9f;
+			for (int32 a = -1; a <= 1; ++a)
+				for (int32 b = 0; b < 3; ++b)
+				{
+					const FVector2D Q = Back + Side * (a * Hw);
+					const FVector A3(Q.X + Fwd.X * 100.f, Q.Y + Fwd.Y * 100.f, Z0 + Hh * (0.12f + 0.38f * b)), B3(Q.X - Fwd.X * 300.f, Q.Y - Fwd.Y * 300.f, A3.Z);
+					const float Dd = WallRay(A3, B3);
+					if (Dd >= 0.f) Gap = FMath::Min(Gap, Dd - 100.f);
+				}
+			const bool bBad = Gap > 3.f || Gap < -3.f;
+			if (!bBad) Worst = FMath::Max(Worst, FMath::Abs(Gap));
+			if (bBad)
+			{
+				++Fail;
+				UE_LOG(LogTemp, Warning, TEXT("JEEBFILL HUNG FAIL %s (%s) at %.0f %.0f %.0f (E %.1f N %.1f): %s"), *P.Kind->Name, *P.Set, L.X, L.Y, L.Z, JeebOakHill::EastM(L.Y), JeebOakHill::NorthM(L.X),
+					Gap > 1.0e8f ? TEXT("no wall behind it") : *FString::Printf(TEXT("%.0f cm off the wall"), Gap));
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBFILL HUNG %d hung pieces in every town, FAIL %d (over 3 cm off a wall, or none behind); %d sets put on the real wall, the worst pass %.1f cm"), Count, Fail, HungSnapped, Worst);
+	}
 	void OverlapCheck()
 	{
 		int32 Pairs = 0, OnBlock = 0;
@@ -2958,6 +3198,7 @@ struct FFillBuilder
 			Total ^= St.Hash; Total *= 16777619u;
 		}
 		OverlapCheck();
+		HungCheck();
 		RunChecks();
 		TArray<TArray<uint8>> Reach; TArray<FIntPoint> ReachSize;
 		for (int32 a = 0; a < As.Num(); ++a)

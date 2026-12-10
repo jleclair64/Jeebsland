@@ -12,7 +12,7 @@ public class Jeebsland : ModuleRules
 		// which clash when Unreal merges unchanged files into combined "unity" files.
 		bUseUnity = false;
 
-		PublicDependencyModuleNames.AddRange(new string[] { "MeshDescription", "StaticMeshDescription", "ProceduralMeshComponent",
+		PublicDependencyModuleNames.AddRange(new string[] { "MeshDescription", "StaticMeshDescription", "ProceduralMeshComponent", "Chaos", "PhysicsCore",
 			"Core",
 			"CoreUObject",
 			"Engine",

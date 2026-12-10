@@ -215,3 +215,70 @@ BannerPoleStone,3.60,-11.00,-90,8018,0,-1,silver plaza: banner pole left of the 
 BannerPoleStone,-3.60,-11.00,-90,8019,0,-1,silver plaza: banner pole right of the town hall door,Silver
 PlanterGilded,-5.00,-8.66,-60,8020,0,-1,silver plaza: planter between the town hall and the smith,Silver
 PlanterGilded,-8.65,5.41,32,8021,0,-1,silver plaza: planter between the crystal and wand shops,Silver
+# Silver Point dressed (2026-12-09, the prop review; owner: "more items in Silver point like barrels and other stuff"). Site SilverF|B|L|R: the row stands
+# at a wall of building Plot (JeebSilver::Plots() index: 0 PotionShop 1 Tavern 2 Bank 3 TownHall 4 Smith 5 CrystalShop 6 WandShop 7 Store 8 BroomShop
+# 9 PetShop 10 Home2 11 Home3 12 Home4 13 Home5 14 Home6 15 Academy 16 Home7 17 Home8 18 Home1). F the door wall, B the back, L / R the model's -X / +X
+# side. E: metres along the wall to the right as you face it from outside, from the door on F, from the wall's middle elsewhere (on R negative
+# E is toward the front, on L positive). N: metres out from the wall; a wall-backed set is then pulled onto the real wall. Yaw 0 faces out.
+# Fill.cpp keeps every piece 1.6 m either side of a door and 2.8 m out, and out of the walking middle of the lanes; log JEEBFILL SILVERPLOT gives each wall's size.
+AmphoraRow,-3.2,0.5,0,8100,1,0,silver potion shop: amphorae and pots left of the door,SilverF
+HerbStoop,1.0,0.5,0,8101,1,0,silver potion shop: herbs along the side wall,SilverL
+WallSconce,-1.9,0.3,0,8102,0,0,silver potion shop: a lit sconce by the door,SilverF
+KegRow,-3.6,0.6,0,8103,1,1,silver tavern: kegs left of the door,SilverF
+DoorstepBench,3.3,0.5,0,8104,1,1,silver tavern: a bench right of the door,SilverF
+WallSconce,-1.8,0.3,0,8105,0,1,silver tavern: sconce left of the door,SilverF
+WallSconce,1.8,0.3,0,8106,0,1,silver tavern: sconce right of the door,SilverF
+FirewoodNook,0.0,0.6,0,8107,1,1,silver tavern: the winter woodpile behind it,SilverB
+BarrelRow,-1.0,0.6,0,8108,1,1,silver tavern: empties stacked by the side wall,SilverR
+CandleCageTall,-2.2,0.35,0,8109,0,2,silver bank: candle cage left of the door,SilverF
+CandleCageTall,2.2,0.35,0,8110,0,2,silver bank: candle cage right of the door,SilverF
+WallBannerSwordShield,-2.0,0.3,0,8111,0,2,silver bank: banner hung left of the door,SilverF
+WallBannerSwordShield,2.0,0.3,0,8112,0,2,silver bank: banner hung right of the door,SilverF
+BenchNookStone,-5.2,0.5,0,8113,1,3,silver town hall: stone bench under the left windows,SilverF
+BenchNookStone,4.4,0.5,0,8114,1,3,silver town hall: stone bench under the right windows,SilverF
+WallBannerKnot,-2.6,0.3,0,8115,0,3,silver town hall: knot banner hung left of the door,SilverF
+WallBannerKnot,2.6,0.3,0,8116,0,3,silver town hall: knot banner hung right of the door,SilverF
+SmithYard,-3.9,0.6,0,8117,1,4,silver smith: quench cauldron block and barrel left of the forge arch,SilverF
+WinterStore,-1.5,0.6,0,8118,1,4,silver smith: fuel for the forge along the side,SilverR
+BarrelRow,0.0,0.6,0,8119,1,4,silver smith: barrels behind the forge,SilverB
+CrateStack,-3.0,0.5,0,8120,1,5,silver crystal shop: crates left of the door,SilverF
+WallSconce,-1.5,0.3,0,8121,0,5,silver crystal shop: sconce by the door,SilverF
+StorageCorner,0.0,0.6,0,8122,1,5,silver crystal shop: stores at the side,SilverL
+PotAmphora,2.3,0.4,0,8123,0,6,silver wand shop: a tall pot by the door,SilverF
+CrateStack,-0.3,0.5,0,8124,1,6,silver wand shop: crates of wand wood at the side,SilverR
+StallStock,-5.3,7.0,66,8125,0,-1,silver plaza: stock beside the green stall,Silver
+StallStock,5.3,7.0,114,8126,0,-1,silver plaza: stock beside the red stall,Silver
+ShopFront,-4.2,0.6,0,8127,1,7,silver store: a table of goods left of the door,SilverF
+SackNook,4.0,0.5,0,8128,1,7,silver store: sacks right of the door,SilverF
+CartCorner,-1.5,1.4,0,8129,1,7,silver store: the delivery cart at the side,SilverR
+StorageCorner,0.0,0.6,0,8130,1,7,silver store: stores behind,SilverB
+BroomStraw,-3.9,0.5,0,8131,1,8,silver broom shop: straw bales left of the door,SilverF
+DoorstepBench,3.8,0.5,0,8132,1,8,silver broom shop: a bench right of the door,SilverF
+PetFeed,2.6,0.5,0,8133,1,9,silver pet shop: feed and water right of the door,SilverF
+NestingBoxes,-3.0,0.6,0,8134,0,9,silver pet shop: a hutch left of the door,SilverF
+FirewoodNook,-0.8,0.6,0,8135,1,10,silver home 2: woodpile at the side,SilverR
+PotAmphora,1.95,0.4,0,8136,0,10,silver home 2: pot by the door,SilverF
+KegRow,1.0,0.6,0,8137,1,11,silver home 3: kegs at the side,SilverL
+PotWide,1.9,0.35,0,8138,0,11,silver home 3: pot by the door,SilverF
+FirewoodNook,0.8,0.6,0,8139,1,12,silver home 4: woodpile at the side,SilverL
+PotAmphora,-1.95,0.4,0,8140,0,12,silver home 4: pot by the door,SilverF
+WashingCorner,-0.5,0.6,0,8141,1,13,silver home 5: washing tub and bench at the side,SilverR
+PotJug,1.9,0.35,0,8142,0,13,silver home 5: jug by the door,SilverF
+FirewoodNook,-0.8,0.6,0,8143,1,14,silver home 6: woodpile at the side,SilverR
+CrateStack,1.0,0.5,0,8144,1,16,silver home 7: crates at the side,SilverL
+FirewoodNook,0.0,0.6,0,8145,1,16,silver home 7: woodpile at the other side,SilverR
+WinterStore,-0.5,0.6,0,8146,1,17,silver home 8: log stack at the side,SilverR
+PotAmphora,1.95,0.4,0,8147,0,17,silver home 8: pot by the door,SilverF
+KegRow,-1.0,0.6,0,8148,1,18,silver home 1: kegs at the side,SilverR
+FirewoodNook,0.5,0.6,0,8149,1,18,silver home 1: woodpile at the other side,SilverL
+CandleCageTall,-2.3,0.35,0,8150,0,15,silver academy: candle cage left of the door,SilverF
+CandleCageTall,2.3,0.35,0,8151,0,15,silver academy: candle cage right of the door,SilverF
+PlanterGilded,-5.2,0.7,0,8152,0,15,silver academy: planter under the left windows,SilverF
+PlanterGilded,5.2,0.7,0,8153,0,15,silver academy: planter under the right windows,SilverF
+BenchStone,-8.2,0.45,0,8154,0,15,silver academy: stone bench for students (left),SilverF
+BenchStone,8.2,0.45,0,8155,0,15,silver academy: stone bench for students (right),SilverF
+WallBannerGriffin,-3.8,0.3,0,8156,0,15,silver academy: griffin banner left of the door,SilverF
+WallBannerGriffin,3.8,0.3,0,8157,0,15,silver academy: griffin banner right of the door,SilverF
+LampPostStone,3.0,19.0,180,8158,0,-1,silver high street: lamp post at the lane's edge,Silver
+LampPostStone,-3.2,37.3,0,8159,0,-1,silver high street: lamp post at the lane's edge,Silver
+LampPostStone,3.2,53.1,180,8160,0,-1,silver high street: lamp post at the lane's edge,Silver
