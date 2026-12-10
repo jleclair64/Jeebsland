@@ -14,6 +14,7 @@
 #include "KnightCharacter.h"
 #include "KnightAnimator.h"
 #include "Inventory.h"
+#include "GripSolver.h"
 #include "Messages.h"
 #include "Projectile.h"
 #include "SkillComponent.h"
@@ -124,7 +125,13 @@ void AKnightCharacter::RockRelease()
 	FVector Target = FVector::ZeroVector;
 	const FVector Dir = RockAimDir(C, &Target);
 	const FVector From = RockStart();
-	if (RockLog()) UE_LOG(LogTemp, Log, TEXT("JEEBROCK %s throw: charge %.2f from %s dir %s target %s"), HasAuthority() ? TEXT("server") : TEXT("client"), C, *From.ToCompactString(), *Dir.ToCompactString(), *Target.ToCompactString());
+	if (RockLog())
+	{
+		const FVector ToT = Target - From;
+		const float LinePitch = FMath::RadiansToDegrees(FMath::Atan2(float(ToT.Z), float(FVector2D(ToT.X, ToT.Y).Size()))), DirPitch = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(float(Dir.Z), -1.f, 1.f)));
+		UE_LOG(LogTemp, Log, TEXT("JEEBROCK %s throw: charge %.2f held %.2f s from %s dir %s target %s (%.0f cm away); launch pitch %.2f deg, line to the reticle's target %.2f deg, lift %.2f deg; speed %.0f sag %.0f"), HasAuthority() ? TEXT("server") : TEXT("client"), C, RockT,
+			*From.ToCompactString(), *Dir.ToCompactString(), *Target.ToCompactString(), float(ToT.Size()), DirPitch, LinePitch, DirPitch - LinePitch, RockSpeedFor(C), RockSagFor(C));
+	}
 	SetRockPhase(ERock::Throw);
 	RockThrowCharge = C;
 	RockCooldown = JeebTune::V().RockCooldown;
@@ -222,17 +229,21 @@ FVector AKnightCharacter::RockAimDir(float Charge, FVector* OutTarget) const
 			}
 	if (ShotSideOn() || !IsLocallyControlled()) Target = Start + GetActorForwardVector() * 1500.f;
 	if (OutTarget) *OutTarget = Target;
-	// The arc that lands on the target: speed v, falling g (the projectile's own sag). The lower of the two arcs; out of reach, the
-	// farthest-reaching angle (it falls short); right up close, straight at it.
+	// (2026-12-09, owner, a repeat: rocks that "shoot up steeply" on a quick click; "I don't ever want the rocks to arc like this. Just change it
+	// to be more like the arrows".) The cause was here, not in the numbers: the launch was the ballistic arc that lands on the target, and when
+	// the target was out of the throw's reach (anything past 37 m at a quick click's old speed, or the sky) it fell back to "the farthest-reaching
+	// angle", 40 to 60 degrees up. Now a rock leaves like an arrow: straight along the line from the hand to what is under the reticle. It may
+	// lift over that line only by the little its own drop needs to still land there, never more than RockLiftMax degrees (3: all it needs out
+	// to about 18 m), so no charge and no target can lob it.
 	const FVector D = Target - Start;
 	const float Dx = FVector2D(D.X, D.Y).Size(), Dy = D.Z;
 	const FVector Flat = FVector(D.X, D.Y, 0.f).GetSafeNormal();
 	if (Dx < 60.f || Flat.IsNearlyZero()) return D.GetSafeNormal();
 	const float V = RockSpeedFor(Charge), G = FMath::Max(RockSagFor(Charge), 1.f);
 	const float V2 = V * V, Disc = V2 * V2 - G * (G * Dx * Dx + 2.f * Dy * V2);
-	float Angle;
-	if (Disc >= 0.f) Angle = FMath::Atan((V2 - FMath::Sqrt(Disc)) / (G * Dx));
-	else Angle = FMath::DegreesToRadians(FMath::Clamp(40.f + FMath::RadiansToDegrees(FMath::Atan2(Dy, Dx)) * 0.5f, 20.f, 60.f));
+	const float Line = FMath::Atan2(Dy, Dx), Max = FMath::DegreesToRadians(FMath::Clamp(JeebTune::V().RockLiftMax, 0.f, 10.f));
+	const float Lift = Disc >= 0.f ? FMath::Clamp(FMath::Atan((V2 - FMath::Sqrt(Disc)) / (G * Dx)) - Line, 0.f, Max) : Max;
+	const float Angle = Line + Lift;
 	return (Flat * FMath::Cos(Angle) + FVector::UpVector * FMath::Sin(Angle)).GetSafeNormal();
 }
 
@@ -316,7 +327,15 @@ void AKnightCharacter::UpdateRockSack()
 	// The sack hangs from his left fist by its neck: upright in the world (it swings from the fist, it isn't held stiff), turned with him
 	const FTransform L = Anim->TrollLeftFistWorld();
 	const FRotator Yaw(0.f, GetActorRotation().Yaw + 90.f, 0.f);
-	RockSack->SetWorldLocationAndRotation(L.GetLocation(), Yaw);
+	// (2026-12-09: his fingers close on the gathered cloth over the knot, which is 12.7 cm off the model's pivot (Content/Data/Grips.csv RockSack,
+	// measured): that point of the sack goes in the pocket of his fingers, not the pivot)
+	FVector SackAt = L.GetLocation();
+	if (Anim->TrollGripOf(1).bOk)
+	{
+		static const JeebGrip::FGrip* SackGrip = JeebGrip::Find(TEXT("RockSack"));
+		if (SackGrip) SackAt -= Yaw.RotateVector(SackGrip->Centre + FVector(0.f, 0.f, -3.f)) * FMath::Clamp(JeebTune::V().RockSackScale, 0.3f, 4.f);
+	}
+	RockSack->SetWorldLocationAndRotation(SackAt, Yaw);
 	// (2026-11-24, owner: the bag "not in his hand, and too small": bigger, and its neck in the hole of his fist, KnightAnimatorTrollThrow.cpp)
 	if (RockSack->GetStaticMesh() && RockSack->GetStaticMesh()->GetName() != TEXT("Sphere")) RockSack->SetWorldScale3D(FVector(FMath::Clamp(JeebTune::V().RockSackScale, 0.3f, 4.f)));
 	else RockSack->SetWorldLocation(L.GetLocation() - FVector(0.f, 0.f, 18.f));

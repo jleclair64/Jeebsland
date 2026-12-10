@@ -20,6 +20,12 @@
 #include "Misc/CommandLine.h"
 #include "AnimationRuntime.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Engine/SkinnedAsset.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "Rendering/SkeletalMeshLODRenderData.h"
+#include "Rendering/SkinWeightVertexBuffer.h"
+#include "ReferenceSkeleton.h"
+#include "Algo/Sort.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 
@@ -32,9 +38,9 @@ namespace
 	const TCHAR* WhoName(uint8 W) { return W == WTroll ? TEXT("troll") : W == WWizard ? TEXT("wizard") : TEXT("knight"); }
 
 	// What the scenario holds and does
-	enum EDo : uint8 { DIdle, DWalk, DRun, DSprint, DJab1, DJab2, DBlock, DBowDraw, DChop, DMine, DFish, DDrink, DBroom, DBroomSprint, DTorch, DSit, DRockWind, DRockThrow, DSack, DCast, DCount };
+	enum EDo : uint8 { DIdle, DWalk, DRun, DSprint, DJab1, DJab2, DBlock, DBowDraw, DChop, DMine, DFish, DDrink, DBroom, DBroomSprint, DTorch, DSit, DRockWind, DRockThrow, DSack, DCast, DSackRun, DSackSprint, DCount };
 	const TCHAR* DoName[DCount] = { TEXT("idle"), TEXT("walk"), TEXT("run"), TEXT("sprint"), TEXT("jab1"), TEXT("jab2"), TEXT("block"), TEXT("bow draw"), TEXT("chop"), TEXT("mine"), TEXT("fish"),
-		TEXT("drink"), TEXT("broom"), TEXT("broom sprint"), TEXT("torch idle"), TEXT("sit"), TEXT("rock wind-up"), TEXT("rock throw"), TEXT("sack carry"), TEXT("cast") };
+		TEXT("drink"), TEXT("broom"), TEXT("broom sprint"), TEXT("torch idle"), TEXT("sit"), TEXT("rock wind-up"), TEXT("rock throw"), TEXT("sack carry"), TEXT("cast"), TEXT("sack run"), TEXT("sack sprint") };
 	bool Standing(EDo D) { return D == DIdle || D == DBlock || D == DTorch || D == DSack; }
 
 	struct FGroup { int32 N = 0; float Worst = 0.f; int32 WorstFrame = 0; FString Unit; };
@@ -105,6 +111,116 @@ namespace
 		Dev = FMath::Abs(FMath::RadiansToDegrees(FMath::Atan2(float(FVector::DotProduct(F, Sd)), float(FVector::DotProduct(F, Al)))));
 	}
 
+	// (2026-12-09, owner, a repeat: club, rock and sack "not in his hand") The troll's hands measured off his SKIN, not off a point somebody
+	// chose: every vertex of each hand (weighted to the hand, finger or thumb bones) is skinned here on the CPU from the drawn mesh's bones,
+	// and the held thing is tested against that cloud.
+	//   wrap: the share of the 16 sectors round a handle (or the 32 directions round a ball) that have skin within 3 cm of its surface
+	//         (a fist round a handle covers about three quarters; a thing beside the fist covers a quarter or less)
+	//   gap:  cm from the thing's surface to the nearest skin (0 = touching)
+	//   sink: cm the skin goes inside the thing (the 98th percentile: fingers through the handle)
+	// Logged per scenario as JEEBFIST, and failed against Tuning.ini [PoseCheck] FistWrap / FistGap / FistSink.
+	struct FHandSkin
+	{
+		struct FV { FVector3f P; int32 B[4]; float W[4]; };
+		TArray<FV> V[2];
+		bool bOk = false;
+		void Build(UPoseableMeshComponent* M)
+		{
+			bOk = false; V[0].Reset(); V[1].Reset();
+			USkinnedAsset* A = M ? M->GetSkinnedAsset() : nullptr;
+			const FSkeletalMeshRenderData* RD = A ? A->GetResourceForRendering() : nullptr;
+			if (!RD || RD->LODRenderData.Num() == 0) return;
+			const FSkeletalMeshLODRenderData& LD = RD->LODRenderData[0];
+			const FSkinWeightVertexBuffer& SW = LD.SkinWeightVertexBuffer;
+			const FPositionVertexBuffer& PB = LD.StaticVertexBuffers.PositionVertexBuffer;
+			if (!SW.GetNeedsCPUAccess() || PB.GetNumVertices() == 0 || SW.GetNumVertices() != PB.GetNumVertices()) { UE_LOG(LogTemp, Warning, TEXT("JEEBFIST no CPU skin data on the troll's mesh: hands not measured")); return; }
+			const FReferenceSkeleton& RS = A->GetRefSkeleton();
+			TArray<int8> Hand; Hand.Init(-1, RS.GetNum());
+			for (int32 b = 0; b < RS.GetNum(); ++b)
+			{
+				const FString N = RS.GetBoneName(b).ToString();
+				if (N.StartsWith(TEXT("RightHand"))) Hand[b] = 0; else if (N.StartsWith(TEXT("LeftHand"))) Hand[b] = 1;
+			}
+			for (const FSkelMeshRenderSection& Sec : LD.RenderSections)
+				for (uint32 v = Sec.BaseVertexIndex; v < Sec.BaseVertexIndex + Sec.NumVertices; ++v)
+				{
+					const FSkinWeightInfo I = SW.GetVertexSkinWeights(v);
+					float Sum[2] = { 0.f, 0.f }, Tot = 0.f; float Wt[MAX_TOTAL_INFLUENCES]; int32 Bn[MAX_TOTAL_INFLUENCES];
+					for (int32 i = 0; i < MAX_TOTAL_INFLUENCES; ++i)
+					{
+						Wt[i] = I.InfluenceWeights[i] / 65535.f; Bn[i] = Sec.BoneMap.IsValidIndex(I.InfluenceBones[i]) ? int32(Sec.BoneMap[I.InfluenceBones[i]]) : 0;
+						Tot += Wt[i];
+						if (Wt[i] > 0.f && Hand.IsValidIndex(Bn[i]) && Hand[Bn[i]] >= 0) Sum[Hand[Bn[i]]] += Wt[i];
+					}
+					if (Tot <= 0.f) continue;
+					const int32 h = Sum[0] / Tot >= 0.5f ? 0 : Sum[1] / Tot >= 0.5f ? 1 : -1;
+					if (h < 0) continue;
+					FV X; X.P = PB.VertexPosition(v);
+					int32 Ord[MAX_TOTAL_INFLUENCES]; for (int32 i = 0; i < MAX_TOTAL_INFLUENCES; ++i) Ord[i] = i;
+					Algo::Sort(Ord, [&](int32 a, int32 b) { return Wt[a] > Wt[b]; });
+					float T4 = 0.f; for (int32 i = 0; i < 4; ++i) T4 += Wt[Ord[i]];
+					for (int32 i = 0; i < 4; ++i) { X.B[i] = Bn[Ord[i]]; X.W[i] = Wt[Ord[i]] / FMath::Max(T4, 1e-6f); }
+					V[h].Add(X);
+				}
+			bOk = V[0].Num() > 50 && V[1].Num() > 50;
+			UE_LOG(LogTemp, Display, TEXT("JEEBFIST hands' skin: %d vertices right, %d left"), V[0].Num(), V[1].Num());
+		}
+		void Skin(UPoseableMeshComponent* M, int32 h, TArray<FVector>& Out) const
+		{
+			Out.Reset();
+			const TArray<FTransform>& CS = M->GetComponentSpaceTransforms();
+			const TArray<FMatrix44f>& Inv = M->GetSkinnedAsset()->GetRefBasesInvMatrix();
+			const FTransform& CW = M->GetComponentTransform();
+			for (const FV& X : V[h])
+			{
+				FVector P = FVector::ZeroVector;
+				for (int32 i = 0; i < 4; ++i)
+					if (X.W[i] > 0.f && CS.IsValidIndex(X.B[i]) && Inv.IsValidIndex(X.B[i]))
+						P += CS[X.B[i]].TransformPosition(FVector(Inv[X.B[i]].TransformPosition(X.P))) * X.W[i];
+				Out.Add(CW.TransformPosition(P));
+			}
+		}
+	};
+	struct FWrap { float Wrap = 0.f, Gap = 99.f, Sink = 0.f; int32 N = 0; };
+	// a handle (or the sack's neck): its line through At along Dir, radius Rad, between Lo and Hi cm along the line
+	FWrap WrapHandle(const TArray<FVector>& V, const FVector& At, const FVector& Dir, float Rad, float Lo, float Hi)
+	{
+		FWrap W; bool Hit[16] = {}; TArray<float> In;
+		FVector U, S; Dir.FindBestAxisVectors(U, S);
+		for (const FVector& P : V)
+		{
+			const FVector D = P - At; const float A = float(FVector::DotProduct(D, Dir));
+			if (A < Lo || A > Hi) continue;
+			const FVector Rv = D - Dir * A; const float Rho = float(Rv.Size());
+			++W.N; W.Gap = FMath::Min(W.Gap, FMath::Max(Rho - Rad, 0.f)); In.Add(Rad - Rho);
+			if (Rho < Rad + 3.f) Hit[FMath::Clamp(int32((FMath::Atan2(float(FVector::DotProduct(Rv, S)), float(FVector::DotProduct(Rv, U))) + PI) / (2.f * PI) * 16.f), 0, 15)] = true;
+		}
+		int32 n = 0; for (bool b : Hit) n += b ? 1 : 0;
+		W.Wrap = n / 16.f;
+		if (In.Num()) { In.Sort(); W.Sink = FMath::Max(0.f, In[FMath::Min(In.Num() - 1, int32(In.Num() * 0.98f))]); }
+		return W;
+	}
+	FWrap WrapBall(const TArray<FVector>& V, const FVector& At, float Rad)
+	{
+		FWrap W; bool Hit[32] = {}; TArray<float> In;
+		for (const FVector& P : V)
+		{
+			const FVector D = P - At; const float Rho = float(D.Size());
+			if (Rho > Rad + 12.f) continue;
+			++W.N; W.Gap = FMath::Min(W.Gap, FMath::Max(Rho - Rad, 0.f)); In.Add(Rad - Rho);
+			if (Rho < Rad + 3.f && Rho > 0.01f)
+			{
+				const int32 Lat = FMath::Clamp(int32((float(D.Z) / Rho * 0.5f + 0.5f) * 4.f), 0, 3);   // (four bands of equal area)
+				const int32 Lon = FMath::Clamp(int32((FMath::Atan2(float(D.Y), float(D.X)) + PI) / (2.f * PI) * 8.f), 0, 7);
+				Hit[Lat * 8 + Lon] = true;
+			}
+		}
+		int32 n = 0; for (bool b : Hit) n += b ? 1 : 0;
+		W.Wrap = n / 32.f;
+		if (In.Num()) { In.Sort(); W.Sink = FMath::Max(0.f, In[FMath::Min(In.Num() - 1, int32(In.Num() * 0.98f))]); }
+		return W;
+	}
+
 	struct FScen { EDo Do; int32 Kind; uint8 Who; };
 
 	void RunOne(FRun& R, uint8 Who, EDo Do, int32 Kind, AActor* Owner)
@@ -130,12 +246,18 @@ namespace
 		const JeebGrip::FGrip* Grip = Do == DBroom || Do == DBroomSprint ? JeebGrip::Find(TEXT("Broom")) : Do == DRockWind || Do == DRockThrow ? JeebGrip::Find(TEXT("TrollRock"))
 			: Do == DSack ? JeebGrip::Find(TEXT("RockSack")) : Do == DTorch ? JeebGrip::Find(TEXT("Torch")) : Kind >= 0 ? JeebGrip::ForKind(Kind, bTroll) : nullptr;
 		TArray<int32> MB; TArray<FTransform> BindT; bool bMap = false; FVector HoleBind[2]; bool bHole[2] = { false, false };
+		// the troll's hands on what they hold, off his skin (FHandSkin): [0] the right hand's thing, [1] the left's
+		static FHandSkin Skin;
+		if (bTroll && M && !Skin.bOk) Skin.Build(M);
+		struct FAcc { int32 N = 0; float WrapMin = 1.f, WrapSum = 0.f, GapMax = 0.f, SinkMax = 0.f, OffMax = 0.f, TurnMax = 0.f, RigMax = 0.f; int32 Verts = 0; } Acc[2];
+		TArray<FVector> SkinV;
 		int32 Frame = 0;
 		for (float T = 0.f; T < Dur; T += Dt, ++Frame)
 		{
 			FInput In;
 			In.Kind = Kind;
-			const float Spd = Do == DWalk ? 200.f : Do == DRun ? V.WalkSpeed : Do == DSprint ? V.SprintSpeed : Do == DBroomSprint ? 1200.f : 0.f;
+			// (2026-12-09: the troll runs and rushes at his own speeds; his rush was driven at the knight's sprint, so its footsweep line measured another gait)
+			const float Spd = Do == DWalk ? 200.f : Do == DRun || Do == DSackRun ? (bTroll ? V.TrollWalkSpeed : V.WalkSpeed) : Do == DSprint || Do == DSackSprint ? (bTroll ? V.TrollSprintSpeed : V.SprintSpeed) : Do == DBroomSprint ? 1200.f : 0.f;
 			In.Vel = FVector(Spd, 0.f, 0.f);
 			switch (Do)
 			{
@@ -151,7 +273,7 @@ namespace
 			case DSit: In.bSitting = true; break;
 			case DRockWind: In.RockMode = 1; In.RockU = FMath::Min(1.f, T / 1.5f); break;
 			case DRockThrow: In.RockMode = 2; In.RockT = FMath::Fmod(T, 1.f); In.RockU = 1.f; break;
-			case DSack: In.bRockSack = true; break;
+			case DSack: case DSackRun: case DSackSprint: In.bRockSack = true; break;
 			case DCast: In.Move = EMove::Cast; In.MoveU = FMath::Fmod(T, 0.8f) / 0.8f; break;
 			default: break;
 			}
@@ -164,8 +286,9 @@ namespace
 			auto JT = [&](int32 b) { return M && MB[b] != INDEX_NONE ? M->GetBoneTransform(MB[b]) : A.BoneWorld(b); };
 			auto J = [&](int32 b) { return JT(b).GetLocation(); };
 			// 1) fists on their grips
-			const bool bRightHolds = !In.Stowed() && !In.bSitting && !In.bDrinking && (IsWeaponKind(Kind) && !(IsDrawnBow(Kind) && In.BowMode != 1)) && Do != DRockWind && Do != DRockThrow;
-			const bool bLeftHolds = Do == DTorch || Do == DSack || IsDrawnBow(Kind) || Do == DBroom || Do == DBroomSprint;
+			const bool bRightHolds = !In.Stowed() && !In.bSitting && !In.bDrinking && (IsWeaponKind(Kind) && !(IsDrawnBow(Kind) && In.BowMode != 1)) && Do != DRockWind && Do != DRockThrow && !In.bRockSack;
+			const bool bSackDo = Do == DSack || Do == DSackRun || Do == DSackSprint;
+			const bool bLeftHolds = Do == DTorch || bSackDo || IsDrawnBow(Kind) || Do == DBroom || Do == DBroomSprint;
 			auto HoleW = [&](int32 Side, FVector* Ax) { if (bTroll && M) { const FTransform F = Side == 0 ? A.TrollRightHoleWorld() : A.TrollLeftFistWorld(); if (Ax) *Ax = F.GetRotation().GetAxisX(); return F.GetLocation(); } FVector a; const FVector H = JeebGrip::HoleInHand(L, Side, &a); const FTransform B = JT(Side == 0 ? RHand : LHand); if (Ax) *Ax = B.TransformVectorNoScale(a).GetSafeNormal(); return B.TransformPosition(H); };
 			if (Do == DBroom || Do == DBroomSprint)
 			{
@@ -205,6 +328,39 @@ namespace
 				{
 					const float Off2 = LineDist(HoleW(1, nullptr), ItemAt, ItemDir);
 					if (Off2 > V.PalmOff) Fail(R, WhoS, Scen, Item, TEXT("palm off grip L"), Frame, Off2, TEXT("cm"));
+				}
+			}
+			if (bTroll && M && Skin.bOk)
+			{
+				const float ClubScale = IsClubKind(Kind) ? V.TrollClubScale : V.TrollWeaponScale;
+				static const JeebGrip::FGrip* RockG = JeebGrip::Find(TEXT("TrollRock")); static const JeebGrip::FGrip* SackG = JeebGrip::Find(TEXT("RockSack"));
+				auto Tally = [&](int32 h, const FWrap& W, const TCHAR* Sd, float WrapLimit)
+				{
+					FAcc& C = Acc[h]; ++C.N; C.WrapMin = FMath::Min(C.WrapMin, W.Wrap); C.WrapSum += W.Wrap; C.GapMax = FMath::Max(C.GapMax, W.Gap); C.SinkMax = FMath::Max(C.SinkMax, W.Sink); C.Verts = W.N;
+					C.TurnMax = FMath::Max(C.TurnMax, A.TrollGripOf(h).bOk ? A.TrollGripOf(h).Turn : 0.f);
+					if (W.Wrap < WrapLimit) Fail(R, WhoS, Scen, Item, *FString::Printf(TEXT("skin not round grip %s"), Sd), Frame, W.Wrap, TEXT("share"));
+					if (W.Gap > V.FistGap) Fail(R, WhoS, Scen, Item, *FString::Printf(TEXT("skin off grip %s"), Sd), Frame, W.Gap, TEXT("cm"));
+					if (W.Sink > V.FistSink) Fail(R, WhoS, Scen, Item, *FString::Printf(TEXT("skin through grip %s"), Sd), Frame, W.Sink, TEXT("cm"));
+				};
+				if (bRightHolds && Grip)
+				{
+					const FTransform G = A.RightGripWorld();
+					const FVector At = G.TransformPosition(KnightDesign::GripPos(false) - KnightDesign::PivotPos(KnightDesign::P_WristR)), Dir = G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal();
+					Skin.Skin(M, 0, SkinV);
+					Tally(0, WrapHandle(SkinV, At, Dir, Grip->Radius * ClubScale, -Grip->Back * ClubScale, Grip->Len * ClubScale), TEXT("R"), V.FistWrap);
+					// (how far the rig file's club, which the hit boxes ride, is from the club as drawn in his fist)
+					const FTransform Gr = A.RightGripRigWorld();
+					Acc[0].RigMax = FMath::Max(Acc[0].RigMax, float(FVector::Dist(Gr.GetLocation(), G.GetLocation())));
+				}
+				else if (In.bRockSack && In.RockMode != 2 && RockG)
+				{
+					Skin.Skin(M, 0, SkinV);
+					Tally(0, WrapBall(SkinV, A.TrollRightFistWorld().GetLocation(), RockG->Radius * V.RockHandScale), TEXT("R"), V.FistWrapBall);
+				}
+				if (In.bRockSack && SackG)
+				{
+					Skin.Skin(M, 1, SkinV);
+					Tally(1, WrapHandle(SkinV, A.TrollLeftFistWorld().GetLocation(), FVector::UpVector, SackG->Radius * V.RockSackScale, -8.f, 8.f), TEXT("L"), V.FistWrap);
 				}
 			}
 			// 2) wrists (holding hands), elbows and knees
@@ -263,10 +419,14 @@ namespace
 			Frames.Add({ { J(LFoot), J(RFoot) } });
 			for (int32 s = 0; s < 2; ++s) FootMin[s] = FMath::Min(FootMin[s], float(Frames.Last().Foot[s].Z));
 		}
+		for (int32 h = 0; h < 2; ++h)
+			if (Acc[h].N > 0)
+				UE_LOG(LogTemp, Display, TEXT("JEEBFIST %s | %s | %s | %s hand: wrap least %.2f mean %.2f, gap most %.1f cm, sink most %.1f cm, hand turned at most %.0f deg, rig club off drawn club %.0f cm (%d frames, %d skin points near)"),
+					*WhoS, *Scen, *Item, h ? TEXT("left") : TEXT("right"), Acc[h].WrapMin, Acc[h].WrapSum / Acc[h].N, Acc[h].GapMax, Acc[h].SinkMax, Acc[h].TurnMax, Acc[h].RigMax, Acc[h].N, Acc[h].Verts);
 		if (Do == DBroom || Do == DBroomSprint || Do == DSit) return;   // (no floor under him)
 		// (2026-12-06: the drawn mesh travels with Feet, so a planted foot should stand still; its sweep back under him, against the ground
 		// speed, is logged per gait as "footsweep ... ratio" (1 = keeps pace) for Tuning.ini TrollStrideFit*)
-		const float GroundV = Do == DWalk ? 200.f : Do == DRun ? (bTroll ? V.TrollWalkSpeed : V.WalkSpeed) : Do == DSprint ? (bTroll ? V.TrollSprintSpeed : V.SprintSpeed) : 0.f;
+		const float GroundV = Do == DWalk ? 200.f : Do == DRun || Do == DSackRun ? (bTroll ? V.TrollWalkSpeed : V.WalkSpeed) : Do == DSprint || Do == DSackSprint ? (bTroll ? V.TrollSprintSpeed : V.SprintSpeed) : 0.f;
 		float SweepSum = 0.f; int32 SweepN = 0;
 		for (int32 f = 1; f < Frames.Num(); ++f)
 			for (int32 s = 0; s < 2; ++s)
@@ -299,6 +459,7 @@ namespace
 		for (int32 K : { int32(K_Club), int32(K_BoneClub), int32(K_GoblinClub), int32(K_Broadsword) }) for (EDo D : Loco) S.Add({ D, K, WTroll });
 		S.Add({ DIdle, -1, WTroll }); S.Add({ DWalk, -1, WTroll }); S.Add({ DRun, -1, WTroll });
 		S.Add({ DRockWind, K_BoneClub, WTroll }); S.Add({ DRockThrow, K_BoneClub, WTroll }); S.Add({ DSack, K_BoneClub, WTroll }); S.Add({ DTorch, K_BoneClub, WTroll });
+		S.Add({ DSackRun, K_BoneClub, WTroll }); S.Add({ DSackSprint, K_BoneClub, WTroll });
 		for (const FScen& Sc : S) RunOne(R, Sc.Who, Sc.Do, Sc.Kind, Owner);
 		// fingers to the surface: the fist's inner radius against each grip's (no finger bones: knight_fist.py's fixed curl, or the troll's sculpted fist)
 		for (const JeebGrip::FGrip& G : JeebGrip::All())
@@ -335,6 +496,8 @@ void JeebPoseCheck::Run(UWorld* World)
 	IConsoleVariable* Auto = IConsoleManager::Get().FindConsoleVariable(TEXT("jeeb.Grip.Auto"));
 	if (!Auto) return;
 	Auto->Set(0, ECVF_SetByCode);
+	// (2026-12-09) -FistOld: the troll's held things on the old fixed offsets (jeeb.Troll.GripFit 0), for the before numbers
+	if (IConsoleVariable* Fit = IConsoleManager::Get().FindConsoleVariable(TEXT("jeeb.Troll.GripFit"))) Fit->Set(FParse::Param(FCommandLine::Get(), TEXT("FistOld")) ? 0 : 1, ECVF_SetByCode);
 	const FString Base = RunAll(TEXT("baseline"), Owner);
 	Auto->Set(1, ECVF_SetByCode);
 	const FString After = RunAll(TEXT("auto"), Owner);

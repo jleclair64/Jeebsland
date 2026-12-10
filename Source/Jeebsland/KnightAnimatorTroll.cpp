@@ -11,6 +11,7 @@
 #include "KnightAnimator.h"
 #include "JeebTuning.h"
 #include "Inventory.h"
+#include "GripSolver.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Components/PoseableMeshComponent.h"
@@ -285,6 +286,9 @@ void FKnightAnimator::MakeTrollMesh(AActor* Owner)
 			auto P = [&](int32 m) { return CS[m].GetLocation(); };
 			const FVector AxF = FVector::CrossProduct(P(F2) - P(F1), P(F3) - P(F2)).GetSafeNormal();
 			const FVector AxT = FVector::CrossProduct(P(T2) - P(T1), P(F2) - P(T1)).GetSafeNormal();
+			TrollHandM[h] = R.FindBoneIndex(FName(*(Sd + TEXT("Hand"))));
+			if (R.GetParentIndex(F1) != TrollHandM[h] || R.GetParentIndex(T1) != TrollHandM[h]) TrollHandM[h] = INDEX_NONE;   // (the fit needs both chains straight under the hand)
+			TrollFingM[h][0] = F1; TrollFingM[h][1] = F2; TrollFingM[h][2] = F3; TrollThumbM[h][0] = T1; TrollThumbM[h][1] = T2; TrollThumbM[h][2] = T3;
 			for (int32 m : { F1, F2 }) { TrollCurlAxis[m] = CS[m].GetRotation().Inverse().RotateVector(AxF); TrollCurlHand[m] = int8(h); ++NCurl; }
 			for (int32 m : { T1, T2 }) { TrollCurlAxis[m] = CS[m].GetRotation().Inverse().RotateVector(AxT); TrollCurlHand[m] = int8(h + 2); ++NCurl; }
 		}
@@ -424,7 +428,31 @@ static TAutoConsoleVariable<float> CVarTrollFingerOpen(TEXT("jeeb.Troll.FingerOp
 static TAutoConsoleVariable<float> CVarTrollFingerShut(TEXT("jeeb.Troll.FingerShut"), 28.f, TEXT("Troll fingers: degrees each joint closes past the sculpted curl round a grip."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTrollThumbShare(TEXT("jeeb.Troll.ThumbShare"), 0.5f, TEXT("Troll fingers: the thumb's turn as a share of the fingers'."), ECVF_Default);
 
-void FKnightAnimator::TrollPose()
+// (2026-12-09, owner, a repeat: "club handle still not in the troll's hand", "the rock isn't in the troll's hand") The fit of what he holds
+// to his real, drawn finger bones (see FTrollGrip, KnightAnimator.h). Every earlier try placed the thing at a fixed offset from a hand bone,
+// found by pictures; the club was not even on his drawn hand (jeeb.Grip.Auto was off: it sat on the rig file's fist, up to 40 cm away).
+static TAutoConsoleVariable<int32> CVarTrollGripFit(TEXT("jeeb.Troll.GripFit"), 1,
+	TEXT("1: the troll's club, rock and sack sit in the pocket of his drawn fingers, the fingers curled to their size and the hand turned along the handle (2026-12-09). 0: the old fixed offsets."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTrollFingerIn(TEXT("jeeb.Troll.FingerIn"), 5.f,
+	TEXT("Troll grip fit: cm from his finger bones' line to the fingers' inner skin (measured in Blender: median 3.6, 75% 5.2, 90% 6.2)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTrollThumbIn(TEXT("jeeb.Troll.ThumbIn"), 3.5f, TEXT("Troll grip fit: cm from his thumb's tip joint to its inner skin."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTrollGripTurn(TEXT("jeeb.Troll.GripTurn"), 75.f, TEXT("Troll grip fit: the most his hand may turn at the wrist to lie along a handle (degrees; the sack hand is free)."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarTrollSackAxis(TEXT("jeeb.Troll.SackAxis"), TEXT("0_0.55_0.83"), TEXT("Troll grip fit: the way the thumb side of his sack fist points (mesh: his left, ahead, up)."), ECVF_Default);
+
+namespace
+{
+	bool TrollCircle(const FVector& A, const FVector& B, const FVector& C, FVector& OutC, float& OutR)
+	{
+		const FVector ab = B - A, ac = C - A, n = FVector::CrossProduct(ab, ac);
+		const double n2 = n.SizeSquared();
+		if (n2 < 1e-6) return false;
+		OutC = A + (FVector::CrossProduct(n, ab) * ac.SizeSquared() + FVector::CrossProduct(ac, n) * ab.SizeSquared()) / (2.0 * n2);
+		OutR = float(FVector::Dist(OutC, A));
+		return true;
+	}
+}
+
+void FKnightAnimator::TrollPose(const FInput& In, float Dt)
 {
 	const USkinnedAsset* Asset = TrollComp->GetSkinnedAsset();
 	if (!Asset) return;
@@ -435,6 +463,87 @@ void FKnightAnimator::TrollPose()
 	TArray<FQuat, TInlineAllocator<32>> W;
 	W.SetNum(N);
 	for (int32 b = 0; b < N; ++b) W[b] = Parents[b] >= 0 ? W[Parents[b]] * Final.Rot[b] : Final.Rot[b];
+	// ---- the grip fit: what each hand holds, how thick it is and which way its handle runs (mesh space)
+	const TArray<FTransform>& RefP = R.GetRefBonePose();
+	const float RelS = FMath::Max(float(FMath::Abs(TrollRel.GetScale3D().X)), 0.01f);
+	uint8 FitType[2] = { 0, 0 }; float FitR[2] = { 0.f, 0.f }; FVector FitAxis[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	if (CVarTrollGripFit.GetValueOnGameThread() != 0 && !bTrollMirror)
+	{
+		const auto& Tn = JeebTune::V();
+		if (In.bRockSack)
+		{
+			static const JeebGrip::FGrip* Sack = JeebGrip::Find(TEXT("RockSack"));
+			static const JeebGrip::FGrip* Rock = JeebGrip::Find(TEXT("TrollRock"));
+			FitType[1] = 3; FitR[1] = (Sack ? Sack->Radius : 3.f) * FMath::Clamp(Tn.RockSackScale, 0.3f, 4.f);
+			FitAxis[1] = FVector(0.f, 0.55f, 0.83f);
+			TArray<FString> Pr;
+			if (CVarTrollSackAxis.GetValueOnGameThread().ParseIntoArray(Pr, TEXT("_")) == 3) FitAxis[1] = FVector(FCString::Atof(*Pr[0]), FCString::Atof(*Pr[1]), FCString::Atof(*Pr[2]));
+			FitAxis[1] = FitAxis[1].GetSafeNormal();
+			if (In.RockMode != 2 && !In.bDrinking) { FitType[0] = 2; FitR[0] = (Rock ? Rock->Radius : 5.9f) * FMath::Clamp(Tn.RockHandScale, 0.3f, 4.f); }
+		}
+		else if (!In.Stowed() && !In.bSitting && !In.bDrinking && JeebItems::IsWeaponKind(In.Kind) && !JeebItems::IsDrawnBow(In.Kind))
+		{
+			const JeebGrip::FGrip* G = JeebGrip::ForKind(In.Kind, true);
+			TrollHeldKind = In.Kind;
+			TrollHeldScale = JeebItems::IsClubKind(In.Kind) ? FMath::Clamp(Tn.TrollClubScale, 0.5f, 3.f) : FMath::Clamp(Tn.TrollWeaponScale, 0.5f, 3.f) * (In.Kind == JeebItems::K_Dagger ? 1.6f : 1.f);
+			FitType[0] = 1; FitR[0] = (G ? G->Radius : 2.4f) * TrollHeldScale;
+			FitAxis[0] = W[Bone[RHand]].RotateVector(L.BladeInHand).GetSafeNormal();
+		}
+	}
+	// the fingers' and the thumb's joints in the hand bone's own frame, each joint curled Deg past the sculpted curl
+	auto Chain = [&](const int32* Idx, float Deg, FVector* P)
+	{
+		const float Rad = FMath::DegreesToRadians(Deg);
+		const FQuat Q1 = RefP[Idx[0]].GetRotation() * FQuat(TrollCurlAxis[Idx[0]], Rad);
+		P[0] = RefP[Idx[0]].GetLocation();
+		P[1] = P[0] + Q1.RotateVector(RefP[Idx[1]].GetLocation());
+		const FQuat Q2 = Q1 * RefP[Idx[1]].GetRotation() * FQuat(TrollCurlAxis[Idx[1]], Rad);
+		P[2] = P[1] + Q2.RotateVector(RefP[Idx[2]].GetLocation());
+	};
+	float FitWs[2] = { 0.f, 0.f }; FVector ThumbSideL[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	for (int32 h = 0; h < 2; ++h)
+	{
+		TrollGrip[h].bOk = false;
+		const bool bCan = TrollHandM[h] != INDEX_NONE;
+		TrollFitW[h] = FMath::FInterpConstantTo(TrollFitW[h], bCan && FitType[h] ? 1.f : 0.f, Dt, 1.f / 0.15f);
+		if (bCan && FitType[h]) { TrollFitType[h] = FitType[h]; TrollGrip[h].Want = FitR[h]; }
+		if (!bCan || TrollFitW[h] <= 0.f) continue;
+		FitWs[h] = FMath::SmoothStep(0.f, 1.f, TrollFitW[h]);
+		FVector P0[3], T0[3];
+		Chain(TrollFingM[h], 0.f, P0); Chain(TrollThumbM[h], 0.f, T0);
+		const FVector N0 = FVector::CrossProduct(P0[1] - P0[0], P0[2] - P0[1]).GetSafeNormal();
+		ThumbSideL[h] = FVector::DotProduct(N0, T0[0] - P0[0]) >= 0.f ? N0 : -N0;
+		if (!FitType[h]) continue;   // (easing out: the curl solved for what he held is kept)
+		const float Want = FitR[h] / RelS + CVarTrollFingerIn.GetValueOnGameThread();
+		const float Key = Want * 8.f + FitType[h] + CVarTrollThumbIn.GetValueOnGameThread() * 0.001f;
+		if (TrollFitKey[h] != Key)
+		{
+			TrollFitKey[h] = Key;
+			float Best = 1e9f; TrollFitDeg[h] = 0.f;
+			FVector P[3], C = FVector::ZeroVector; float Rc = 0.f;
+			for (float Deg = -45.f; Deg <= 85.f; Deg += 0.5f)
+			{
+				Chain(TrollFingM[h], Deg, P);
+				if (FVector::DotProduct(FVector::CrossProduct(P[1] - P[0], P[2] - P[1]), N0) <= 0.f || !TrollCircle(P[0], P[1], P[2], C, Rc)) continue;
+				if (FMath::Abs(Rc - Want) < Best) { Best = FMath::Abs(Rc - Want); TrollFitDeg[h] = Deg; }
+			}
+			Chain(TrollFingM[h], TrollFitDeg[h], P);
+			TrollCircle(P[0], P[1], P[2], C, Rc);
+			// the thumb closes until its tip is on the thing too (a handle or neck: off its line; the ball: off its middle)
+			const float WantT = FitR[h] / RelS + CVarTrollThumbIn.GetValueOnGameThread();
+			Best = 1e9f; TrollFitThumb[h] = 0.f;
+			for (float Deg = -35.f; Deg <= 60.f; Deg += 0.5f)
+			{
+				FVector T[3];
+				Chain(TrollThumbM[h], Deg, T);
+				const FVector D = T[2] - C;
+				const float Off = FitType[h] == 2 ? float(D.Size()) : float((D - N0 * FVector::DotProduct(D, N0)).Size());
+				if (FMath::Abs(Off - WantT) < Best) { Best = FMath::Abs(Off - WantT); TrollFitThumb[h] = Deg; }
+			}
+			UE_LOG(LogTemp, Log, TEXT("JEEBFIST fit %s type %d: thing radius %.1f cm, fingers' circle wanted %.1f got %.1f at curl %.1f deg (sculpted 0), thumb %.1f deg"),
+				h ? TEXT("left") : TEXT("right"), int32(FitType[h]), FitR[h], Want, Rc, TrollFitDeg[h], TrollFitThumb[h]);
+		}
+	}
 	const FQuat QInv = TrollQ.Inverse();
 	const FTransform& Rel = TrollRel;
 	auto MirIf = [this](const FQuat& Q) { return bTrollMirror ? MirQ(Q) : Q; };
@@ -452,8 +561,19 @@ void FKnightAnimator::TrollPose()
 			const float Wf = FMath::SmoothStep(0.f, 1.f, FistW[h]);
 			float Deg = FMath::Lerp(-CVarTrollFingerOpen.GetValueOnGameThread(), CVarTrollFingerShut.GetValueOnGameThread(), Wf);
 			if (TrollCurlHand[m] >= 2) Deg *= CVarTrollThumbShare.GetValueOnGameThread();
+			if (FitWs[h] > 0.f) Deg = FMath::Lerp(Deg, TrollCurlHand[m] >= 2 ? TrollFitThumb[h] : TrollFitDeg[h], FitWs[h]);   // (the fit: curled to what he holds)
 			Rot = (Rot * FQuat(TrollCurlAxis[m], FMath::DegreesToRadians(Deg))).GetNormalized();
 		}
+		for (int32 h = 0; h < 2; ++h)   // (the fit: the hand turned at the wrist so the fingers' curl axis, thumb side, lies along the handle)
+			if (m == TrollHandM[h] && FitWs[h] > 0.f && (TrollFitType[h] == 1 || TrollFitType[h] == 3) && !FitAxis[h].IsNearlyZero())
+			{
+				const FVector Now = Rot.RotateVector(ThumbSideL[h]), WantC = Rel.GetRotation().UnrotateVector(FitAxis[h]);
+				FVector Ax; double Ang = 0.0;
+				FQuat::FindBetweenNormals(Now, WantC).ToAxisAndAngle(Ax, Ang);
+				TrollGrip[h].Turn = float(FMath::RadiansToDegrees(Ang));
+				const float Max = TrollFitType[h] == 3 ? 180.f : FMath::Clamp(CVarTrollGripTurn.GetValueOnGameThread(), 0.f, 180.f);
+				Rot = (FQuat(Ax, FMath::Min(float(Ang), FMath::DegreesToRadians(Max)) * FitWs[h]) * Rot).GetNormalized();
+			}
 		const FVector Pos = (b != INDEX_NONE && b == Bone[Hips]) ? Rel.InverseTransformPosition(Final.Hip) : (p >= 0 ? CT[p].TransformPosition(Ref.GetLocation()) : Ref.GetLocation());
 		CT[m] = FTransform(Rot, Pos);
 		const FTransform Local = p >= 0 ? CT[m].GetRelativeTransform(CT[p]) : CT[m];
@@ -461,10 +581,26 @@ void FKnightAnimator::TrollPose()
 		Bones[m].SetTranslation(Local.GetLocation());
 		Bones[m].SetScale3D(FVector::OneVector);
 	}
+	for (int32 h = 0; h < 2; ++h)   // (the fit: where the pocket of his fingers is now, for whatever is put in it)
+	{
+		if (FitWs[h] <= 0.f || !FitType[h]) continue;
+		FVector P[3], C; float Rc;
+		const float Wf = FMath::SmoothStep(0.f, 1.f, FistW[h]);
+		const float Deg = FMath::Lerp(FMath::Lerp(-CVarTrollFingerOpen.GetValueOnGameThread(), CVarTrollFingerShut.GetValueOnGameThread(), Wf), TrollFitDeg[h], FitWs[h]);
+		Chain(TrollFingM[h], Deg, P);
+		if (!TrollCircle(P[0], P[1], P[2], C, Rc)) continue;
+		const FTransform& H = CT[TrollHandM[h]];
+		FTrollGrip& G = TrollGrip[h];
+		G.bOk = true; G.Type = FitType[h]; G.Curl = Deg; G.R = Rc * RelS;
+		G.C = Rel.TransformPosition(H.TransformPosition(C));
+		G.Axis = Rel.GetRotation().RotateVector(H.GetRotation().RotateVector(ThumbSideL[h]));
+		G.Wrist = Rel.TransformPosition(H.GetLocation());
+	}
 	TrollComp->MarkRefreshTransformDirty();
 	TrollComp->RefreshBoneTransforms();
 	const bool bInset = CVarTrollInset.GetValueOnGameThread() != 0;
 	if (TrollComp->bCastInsetShadow != bInset) TrollComp->SetCastInsetShadow(bInset);
+	if (WornTiers[Piece_Chest] >= 0 && WornStyles[Piece_Chest] == JeebItems::AS_Troll && TrollArmourMid[Piece_Chest] && TrollChestLookChanged()) WearTroll(Piece_Chest, WornTiers[Piece_Chest]);   // (live: jeeb.Troll.ChestLook)
 }
 
 // The troll's charged jump in the air (review 2026-11-19: he went straight from the crouch into the tuck). First a take-off stretch:

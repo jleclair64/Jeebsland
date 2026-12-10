@@ -933,7 +933,8 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 			const bool bInset = !L.bTroll && Inset && Inset->GetInt() != 0;   // (live, see MakeMesh)
 			if (Comp->bCastInsetShadow != bInset) { Comp->SetCastInsetShadow(bInset); Comp->bLightAttachmentsAsGroup = bInset; Comp->MarkRenderStateDirty(); }
 		}
-		if (TrollComp && (TrollComp->WasRecentlyRendered(0.25f) || In.bShotLog)) TrollPose();
+		if (TrollComp && (TrollComp->WasRecentlyRendered(0.25f) || In.bShotLog)) TrollPose(In, Dt);
+		else { TrollGrip[0].bOk = TrollGrip[1].bOk = false; }   // (nobody sees him: held things fall back to the rig's fist)
 		if (TrollComp && L.bTroll && JeebAnim::TrollLogOn()) TrollLogLine(In);
 		static const bool bHunchLog = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));
 		if (L.bTroll && bHunchLog) TrollHunchLog(In);   // (2026-12-08, test runs: the blows' hunch in numbers, JEEBHUNCH)
@@ -1397,11 +1398,36 @@ static void PlaceToolInFist(FTransform& G, float Roll, float Slide)
 	G.SetRotation((Q * G.GetRotation()).GetNormalized());
 }
 
+FVector FKnightAnimator::MeshToWorld(const FVector& P) const { return ToWorld.TransformPosition(FRotator(0.f, MeshYawDeg, 0.f).RotateVector(P)); }
+
+FTransform FKnightAnimator::RightGripRigWorld() const
+{
+	FTransform G = L.RightGrip * BoneWorld(JeebAnim::RHand);
+	if (L.bTroll && TrollCarryW > 0.005f) G.AddToTranslation(G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal() * (JeebAnim::TrollCarrySlide() * TrollCarryW));
+	if (TwoHandW > 0.005f) PlaceToolInFist(G, ToolRoll, ToolSlide(ToolKind) * FMath::SmoothStep(0.f, 1.f, TwoHandW));
+	return G;
+}
+
 FTransform FKnightAnimator::RightGripWorld() const
 {
 	FTransform G = L.RightGrip * BoneWorld(JeebAnim::RHand);
-	if (L.bTroll && TrollCarryW > 0.005f) G.AddToTranslation(G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal() * (JeebAnim::TrollCarrySlide() * TrollCarryW));   // (carried at ease: the club slid head-ward so his fist holds near its end)
+	// (2026-12-09, owner, a repeat: "club handle still not in the troll's hand") The club's grip point goes to the pocket of his DRAWN fingers
+	// (TrollPose's fit), wherever the rig file's fist is; the club keeps the rig's direction. The carry's slide may not take the fist off the
+	// end of the handle: the club has only Back x its scale behind the grip (17.5 x 1.4 cm) and the slide was 30.
+	const bool bFit = L.bTroll && TrollGrip[0].bOk && TrollGrip[0].Type == 1;
+	if (bFit)
+	{
+		const FVector Grip0 = G.TransformPosition(KnightDesign::GripPos(false) - KnightDesign::PivotPos(KnightDesign::P_WristR));
+		G.AddToTranslation(TrollGripWorld(0) - Grip0);
+	}
+	if (L.bTroll && TrollCarryW > 0.005f)
+	{
+		float Slide = JeebAnim::TrollCarrySlide();
+		if (bFit) { const JeebGrip::FGrip* Gr = JeebGrip::ForKind(TrollHeldKind, true); if (Gr) Slide = FMath::Min(Slide, FMath::Max(0.f, Gr->Back * TrollHeldScale - 10.f)); }
+		G.AddToTranslation(G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal() * (Slide * TrollCarryW));   // (carried at ease: the club slid head-ward so his fist holds near its end)
+	}
 	if (TwoHandW > 0.005f) PlaceToolInFist(G, ToolRoll, ToolSlide(ToolKind) * FMath::SmoothStep(0.f, 1.f, TwoHandW));
+	if (bFit) return G;
 	if (L.bTroll && TrollComp && JeebGrip::Auto())   // (2026-12-05, jeeb.Grip.Auto: the held item moved from the rig file's fist to his DRAWN fist, which sits up to 40 cm elsewhere: GripSolver.h, Docs/PoseCheck.md)
 		G.AddToTranslation(TrollFistWorld(false, 0.f).GetLocation() - BoneWorld(JeebAnim::RHand).TransformPosition(JeebGrip::HoleInHand(L, 0)));
 	return G;
