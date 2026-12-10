@@ -1155,7 +1155,7 @@ void ADeerHerds::Build()
 			bool bFound = false;
 			FVector2D At = D.Near;
 			for (int32 Pass = 0; Pass < 2 && !bFound; ++Pass)
-				for (float Rr = 0.f; Rr <= 8000.f && !bFound; Rr += 400.f)
+				for (float Rr = 0.f; Rr <= 15000.f && !bFound; Rr += 400.f)   // (2026-12-09: out to 150 m, was 80: OakFar found nothing nearer)
 				{
 					const int32 N = Rr < 1.f ? 1 : FMath::Max(6, FMath::RoundToInt(2.f * PI * Rr / 500.f));
 					for (int32 k = 0; k < N; ++k)
@@ -1165,7 +1165,7 @@ void ADeerHerds::Build()
 						if (Ok(P, D.Animal, 12000.f, 6000.f, Pass == 0 ? 200.f : 380.f, TownMargin)) { At = P; bFound = true; break; }
 					}
 				}
-			if (!bFound) { ++Short; UE_LOG(LogTemp, Error, TEXT("JEEBDEER CHECK FAIL %s: no good ground within 80 m of its spot; left out"), *D.Key.ToString()); continue; }
+			if (!bFound) { ++Short; UE_LOG(LogTemp, Error, TEXT("JEEBDEER CHECK FAIL %s: no good ground within 150 m of its spot; left out"), *D.Key.ToString()); continue; }
 			const int32 Count = R.RandRange(D.Min, D.Max);
 			SpawnHerd(D.Key, D.Animal, At, Count, 9101 + d * 53);
 			Total += Count; ++KindHerds[D.Animal]; KindAnimals[D.Animal] += Count;

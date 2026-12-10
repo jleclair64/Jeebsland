@@ -140,6 +140,7 @@ void AEagle::SpawnLab(UWorld* World, const FVector2D& At, const FVector2D& Fw)
 		if (!E) continue;
 		E->Home = H; E->bLab = true; E->Rand.Initialize(77 + i);
 		E->Radius = 1600.f; E->Height = 1200.f; E->PerchClock = i == 0 ? 1.0e6f : 2.f;
+		if (i == 0 && FParse::Param(FCommandLine::Get(), TEXT("EagleStand"))) { E->bStand = true; E->SimLoc = Xf.GetLocation(); E->StandAt = FVector(At.X, At.Y, JeebFoes::Ground(At.X, At.Y) + 500.f); }
 		E->FinishSpawning(Xf);
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBEAGLE lab: two eagles over %.0f %.0f"), At.X, At.Y);
@@ -153,7 +154,7 @@ void AEagle::OnKill(UWorld* World, const FVector& Body)
 	for (TActorIterator<AEagle> It(World); It; ++It)
 	{
 		const EEagleState S = It->StateNow();
-		if (S != EEagleState::Circle && S != EEagleState::Perch) continue;
+		if ((S != EEagleState::Circle && S != EEagleState::Perch) || It->bStand) continue;
 		const float D = FVector::Dist2D(It->GetActorLocation(), Body);
 		if (D < BestD) { BestD = D; Best = *It; }
 	}
@@ -254,7 +255,14 @@ void AEagle::Tick(float DeltaSeconds)
 	const float Dt = FMath::Min(DeltaSeconds, 1.f);
 	if (HasAuthority())
 	{
+		if (bStand) SetActorLocation(SimLoc);
+#if !UE_BUILD_SHIPPING
+		static const bool bStraight = FParse::Param(FCommandLine::Get(), TEXT("EagleStandStraight"));   // (test pictures: the stand bird flies dead level, due north, for a side view of how its body lies)
+		if (bStand && bStraight) { Vel = FVector(CruiseSpeed, 0.f, 0.f); SetActorRotation(FRotator::ZeroRotator); }
+		else
+#endif
 		TickServer(Dt);
+		if (bStand) SimLoc = GetActorLocation();
 		RepLoc = GetActorLocation(); RepVel = Vel;
 		RepYaw = uint16(FMath::RoundToInt(FRotator::ClampAxis(GetActorRotation().Yaw) * (65536.f / 360.f)) & 0xFFFF);
 	}
@@ -282,6 +290,15 @@ void AEagle::Tick(float DeltaSeconds)
 		SetActorLocationAndRotation(Me, FRotator(0.f, Yaw, 0.f));
 	}
 	if (FlyBody->GetStaticMesh()) TickLook(Dt);
+#if !UE_BUILD_SHIPPING
+	if (HasAuthority() && bLogMoves && bLab && (PathLogT += Dt) >= 0.1f)   // (-EagleLog: the path, ten times a second, for the plot in Tools/eagle_path.ps1)
+	{
+		PathLogT = 0.f;
+		const FVector L = bStand ? SimLoc : GetActorLocation();
+		UE_LOG(LogTemp, Log, TEXT("JEEBEAGLEPATH %s %.2f %.0f %.0f %.0f %.1f %.1f %.1f %.2f %d %d"), *GetName(), GetWorld()->GetTimeSeconds(), L.X, L.Y, L.Z - JeebFoes::Ground(L.X, L.Y), GetActorRotation().Yaw, Bank, LookPitch, FlapAmp, int32(RepState), int32(Mode));
+	}
+	if (bStand && HasAuthority() && Flying()) SetActorLocation(StandAt);
+#endif
 	if (bLab && FlyBody && FMath::Fmod(GetWorld()->GetTimeSeconds(), 3.0) < Dt)   // (test lab: where it is and what shows)
 		UE_LOG(LogTemp, Log, TEXT("JEEBEAGLE lab %s %s at %.0f %.0f %.0f, fly body %s r %.0f, sit body %s r %.0f"), *GetName(), StateNames[RepState], GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z,
 			FlyBody->IsVisible() ? (FlyBody->WasRecentlyRendered(0.5f) ? TEXT("shown, drawn") : FlyBody->IsRegistered() ? TEXT("shown, not drawn") : TEXT("unregistered")) : TEXT("hidden"), FlyBody->Bounds.SphereRadius, SitBody->IsVisible() ? (SitBody->WasRecentlyRendered(0.5f) ? TEXT("shown, drawn") : TEXT("shown, not drawn")) : TEXT("hidden"), SitBody->Bounds.SphereRadius); if (bLab) UE_LOG(LogTemp, Log, TEXT("JEEBEAGLE lab sit at %s scale %s bounds %s proxy %d reg %d hidden %d/%d mat %s maxdraw %.0f"), *SitBody->GetComponentLocation().ToString(), *SitBody->GetComponentScale().ToString(), *SitBody->Bounds.Origin.ToString(), SitBody->SceneProxy != nullptr, SitBody->IsRegistered(), IsHidden(), SitBody->bHiddenInGame, *GetNameSafe(SitBody->GetMaterial(0)), SitBody->CachedMaxDrawDistance);

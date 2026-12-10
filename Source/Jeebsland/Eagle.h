@@ -81,6 +81,11 @@ private:
 	// (players' machines) the smoothed copy of the sent velocity it is carried on at, and how old the last sent place is
 	FVector SmVel = FVector::ZeroVector, LastRepLoc = FVector::ZeroVector;
 	float RepAge = 0.f, LookPitch = 0.f;
+	// (test pictures, -EagleStand) the first lab bird flies its moves but is drawn held at one spot, like a bird in a wind tunnel, so a
+	// still camera beside it sees its lean, tilt and wing beat through every move; SimLoc is where it really is
+	bool bStand = false;
+	FVector SimLoc = FVector::ZeroVector, StandAt = FVector::ZeroVector;
+	float PathLogT = 0.f;
 	bool FindPerch(FVector& Out);
 	void OnHurt(AActor* From);
 	void Die(AActor* From);
