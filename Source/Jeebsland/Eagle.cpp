@@ -472,7 +472,7 @@ void AEagle::TickLook(float Dt)
 		float Want = 0.f;
 		if (S == EEagleState::Leave || S == EEagleState::Land) Want = 1.f;
 		else if (S == EEagleState::Fall) Want = 0.45f;
-		else { const float X = FMath::Frac(T / 7.f); Want = 0.75f * FMath::SmoothStep(0.52f, 0.62f, X) * (1.f - FMath::SmoothStep(0.88f, 0.98f, X)); }
+		else { const float X = FMath::Frac(T / 6.5f); Want = 0.85f * (1.f - FMath::SmoothStep(0.72f, 0.77f, X) * (1.f - FMath::SmoothStep(0.95f, 1.f, X))); }   // (2026-12-09, owner: beating 75% of the time, gliding 25% in glides of a second or two: about 4.9 s of beats, then a 1.6 s glide)
 #if !UE_BUILD_SHIPPING
 		{ static const bool bAlways = FParse::Param(FCommandLine::Get(), TEXT("EagleFlapAlways")); if (bAlways) Want = 1.f; }   // (test: every flying bird beats, for the smear film)
 #endif
