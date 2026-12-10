@@ -79,7 +79,7 @@ BushClump,BushLow,1.6,0.5,0,0,1,turn=180|drop
 CypressPair,Cypress,-1,0,0,0,1,turn=180
 CypressPair,Cypress,1,0,0,0,1,turn=180
 # DoorstepBox (wall-backed): a flower box and two pots beside a door
-DoorstepBox,FlowerBoxLong,0,0.35,0,0,1,alt=FlowerBoxIvy/WindowBoxRed
+DoorstepBox,FlowerBoxLong,0,0.35,0,0,1,alt=FlowerBoxIvy
 DoorstepBox,PotRound,0.98,0.28,0,0,1,turn=180|alt=PotWide
 DoorstepBox,PotSmall,1.45,0.21,0,0,1,turn=180|drop
 # DoorstepPots (wall-backed): jugs and a vase by a door
@@ -91,7 +91,7 @@ DoorstepPots,PotAmphora,-0.7,0.57,0,0,1,turn=30
 DoorstepBench,BenchCarved,0,0.4,0,0,1,
 DoorstepBench,PotRound,1.33,0.28,0,0,1,turn=180|alt=PotWide
 # DoorstepIvy (wall-backed): an ivy box and a watering can
-DoorstepIvy,FlowerBoxIvy,0,0.29,0,0,1,alt=WindowBoxRed
+DoorstepIvy,FlowerBoxIvy,0,0.29,0,0,1,
 DoorstepIvy,WateringCan,1.07,0.31,0,20,1,
 # DoorstepCandles (wall-backed): candle cages and a vase (church graveyard side)
 DoorstepCandles,CandleCageTall,0,0.2,0,0,1,
@@ -466,5 +466,5 @@ HerbStoop,FlowerBoxIvy,0,0.25,0,0,1,
 HerbStoop,PotRound,0.9,0.28,0,0,1,turn=180
 HerbStoop,WateringCan,-0.95,0.3,0,25,1,
 # Grave (row, 2026-12-09): one grave: a stone at its head and a planted bed along it (no headstone model exists yet); the graveyard plot lays them in rows
-Grave,WallPillarEnd,-1.0,0,0,90,0.8,
+Grave,WallPillarEnd,-1.15,0,0,90,0.8,
 Grave,TulipBed,0.2,0,0,0,0.85,

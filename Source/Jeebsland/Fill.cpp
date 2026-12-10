@@ -1234,36 +1234,68 @@ struct FFillBuilder
 		return Best;
 	}
 	bool bHungLost = false;     // (Snug: the set has hung pieces and no wall was found behind them)
-	int32 HungNoWall = 0, HungSnapped = 0, HungUneven = 0;
+	int32 HungNoWall = 0, HungSnapped = 0, HungUneven = 0, HungSlid = 0;
 	// A set with hung pieces: moved along its own front-back line until the back of the hung piece nearest the wall is 1 cm off the
 	// wall's nearest face behind it (nine rays across each hung piece: three across, three up)
+	// One try at hanging a set's hung pieces on the real wall behind Spot: moves Spot so the piece nearest the wall has its back 1 cm off the
+	// face. Returns how uneven the wall is there (cm between the nearest and furthest face the pieces cover, plus 100 for every ray that met
+	// no wall: part of the piece would hang past a corner), or -1 with no wall at all.
+	float HungSpot(const FSet& S, FVector2D& Spot, const FVector2D& Fwd, const FVector2D& Side, float& Spread)
+	{
+		float Lo = 1.0e9f, Hi = -1.0e9f;
+		int32 Miss = 0;
+		// (three rounds: the piece hangs from the ground's height where it ends up, so the rays are cast again from there)
+		for (int32 Round = 0; Round < 3; ++Round)
+		{
+			const float G = JeebTerrain::DrawnHeight(Spot.X, Spot.Y);
+			float Shift = -1.0e9f; Lo = 1.0e9f; Hi = -1.0e9f; Miss = 0;
+			for (const FPiece& P : S.Pieces)
+			{
+				const FKind* K = KindOf(P.Kind);
+				if (!K || !(P.bHang || K->bHang)) continue;
+				const float Back = P.Pos.Y + (K->FootCY - 0.5f * K->FootY) * P.Scale;   // (the piece's back along the set's front line, cm from Spot)
+				const float Z0 = P.Pos.Z + K->MinZ * P.Scale, Hh = K->Height * P.Scale, Hw = 0.4f * K->FootX * P.Scale;
+				for (int32 a = -1; a <= 1; ++a)
+					for (int32 b = 0; b < 3; ++b)
+					{
+						const FVector2D Q = Spot + Side * (P.Pos.X + a * Hw);
+						const FVector A3(Q.X + Fwd.X * 150.f, Q.Y + Fwd.Y * 150.f, G + Z0 + Hh * (0.12f + 0.38f * b)), B3(Q.X - Fwd.X * 400.f, Q.Y - Fwd.Y * 400.f, A3.Z);
+						const float Dd = WallRay(A3, B3);
+						if (Dd < 0.f) { ++Miss; continue; }
+						const float Wall = 150.f - Dd;   // (the face, cm from Spot along the front line)
+						Shift = FMath::Max(Shift, Wall + 1.f - Back);
+						Lo = FMath::Min(Lo, Wall); Hi = FMath::Max(Hi, Wall);
+					}
+			}
+			if (Shift < -1.0e8f) return -1.f;
+			Spot += Fwd * Shift;
+			if (FMath::Abs(Shift) < 0.5f) break;
+		}
+		Spread = Hi - Lo;
+		return Spread + 100.f * Miss;
+	}
+	// Hung pieces go on the real wall: rays against the buildings' collision triangles (see WallRay). Where the wall behind is not one flat
+	// face (a porch post in front of it, a corner, a recess: the piece would hang in the air beside the deeper part), the set slides along
+	// the wall, up to 2.1 m either way, to the nearest flat stretch.
 	bool SnugHung(const FSet& S, FVector2D& At, float Yaw)
 	{
 		const float Rad = FMath::DegreesToRadians(Yaw);
 		const FVector2D Fwd(-FMath::Sin(Rad), FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
-		const float G = JeebTerrain::HeightAt(At.X, At.Y);
-		float Shift = -1.0e9f, Lo = 1.0e9f, Hi = -1.0e9f;
-		for (const FPiece& P : S.Pieces)
+		FVector2D Best = At; float BestScore = 1.0e9f, BestSpread = 0.f; int32 BestStep = 0;
+		for (int32 i = 0; i <= 14; ++i)
 		{
-			const FKind* K = KindOf(P.Kind);
-			if (!K || !(P.bHang || K->bHang)) continue;
-			const float Back = P.Pos.Y + (K->FootCY - 0.5f * K->FootY) * P.Scale;   // (the piece's back along the set's front line, cm from At)
-			const float Z0 = P.Pos.Z + K->MinZ * P.Scale, Hh = K->Height * P.Scale, Hw = 0.4f * K->FootX * P.Scale;
-			for (int32 a = -1; a <= 1; ++a)
-				for (int32 b = 0; b < 3; ++b)
-				{
-					const FVector2D Q = At + Side * (P.Pos.X + a * Hw);
-					const FVector A3(Q.X + Fwd.X * 150.f, Q.Y + Fwd.Y * 150.f, G + Z0 + Hh * (0.12f + 0.38f * b)), B3(Q.X - Fwd.X * 400.f, Q.Y - Fwd.Y * 400.f, A3.Z);
-					const float Dd = WallRay(A3, B3);
-					if (Dd < 0.f) continue;
-					const float Wall = 150.f - Dd;   // (the face, cm from At along the front line)
-					Shift = FMath::Max(Shift, Wall + 1.f - Back);
-					Lo = FMath::Min(Lo, Wall); Hi = FMath::Max(Hi, Wall);
-				}
+			const int32 Step = (i == 0) ? 0 : ((i & 1) ? (i + 1) / 2 : -(i / 2));   // (0, +1, -1, +2, -2 ... x 30 cm)
+			FVector2D Spot = At + Side * (30.f * Step);
+			float Spread = 0.f;
+			const float Score = HungSpot(S, Spot, Fwd, Side, Spread);
+			if (Score < 0.f) continue;
+			if (Score < BestScore - 0.01f) { BestScore = Score; Best = Spot; BestSpread = Spread; BestStep = Step; }
+			if (Score <= 15.f) break;
 		}
-		if (Shift < -1.0e8f) { bHungLost = true; return false; }
-		if (Hi - Lo > 15.f && HungUneven++ < 12) UE_LOG(LogTemp, Log, TEXT("JEEBFILL HUNG uneven wall behind %s at %.0f %.0f (E %.1f N %.1f): its faces are %.0f cm apart, the piece is on the nearest"), *S.Name, At.X, At.Y, JeebOakHill::EastM(At.Y), JeebOakHill::NorthM(At.X), Hi - Lo);
-		At += Fwd * Shift;
+		if (BestScore > 1.0e8f) { bHungLost = true; return false; }
+		if (BestStep != 0 && HungSlid++ < 12) UE_LOG(LogTemp, Log, TEXT("JEEBFILL HUNG slid %s %d cm along its wall to a flat stretch, now at %.0f %.0f (E %.1f N %.1f)"), *S.Name, 30 * BestStep, Best.X, Best.Y, JeebOakHill::EastM(Best.Y), JeebOakHill::NorthM(Best.X));
+		At = Best;
+		if (BestScore > 15.f && HungUneven++ < 12) UE_LOG(LogTemp, Log, TEXT("JEEBFILL HUNG uneven wall behind %s at %.0f %.0f (E %.1f N %.1f): its faces are %.0f cm apart%s, the piece is on the nearest"), *S.Name, At.X, At.Y, JeebOakHill::EastM(At.Y), JeebOakHill::NorthM(At.X), BestSpread, BestScore > BestSpread + 50.f ? TEXT(" and part of it is past the wall's end") : TEXT(""));
 		++HungSnapped; ++SnugCount;
 		return true;
 	}

@@ -60,10 +60,8 @@ BenchNookStone,10.97,-4.81,-90.0,62,1,7,bench nook stone by town hall 7,Plot
 Junction,-3.00,-24.00,-40,148,0,-1,sign at the fork of the southwest and southeast roads,
 JunctionArrow,10.80,19.60,135,149,0,-1,sign where Church Lane leaves North Lane,
 Junction,-39.60,3.00,45,150,0,-1,sign where Fort Lane leaves West Street,
-StonePole,-40.54,-54.41,-141.66,151,0,-1,stone banner pole where a lane leaves town
 TrainingGround,2.52,-2.04,-51.7,152,1,26,boxing ring plot,Plot
 RingCorner,0.41,0.13,-51.7,153,1,26,boxing ring plot: one tight group with the training ground (townbuild2: the bench and second corner gone),Plot
-RingBanner,4.30,-3.10,128.3,154,1,26,boxing ring plot: the banner post across from the training ground,Plot
 CobbleWell,58.02,-61.75,0,195,0,-1,the big cobbled well: a landmark on the fringe
 FieldWell,39.45,61.18,-90,200,1,-1,fringe farmland
 Boulders,82,40,0,208,1,-1,fringe farmland
@@ -83,13 +81,10 @@ BenchNook,-2.6,0.3,0,9000,0,-1,plaza: bench facing the tulip bed from the west,
 BenchNook,3.6,0.3,180,9001,0,-1,plaza: bench facing the tulip bed from the east,
 BenchNook,1.0,-4.0,0,9002,0,-1,plaza: bench facing the well,
 BenchNook,4.5,-8.4,-90,9003,0,-1,plaza: bench facing the well from the south,
-VegCorner,6.6,7.3,131,9004,0,-1,plaza: the veg cart beside the green stall: one market row,
-BannerLionPole,-35.5,3.6,90,9005,0,-1,Oak Hill lion banner pole on West Street inside the bridge gate,
-BannerLionPole,-35.5,-3.6,-90,9006,0,-1,Oak Hill lion banner pole on West Street inside the bridge gate,
+VegCorner,7.5,6.5,131,9004,0,-1,plaza: the veg cart beside the green stall: one market row,
 Dock,-50.5,10.5,180,9007,1,-1,river bank north of the bridge: a fishing seat with a barrel and rope,
 SmithYard,-5.0,-0.3,90,9008,1,2,smithy: quench cauldron block and barrel against its side wall,Plot
 WoodYard,0.0,-3.9,180,9009,1,2,smithy: fuel for the forge stacked behind it,Plot
-CartCorner,5.9,-0.5,-90,9010,1,5,store: the delivery hand cart at its side,Plot
 PlanterPair,-5.6,5.6,0,9011,0,7,town hall: planter under the left windows,Plot
 PlanterPair,5.6,5.6,0,9012,0,7,town hall: planter under the right windows,Plot
 # Steele Creek (townbuild2 2026-11-18; Site Steele: E, N are metres from the town centre, SteeleCreek.h): the forge yard, shop fronts, lamps, doorsteps, the quarry and the landing (made by Saved/Steele/genfill.py)
@@ -133,7 +128,6 @@ LampPillar,30.71,26.93,0,139,0,-1,street lamp on Church Lane,
 LampStone,47.85,25.04,0,140,0,-1,street lamp on Church Lane,
 LampGallows,62.93,21.46,0,141,0,-1,street lamp on Church Lane,
 LampPillar,-39.31,10.02,0,142,0,-1,street lamp on Fort Lane,
-LampStone,-39.54,22.89,0,143,0,-1,street lamp on Fort Lane,
 LampPillar,-1.96,-29.88,0,144,0,-1,street lamp on the southwest road,
 LampStone,-17.16,-36.23,0,145,0,-1,street lamp on the southwest road,
 LampGallows,-31.65,-44.86,0,146,0,-1,street lamp on the southwest road,
@@ -204,7 +198,7 @@ PlanterGilded,-8.65,5.41,32,8021,0,-1,silver plaza: planter between the crystal 
 # side. E: metres along the wall to the right as you face it from outside, from the door on F, from the wall's middle elsewhere (on R negative
 # E is toward the front, on L positive). N: metres out from the wall; a wall-backed set is then pulled onto the real wall. Yaw 0 faces out.
 # Fill.cpp keeps every piece 1.6 m either side of a door and 2.8 m out, and out of the walking middle of the lanes; log JEEBFILL SILVERPLOT gives each wall's size.
-AmphoraRow,-3.2,0.5,0,8100,1,0,silver potion shop: amphorae and pots left of the door,SilverF
+AmphoraRow,-3.7,0.5,0,8100,1,0,silver potion shop: amphorae and pots left of the door,SilverF
 HerbStoop,1.0,0.5,0,8101,1,0,silver potion shop: herbs along the side wall,SilverL
 WallSconce,-1.9,0.3,0,8102,0,0,silver potion shop: a lit sconce by the door,SilverF
 KegRow,-3.6,0.6,0,8103,1,1,silver tavern: kegs left of the door,SilverF
@@ -224,14 +218,14 @@ WallBannerKnot,2.6,0.3,0,8116,0,3,silver town hall: knot banner hung right of th
 SmithYard,-3.9,0.6,0,8117,1,4,silver smith: quench cauldron block and barrel left of the forge arch,SilverF
 WinterStore,-1.5,0.6,0,8118,1,4,silver smith: fuel for the forge along the side,SilverR
 BarrelRow,0.0,0.6,0,8119,1,4,silver smith: barrels behind the forge,SilverB
-CrateStack,-3.0,0.5,0,8120,1,5,silver crystal shop: crates left of the door,SilverF
-WallSconce,-1.5,0.3,0,8121,0,5,silver crystal shop: sconce by the door,SilverF
-StorageCorner,0.0,0.6,0,8122,1,5,silver crystal shop: stores at the side,SilverL
+CrateStack,-3.6,0.5,0,8120,1,5,silver crystal shop: crates left of the door,SilverF
+WallSconce,-1.8,0.3,0,8121,0,5,silver crystal shop: sconce by the door,SilverF
+KegRow,0.0,0.6,0,8122,1,5,silver crystal shop: kegs at the side,SilverL
 PotAmphora,2.3,0.4,0,8123,0,6,silver wand shop: a tall pot by the door,SilverF
 CrateStack,-0.3,0.5,0,8124,1,6,silver wand shop: crates of wand wood at the side,SilverR
-StallStock,-5.3,7.0,66,8125,0,-1,silver plaza: stock beside the green stall,Silver
-StallStock,5.3,7.0,114,8126,0,-1,silver plaza: stock beside the red stall,Silver
-ShopFront,-4.2,0.6,0,8127,1,7,silver store: a table of goods left of the door,SilverF
+StallStock,-6.8,6.0,66,8125,0,-1,silver plaza: stock beside the green stall,Silver
+StallStock,6.8,6.0,114,8126,0,-1,silver plaza: stock beside the red stall,Silver
+CrateStack,-4.2,0.5,0,8127,1,7,silver store: crates of goods left of the door,SilverF
 SackNook,4.0,0.5,0,8128,1,7,silver store: sacks right of the door,SilverF
 CartCorner,-1.5,1.4,0,8129,1,7,silver store: the delivery cart at the side,SilverR
 StorageCorner,0.0,0.6,0,8130,1,7,silver store: stores behind,SilverB
@@ -244,12 +238,11 @@ PotAmphora,1.95,0.4,0,8136,0,10,silver home 2: pot by the door,SilverF
 KegRow,1.0,0.6,0,8137,1,11,silver home 3: kegs at the side,SilverL
 PotWide,1.9,0.35,0,8138,0,11,silver home 3: pot by the door,SilverF
 FirewoodNook,0.8,0.6,0,8139,1,12,silver home 4: woodpile at the side,SilverL
-PotAmphora,-1.95,0.4,0,8140,0,12,silver home 4: pot by the door,SilverF
 WashingCorner,-0.5,0.6,0,8141,1,13,silver home 5: washing tub and bench at the side,SilverR
 PotJug,1.9,0.35,0,8142,0,13,silver home 5: jug by the door,SilverF
 FirewoodNook,-0.8,0.6,0,8143,1,14,silver home 6: woodpile at the side,SilverR
 CrateStack,1.0,0.5,0,8144,1,16,silver home 7: crates at the side,SilverL
-FirewoodNook,0.0,0.6,0,8145,1,16,silver home 7: woodpile at the other side,SilverR
+KegRow,0.0,0.6,0,8145,1,16,silver home 7: kegs at the other side,SilverR
 WinterStore,-0.5,0.6,0,8146,1,17,silver home 8: log stack at the side,SilverR
 PotAmphora,1.95,0.4,0,8147,0,17,silver home 8: pot by the door,SilverF
 KegRow,-1.0,0.6,0,8148,1,18,silver home 1: kegs at the side,SilverR
