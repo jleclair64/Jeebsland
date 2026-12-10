@@ -292,6 +292,7 @@ def clean_weights(ob, gname):
         tot = sum(g.weight for g in v.groups)
         if 0 < tot and abs(tot - 1.0) > 1e-3:
             for g in v.groups: g.weight /= tot
+    if FIX2: torso_off_forearms(ob, gname, idx)
     # Meshy fused each hand to the thigh it rested on: triangles bridging a hand/arm point and a leg point stretch into long spikes when
     # either moves. Those bridges are cut out (they lie hidden where hand meets robe in the rest pose).
     cls = []
@@ -333,6 +334,161 @@ def clean_weights(ob, gname):
     bmesh.ops.delete(bm, geom=gone, context="FACES_ONLY")
     bm.to_mesh(ob.data); bm.free(); ob.data.update()
     print("WIZ hand leftovers cut:", back, "points,", len(gone), "faces")
+
+FIX2 = os.environ.get("WIZ_NOFIX2") != "1"   # (2026-12-09 second pass: side hole, belt, hair under the hat; WIZ_NOFIX2=1 builds the look before it)
+SLEEVE_R = 0.11    # (m) points further than this from the forearm-to-hand line are not the sleeve's or the hand's
+def torso_off_forearms(ob, gname, idx):
+    """(2026-12-09, owner: "There's a hole in the side of the wizard still, also his armpit stretches when he runs".) Meshy's rig gave the torso's
+    side above the belt (where the forearms rest in its A-pose) forearm and hand weights. Those points went with the arm, and the faces between
+    them and the hip-weighted cloth were cut with the hand-to-thigh bridges below: the hole in his side, open once the arm is up on the staff.
+    Points inside the body (nearer his middle than the forearm, and well clear of its line) lose the forearm's and the hand's weights before the
+    cut, so the side stays whole and stays on the body."""
+    moved = 0
+    for sd in ("Left", "Right"):
+        a, b = K[sd + "ForeArm"], K[sd + "Hand"]
+        c = b + (b - a).normalized() * 0.12   # (the fingers past the hand bone)
+        sgn = 1.0 if sd == "Left" else -1.0
+        lose = {idx.get(sd + n) for n in ("ForeArm", "Hand")} - {None}
+        for v in ob.data.vertices:
+            w = {g.group: g.weight for g in v.groups if g.weight > 0}
+            if not (lose & set(w)): continue
+            p = v.co
+            def seg(p0, p1):
+                d = p1 - p0; t = max(0.0, min(1.0, (p - p0).dot(d) / max(d.dot(d), 1e-9))); return (p - (p0 + d * t)).length
+            if min(seg(a, b), seg(b, c)) < SLEEVE_R: continue
+            if p.z < K["Hips"].z + 0.03: continue   # (the waist and up only: below it the hands rest on the thighs, which the cuts below handle)
+            # nearer his middle than the forearm's line at that height (the sleeve hangs outside the body)
+            t = max(0.0, min(1.0, (a.z - p.z) / max(a.z - c.z, 1e-6)))
+            if p.x * sgn > (a.x + (c.x - a.x) * t) * sgn - 0.04: continue
+            for gi in lose & set(w): ob.vertex_groups[gi].remove([v.index])
+            if sum(x for gi, x in w.items() if gi not in lose) < 1e-3:
+                ob.vertex_groups[idx.get("Hips" if p.z < K["Spine"].z else "Spine")].add([v.index], 1.0, "REPLACE")
+            moved += 1
+    for v in ob.data.vertices:
+        tot = sum(g.weight for g in v.groups)
+        if 0 < tot and abs(tot - 1.0) > 1e-3:
+            for g in v.groups: g.weight /= tot
+    print("WIZ torso points off the forearms:", moved)
+
+def weights_of(v, gname):
+    t = sum(g.weight for g in v.groups) or 1.0
+    out = {}
+    for g in v.groups:
+        if g.weight > 0: out[gname[g.group]] = out.get(gname[g.group], 0.0) + g.weight / t
+    return out
+
+def set_weights(ob, v, w, idx):
+    for g in list(v.groups): ob.vertex_groups[g.group].remove([v.index])
+    tot = sum(w.values()) or 1.0
+    for b, x in w.items():
+        if x / tot > 1e-4: ob.vertex_groups[idx[b]].add([v.index], x / tot, "REPLACE")
+
+BELT_HIPS = 0.8            # the belt's share on the hips bone (the rest on the spine above): it follows his pelvis, not his thighs
+BELT_EASE = (0.07, 0.05)   # (m) below and above the belt the cloth eases from the belt's weights back to its own
+def belt_band(ob, gname):
+    """The belt's height band, from the paint: 1 cm slices of the body round the waist in which most faces are painted leather brown."""
+    import colorsys
+    img = base_pixels(ob); uvl = ob.data.uv_layers.active.data
+    h, w_ = img.shape[:2]
+    tot = {}; brown = {}
+    for p in ob.data.polygons:
+        z = p.center.z
+        if not 0.78 < z < 1.16: continue
+        if any(sum(x for b, x in weights_of(ob.data.vertices[i], gname).items() if b.endswith(("ForeArm", "Hand"))) > 0.3 for i in p.vertices): continue
+        u = sum((uvl[li].uv for li in p.loop_indices), Vector((0, 0))) / len(p.loop_indices)
+        r, g, b = img[min(h - 1, int(u.y % 1 * h)), min(w_ - 1, int(u.x % 1 * w_)), :3]
+        hh, s, vv = colorsys.rgb_to_hsv(float(r), float(g), float(b))
+        k = int(z * 100)
+        tot[k] = tot.get(k, 0) + 1
+        if 0.02 < hh < 0.13 and s > 0.3 and 0.1 < vv < 0.65: brown[k] = brown.get(k, 0) + 1
+    fr = {k: brown.get(k, 0) / tot[k] for k in tot if tot[k] >= 6}
+    print("WIZ belt paint by height (cm: share brown):", " ".join("%d:%.2f" % (k, fr[k]) for k in sorted(fr)))
+    runs = []; cur = []
+    for k in sorted(fr):
+        if fr[k] >= 0.45 and cur and k == cur[-1] + 1: cur.append(k)
+        else:
+            if cur: runs.append(cur)
+            cur = [k] if fr[k] >= 0.45 else []
+    if cur: runs.append(cur)
+    if not runs: return None
+    best = max(runs, key=lambda r: sum(fr[k] for k in r))
+    return best[0] / 100.0, (best[-1] + 1) / 100.0
+
+BELT = {}   # tag -> (low, high) of the belt
+def belt_points(ob):
+    """(for the belt measurement, Saved/knockdown_scratch/fix2_measure.py in the agent's copy) the robe's belt band's points, as built."""
+    lo, hi = BELT.get("Robe", (0.0, -1.0))
+    names = {g.index: g.name.split(":")[-1] for g in ob.vertex_groups}
+    mw = ob.matrix_world
+    return {v.index for v in ob.data.vertices if lo <= (mw @ v.co).z <= hi and sum(g.weight for g in v.groups if names[g.group].endswith(("Arm", "Hand"))) < 0.3}
+
+def rigid_belt(ob, gname, tag):
+    """(2026-12-09, owner: "his belt moves too much when he runs the belt warps around his waist".) Meshy weighted the belt half to the thighs
+    (measured: left thigh 0.27, right thigh 0.24, hips 0.23), so it bent with every stride. The belt band now follows the hips (and a little
+    of the spine), as a belt does; the cloth just under and over it eases back to its own weights."""
+    band = belt_band(ob, gname)
+    if not band: print("WIZ", tag, "belt: none found"); return
+    lo, hi = band; BELT[tag] = band
+    idx = {}
+    for g in ob.vertex_groups: idx.setdefault(gname[g.index], g.index)
+    rigid = {"Hips": BELT_HIPS, "Spine": 1.0 - BELT_HIPS}
+    n = 0
+    for v in ob.data.vertices:
+        z = v.co.z
+        if z < lo - BELT_EASE[0] or z > hi + BELT_EASE[1]: continue
+        w = weights_of(v, gname)
+        if sum(x for b, x in w.items() if b.endswith(("Arm", "Hand", "Shoulder"))) > 0.3: continue   # (the sleeves and hands hang beside it)
+        k = 1.0 - (lo - z) / BELT_EASE[0] if z < lo else 1.0 - (z - hi) / BELT_EASE[1] if z > hi else 1.0
+        k = k * k * (3 - 2 * k)
+        new = {b: x * (1 - k) for b, x in w.items()}
+        for b, x in rigid.items(): new[b] = new.get(b, 0.0) + x * k
+        set_weights(ob, v, new, idx); n += 1
+    print("WIZ %s belt %.3f-%.3f m: %d points on the hips" % (tag, lo, hi, n))
+
+HAIR_IN = 0.012                # (m) the hair under the hat is drawn in this far inside the crown's inner wall
+HAIR_FROM = (-0.035, -0.018)   # (m, from the brim's plane) below the first nothing moves; from the second up, all of it
+def hat_hair(bd, hat_ob, frame, tag):
+    """(2026-12-09, owner: "I can see the wizard's hair through his hat".) The back of his hair stands wider than the crown's foot, so it came
+    up through the brim. A shape key (HatHair on the robed body, HatHairBase on the plain one) draws every head point above the brim's plane
+    inside the crown's inner wall; the game sets it while the hat is worn (FKnightAnimator::SetFists), so without the hat his hair is as it was."""
+    inv = frame.inverted()
+    # the crown's wall by height: the lower quarter of the crown's points' distances from its middle in each 1 cm slice (the brim and any
+    # small cap or band ring inside left out), from 2 cm over the brim up, never wider higher up (it narrows to its tip)
+    pts = [inv @ v.co for v in hat_ob.data.vertices]
+    rim = max(math.hypot(p.x, p.y) for p in pts)
+    sl = {}
+    for p in pts:
+        r = math.hypot(p.x, p.y)
+        if p.z < 0.02 or r > 0.75 * rim: continue
+        sl.setdefault(int(math.floor(p.z * 100)), []).append(r)
+    prof = {}
+    for k in sorted(sl):
+        if len(sl[k]) < 8: continue
+        rs = sorted(sl[k]); r = rs[len(rs) // 4]
+        prev = [prof[j] for j in prof if j < k]
+        prof[k] = min([r] + prev[-1:])
+    ks = sorted(prof)
+    def r_in(hh):
+        k = min(max(int(math.floor(hh * 100)), ks[0]), ks[-1])
+        while k not in prof: k -= 1
+        return prof[k]
+    print("WIZ %s hat crown's inner radius by height (cm): %s" % (tag, " ".join("%d:%.1f" % (k, prof[k] * 100) for k in ks[:16])))
+    names = {g.index: g.name.split(":")[-1] for g in bd.vertex_groups}
+    if not bd.data.shape_keys: bd.shape_key_add(name="Basis", from_mix=False)
+    kb = bd.shape_key_add(name="HatHair" if tag == "Robe" else "HatHairBase", from_mix=False)
+    moved = 0; worst = 0.0
+    for v in bd.data.vertices:
+        t = sum(g.weight for g in v.groups) or 1.0
+        if sum(g.weight for g in v.groups if names[g.group] in ("Head", "headfront", "HeadTop_End")) / t < 0.5: continue
+        p = inv @ v.co
+        if p.z < HAIR_FROM[0]: continue
+        k = min(1.0, (p.z - HAIR_FROM[0]) / (HAIR_FROM[1] - HAIR_FROM[0]))
+        r = math.hypot(p.x, p.y); lim = r_in(max(p.z, 0.0)) - HAIR_IN
+        if r <= lim or r < 1e-6: continue
+        s = 1.0 - k * (1.0 - max(lim, 0.0) / r)
+        kb.data[v.index].co = frame @ Vector((p.x * s, p.y * s, p.z))
+        moved += 1; worst = max(worst, (r - lim) * k)
+    print("WIZ %s hair under the hat: %d points drawn in (most %.1f cm)" % (tag, moved, worst * 100))
 
 LINER_IN, SHARD_MAX = 0.015, 12   # (m the lining sits inside the robe, faces in a floating bit)
 LINER_Z = (0.48, 1.04)            # (m) the band of the skirt and hips the lining covers
@@ -782,6 +938,7 @@ def body(tag):
         if tot > 0: v.co += off / tot
     clean_weights(ob, gname)
     if tag == "Robe" and os.environ.get("WIZ_NOLINER") != "1": hip_liner(ob, gname, lining=not PATCH_ON)
+    if FIX2: rigid_belt(ob, gname, tag)
     # (owner, 2026-11-22: "huge hands ... 20% smaller") each hand drawn in toward its wrist, by how much of the point follows the hand bone
     for v in ob.data.vertices:
         tot = sum(g.weight for g in v.groups)
@@ -839,6 +996,7 @@ def hat_for(src, bd, tag):
     M = Matrix.Translation(Vector((cx, cy + 0.01, top - HAT_DROP))) @ Matrix.Rotation(math.radians(HAT_TILT), 4, "X") @ Matrix.Rotation(math.radians(HAT_YAW), 4, "Z") @ Matrix.Scale(s, 4) @ Matrix.Translation(Vector((0, 0, -brim_z)))
     me.transform(M); me.update()
     me.materials[0] = me.materials[0].copy(); me.materials[0].name = "Wiz_Hat" + tag
+    if FIX2: hat_hair(bd, ob, Matrix.Translation(Vector((cx, cy + 0.01, top - HAT_DROP))) @ Matrix.Rotation(math.radians(HAT_TILT), 4, "X") @ Matrix.Rotation(math.radians(HAT_YAW), 4, "Z"), tag)
     weight_all(ob, "Head"); ob.name = "WizHat" + tag
     print("WIZ hat", tag, "head top %.3f, scale %.3f" % (top, s))
     return ob
