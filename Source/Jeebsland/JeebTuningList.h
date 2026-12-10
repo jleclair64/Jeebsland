@@ -455,6 +455,7 @@ JEEB_TUNE(Light, GlimmerLight, 4200.f)
 JEEB_TUNE(Light, GlimmerRadius, 1100.f)
 JEEB_TUNE(Light, CaveFlicker, 1.f)
 JEEB_TUNE(Light, FireflyGlow, 6.f)
+JEEB_TUNE(Light, FireflySlow, 5.f)
 JEEB_TUNE(Light, FireflyClumpChance, 1.f)
 
 // [PitFight] (2026-11-29, PitFight.h: Steele Creek's ring, its queue and wagered PvP matches)
