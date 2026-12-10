@@ -44,7 +44,7 @@ namespace
 	TAutoConsoleVariable<float> CVarDeepTorch(TEXT("jeeb.Deep.Torch"), 210.f, TEXT("The Deeps: each wall torch's mean light (lumens; 420 until 2026-12-06, owner: 50% less)."));
 	TAutoConsoleVariable<float> CVarDeepTorchReach(TEXT("jeeb.Deep.TorchReach"), 950.f, TEXT("The Deeps: each wall torch's reach (cm)."));
 	TAutoConsoleVariable<int32> CVarDeepLights(TEXT("jeeb.Deep.Lights"), 24, TEXT("The Deeps: how many of the nearest torches and glows light the rock at once (a pool of shadowless lights, lighting channel 1 only)."));
-	TAutoConsoleVariable<float> CVarDeepNear(TEXT("jeeb.Deep.LightsNear"), 3600.f, TEXT("The Deeps: torches and glows further than this from the camera (cm) give no light (their flames still burn)."));
+	TAutoConsoleVariable<float> CVarDeepNear(TEXT("jeeb.Deep.LightsNear"), 7200.f, TEXT("The Deeps: torches and glows further than this from the camera (cm) give no light (their flames still burn)."));
 	// (2026-12-08, AAA cave pass, agent caves; Docs/Polish/Caves.md) live looks, this machine only
 	TAutoConsoleVariable<int32> CVarDeepNewRock(TEXT("jeeb.Deep.NewRock"), 1, TEXT("The Deeps: 1 the cave rock material (M_DeepRock: wet sheen, dark crevices, warm torch bounce, damp floors); 0 the old world ground material, to compare."));
 	TAutoConsoleVariable<float> CVarDeepBounce(TEXT("jeeb.Deep.Bounce"), 1.f, TEXT("The Deeps: warm torchlight bounce on the rock round each torch, so lit rooms' corners still read (0 none; dark passages never get any)."));
