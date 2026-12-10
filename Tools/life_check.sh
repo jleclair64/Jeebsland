@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 run() { bash Tools/uqueue.sh $1 creatures >/dev/null; MSYS_NO_PATHCONV=1 powershell -NoProfile -ExecutionPolicy Bypass -File Tools/deer_run.ps1 -Name $2 -ArgLine "$3" -Seconds $4; bash Tools/uqueue.sh release creatures >/dev/null; }
 case "$1" in
   shares)
-    run run life_shares "/Game/Field -game -JeebShot -RenderOffScreen -ResX=640 -ResY=360 -ChatLog -ShotCmdsAt=25 -ShotCmds=jeeb.Life.Lively~0" 75
+    run run life_shares "/Game/Field -game -JeebShot -RenderOffScreen -ResX=640 -ResY=360 -ChatLog -ShotCmdsAt=40 -ShotCmds=jeeb.Life.Lively~0" 480
     grep -E "JEEBLIFESHARE|JEEBLIFE (lively|built|walks inside|chatter|planning|counter BankStall|.*places to go)|overruns" Saved/Logs/life_shares.log | cut -c30-400 ;;
   eyes)
     run run life_$2 "/Game/Field -game -JeebShot -RenderOffScreen -ResX=1280 -ResY=720 -ShotName=$2 -ShotEyes=$3 -ShotEyesSet=$4 -ShotEyesStart=14 -ShotEyesGap=${EYEGAP:-4} -ChatLog $EXTRA" ${5:-300}

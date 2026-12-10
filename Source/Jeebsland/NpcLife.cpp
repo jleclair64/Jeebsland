@@ -40,6 +40,16 @@ namespace JeebLife
 		if (!World) return 0.0;
 		const AGameStateBase* GS = World->GetGameState();
 		const double T = GS ? GS->GetServerWorldTimeSeconds() : double(World->GetTimeSeconds());
+		// (test pictures, 2026-12-09: jeeb.Life.ClockTo S jumps this machine's clock to read S seconds now, through jeeb.Life.Skip)
+		static IConsoleVariable* ClockTo = IConsoleManager::Get().RegisterConsoleVariable(TEXT("jeeb.Life.ClockTo"), -1.f,
+			TEXT("Test pictures: set to S (seconds of the townsfolk's 480 s day) to jump this machine's clock there now (sets jeeb.Life.Skip; -1 = off)."));
+		const float To = ClockTo->GetFloat();
+		if (To >= 0.f)
+		{
+			CVarLifeSkip->Set(float(double(To) - T), ECVF_SetByConsole);
+			ClockTo->Set(-1.f, ECVF_SetByConsole);
+			return double(To);
+		}
 		return T + double(CVarLifeSkip.GetValueOnGameThread());
 	}
 
@@ -248,6 +258,10 @@ namespace
 		{
 			return JeebOakHill::OnBuilding(P.X, P.Y, 0.45f) || JeebSteele::OnBuilding(P.X, P.Y, 0.45f) || JeebSilver::OnBuilding(P.X, P.Y, 0.45f) || JeebRoad::OnBuilding(P.X, P.Y, 0.45f);
 		}
+		static bool InBuilding(const FVector2D& P)   // (the walls themselves, no margin: the same test as the walks-inside check)
+		{
+			return JeebOakHill::OnBuilding(P.X, P.Y, 0.f) || JeebSteele::OnBuilding(P.X, P.Y, 0.f) || JeebSilver::OnBuilding(P.X, P.Y, 0.f) || JeebRoad::OnBuilding(P.X, P.Y, 0.f);
+		}
 		static bool Wet(const FVector2D& P)
 		{
 			float S;
@@ -277,12 +291,17 @@ namespace
 			const float L = float(FVector2D::Distance(A, B));
 			const int32 N = FMath::Max(1, FMath::CeilToInt(L / 40.f));
 			const FIntPoint CA = CellOf(A), CB = CellOf(B);
+			// (2026-12-09: the ends' cells are walkable, but not a wall's inside there when neither end is in a building: a 90 cm cell
+			// at a house's corner let a walk clip the corner)
+			const bool bEndIn = InBuilding(A) || InBuilding(B);
 			float Sum = 0.f;
 			for (int32 i = 0; i <= N; ++i)
 			{
 				const FVector2D P = FMath::Lerp(A, B, float(i) / N);
 				const FIntPoint C = CellOf(P);
-				const float K = (C == CA || C == CB) ? 1.f : CostOf(C);
+				const bool bEnd = C == CA || C == CB;
+				if (bEnd && !bEndIn && InBuilding(P)) return false;
+				const float K = bEnd ? 1.f : CostOf(C);
 				if (K < 0.f) return false;
 				Sum += K * (L / 100.f) / (N + 1);
 			}
@@ -1426,7 +1445,7 @@ void ATownLife::Build()
 					{
 						const FPlace& E = L[(Next + t) % L.Num()];
 						if (FVector2D::Distance(E.At, B.Pos) < 200.f) continue;
-						Map.Route(B.Pos, E.At, Way2);
+						if (!Map.Route(B.Pos, E.At, Way2)) continue;   // (no way round found: never a straight line through a house)
 						const float T1 = B.PathTime(Way2);
 						const float T2 = 1.3f * float(FVector2D::Distance(E.At, X.At)) / R.Speed + 3.f;
 						const float Task = bQuick ? 2.f + 3.f * Hash01(S, 30 + Tk % 20) : 7.f + 6.f * Hash01(S, 30 + Tk % 20);
@@ -1586,7 +1605,7 @@ void ATownLife::Build()
 		const TArray<FVector2D>& Pts = N->GetPatrol();
 		const bool bKnight = N->GetRole() == ENpcRole::GateKnight;
 		TSharedPtr<FRound> R = MakeShared<FRound>();
-		R->Speed = bKnight ? 120.f : 95.f; R->bNightHome = !bKnight; R->Label = N->GetNpcName(); R->Anchor = Pts[0];
+		R->Speed = bKnight ? 120.f : 95.f; R->bNightHome = !bKnight && !bLively; R->Label = N->GetNpcName();   // (lively: no night on the doorstep) R->Anchor = Pts[0];
 		const uint32 S = Seed(R->Label);
 		FBuilder B(*R, Pts[0], YawOf(Pts[1] - Pts[0]));
 		TArray<FVector2D> Way;

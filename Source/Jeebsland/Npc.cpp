@@ -630,15 +630,16 @@ void ANpc::Tick(float DeltaSeconds)
 					const JeebLife::FPose Q = JeebLife::Eval(*O, Clock - Lag, false);
 					if (Q.bStay && Q.Meet == P.Meet) ChatAt = Q.At;
 				}
-			if (bChatTalk && !bDedi)
-			{
-				ChatAlphaNow = Fade; ChatLineNow = Line;
+			if (bChatTalk && !bDedi) { ChatAlphaNow = Fade; ChatLineNow = Line; }
 #if !UE_BUILD_SHIPPING
+			// (-ChatLog: every line as it starts, on the server too, to compare machines)
+			if (Sp >= 0 && Sp == P.MeetSlot)
+			{
 				static const bool bChatLog = FParse::Param(FCommandLine::Get(), TEXT("LifeLog")) || FParse::Param(FCommandLine::Get(), TEXT("ChatLog"));
 				static TMap<FString, FString> Said;
 				if (bChatLog) { FString& Was = Said.FindOrAdd(GetNpcName()); if (Was != Line) { Was = Line; UE_LOG(LogTemp, Log, TEXT("JEEBCHAT %.0f %s: %s"), Clock, *GetNpcName(), *Line); } }
-#endif
 			}
+#endif
 		}
 		else if (bChat)
 		{
