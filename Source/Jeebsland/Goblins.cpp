@@ -11,6 +11,8 @@
 #include "JeebWater.h"
 #include "JeebTuning.h"
 #include "Messages.h"
+#include "NpcLife.h"
+#include "GameFramework/GameStateBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -256,11 +258,32 @@ void AGoblin::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AGoblin, RepMove);
 	DOREPLIFETIME(AGoblin, RepState);
+	DOREPLIFETIME(AGoblin, RepIdx);
+}
+
+// (2026-12-09) a lurking goblin mutters to itself: one goblin in three at a time, 4.5 s of every 9, a line from Chatter.csv (kind "wild") by
+// the server's clock and its number in the band, so every player near it reads the same. Looks only.
+bool AGoblin::MutterShown(FString& OutLine, float& OutAlpha) const
+{
+	if (StateNow() != EGoblinState::Lurk || GetNetMode() == NM_DedicatedServer) return false;
+	const AGameStateBase* GS = GetWorld()->GetGameState();
+	const double Tm = GS ? GS->GetServerWorldTimeSeconds() : double(GetWorld()->GetTimeSeconds());
+	const int64 Slot = int64(FMath::FloorToDouble(Tm / 9.0));
+	const int32 Id = HasAuthority() ? Idx : int32(RepIdx);
+	if (((Slot + Id) % 3) != 0) return false;
+	const float In = float(Tm - double(Slot) * 9.0);
+	if (In > 4.5f) return false;
+	OutLine = JeebLife::WildLine(uint32(Slot * 7 + Id * 13));
+	static const TCHAR* Names[] = { TEXT("Skritch"), TEXT("Nibbik"), TEXT("Grizzle"), TEXT("Pocket"), TEXT("Sneeb"), TEXT("Wigg") };
+	OutLine.ReplaceInline(TEXT("{me}"), Names[Id % UE_ARRAY_COUNT(Names)]);
+	OutAlpha = FMath::Clamp(FMath::Min(In, 4.5f - In) / 0.3f, 0.f, 1.f);
+	return !OutLine.IsEmpty();
 }
 
 void AGoblin::BeginPlay()
 {
 	Super::BeginPlay();
+	if (HasAuthority()) RepIdx = uint8(Idx);
 	Hp->GatherHurt = [this](TArray<JeebHit::FCapsule>& Out) { GatherHurt(Out); };
 	if (HasAuthority())
 	{

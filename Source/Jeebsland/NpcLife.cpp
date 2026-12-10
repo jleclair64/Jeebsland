@@ -10,6 +10,7 @@
 #include "JeebWater.h"
 #include "Cottage.h"
 #include "HouseInterior.h"
+#include "JeebTuning.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -65,13 +66,32 @@ namespace JeebLife
 		const float Local = float(L - Cycle * double(R.Period));
 		if (R.bNightHome && IsNight(Cycle * double(R.Period) - double(R.Offset)))
 		{
-			P.At = R.Segs[0].A; P.Yaw = R.Segs[0].YawA;
+			P.At = R.Segs[0].A; P.Yaw = R.Segs[0].YawA; P.SegDur = 600.f;
 			return P;
 		}
 		int32 Lo = 0, Hi = R.Segs.Num() - 1;
 		while (Lo < Hi) { const int32 Mid = (Lo + Hi + 1) / 2; if (R.Segs[Mid].T0 <= Local) Lo = Mid; else Hi = Mid - 1; }
 		const FSeg& S = R.Segs[Lo];
 		const float F = S.Dur > 0.f ? FMath::Clamp((Local - S.T0) / S.Dur, 0.f, 1.f) : 1.f;
+		P.SegDur = S.Dur;
+		if (S.Kind == ESeg::Stay && S.Meet.IsValid())
+		{
+			// (a planned conversation: they talk if one or more of the others are standing there too; they face the others' middle)
+			P.At = S.A; P.Yaw = S.YawA; P.Meet = S.Meet.Get();
+			const FMeet& M = *S.Meet;
+			FVector2D Sum = FVector2D::ZeroVector; int32 Here = 0;
+			for (int32 k = 0; k < M.Members.Num(); ++k)
+			{
+				const TSharedPtr<FRound> O = M.Members[k].Pin();
+				if (!O.IsValid()) continue;
+				if (O.Get() == &R) { P.MeetSlot = k; continue; }
+				if (!bCheckPartner) continue;
+				const FPose Q = Eval(*O, Time, false);
+				if (Q.bStay && Q.Meet == &M) { Sum += Q.At; ++Here; }
+			}
+			if (Here > 0) { P.bChat = true; P.ChatAt = Sum / float(Here); }
+			return P;
+		}
 		switch (S.Kind)
 		{
 		case ESeg::Walk:
@@ -117,16 +137,33 @@ namespace JeebLife
 			Turn(Face);
 			if (Secs > 0.05f) Add(ESeg::Stay, Pos, Pos, Yaw, Yaw, Secs, bChat);
 		}
-		void WalkTo(const FVector2D& B)
+		// (SpeedMul: lively rounds walk a little slower, never under 0.8x, to arrive on time instead of waiting; the walk clip follows the speed)
+		void WalkTo(const FVector2D& B, float SpeedMul = 1.f)
 		{
 			const float D = float(FVector2D::Distance(Pos, B));
 			if (D < 5.f) return;
 			const float Dir = FVector(B.X - Pos.X, B.Y - Pos.Y, 0.f).Rotation().Yaw;
 			Turn(Dir);
-			Add(ESeg::Walk, Pos, B, Dir, Dir, D / FMath::Max(R.Speed, 10.f));
+			Add(ESeg::Walk, Pos, B, Dir, Dir, D / FMath::Max(R.Speed * SpeedMul, 10.f));
 			Pos = B;
 		}
-		void Path(const TArray<FVector2D>& Pts) { for (const FVector2D& P : Pts) WalkTo(P); }
+		void Path(const TArray<FVector2D>& Pts, float SpeedMul = 1.f) { for (const FVector2D& P : Pts) WalkTo(P, SpeedMul); }
+		// The time a path from here takes (turns included), at full speed
+		float PathTime(const TArray<FVector2D>& Pts) const
+		{
+			float T2 = 0.f, Y = Yaw; FVector2D At = Pos;
+			for (const FVector2D& Q : Pts)
+			{
+				const float D = float(FVector2D::Distance(At, Q));
+				if (D < 5.f) continue;
+				const float Dir = FVector(Q.X - At.X, Q.Y - At.Y, 0.f).Rotation().Yaw;
+				const float Tn = FMath::Abs(FMath::FindDeltaAngleDegrees(Y, Dir));
+				T2 += (Tn > 8.f ? Tn / 140.f + 0.15f : 0.f) + D / FMath::Max(R.Speed, 10.f);
+				Y = Dir; At = Q;
+			}
+			return T2;
+		}
+		float WalkOnly(const TArray<FVector2D>& Pts) const { float L = 0.f; FVector2D At = Pos; for (const FVector2D& Q : Pts) { L += float(FVector2D::Distance(At, Q)); At = Q; } return L / FMath::Max(R.Speed, 10.f); }
 		// Back at the start: stand there, facing the first way, until the round's Period is up
 		void Finish(float Period)
 		{
@@ -654,6 +691,131 @@ namespace
 
 	uint32 Seed(const FString& S) { return GetTypeHash(S) * 2654435761u; }
 	float Hash01(uint32 S, int32 K) { const uint32 H = (S >> ((K * 5) % 29)) ^ (S * uint32(2 * K + 7)) ^ (uint32(K) * 2246822519u); return float((H ^ (H >> 13)) % 1000u) / 1000.f; }
+
+	// ---------------------------------------------------------------------------------------------- Chatter.csv (2026-12-09)
+	// One exchange: speakers A, B, C and their lines in turn, each shown for a time by its length
+	struct FExchange { FString Town, Kind; int32 Speakers = 0; TArray<uint8> Who; TArray<FString> Text; TArray<float> Show; float Len = 0.f; };
+	const TArray<FExchange>& Chatter()
+	{
+		static TArray<FExchange> All;
+		static bool bLoaded = false;
+		if (bLoaded) return All;
+		bLoaded = true;
+		FSheet Sh;
+		if (!Sh.Load(TEXT("Chatter.csv"))) return All;
+		for (int32 r = 0; r < Sh.Rows.Num(); ++r)
+		{
+			FExchange E; E.Town = Squash(Sh.S(r, TEXT("Town"))); E.Kind = Squash(Sh.S(r, TEXT("Kind")));
+			TArray<FString> Parts; Sh.S(r, TEXT("Lines")).ParseIntoArray(Parts, TEXT("|"));
+			int32 MaxW = -1;
+			for (FString L : Parts)
+			{
+				L.TrimStartAndEndInline();
+				if (L.Len() < 3 || L[1] != TEXT(':')) continue;
+				const int32 W = int32(FChar::ToUpper(L[0])) - int32(TEXT('A'));
+				if (W < 0 || W > 2) continue;
+				const FString Tx = L.Mid(2).TrimStartAndEnd();
+				E.Who.Add(uint8(W)); E.Text.Add(Tx); E.Show.Add(FMath::Clamp(1.8f + 0.055f * Tx.Len(), 2.8f, 6.5f));
+				MaxW = FMath::Max(MaxW, W);
+			}
+			if (E.Text.Num() == 0) continue;
+			E.Speakers = MaxW + 1;
+			E.Len = 1.2f; for (float S : E.Show) E.Len += S + 0.5f;
+			All.Add(E);
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBLIFE chatter: %d exchanges"), All.Num());
+		return All;
+	}
+	// The exchanges for a town ("silverpoint", "oakhill", "steelecreek", "road"), a kind of people ("wizard", "goblin", "human+troll" ...) and
+	// a number of speakers: those written for them (and the any-town any-kind ones), else the kind's from any town, else the any ones
+	TArray<int32> ChatPool(const FString& Town, const FString& Kind, int32 N)
+	{
+		const TArray<FExchange>& C = Chatter();
+		TArray<int32> Own, KindOnly, Any;
+		for (int32 i = 0; i < C.Num(); ++i)
+		{
+			const FExchange& E = C[i];
+			if (E.Speakers != N) continue;
+			const bool bAnyAny = E.Town == TEXT("any") && E.Kind == TEXT("any");
+			const bool bTown = E.Town == Town || E.Town == TEXT("any"), bKind = E.Kind == Kind || E.Kind == TEXT("any");
+			if (bAnyAny) Any.Add(i);
+			else if (bTown && bKind) Own.Add(i);
+			else if (E.Kind == Kind) KindOnly.Add(i);
+		}
+		if (Own.Num() > 0) { Own.Append(Any); return Own; }
+		if (KindOnly.Num() > 0) { KindOnly.Append(Any); return KindOnly; }
+		return Any;
+	}
+	// (2026-12-09) each keeper's spot as first found, by name: planned again (jeeb.Life.*), they keep it
+	TMap<FString, FPlace> GKeeperAt;
+	// The name to call someone by in a line: the part before a comma, its first word (two with a title: "Old Tam", "Mother Agnes")
+	FString ShortName(const FString& Full)
+	{
+		FString N = Full; FString L, R;
+		if (N.Split(TEXT(","), &L, &R)) N = L;
+		TArray<FString> W; N.ParseIntoArrayWS(W);
+		if (W.Num() == 0) return N;
+		static const TCHAR* Titles[] = { TEXT("Old"), TEXT("Mother"), TEXT("Elder"), TEXT("Sir"), TEXT("Master"), TEXT("Madame"), TEXT("Archmage"), TEXT("Mayor"), TEXT("Chieftain"), TEXT("Brother"), TEXT("Dame") };
+		for (const TCHAR* T : Titles) if (W[0] == T && W.Num() > 1) return W[0] + TEXT(" ") + W[1];
+		return W[0];
+	}
+}
+
+// (2026-12-09) the live switches; both plan the townsfolk again on THIS machine only (test and taste: others keep the shared plan)
+static TAutoConsoleVariable<int32> CVarLifeLively(TEXT("jeeb.Life.Lively"), 1,
+	TEXT("1: townsfolk walk errands and hold planned conversations all day and night, keepers fidget (2026-12-09). 0: the old rounds (doorstep waits, night at home). This machine only: re-plans at once."));
+static TAutoConsoleVariable<float> CVarLifeChat(TEXT("jeeb.Life.Chat"), -1.f,
+	TEXT("Seconds between one person's conversations (about). -1: Tuning.ini [Life] ChatEvery (100). 0: no conversations. This machine only: re-plans at once."));
+
+namespace JeebLife
+{
+	bool MeetLine(const FMeet& M, double Time, int32& OutSpeaker, FString& OutLine, float& OutFade)
+	{
+		OutSpeaker = -1; OutFade = 0.f;
+		const int32 N = M.Members.Num();
+		if (M.Pool.Num() == 0 || M.Period <= 0.f || N < 2) return false;
+		const double Rel = Time - double(M.AbsT0);
+		const double Cyc = FMath::FloorToDouble(Rel / double(M.Period));
+		const float In = float(Rel - Cyc * double(M.Period));
+		if (In >= M.Dur) return false;
+		const TArray<FExchange>& C = Chatter();
+		const int64 CI = int64(Cyc);
+		const int32 PN = M.Pool.Num();
+		const int32 Pick = M.Pool[int32((((CI + M.Ordinal) % PN) + PN) % PN)];   // (a different exchange each time round, all of the pool before any repeats)
+		if (!C.IsValidIndex(Pick)) return false;
+		const FExchange& E = C[Pick];
+		const float Slack = FMath::Max(0.f, M.Dur - 2.f - E.Len);
+		const float Gap = 0.5f + FMath::Min(Slack / float(FMath::Max(1, E.Text.Num())), 2.f);
+		const int32 Rot = int32(((CI % N) + N) % N);   // (who says A's lines turns round too)
+		float T = 1.2f;
+		for (int32 i = 0; i < E.Text.Num(); ++i)
+		{
+			if (In >= T && In < T + E.Show[i])
+			{
+				const int32 Me = (int32(E.Who[i]) + Rot) % N;
+				int32 YouW = -1;
+				for (int32 j = i + 1; j < E.Text.Num() && YouW < 0; ++j) if (E.Who[j] != E.Who[i]) YouW = E.Who[j];
+				for (int32 j = i - 1; j >= 0 && YouW < 0; --j) if (E.Who[j] != E.Who[i]) YouW = E.Who[j];
+				const int32 You = YouW >= 0 ? (YouW + Rot) % N : (Me + 1) % N;
+				OutSpeaker = Me;
+				OutLine = E.Text[i];
+				if (M.Short.IsValidIndex(Me)) OutLine.ReplaceInline(TEXT("{me}"), *M.Short[Me]);
+				if (M.Short.IsValidIndex(You)) OutLine.ReplaceInline(TEXT("{you}"), *M.Short[You]);
+				OutFade = FMath::Clamp(FMath::Min(In - T, T + E.Show[i] - In) / 0.25f, 0.f, 1.f);
+				return true;
+			}
+			T += E.Show[i] + Gap;
+		}
+		return false;
+	}
+
+	FString WildLine(uint32 N)
+	{
+		static const TArray<int32> Pool = ChatPool(TEXT("any"), TEXT("wild"), 1);
+		if (Pool.Num() == 0) return FString();
+		const TArray<FExchange>& C = Chatter();
+		return C[Pool[N % uint32(Pool.Num())]].Text[0];
+	}
 }
 
 // ======================================================================================================== ATownLife
@@ -686,10 +848,17 @@ void ATownLife::Build()
 	auto HashPt = [&](const FVector2D& P) { Hash = HashCombine(Hash, GetTypeHash(FIntPoint(FMath::RoundToInt(P.X), FMath::RoundToInt(P.Y)))); };
 	TSet<ANpc*> Done;
 	FString Report;
+	// (2026-12-09) lively rounds (jeeb.Life.Lively, this machine) and how often people chat (jeeb.Life.Chat, else Tuning.ini [Life] ChatEvery)
+	const bool bLively = CVarLifeLively.GetValueOnGameThread() != 0;
+	const float ChatEvery = CVarLifeChat.GetValueOnGameThread() >= 0.f ? CVarLifeChat.GetValueOnGameThread() : JeebTune::V().ChatEvery;
+	BuiltLively = CVarLifeLively.GetValueOnGameThread(); BuiltChat = ChatEvery;
+	if (!bBuilt) GKeeperAt.Reset();
+	TMap<ANpc*, FString> Cat;   // (the standing-share log: what kind of person, in which town)
+	static const TCHAR* TownNames[] = { TEXT("?"), TEXT("Oak Hill"), TEXT("Steele Creek"), TEXT("Silver Point"), TEXT("Silver Road"), TEXT("Steele Road") };
 
 	// A keeper's round: their spot behind the counter (or in the doorway), facing the customers; now and then a step along the
 	// counter and back (if there is room), never far
-	auto KeeperRound = [&](ANpc* N, const FVector2D& K, float Yaw, bool bStall, float StandOn = -1.f)   // (StandOn >= 0: a goblin banker: no strolls (a calm idle only), and on a counter top when > 0)
+	auto KeeperRound = [&](ANpc* N, const FVector2D& K, float Yaw, bool bStall, float StandOn, const FString& CatName)   // (StandOn >= 0: a goblin banker or a keeper in a room: no steps, and on a counter top or floor when > 0)
 	{
 		TSharedPtr<FRound> R = MakeShared<FRound>();
 		R->Speed = 70.f; R->Anchor = K; R->Label = N->GetNpcName();
@@ -699,10 +868,35 @@ void ATownLife::Build()
 		if (!Map.SolidFree(K + Side, 26.f)) Side = -Side;
 		const bool bStep = StandOn < 0.f && Map.SolidFree(K + Side, 26.f);
 		FBuilder B(*R, K, Yaw);
-		B.Stay(35.f + 25.f * Hash01(S, 1), Yaw);
-		if (bStep) { B.WalkTo(K + Side); B.Stay(14.f + 10.f * Hash01(S, 2), Yaw); B.WalkTo(K); }
+		Cat.Add(N, CatName);
+		if (bLively)
+		{
+			// (2026-12-09) never long still: a look along the street, a step along the counter, a turn to the shelves behind them, a step out
+			// of a doorway to look about; every stay under 11 s. Keepers on a counter top or a room's floor only turn (they stay behind it).
+			const float Sg = (S & 2) ? 1.f : -1.f;
+			B.Stay(6.f + 4.f * Hash01(S, 1), Yaw);
+			B.Stay(2.5f + 1.5f * Hash01(S, 4), Yaw + 35.f * Sg);
+			if (bStep) { B.WalkTo(K + Side); B.Stay(4.f + 3.f * Hash01(S, 2), Yaw); }
+			B.Stay(3.f + 2.f * Hash01(S, 5), Yaw + 155.f * Sg);   // (the shelves or the room behind)
+			B.Stay(5.f + 3.f * Hash01(S, 6), Yaw);
+			if (bStep) { B.WalkTo(K); B.Stay(4.f + 3.f * Hash01(S, 7), Yaw - 30.f * Sg); }
+			const FVector2D Out = K + Dir2(Yaw) * 130.f;
+			if (!bStall && StandOn < 0.f && Map.LineFree(K, Out) && Map.SolidFree(Out, 26.f))
+			{
+				B.WalkTo(Out); B.Stay(3.f + 2.f * Hash01(S, 8), Yaw + 50.f * Sg); B.Stay(2.5f + 2.f * Hash01(S, 9), Yaw - 45.f * Sg);
+				B.WalkTo(K); R->Roam = 130.f;
+			}
+			else B.Stay(3.f + 2.f * Hash01(S, 8), Yaw - 40.f * Sg);
+			B.Turn(Yaw);
+			B.Stay(4.f + 3.f * Hash01(S, 10), Yaw);
+		}
+		else
+		{
+			B.Stay(35.f + 25.f * Hash01(S, 1), Yaw);
+			if (bStep) { B.WalkTo(K + Side); B.Stay(14.f + 10.f * Hash01(S, 2), Yaw); B.WalkTo(K); }
+		}
 		B.Finish(0.f);
-		R->Roam = bStep ? Step : 0.f;
+		R->Roam = FMath::Max(R->Roam, bStep ? Step : 0.f);
 		R->Offset = 97.f * Hash01(S, 3);
 		N->SetStandRaise(FMath::Max(StandOn, 0.f));
 		N->SetRound(R);
@@ -787,6 +981,31 @@ void ATownLife::Build()
 						}
 					}
 			}
+			// (2026-12-09, owner: "place the goblin behind the desk at the oak hill bank") behind a tall counter, a lower level floor (a raised
+			// stall floor) at least 25 cm under the counter's top for 45 cm on, with nothing over it up to 2 m: the keeper stands ON it, 40 cm past
+			// where it starts, behind the counter and seen over it, instead of on the counter top
+			{
+				TArray<float> Os, Hs;
+				for (float O = 90.f; O >= -320.f; O -= 15.f) { const FPlace P = Front(Town, Place, O); if (!P.bOk) break; Os.Add(O); Hs.Add(Top(P.At, Dir2(P.Yaw + 90.f))); }
+				float CounterTop = -1.f; int32 i = 0;
+				for (; i < Hs.Num() && Hs[i] <= 0.f; ++i) {}
+				for (; i < Hs.Num() && Hs[i] >= 95.f; ++i) CounterTop = FMath::Max(CounterTop, Hs[i]);
+				if (CounterTop > 0.f && i + 3 < Hs.Num() && Hs[i] > 20.f && Hs[i] < CounterTop - 25.f && FMath::Abs(Hs[i + 1] - Hs[i]) < 6.f && FMath::Abs(Hs[i + 2] - Hs[i]) < 6.f && FMath::Abs(Hs[i + 3] - Hs[i]) < 6.f)
+				{
+					const FPlace F = Front(Town, Place, Os[i] - 40.f);
+					const float G = JeebLife::DrawnGround(F.At.X, F.At.Y);
+					FHitResult H;
+					FCollisionQueryParams Q(SCENE_QUERY_STAT(TownLifeStallFloor), true);
+					const bool bRoof = Map.W->SweepSingleByObjectType(H, FVector(F.At.X, F.At.Y, G + Hs[i] + 200.f), FVector(F.At.X, F.At.Y, G + Hs[i] + 20.f), FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(18.f), Q);
+					if (F.bOk && !bRoof)
+					{
+						Out = F; Out.TopZ = Hs[i]; Out.bRoom = true;   // (stands on that floor, like a keeper in a room)
+						UE_LOG(LogTemp, Log, TEXT("JEEBLIFE counter %s: keeper behind the counter (top %.0f cm) on the stall's floor %.0f cm up, %.0f cm in (tops%s)"), *Place, CounterTop, Hs[i], -(Os[i] - 40.f), *Prof);
+						return true;
+					}
+					UE_LOG(LogTemp, Log, TEXT("JEEBLIFE counter %s: a floor behind the counter at %.0f cm but something over it (%s)"), *Place, Hs[i], H.GetActor() ? *H.GetActor()->GetName() : TEXT("?"));
+				}
+			}
 			// (none clear behind it: the bank stall's counter is one deep solid box, the potion stall has shelves right behind its low
 			// table; 70 cm in reads right for both: behind the bank's counter, at the front of the potion table)
 			Out = Front(Town, Place, -70.f);
@@ -821,7 +1040,8 @@ void ATownLife::Build()
 	};
 
 	// ------------------------------------------------------------------ Townsfolk.csv: keepers and the people with homes
-	struct FFolk { ANpc* N; ETown Town; FVector2D Door; float DoorYaw; TArray<FPlace> Errands; TSharedPtr<FRound> R; float ArriveT = 0.f; int32 Pair = -1; int32 Side = 0; bool bGoblin = false; };
+	struct FFolk { ANpc* N; ETown Town; FVector2D Door; float DoorYaw; TArray<FPlace> Errands; TSharedPtr<FRound> R; float ArriveT = 0.f; int32 Pair = -1; int32 Side = 0; bool bGoblin = false;
+		FString KindS, Short; };   // (2026-12-09: human, wizard, troll, goblin or runt; the name used in Chatter.csv lines)
 	TArray<FFolk> Folk;
 	FSheet Sheet;
 	if (Sheet.Load(TEXT("Townsfolk.csv")))
@@ -841,9 +1061,10 @@ void ATownLife::Build()
 			if (Kind == TEXT("keeper"))
 			{
 				FPlace K;
-				if (!KeeperSpot(Town, Place, K)) { UE_LOG(LogTemp, Warning, TEXT("JEEBLIFE Townsfolk.csv: no place %s for %s"), *Place, *Name); continue; }
+				if (const FPlace* Was = GKeeperAt.Find(Name)) K = *Was;   // (planned again: the same spot as the first time)
+				else if (!KeeperSpot(Town, Place, K)) { UE_LOG(LogTemp, Warning, TEXT("JEEBLIFE Townsfolk.csv: no place %s for %s"), *Place, *Name); continue; }
 				// (never in someone already standing there: Pell, the quest giver at the smithy's counter; a step along the front, away from them)
-				for (TActorIterator<ANpc> It(W); It && !K.bRoom; ++It)
+				for (TActorIterator<ANpc> It(W); It && !K.bRoom && !GKeeperAt.Contains(Name); ++It)
 				{
 					if (*It == N || It->GetRound().IsValid()) continue;
 					const FVector2D Off = K.At - It->PlacedAt;
@@ -865,9 +1086,10 @@ void ATownLife::Build()
 					if (!Model.IsEmpty()) N->SetLookHint(Model, Tint);
 					N->Setup(KRole);
 				}
-				else if (!Model.IsEmpty()) { N->SetLookHint(Model, Tint); N->RebuildBody(); }
+				else if (!Model.IsEmpty() && !bBuilt) { N->SetLookHint(Model, Tint); N->RebuildBody(); }
+				GKeeperAt.Add(Name, K);
 				const bool bGoblinBank = Model.Equals(TEXT("Goblin"), ESearchCase::IgnoreCase) && N->GetRole() == ENpcRole::Banker;
-				KeeperRound(N, K.At, K.Yaw, K.bStall, K.bRoom || bGoblinBank ? K.TopZ : -1.f);   // (a keeper in a step-through room stands on its floor, high over the street)
+				KeeperRound(N, K.At, K.Yaw, K.bStall, K.bRoom || bGoblinBank ? K.TopZ : -1.f, FString(TownNames[int32(Town)]) + TEXT(" keepers"));   // (a keeper in a step-through room stands on its floor, high over the street)
 				continue;
 			}
 			if (Kind != TEXT("folk")) continue;
@@ -881,8 +1103,15 @@ void ATownLife::Build()
 				N->SetLookHint(Model.IsEmpty() ? FString(TEXT("Townsman")) : Model, Tint);
 				N->Setup(ENpcRole::Townsfolk);
 			}
-			else if (!Model.IsEmpty()) { N->SetLookHint(Model, Tint); N->RebuildBody(); }
+			else if (!Model.IsEmpty() && !bBuilt) { N->SetLookHint(Model, Tint); N->RebuildBody(); }
 			F.N = N;
+			{
+				const FString Md = Model.ToLower();
+				const uint8 Fk = Model.IsEmpty() ? N->GetFolk() : FolkK;
+				F.KindS = (Md == TEXT("wizard") || Md == TEXT("witch") || (Md.IsEmpty() && Fk == 2)) ? TEXT("wizard") : Md == TEXT("goblin") ? TEXT("goblin") : Md == TEXT("trollrunt") ? TEXT("runt")
+					: (Md.StartsWith(TEXT("troll")) || (Md.IsEmpty() && Fk == 1)) ? TEXT("troll") : TEXT("human");
+				F.Short = ShortName(Name);
+			}
 			F.bGoblin = Model.Equals(TEXT("Goblin"), ESearchCase::IgnoreCase) || Model.Equals(TEXT("TrollRunt"), ESearchCase::IgnoreCase);   // (and the troll town's runts, 2026-11-28)   // (Silver Point's goblins scurry: 2026-11-26)
 			TArray<FString> Es; Sheet.S(r, TEXT("Errands")).ParseIntoArrayWS(Es);
 			for (int32 k = 0; k < Es.Num(); ++k)
@@ -895,6 +1124,8 @@ void ATownLife::Build()
 			Folk.Add(F);
 		}
 
+	if (!bLively)
+	{
 	// Pairs: the first two (then the next two) of a town with the same first errand meet there, standing 1.4 m apart
 	for (int32 i = 0; i < Folk.Num(); ++i)
 	{
@@ -971,10 +1202,280 @@ void ATownLife::Build()
 			F.R->Offset = FMath::Fmod(A.R->Offset + F.ArriveT - A.ArriveT + 4.f * F.R->Period, F.R->Period);
 			F.R->Partner = A.R; A.R->Partner = F.R;
 		}
+	}
+	else
+	{
+		// ---- (2026-12-09) lively rounds: every round in a town lasts one period; the conversations are planned first (who, where, when),
+		// then each person's day is filled round them with errands and small tasks at real places; no long waits, no night on the doorstep
+		const float P = 480.f;
+		auto TownKey = [](ETown T) { return T == ETown::OakHill ? FString(TEXT("oakhill")) : T == ETown::Steele ? FString(TEXT("steelecreek")) : T == ETown::Silver ? FString(TEXT("silverpoint")) : FString(TEXT("road")); };
+		auto StandFree = [&](const FVector2D& Q) { return !FWalkMap::OnBuildings(Q) && !FWalkMap::Wet(Q) && Map.SolidFree(Q, 28.f); };
+		auto TurnT = [](float From, float To) { const float D = FMath::Abs(FMath::FindDeltaAngleDegrees(From, To)); return D > 8.f ? D / 140.f + 0.15f : 0.f; };
+		// the places a town's people go about, and where they stop to talk
+		TMap<uint8, TArray<FPlace>> TownPlaces, TownMeets;
+		auto MakePlaces = [&](ETown T)
+		{
+			if (TownPlaces.Contains(uint8(T))) return;
+			TArray<FPlace> Pl, Mt;
+			auto AddE = [&](TArray<FPlace>& To, const TCHAR* Name, uint32 Sd) { const FPlace E = Errand(T, Name, Sd, W); if (E.bOk && StandFree(E.At)) To.Add(E); };
+			if (T == ETown::Silver)
+			{
+				for (uint32 k = 0; k < 8; ++k) AddE(Pl, TEXT("plaza"), 5003u + 977u * k);
+				for (uint32 k = 0; k < 6; ++k) AddE(Pl, TEXT("street"), 6007u + 977u * k);
+				for (const TCHAR* N : { TEXT("Tavern"), TEXT("Academy"), TEXT("TownHall"), TEXT("Store"), TEXT("Bank"), TEXT("PotionShop"), TEXT("Smith"), TEXT("WandShop"), TEXT("CrystalShop"), TEXT("PetShop"), TEXT("BroomShop") }) AddE(Pl, N, 11u);
+				for (uint32 k = 0; k < 6; ++k) AddE(Mt, TEXT("plaza"), 8009u + 613u * k);
+				for (uint32 k = 0; k < 3; ++k) AddE(Mt, TEXT("street"), 9011u + 613u * k);
+				for (const TCHAR* N : { TEXT("Tavern"), TEXT("Academy"), TEXT("TownHall"), TEXT("Store") }) AddE(Mt, N, 12u);
+			}
+			else if (T == ETown::OakHill)
+			{
+				for (uint32 k = 0; k < 4; ++k) AddE(Pl, TEXT("oak"), 37u + 90u * k);
+				for (const TCHAR* N : { TEXT("well"), TEXT("market"), TEXT("potions"), TEXT("store"), TEXT("bank"), TEXT("smith"), TEXT("church"), TEXT("townhall"), TEXT("garden") }) AddE(Pl, N, 3u);
+				for (uint32 k = 0; k < 3; ++k) AddE(Mt, TEXT("oak"), 81u + 120u * k);
+				for (const TCHAR* N : { TEXT("well"), TEXT("market"), TEXT("church"), TEXT("townhall") }) AddE(Mt, N, 4u);
+			}
+			else if (T == ETown::Steele)
+			{
+				for (const TCHAR* N : { TEXT("well"), TEXT("stall"), TEXT("store"), TEXT("bank"), TEXT("smithy"), TEXT("GreatHall"), TEXT("GrogHall"), TEXT("BoneCarver"), TEXT("Tanner"), TEXT("BrewHut"), TEXT("FightPit"), TEXT("Cairn") }) AddE(Pl, N, 5u);
+				for (uint32 k = 0; k < 6; ++k) AddE(Pl, TEXT("camp"), 4001u + 733u * k);
+				for (const TCHAR* N : { TEXT("well"), TEXT("GrogHall"), TEXT("FightPit"), TEXT("GreatHall"), TEXT("Cairn") }) AddE(Mt, N, 6u);
+				for (uint32 k = 0; k < 4; ++k) AddE(Mt, TEXT("camp"), 7001u + 733u * k);
+			}
+			UE_LOG(LogTemp, Log, TEXT("JEEBLIFE %s: %d places to go, %d to meet"), TownNames[int32(T)], Pl.Num(), Mt.Num());
+			TownPlaces.Add(uint8(T), Pl); TownMeets.Add(uint8(T), Mt);
+		};
+		struct FAppt { float U = 0.f, D = 0.f; FVector2D At = FVector2D::ZeroVector; float Face = 0.f; TSharedPtr<FMeet> M; };
+		const int32 NF = Folk.Num();
+		TArray<TArray<FAppt>> Appts; Appts.SetNum(NF);
+		TArray<float> Off; Off.SetNum(NF);
+		TArray<TArray<FPlace>> Places; Places.SetNum(NF);
+		for (int32 i = 0; i < NF; ++i)
+		{
+			FFolk& F = Folk[i];
+			F.R = MakeShared<FRound>();
+			F.R->Speed = F.bGoblin ? 330.f : 95.f; F.R->bNightHome = false; F.R->Label = F.N->GetNpcName(); F.R->Anchor = F.Door;
+			const uint32 S = Seed(F.R->Label);
+			Off[i] = P * Hash01(S, 4);
+			MakePlaces(F.Town);
+			TArray<FPlace>& L = Places[i];
+			for (const FPlace& E : F.Errands) if (StandFree(E.At)) L.Add(E);   // (their own errands first)
+			if (F.Town == ETown::SilverRoad || F.Town == ETown::SteeleRoad)
+			{
+				// (the roadside folk: about their own yard, out toward the road and back)
+				const FVector2D Fwd = Dir2(F.DoorYaw), Right = Dir2(F.DoorYaw + 90.f);
+				const FVector2D Ys[] = { F.Door + Right * 280.f + Fwd * 80.f, F.Door - Right * 280.f + Fwd * 80.f, F.Door + Fwd * 420.f, F.Door + Right * 180.f + Fwd * 250.f, F.Door - Right * 200.f + Fwd * 300.f, F.Door + Fwd * 650.f };
+				for (int32 k = 0; k < 6; ++k)
+					if (StandFree(Ys[k]) && Map.LineFree(F.Door, Ys[k])) { FPlace E; E.bOk = true; E.At = Ys[k]; E.Yaw = F.DoorYaw + (Hash01(S, 20 + k) - 0.5f) * 220.f; L.Add(E); }
+			}
+			else
+			{
+				TArray<FPlace> Extra = TownPlaces.FindRef(uint8(F.Town));
+				FRandomStream Rs(int32(S & 0x7fffffff));
+				for (int32 k = Extra.Num() - 1; k > 0; --k) Extra.Swap(k, Rs.RandRange(0, k));
+				for (const FPlace& E : Extra) { bool bNear = false; for (const FPlace& O : L) if (FVector2D::DistSquared(O.At, E.At) < FMath::Square(150.f)) bNear = true; if (!bNear) L.Add(E); }
+			}
+		}
+		// The meetings: in each town's group (by kind; the roads all together, with neighbours only), everyone about P / ChatEvery times
+		// (goblins and runts half as often again), with whoever they have met least, at a gathering spot, at a time that fits everyone's day
+		auto Est = [&](int32 i, const FVector2D& A, const FVector2D& B) { return 1.35f * float(FVector2D::Distance(A, B)) / Folk[i].R->Speed + 3.f; };
+		auto Fits = [&](int32 i, float U, float D, const FVector2D& At) -> bool
+		{
+			const float Gap = Folk[i].bGoblin ? 6.f : 16.f;
+			if (U < 0.f || U + D > P) return false;
+			float PrevEnd = 6.f, NextStart = P; FVector2D PrevAt = Folk[i].Door, NextAt = Folk[i].Door; bool bHomeNext = true;
+			for (const FAppt& X : Appts[i])
+			{
+				if (X.U < U + D && X.U + X.D > U) return false;
+				if (X.U + X.D <= U && X.U + X.D > PrevEnd) { PrevEnd = X.U + X.D; PrevAt = X.At; }
+				if (X.U >= U + D && X.U < NextStart) { NextStart = X.U; NextAt = X.At; bHomeNext = false; }
+			}
+			return U - PrevEnd >= Est(i, PrevAt, At) + Gap && NextStart - (U + D) >= Est(i, At, NextAt) + Gap + (bHomeNext ? 10.f : 0.f);
+		};
+		TMap<FString, TArray<int32>> Groups;
+		for (int32 i = 0; i < NF; ++i)
+		{
+			const bool bRoad = Folk[i].Town == ETown::SilverRoad || Folk[i].Town == ETown::SteeleRoad;
+			Groups.FindOrAdd(FString::Printf(TEXT("%d|%s"), int32(Folk[i].Town), bRoad ? TEXT("all") : *Folk[i].KindS)).Add(i);
+		}
+		Groups.KeySort(TLess<FString>());
+		const int32 MeetsWanted = ChatEvery > 1.f ? FMath::Max(1, FMath::RoundToInt(P / ChatEvery)) : 0;
+		TMap<FString, int32> PoolUse;
+		int32 NMeets = 0, NTrios = 0;
+		for (const TPair<FString, TArray<int32>>& G : Groups)
+		{
+			const TArray<int32>& Mem = G.Value;
+			if (Mem.Num() < 2 || MeetsWanted == 0) continue;
+			const ETown T = Folk[Mem[0]].Town;
+			const bool bRoad = T == ETown::SilverRoad || T == ETown::SteeleRoad;
+			const int32 Want = Folk[Mem[0]].bGoblin ? MeetsWanted + MeetsWanted / 2 : MeetsWanted;
+			TArray<int32> Count; Count.Init(0, NF);
+			TMap<int64, int32> Pairs;
+			auto PairKey = [](int32 a, int32 b) { return int64(FMath::Min(a, b)) * 100000 + int64(FMath::Max(a, b)); };
+			const uint32 GS = Seed(G.Key);
+			for (int32 r = 0; r < Want; ++r)
+				for (int32 ii = 0; ii < Mem.Num(); ++ii)
+				{
+					const int32 i = Mem[ii];
+					if (Count[i] > r) continue;
+					TArray<int32> Cand;
+					for (int32 j : Mem) if (j != i && Count[j] <= r && (!bRoad || FVector2D::Distance(Folk[i].Door, Folk[j].Door) < 6000.f)) Cand.Add(j);
+					Cand.Sort([&](int32 a, int32 b)
+					{
+						const int32 pa = Pairs.FindRef(PairKey(i, a)), pb = Pairs.FindRef(PairKey(i, b));
+						if (pa != pb) return pa < pb;
+						if (Count[a] != Count[b]) return Count[a] < Count[b];
+						return Hash01(GS + uint32(i * 131 + a), r + 1) < Hash01(GS + uint32(i * 131 + b), r + 1);
+					});
+					bool bMade = false;
+					for (int32 c = 0; c < FMath::Min(Cand.Num(), 4) && !bMade; ++c)
+					{
+						const uint32 MS = GS ^ (uint32(i) * 2654435761u) ^ (uint32(Cand[c]) * 40503u) ^ uint32(r * 7919 + 1);
+						TArray<int32> Who = { i, Cand[c] };
+						if (Hash01(MS, 3) < 0.3f) for (int32 k = c + 1; k < Cand.Num(); ++k) if (Count[Cand[k]] <= r) { Who.Add(Cand[k]); break; }   // (now and then three)
+						TArray<int32> Pool; FString PoolKey;
+						for (int32 Try = 0; Try < 2 && Pool.Num() == 0; ++Try)
+						{
+							if (Try == 1) { if (Who.Num() < 3) break; Who.SetNum(2); }
+							TArray<FString> Ks; for (int32 x : Who) Ks.AddUnique(Folk[x].KindS);
+							Ks.Sort();
+							const FString KindKey = FString::Join(Ks, TEXT("+"));
+							Pool = ChatPool(TownKey(T), KindKey, Who.Num());
+							PoolKey = TownKey(T) + TEXT("|") + KindKey + TEXT("|") + FString::FromInt(Who.Num());
+						}
+						if (Pool.Num() == 0) continue;
+						float MaxLen = 0.f; for (int32 e : Pool) MaxLen = FMath::Max(MaxLen, Chatter()[e].Len);
+						const float D = FMath::Clamp(MaxLen + 1.5f, 12.f, 34.f);
+						TArray<FPlace> Spots;
+						if (bRoad) for (int32 x : Who) { FPlace E; E.bOk = true; E.At = Folk[x].Door + Dir2(Folk[x].DoorYaw) * 300.f; Spots.Add(E); }
+						else Spots = TownMeets.FindRef(uint8(T));
+						const int32 NS = Spots.Num();
+						for (int32 sp = 0; sp < FMath::Min(NS, 6) && !bMade; ++sp)
+						{
+							const FVector2D Spot = Spots[(int32(MS % uint32(NS)) + sp) % NS].At;
+							// where each stands: round the spot, facing it
+							TArray<FVector2D> At; bool bOk = false;
+							for (int32 a = 0; a < 8 && !bOk; ++a)
+							{
+								At.Reset(); bOk = true;
+								const float A0 = 360.f * Hash01(MS, 5 + sp) + 45.f * a;
+								for (int32 k = 0; k < Who.Num() && bOk; ++k)
+								{
+									const FVector2D Q = Spot + Dir2(A0 + (Who.Num() == 2 ? 180.f : 120.f) * k) * (Who.Num() == 2 ? 70.f : 85.f);
+									if (StandFree(Q)) At.Add(Q); else bOk = false;
+								}
+							}
+							if (!bOk) continue;
+							for (int32 m = 0; m < 100 && !bMade; ++m)
+							{
+								const float Tabs = FMath::Fmod(P * Hash01(MS, 9) + float(m) * P * 0.6180339f, P);
+								bool bAll = true;
+								for (int32 k = 0; k < Who.Num() && bAll; ++k) bAll = Fits(Who[k], FMath::Fmod(Tabs + Off[Who[k]], P), D, At[k]);
+								if (!bAll) continue;
+								TSharedPtr<FMeet> M = MakeShared<FMeet>();
+								M->Spot = Spot; M->AbsT0 = Tabs; M->Dur = D; M->Period = P;
+								// (every meeting of one pool shares one shuffled order and starts at its own place in it: a different exchange each time round)
+								FRandomStream Rp(int32(GetTypeHash(PoolKey) & 0x7fffffff));
+								for (int32 k = Pool.Num() - 1; k > 0; --k) Pool.Swap(k, Rp.RandRange(0, k));
+								M->Pool = Pool; M->Ordinal = PoolUse.FindOrAdd(PoolKey)++;
+								for (int32 k = 0; k < Who.Num(); ++k)
+								{
+									M->Members.Add(Folk[Who[k]].R); M->Short.Add(Folk[Who[k]].Short);
+									FAppt X; X.U = FMath::Fmod(Tabs + Off[Who[k]], P); X.D = D; X.At = At[k]; X.Face = YawOf(Spot - At[k]); X.M = M;
+									Appts[Who[k]].Add(X); ++Count[Who[k]];
+								}
+								for (int32 x = 0; x < Who.Num(); ++x) for (int32 y = x + 1; y < Who.Num(); ++y) ++Pairs.FindOrAdd(PairKey(Who[x], Who[y]));
+								Hash = HashCombine(Hash, GetTypeHash(FMath::RoundToInt(Tabs * 10.f))); HashPt(Spot);
+								++NMeets; if (Who.Num() == 3) ++NTrios;
+								{
+									FString Names; for (int32 x : Who) Names += (Names.IsEmpty() ? TEXT("") : TEXT(" + ")) + Folk[x].Short;
+									UE_LOG(LogTemp, Log, TEXT("JEEBLIFE meet %s at %.0f,%.0f clock %.1f for %.0f s every %.0f s (%s, %d exchanges)"), *Names, Spot.X, Spot.Y, Tabs, D, P, *PoolKey, Pool.Num());
+								}
+								bMade = true;
+							}
+						}
+					}
+				}
+		}
+		// Each person's day: out of the door, errands and tasks until it is time to go to the next meeting, the meeting, ... home by the period's end
+		int32 Overruns = 0;
+		for (int32 i = 0; i < NF; ++i)
+		{
+			FFolk& F = Folk[i];
+			FRound& R = *F.R;
+			const uint32 S = Seed(R.Label);
+			const bool bQuick = F.bGoblin;
+			FBuilder B(R, F.Door, F.DoorYaw);
+			TArray<FVector2D> Way, Way2;
+			B.Stay(2.f + 3.f * Hash01(S, 1), F.DoorYaw);
+			TArray<FAppt> A = Appts[i];
+			A.Sort([](const FAppt& X, const FAppt& Y) { return X.U < Y.U; });
+			{ FAppt H; H.U = P; H.At = F.Door; H.Face = F.DoorYaw; A.Add(H); }   // (home at the end of the period)
+			const TArray<FPlace>& L = Places[i];
+			int32 Next = int32(S % uint32(FMath::Max(1, L.Num())));
+			int32 Tk = 0;
+			for (int32 a = 0; a < A.Num(); ++a)
+			{
+				const FAppt& X = A[a];
+				const bool bHome = a == A.Num() - 1;
+				for (int32 Guard = 0; Guard < 16 && L.Num() > 0; ++Guard)
+				{
+					Map.Route(B.Pos, X.At, Way);
+					if (X.U - B.T - B.PathTime(Way) - 1.f < (bQuick ? 6.f : 14.f)) break;
+					bool bDid = false;
+					for (int32 t = 0; t < FMath::Min(L.Num(), 5) && !bDid; ++t)
+					{
+						const FPlace& E = L[(Next + t) % L.Num()];
+						if (FVector2D::Distance(E.At, B.Pos) < 200.f) continue;
+						Map.Route(B.Pos, E.At, Way2);
+						const float T1 = B.PathTime(Way2);
+						const float T2 = 1.3f * float(FVector2D::Distance(E.At, X.At)) / R.Speed + 3.f;
+						const float Task = bQuick ? 2.f + 3.f * Hash01(S, 30 + Tk % 20) : 7.f + 6.f * Hash01(S, 30 + Tk % 20);
+						if (T1 + Task + 2.f + T2 > X.U - B.T - 1.f) continue;
+						B.Path(Way2);
+						// the task: they face what they came for; folk often step along it and look again (a stall's wares, a window, a door)
+						const float Sd = Hash01(S, 50 + Tk % 20) < 0.5f ? 1.f : -1.f;
+						if (bQuick) { B.Stay(Task * 0.6f, E.Yaw); B.Stay(Task * 0.4f, E.Yaw + 70.f * Sd); }   // (a goblin's peek, and a look over its shoulder)
+						else if (Task > 9.f)
+						{
+							const FVector2D Q = B.Pos + Dir2(E.Yaw + 90.f) * 75.f * Sd;
+							B.Stay(Task * 0.45f, E.Yaw);
+							if (StandFree(Q) && Map.LineFree(B.Pos, Q)) { B.WalkTo(Q); B.Stay(Task * 0.35f, E.Yaw + 20.f * Sd); }
+							else B.Stay(Task * 0.35f, E.Yaw + 35.f * Sd);
+						}
+						else B.Stay(Task, E.Yaw);
+						Next = (Next + t + 1) % L.Num(); ++Tk; bDid = true;
+					}
+					if (!bDid) break;
+				}
+				// on to the meeting (or home), a little slower when there is time to spare (never under 0.8x: the walk clip follows the speed)
+				Map.Route(B.Pos, X.At, Way);
+				const float Need = B.PathTime(Way), Walk = B.WalkOnly(Way);
+				const float Spare = X.U - B.T - Need - 1.f;
+				const float Mul = (Spare > 0.f && Walk > 0.5f) ? FMath::Clamp(Walk / (Walk + Spare), 0.8f, 1.f) : 1.f;
+				B.Path(Way, Mul);
+				if (bHome) break;
+				// a short wait, looking about, then the conversation
+				const float Wait = X.U - B.T - TurnT(B.Yaw, X.Face);
+				if (Wait > 6.f) B.Stay(Wait * 0.45f, X.Face + 55.f);
+				B.Turn(X.Face);
+				if (X.U - B.T > 0.05f) B.Stay(X.U - B.T, X.Face);
+				const float Talk = X.U + X.D - B.T;
+				if (Talk > 1.f) { B.Add(ESeg::Stay, B.Pos, B.Pos, B.Yaw, B.Yaw, Talk, true); R.Segs.Last().Meet = X.M; }
+			}
+			B.Turn(F.DoorYaw);
+			if (P > B.T + 0.05f) B.Stay(P - B.T, F.DoorYaw);
+			if (B.T > P + 0.5f) { ++Overruns; UE_LOG(LogTemp, Warning, TEXT("JEEBLIFE %s's day overruns its %.0f s by %.1f s"), *R.Label, P, B.T - P); }
+			R.Period = P; R.Offset = Off[i];
+			R.Roam = 0.f;
+			for (const FSeg& Sg : R.Segs) R.Roam = FMath::Max3(R.Roam, float(FVector2D::Distance(Sg.A, F.Door)), float(FVector2D::Distance(Sg.B, F.Door)));
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBLIFE lively: %d people, %d conversations planned (%d of three), %d days overrun, chat every %.0f s"), NF, NMeets, NTrios, Overruns, ChatEvery);
+	}
 	for (FFolk& F : Folk)
 	{
 		F.N->SetRound(F.R);
 		Done.Add(F.N);
+		Cat.Add(F.N, FString(TownNames[int32(F.Town)]) + TEXT(" ") + (F.KindS == TEXT("goblin") ? FString(TEXT("goblins")) : F.KindS == TEXT("runt") ? FString(TEXT("runts")) : F.KindS + TEXT(" folk")));
 		for (const FSeg& S : F.R->Segs) HashPt(S.A);
 		Report += FString::Printf(TEXT("\n  folk %s home %.0f,%.0f round %.0f s, %d steps, %d errands%s, reach %.0f m"), *F.R->Label, F.Door.X, F.Door.Y, F.R->Period, F.R->Segs.Num(),
 			F.Errands.Num(), F.Pair >= 0 ? *FString::Printf(TEXT(", meets %s"), *Folk[F.Pair].R->Label) : TEXT(""), F.R->Roam / 100.f);
@@ -1004,9 +1505,9 @@ void ATownLife::Build()
 			R->Speed = 80.f; R->Anchor = A; R->Label = N->GetNpcName(); R->bNightHome = false;
 			const uint32 S = Seed(R->Label);
 			FBuilder B(*R, A, Yaw0);
-			B.Stay(20.f + 15.f * Hash01(S, 1), Yaw0);
+			B.Stay(bLively ? 7.f + 5.f * Hash01(S, 1) : 20.f + 15.f * Hash01(S, 1), Yaw0);
 			float MeetT = -1.f;
-			for (int32 k = 0; k < 2; ++k)
+			for (int32 k = 0; k < (bLively ? 4 : 2); ++k)   // (2026-12-09 lively: four short strolls round the post, shorter stays)
 			{
 				// a spot 2-3 m off, the first clear one round the circle from the person's own angle
 				for (int32 a = 0; a < 8; ++a)
@@ -1015,9 +1516,10 @@ void ATownLife::Build()
 					if (!Map.LineFree(A, Q)) continue;
 					B.WalkTo(Q);
 					const float Look = YawOf(Oak - Q) + (Hash01(S, 4 + k) - 0.5f) * 120.f;
-					B.Stay(10.f + 8.f * Hash01(S, 6 + k), Look);
+					if (bLively) { B.Stay(4.f + 3.f * Hash01(S, 6 + k), Look); B.Stay(3.f + 2.f * Hash01(S, 12 + k), Look + 60.f * (Hash01(S, 16 + k) - 0.5f)); }
+					else B.Stay(10.f + 8.f * Hash01(S, 6 + k), Look);
 					B.WalkTo(A);
-					B.Stay(12.f + 10.f * Hash01(S, 8 + k), Yaw0);
+					B.Stay(bLively ? 5.f + 4.f * Hash01(S, 8 + k) : 12.f + 10.f * Hash01(S, 8 + k), Yaw0);
 					break;
 				}
 				if (k == 0 && Mate[i] >= 0)
@@ -1052,11 +1554,25 @@ void ATownLife::Build()
 				X->Period = P;
 			}
 			if (j < i) { R.Offset = FMath::Fmod(Rs[j]->Offset + Meet[i] - Meet[j] + 4.f * P, P); R.Partner = Rs[j]; Rs[j]->Partner = Rs[i]; }
+				// (2026-12-09 lively: their meeting is a planned conversation with Chatter.csv's Oak Hill lines)
+				if (j < i && bLively && Meet[i] >= 0.f && Meet[j] >= 0.f)
+				{
+					TSharedPtr<FMeet> M = MakeShared<FMeet>();
+					M->Period = P; M->Dur = 32.f; M->AbsT0 = FMath::Fmod(Meet[i] - R.Offset + 4.f * P, P);
+					M->Spot = (FVector2D(Givers[i]->PlacedAt) + FVector2D(Givers[j]->PlacedAt)) * 0.5f;
+					M->Pool = ChatPool(TEXT("oakhill"), TEXT("human"), 2);
+					FRandomStream Rp(int32(GetTypeHash(FString(TEXT("oakhill|human|2"))) & 0x7fffffff));
+					for (int32 k = M->Pool.Num() - 1; k > 0; --k) M->Pool.Swap(k, Rp.RandRange(0, k));
+					M->Ordinal = 17 + i;
+					for (const int32 x : { j, i }) { M->Members.Add(Rs[x]); M->Short.Add(ShortName(Givers[x]->GetNpcName())); for (FSeg& Sg : Rs[x]->Segs) if (Sg.bChat) Sg.Meet = M; }
+					Hash = HashCombine(Hash, GetTypeHash(FMath::RoundToInt(M->AbsT0 * 10.f)));
+				}
 		}
 		for (int32 i = 0; i < Givers.Num(); ++i)
 		{
 			Givers[i]->SetRound(Rs[i]);
 			Done.Add(Givers[i]);
+			Cat.Add(Givers[i], TEXT("Oak Hill quest givers"));
 			for (const FSeg& S : Rs[i]->Segs) HashPt(S.A);
 			Report += FString::Printf(TEXT("\n  quest giver %s round %.0f s, reach %.1f m%s"), *Rs[i]->Label, Rs[i]->Period, Rs[i]->Roam / 100.f, Mate[i] >= 0 ? *FString::Printf(TEXT(", meets %s"), *Givers[Mate[i]]->GetNpcName()) : TEXT(""));
 		}
@@ -1085,6 +1601,7 @@ void ATownLife::Build()
 		for (const FSeg& Sg : R->Segs) { R->Roam = FMath::Max(R->Roam, float(FVector2D::Distance(Sg.A, Pts[0]))); HashPt(Sg.A); }
 		N->SetRound(R);
 		Done.Add(N);
+		Cat.Add(N, bKnight ? TEXT("gate knights") : TEXT("other beats"));
 		Report += FString::Printf(TEXT("\n  beat %s round %.0f s, %d steps"), *R->Label, R->Period, R->Segs.Num());
 	}
 
@@ -1115,10 +1632,52 @@ void ATownLife::Build()
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBLIFE walks inside buildings: %d"), Inside);
 	}
+	// (2026-12-09) how much of the time each kind of person stands still: every round played through 20 minutes of the clock (one whole
+	// day and night) every 2 s, exactly as every machine shows them (no one held up by a player). JEEBLIFESHARE: walking, talking (another
+	// there too), still (standing or turning on the spot, alone), and long stands (still in a stay of 12 s or more, the night on the doorstep too)
+	{
+		struct FTally { int32 People = 0; int64 N = 0, Walk = 0, Chat = 0, Still = 0, Long = 0; };
+		TMap<FString, FTally> Tl;
+		const double C0 = FMath::FloorToDouble(JeebLife::Now(W) / 2.0) * 2.0;
+		for (ANpc* N : Done)
+		{
+			const TSharedPtr<FRound>& R = N->GetRound();
+			if (!R.IsValid()) continue;
+			FTally& T = Tl.FindOrAdd(Cat.Contains(N) ? Cat[N] : FString(TEXT("other")));
+			++T.People;
+			for (int32 k = 0; k < 600; ++k)
+			{
+				const FPose Ps = Eval(*R, C0 + 2.0 * k);
+				++T.N;
+				if (Ps.bWalk) ++T.Walk;
+				else if (Ps.bChat) ++T.Chat;
+				else { ++T.Still; if (Ps.bStay && Ps.SegDur >= 12.f) ++T.Long; }
+			}
+		}
+		Tl.KeySort(TLess<FString>());
+		for (const TPair<FString, FTally>& T : Tl)
+			UE_LOG(LogTemp, Log, TEXT("JEEBLIFESHARE %s%s: %d people, walking %.0f%%, talking %.0f%%, still %.0f%% (long stands %.0f%%)"), bLively ? TEXT("lively ") : TEXT("old "), *T.Key, T.Value.People,
+				100.0 * T.Value.Walk / FMath::Max<int64>(1, T.Value.N), 100.0 * T.Value.Chat / FMath::Max<int64>(1, T.Value.N), 100.0 * T.Value.Still / FMath::Max<int64>(1, T.Value.N), 100.0 * T.Value.Long / FMath::Max<int64>(1, T.Value.N));
+	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBLIFE built %d rounds in %.0f ms (%d walk tests), hash %08x:%s"), Done.Num(), (FPlatformTime::Seconds() - T0) * 1000.0, Map.Tests, Hash, *Report);
+	bBuilt = true;
+	// (ticks twice a second to notice jeeb.Life.Lively / jeeb.Life.Chat; every frame for the test logs and pictures)
+	SetActorTickEnabled(true);
+	SetActorTickInterval(0.5f);
 #if !UE_BUILD_SHIPPING
-	if (FParse::Param(FCommandLine::Get(), TEXT("LifeLog")) || FCString::Strifind(FCommandLine::Get(), TEXT("LifeShots="))) SetActorTickEnabled(true);
+	if (FParse::Param(FCommandLine::Get(), TEXT("LifeLog")) || FCString::Strifind(FCommandLine::Get(), TEXT("LifeShots="))) SetActorTickInterval(0.f);
 #endif
+}
+
+void ATownLife::CheckRebuild()
+{
+	if (!bBuilt) return;
+	// (Tuning.ini [Life] ChatEvery too: it is read again when the file changes)
+	const float Chat = CVarLifeChat.GetValueOnGameThread() >= 0.f ? CVarLifeChat.GetValueOnGameThread() : JeebTune::V().ChatEvery;
+	if (CVarLifeLively.GetValueOnGameThread() == BuiltLively && Chat == BuiltChat) return;
+	UE_LOG(LogTemp, Log, TEXT("JEEBLIFE planning again on this machine: jeeb.Life.Lively %d, a conversation every %.0f s"), CVarLifeLively.GetValueOnGameThread(), Chat);
+	for (TActorIterator<ANpc> It(GetWorld()); It; ++It) if (It->GetRound().IsValid()) It->SetRound(nullptr);
+	Build();
 }
 
 #if !UE_BUILD_SHIPPING
@@ -1129,6 +1688,7 @@ void ATownLife::Build()
 void ATownLife::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	CheckRebuild();
 	UWorld* W = GetWorld();
 	const double Clock = JeebLife::Now(W);
 	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("LifeLog"));
@@ -1191,5 +1751,5 @@ void ATownLife::Tick(float DeltaSeconds)
 	}
 }
 #else
-void ATownLife::Tick(float DeltaSeconds) { Super::Tick(DeltaSeconds); }
+void ATownLife::Tick(float DeltaSeconds) { Super::Tick(DeltaSeconds); CheckRebuild(); }
 #endif

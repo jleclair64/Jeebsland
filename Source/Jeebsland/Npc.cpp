@@ -616,7 +616,31 @@ void ANpc::Tick(float DeltaSeconds)
 		bTurnNow = P.bTurn && !bHold;
 		bChat = P.bChat;
 		ChatAt = P.ChatAt;
-		if (bChat)
+		ChatAlphaNow = 0.f;
+		if (bChat && P.Meet)
+		{
+			// (2026-12-09, a planned conversation: whoever's line it is talks (the talk clip) and the others turn to them; the words go over
+			// the speaker's head as a speech bubble (KnightHUD). The same moment on every machine: the meeting's own clock)
+			int32 Sp = -1; FString Line; float Fade = 0.f;
+			JeebLife::MeetLine(*P.Meet, Clock - Lag, Sp, Line, Fade);
+			bChatTalk = Sp >= 0 && Sp == P.MeetSlot && !bHold;
+			if (Sp >= 0 && Sp != P.MeetSlot && P.Meet->Members.IsValidIndex(Sp))
+				if (const TSharedPtr<JeebLife::FRound> O = P.Meet->Members[Sp].Pin())
+				{
+					const JeebLife::FPose Q = JeebLife::Eval(*O, Clock - Lag, false);
+					if (Q.bStay && Q.Meet == P.Meet) ChatAt = Q.At;
+				}
+			if (bChatTalk && !bDedi)
+			{
+				ChatAlphaNow = Fade; ChatLineNow = Line;
+#if !UE_BUILD_SHIPPING
+				static const bool bChatLog = FParse::Param(FCommandLine::Get(), TEXT("LifeLog")) || FParse::Param(FCommandLine::Get(), TEXT("ChatLog"));
+				static TMap<FString, FString> Said;
+				if (bChatLog) { FString& Was = Said.FindOrAdd(GetNpcName()); if (Was != Line) { Was = Line; UE_LOG(LogTemp, Log, TEXT("JEEBCHAT %.0f %s: %s"), Clock, *GetNpcName(), *Line); } }
+#endif
+			}
+		}
+		else if (bChat)
 		{
 			// (the two take turns, about five seconds each, so they don't both talk at once; who goes first by their names)
 			const TSharedPtr<JeebLife::FRound> Other = Round->Partner.Pin();

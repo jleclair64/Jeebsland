@@ -8,6 +8,7 @@
 #include "FoeKnight.h"
 #include "Loot.h"
 #include "Npc.h"
+#include "Goblins.h"
 #include "HealthComponent.h"
 #include "Combat.h"
 #include "Lore.h"
@@ -176,6 +177,33 @@ void AKnightHUD::DrawHUD()
 			FString Line; bool bShout = false; float BubA = 0.f, MarkA = 0.f;
 			if (!It->AlarmShown(Line, bShout, BubA, MarkA)) continue;
 			Mark(FVector(It->GetActorLocation().X, It->GetActorLocation().Y, It->HeadTopZ() + 40.f), bShout, MarkA, Line, BubA);
+		}
+		// (2026-12-09) townsfolk talking among themselves (Chatter.csv, NpcLife.h) and wild goblins muttering: a smaller speech bubble over the
+		// speaker, the words within 18 m (fading out to 22 m), nothing over someone already shown alarmed
+		auto Chatter = [&](const FVector& Top, const FString& Line, float A)
+		{
+			const float D = FVector::Dist(Top, Pawn->GetActorLocation());
+			A *= FMath::Clamp((2200.f - D) / 400.f, 0.f, 1.f);
+			if (A <= 0.01f || Line.IsEmpty()) return;
+			FVector2D SP;
+			if (!PC->ProjectWorldLocationToScreen(Top, SP)) return;
+			float LW = 0.f, LH = 0.f;
+			HDTextSize(Line, LW, LH, Font, 1.45f);
+			const float Pad = 7.f, BX = SP.X - LW * 0.5f - Pad, BY = SP.Y - LH - 2.f * Pad - 6.f;
+			DrawRect(FLinearColor(0.98f, 0.96f, 0.9f, 0.88f * A), BX, BY, LW + 2.f * Pad, LH + 2.f * Pad);
+			DrawRect(FLinearColor(0.98f, 0.96f, 0.9f, 0.88f * A), SP.X - 4.f, BY + LH + 2.f * Pad, 8.f, 5.f);   // (the bubble's tail)
+			HDText(Line, FLinearColor(0.12f, 0.08f, 0.05f, A), BX + Pad, BY + Pad, Font, 1.45f);
+		};
+		for (TActorIterator<ANpc> It(GetWorld()); It; ++It)
+		{
+			FString Line, L2; float A = 0.f; bool bS = false; float Ba = 0.f, Ma = 0.f;
+			if (!It->ChatShown(Line, A) || It->AlarmShown(L2, bS, Ba, Ma)) continue;
+			Chatter(FVector(It->GetActorLocation().X, It->GetActorLocation().Y, It->HeadTopZ() + 45.f), Line, A);
+		}
+		for (TActorIterator<AGoblin> It(GetWorld()); It; ++It)
+		{
+			FString Line; float A = 0.f;
+			if (It->MutterShown(Line, A)) Chatter(It->GetActorLocation() + FVector(0.f, 0.f, 120.f), Line, A);
 		}
 		for (TActorIterator<ATownGuard> It(GetWorld()); It; ++It)
 		{

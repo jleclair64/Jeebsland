@@ -54,6 +54,7 @@ public:
 	// Steele Creek's people (2026-11-18), set before Setup: Folk 0 townsfolk and knights as before, 1 a troll, 2 a wizard; a name
 	// and a first greeting of their own (empty: the role's)
 	void SetFolk(uint8 InFolk, const FString& InName, const FString& InHello) { Folk = InFolk; NameOverride = InName; FirstHello = InHello; }
+	uint8 GetFolk() const { return Folk; }
 
 	// Their day (NpcLife.h): where the clock has them; set by ATownLife on every machine (a beat set with SetPatrol becomes one too)
 	void SetRound(const TSharedPtr<JeebLife::FRound>& InRound);
@@ -89,6 +90,8 @@ public:
 	void Alarm(const FVector& LookAt, float Seconds, float BubbleSeconds, const FString& Line, bool bShout);
 	// (HUD) false when calm; else the bubble's line ("" none), whether they shouted, and the bubble's and the mark's fade (0..1)
 	bool AlarmShown(FString& OutLine, bool& bOutShout, float& OutBubble, float& OutMark) const;
+	// (2026-12-09, HUD) a line they are saying to another townsperson right now (Chatter.csv, NpcLife.h FMeet), and its fade 0..1
+	bool ChatShown(FString& OutLine, float& OutAlpha) const { if (ChatAlphaNow <= 0.f) return false; OutLine = ChatLineNow; OutAlpha = ChatAlphaNow; return true; }
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -97,6 +100,7 @@ private:
 	FVector AlarmLook = FVector::ZeroVector;
 	FString AlarmLine;
 	bool bAlarmShout = false;
+	FString ChatLineNow; float ChatAlphaNow = 0.f;   // (2026-12-09: the line they are saying in a planned conversation, players' machines only)
 	UPROPERTY() UCapsuleComponent* Capsule = nullptr;
 	UPROPERTY() USceneComponent* BodyRoot = nullptr;
 	UPROPERTY() USceneComponent* HeadPivot = nullptr;

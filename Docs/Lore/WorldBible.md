@@ -628,8 +628,33 @@ Pennyroyal ("The Hollow Night, From Above"), Madame Orla Vey ("Three Shapes"), B
 
 ---
 
+## 13. Townsfolk chatter (2026-12-09, `Content/Data/Chatter.csv`)
+
+Townsfolk now stop and talk to each other (two or three at a time) and wild goblins mutter while they lurk. The 69 conversations are rumour and
+current events, so they are things folk *say*, not always true. New small facts and rumours they introduce (all fit the canon above):
+
+| Where | Says | Points to |
+|---|---|---|
+| Silver Point | The trolls hold **pit fights every night** now (Skarra's rule: no crying after). Oak Hill folk send nephews to watch; they get a mug of grog and are sent home. | trolls |
+| Silver Point | **Brother Quill lights more of the Deeps' torches**; half the tunnels have been dark "since the ring-people went". Someone sells maps of the Deeps in the tavern ("ten rooms and five mouths"). | M5, the Deeps |
+| Silver Point | On cold mornings the **strands of the east-side falls freeze like harp strings**; Gilda swears they play if you don't listen. | the Hill |
+| Silver Point | Unopened gold letters to the council: the Mayor levels his desk with them. The council "forms a committee" about everything. | M4, wizards |
+| Silver Point | The **Frostmere Stones** woke at noon and gave a stranger a gift, like the Grey Ring, "a little dimmer each time". | M5 |
+| Silver Point | Pip's "little helper" **hummed down the Academy stairs at midnight** (before the Shardheart quest). | Shardheart |
+| Silver Point | The floating candles **sink low over the square on cold nights**; they bob when greeted. | M5 |
+| Silver Point, Steele Creek, Oak Hill | Goblins (Grubnik the Gilded's gang, from under the Hill) took the **Tusk Crown**; rumour says a young knight fetched it back out of the Deeps. | GoblinGrab |
+| Oak Hill | Mother Agnes lit an **extra candle** for the frost on the graves. The Watch "keeps an eye" on Red Hal's digging ("one eye; the dog's asleep"). A farmer was given a ring by the Grey Ring at noon: "it hummed, then it didn't". | M2, M4, M5 |
+| Oak Hill | Lord Jeebs is due for the harvest blessing; "busy man, many doors". | Jeebs, M2 |
+| Steele Creek | Brakka fights "the new one" in the pit. Knights in plate are still turned away at the gate ("hang up the sword, like Sir Dunmore"). The Deeps' tunnels are "older than wizards"; ask Mossjaw if older than trolls. | trolls, M1 |
+| Roads | Few who go into the Deeps come back with the torch still lit. A wizard's owl chases a farmer's goats. Trolls buy half the cabbages, and honey. | roads |
+| Silver Point goblins | Grabbers fear owls, collect socks, plan to steal a pie from the tavern window, and call the bank goblins "boring cousins" (they are proud to be embarrassing). Grubnik the Gilded "sits on a soup pot and calls it a throne". | goblins |
+| Wild goblins | Steele Creek's pickpockets mutter in the bushes ("{me} not here. {me} is bush."); names they use: Skritch, Nibbik, Grizzle, Pocket, Sneeb, Wigg. | goblins |
+
+---
+
 ## 12. Changelog
 
 | Date | Who | What |
 |---|---|---|
 | 2026-12-08 | agent `lore` (copy knockdown) | Bible started: pitch, calendar (Harvests, now H 412), timeline, nine factions with relations, places, quests and bosses reread, six mysteries with secrets, naming guide, do-not-contradict list. 59 ambient lines (Oak Hill 17, Silver Point 23, Steele Creek 11, the Deeps 3, the roads 5; one of them replaces a stale line) and 16 quest, item and deed touches placed in the data, plus two comma fixes (section 10). |
+| 2026-12-09 | agent `creatures` (npclife) | Townsfolk chatter: `Content/Data/Chatter.csv`, 77 rows: 69 conversations (Silver Point wizards 21, Silver Point goblins 11, Oak Hill 11, Steele Creek trolls 9 and runts 5, roads 9, any town 3) and 8 wild goblin mutters. New rumours and small facts logged in section 13. |

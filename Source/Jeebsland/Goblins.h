@@ -47,6 +47,8 @@ public:
 
 	EGoblinState StateNow() const { return EGoblinState(RepState); }
 	bool IsDown() const { return StateNow() == EGoblinState::Dead; }
+	// (2026-12-09, HUD, players' machines) a lurking goblin mutters to itself now and then (Chatter.csv kind "wild"); same on every machine
+	bool MutterShown(FString& OutLine, float& OutAlpha) const;
 	int32 StolenSinceDeath() const { return Stolen; }
 	// (server) something threatening at From: run
 	void Startle(const FVector& From, const TCHAR* Why);
@@ -71,6 +73,7 @@ private:
 	UPROPERTY() USkeletalMeshComponent* Body = nullptr;
 	UPROPERTY(ReplicatedUsing = OnRep_Move) FGoblinMove RepMove;
 	UPROPERTY(Replicated) uint8 RepState = 0;
+	UPROPERTY(Replicated) uint8 RepIdx = 0;   // (2026-12-09: which goblin of the band, for its mutterings)
 	UFUNCTION() void OnRep_Move();
 	double MoveAt = 0.0;
 	float BodyYaw = 0.f, Crouch = 0.f, Lean = 0.f;
