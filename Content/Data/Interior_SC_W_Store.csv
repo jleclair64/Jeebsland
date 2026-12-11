@@ -1,0 +1,52 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# SC_W_Store: the Trading post. Written by Tools/interior_walkin.py (edit there and run it again; no build needed). AHouseInterior::SpawnWalkIn, Docs/Interiors/WalkIn.md.
+# The walk-in room inside TrollTradingPost's shell (Content/Data/InteriorFits.csv). Standard frame: door middle X 27, front wall's room face Y 230, +Y out; Z from the floor.
+# Room X -358..207, Y -745..230, 350 high; door 112 x 260.
+ROOM,-358,-745,0,,,,207,230,350
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-358,230,-7,0,0,0,0.565,0.975,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-358,-745,360,0,0,180,0.565,0.975,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+# --- walls: front (the doorway 126 wide with its 7 cm jambs; the lintel over it), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-358,242.5,0,0,0,0,0.805,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-197,242.5,0,0,0,0,0.805,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,90,242.5,0,0,0,0,0.585,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-40,241.5,266,0,0,0,0.67,0.5,0.28,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-169.667,-757.5,0,180,0,0,0.9417,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,18.6667,-757.5,0,180,0,0,0.9417,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,207,-757.5,0,180,0,0,0.9417,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-370.5,-745,0,90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-370.5,-550,0,90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-370.5,-355,0,90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-370.5,-160,0,90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-370.5,35,0,90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,219.5,-550,0,-90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,219.5,-355,0,-90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,219.5,-160,0,-90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,219.5,35,0,-90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,219.5,230,0,-90,0,0,0.975,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+# --- beams across the ceiling, corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-216.75,-745,338,90,-90,0,1,1,4.875,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,65.75,-745,338,90,-90,0,1,1,4.875,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-348,-735,0,0,0,0,1,1,1.167,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,197,-735,0,0,0,0,1,1,1.167,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-348,220,0,0,0,0,1,1,1.167,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,197,220,0,0,0,0,1,1,1.167,0,0
+# --- Store: the counter with the keeper behind it, the goods along the walls
+/Game/Medieval_Tavern/Meshes/Modular/SM_Bar_001,-205.5,-508,3,0,0,0,1.3,1.2,1.196,1,0
+KEEPER,-75.5,-693,3,90
+/Game/TownDecor/SM_ClayJug,-175,-511,124.2,8.8,0,0,1.3,1.3,1.3,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_011,-108.8,-512,124.2,-10.1,0,0,1,1,1,0,0
+/Game/TownDecor/SM_PotSmall,-41.7,-511.8,124.2,24.8,0,0,1.3,1.3,1.3,0,0
+/Game/Interior/Tankard/SM_Int_Tankard,24.5,-512,124.2,-38.5,0,0,1.3,1.3,1.3,0,0
+/Game/TownDecor/SM_SackStack,-248,-712.3,3,0,0,0,0.78,0.78,0.78,1,0
+/Game/Interior/CrudeShelf/SM_Int_CrudeShelf,115,-709.5,3,0,0,0,1.3,1.3,1.3,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Barrel_001,-290.6,162.6,3,-90,0,0,1.04,1.04,1.04,1,0
+/Game/TownDecor/SM_Crate,154.9,-391.4,2.9,90,0,0,1.17,1.17,1.17,1,0
+/Game/Interior/CrudeShelf/SM_Int_CrudeShelf,-322.6,-441.5,3,-90,0,0,1.3,1.3,1.3,1,0
+/Game/TownDecor/SM_WheatSack,167.7,177.2,3.1,90,0,0,1.17,1.17,1.17,1,0
+/Game/TownDecor/SM_CrateOpen,-273.2,-286.3,3,-90,0,0,1.04,1.04,1.04,1,0
+/Game/TownDecor/SM_Barrel,-299.1,27.3,4.2,-90,0,0,1.04,1.04,1.04,1,0
+/Game/TownDecor/SM_SackPileOpen,-284.4,-131.9,3.1,-90,0,0,0.91,0.91,0.91,1,0
+/Game/TownDecor/SM_TorchWall,163.9,230,168.1,180,0,0,1.3,1.3,1.3,0,0,170,520
+/Game/TownDecor/SM_TorchWall,207,-17.6,168.1,90,0,0,1.3,1.3,1.3,0,0,170,520
+/Game/TownDecor/SM_TorchWall,-358,-477.8,168.1,-90,0,0,1.3,1.3,1.3,0,0,170,520

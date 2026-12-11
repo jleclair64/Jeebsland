@@ -20,13 +20,13 @@ os.makedirs(out, exist_ok=True)
 JAMB, HEAD, SET = 0.07, 0.10, 0.006
 SIDE_YAW = {"+Y": 0.0, "+X": 90.0, "-Y": 180.0, "-X": -90.0}   # (as interior_fit.py: the turn taking that wall to +Y)
 
-def load(path, side):
+def load(path, side, scale=1.0):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=path)
     ob = [o for o in bpy.data.objects if o.type == 'MESH'][0]
     bpy.context.view_layer.objects.active = ob; ob.select_set(True)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    to = Matrix.Rotation(math.radians(SIDE_YAW[side]), 4, 'Z') @ Matrix.Scale(-1, 4, Vector((0, 1, 0)))   # (Blender's frame to the door frame)
+    to = Matrix.Scale(scale, 4) @ Matrix.Rotation(math.radians(SIDE_YAW[side]), 4, 'Z') @ Matrix.Scale(-1, 4, Vector((0, 1, 0)))   # (Blender's frame to the door frame)
     ob.data.transform(to)
     return ob, to.inverted()
 
@@ -40,7 +40,10 @@ def cut(ob, f, tag, out=0.15):
         c = fc.calc_center_median()
         return c.y > Y_IN - 0.3
     planes = [((DX0, 0, 0), (1, 0, 0)), ((DX1, 0, 0), (1, 0, 0)), ((0, 0, DZ1), (0, 0, 1)), ((0, 0, DZ0), (0, 0, 1))]
-    if out > 0.15: planes += [((0, 0, ZB), (0, 0, 1)), ((0, Y_OUT0, 0), (0, 1, 0))]
+    # (2026-12-11: the cut's outer end is always sliced too: faces lying across it went or stayed whole by their middles, which left a row of
+    # sawteeth up the potion shop's stone arch)
+    planes += [((0, Y_OUT0, 0), (0, 1, 0))]
+    if out > 0.15: planes += [((0, 0, ZB), (0, 0, 1))]
     for co, no in planes:
         ax = 0 if no[0] else (1 if no[1] else 2)
         geom = []
@@ -92,6 +95,10 @@ def lining(bm, f, uv=None, uvl=None, col=None, solid=False):
     fs += box(bm, DX1, DX1 + JAMB, IN + st, OUT - st, DZ0 - 0.02, DZ1 + (HEAD if solid else 0), uv, uvl, col)
     fs += box(bm, DX0 - JAMB, DX1 + JAMB, IN, OUT, DZ1, DZ1 + HEAD, uv, uvl, col)
     if not solid: fs += box(bm, DX0, DX1, IN, OUT, DZ0 - 0.04, f["fl"], uv, uvl, col)   # (threshold board, its top on the threshold)
+    # (2026-12-11: the solid copy gets a solid sill, the threshold's top out to the end of the full-height cut and 30 cm down. Without it a floor
+    # set above the street left only the shell's sliced sheets under the doorway: their bare top edges are not ground to the character
+    # (a sheet's edge answers with its side's normal), so a 2 to 16 cm rise stopped him at the trolls' huts and Silver Point's tavern)
+    else: fs += box(bm, DX0, DX1, IN, f["face"] + 0.16, f["fl"] - 0.30, f["fl"], uv, uvl, col)
     return fs
 
 def export(ob, path, colours):
@@ -117,7 +124,8 @@ for r in rows:
     f["y1"] = float(r["Y1"]) / 100   # (the lining runs right in to the room face, covering the room's wall's cut edge)
     base = os.path.basename(r["Mesh"])
     # --- the drawn shell
-    ob, back = load(os.path.join(src, base + ".fbx"), r["Side"] or "+Y")
+    scale = float(r.get("Scale") or 1)   # (the fit is in drawn cm: the mesh is cut at its drawn size and written back at its own)
+    ob, back = load(os.path.join(src, base + ".fbx"), r["Side"] or "+Y", scale)
     bm0 = bmesh.new(); bm0.from_mesh(ob.data); uvl0 = bm0.loops.layers.uv.active
     us = []   # (the door frame's colour: faces just beside the cut at waist height, on the door's face)
     DX0, DX1 = f["x"] - f["w"] / 2, f["x"] + f["w"] / 2
@@ -137,7 +145,7 @@ for r in rows:
     export(ob, os.path.join(out, base + "Open.fbx"), True)
     print("WALKOPEN", r["Model"], "shell triangles", sum(len(p.vertices) - 2 for p in ob.data.polygons))
     # --- the solid copy
-    ob, back = load(os.path.join(src, base + "_Col.fbx"), r["Side"] or "+Y")
+    ob, back = load(os.path.join(src, base + "_Col.fbx"), r["Side"] or "+Y", scale)
     bm = cut(ob, f, "solid", 1.0)   # (2026-12-11: the solid copy is cut 1 m out: the store's collision model stood 31 cm proud of its drawn door and stopped him)
     fs = lining(bm, f, solid=True)
     finish(ob, bm, back, fs, base + "Open_Col")

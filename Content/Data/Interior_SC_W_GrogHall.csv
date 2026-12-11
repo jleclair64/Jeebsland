@@ -1,0 +1,50 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# SC_W_GrogHall: the Grog hall: casks, the bar, stumps to sit at. Written by Tools/interior_walkin.py (edit there and run it again; no build needed). AHouseInterior::SpawnWalkIn, Docs/Interiors/WalkIn.md.
+# The walk-in room inside TrollGrogHall's shell (Content/Data/InteriorFits.csv). Standard frame: door middle X 27, front wall's room face Y 230, +Y out; Z from the floor.
+# Room X -193..227, Y -625..230, 450 high; door 170 x 280.
+ROOM,-193,-625,0,,,,227,230,450
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-193,230,-7,0,0,0,0.42,0.855,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-193,-625,460,0,0,180,0.42,0.855,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+# --- walls: front (the doorway 184 wide with its 7 cm jambs; the lintel over it), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-193,242.5,0,0,0,0,0.64,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,119,242.5,0,0,0,0,0.54,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-69,241.5,286,0,0,0,0.96,0.5,0.5467,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-53,-637.5,0,180,0,0,0.7,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,87,-637.5,0,180,0,0,0.7,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,227,-637.5,0,180,0,0,0.7,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-205.5,-625,0,90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-205.5,-454,0,90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-205.5,-283,0,90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-205.5,-112,0,90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-205.5,59,0,90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,239.5,-454,0,-90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,239.5,-283,0,-90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,239.5,-112,0,-90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,239.5,59,0,-90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,239.5,230,0,-90,0,0,0.855,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+# --- beams across the ceiling, corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,17,-625,438,90,-90,0,1,1,4.275,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-183,-615,0,0,0,0,1,1,1.5,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,217,-615,0,0,0,0,1,1,1.5,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-183,220,0,0,0,0,1,1,1.5,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,217,220,0,0,0,0,1,1,1.5,0,0
+# --- GrogHall: the counter with the keeper behind it, the goods along the walls
+/Game/Medieval_Tavern/Meshes/Modular/SM_Bar_001,-113,-388,3,0,0,0,1.3,1.2,1.196,1,0
+KEEPER,17,-573,3,90
+/Game/Interior/Tankard/SM_Int_Tankard,-83,-392,124.2,32,0,0,1.3,1.3,1.3,0,0
+/Game/TownDecor/SM_ClayJug,-32.8,-390.9,124.2,24.4,0,0,1.3,1.3,1.3,0,0
+/Game/Interior/Tankard/SM_Int_Tankard,17,-392,124.2,6.8,0,0,1.3,1.3,1.3,0,0
+/Game/TownDecor/SM_ClayPitcher,66.9,-392.4,124.2,-9.6,0,0,1.3,1.3,1.3,0,0
+/Game/Interior/Tankard/SM_Int_Tankard,117,-392,124.2,13,0,0,1.3,1.3,1.3,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Barrel_003,-140.5,177.5,3,180,0,0,1.3,1.3,1.3,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Barrel_003,180.8,-577.7,3,0,0,0,1.17,1.17,1.17,1,0
+/Game/TownDecor/SM_BarrelSmall,-150.2,-582.5,3,0,0,0,1.17,1.17,1.17,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Barrel_003,174.5,-188.5,3,90,0,0,1.3,1.3,1.3,1,0
+/Game/Interior/CrudeShelf/SM_Int_CrudeShelf,198.4,156.2,3,90,0,0,1.04,1.04,1.04,1,0
+/Game/TownDecor/SM_BarrelSmall,-155.1,-116.5,3,-90,0,0,1.04,1.04,1.04,1,0
+/Game/TownDecor/SM_Crate,-152.2,-417.5,2.9,-90,0,0,0.91,0.91,0.91,1,0
+/Game/TownDecor/SM_BarrelSmall,-150.5,-236.6,3,-90,0,0,1.17,1.17,1.17,1,0
+/Game/TownDecor/SM_TorchWall,173.7,230,168.1,180,0,0,1.3,1.3,1.3,0,0,170,520
+/Game/TownDecor/SM_TorchWall,-193,-256,168.1,-90,0,0,1.3,1.3,1.3,0,0,170,520
+/Game/TownDecor/SM_TorchWall,-79.3,-625,168.1,0,0,0,1.3,1.3,1.3,0,0,170,520

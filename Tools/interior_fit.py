@@ -30,7 +30,7 @@ only = a[1].split(",") if len(a) > 1 and a[1] else []
 T, C = 0.15, 0.04          # wall thickness, margin (m)
 CEIL = 0.10                # ceiling slab
 STEP = 0.05
-DEBUG = False
+DEBUG = bool(os.environ.get("FIT_DEBUG"))
 MAXPASS = 1.6   # (longest passage from the door's face to the room's front wall, m)
 SIDE_YAW = {"+Y": 0.0, "+X": 90.0, "-Y": 180.0, "-X": -90.0}   # (the turn about Z, degrees, taking that wall to +Y)
 
@@ -40,14 +40,14 @@ def rows():
         out.append({k.strip(): (v or "").strip() for k, v in r.items()})
     return out
 
-def load(path, side):
+def load(path, side, scale=1.0):
     """The mesh in the door frame, metres: Unreal's frame (Blender's Y mirrored back), turned so the door faces +Y."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=path)
     ob = [o for o in bpy.data.objects if o.type == 'MESH'][0]
     bpy.context.view_layer.objects.active = ob; ob.select_set(True)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    m = Matrix.Rotation(math.radians(SIDE_YAW[side]), 4, 'Z') @ Matrix.Scale(-1, 4, Vector((0, 1, 0)))
+    m = Matrix.Scale(scale, 4) @ Matrix.Rotation(math.radians(SIDE_YAW[side]), 4, 'Z') @ Matrix.Scale(-1, 4, Vector((0, 1, 0)))   # (Scale: the size it is drawn at, 2026-12-11)
     ob.data.transform(m)
     ob.data.update()
     return ob
@@ -68,7 +68,7 @@ class Shell:
         h = s.bvh.ray_cast(Vector(p), Vector(d), far)
         return h[0], h[3]
 
-def measure_door(S, dx, floor=None):
+def measure_door(S, dx, floor=None, w_=1.0):
     """The face: the middle of rays in from the street over the door's height; the threshold: down onto the top step 10 cm out, from
     1.4 m (under any hood or lintel, over any threshold)."""
     def face_at(zs):
@@ -81,16 +81,29 @@ def measure_door(S, dx, floor=None):
     if floor is None:
         fl = []
         for ddx in (-0.25, 0.0, 0.25):
-            h, _ = S.ray((dx + ddx, face + 0.10, 1.4), (0, 0, -1))
+            h, _ = S.ray((dx + ddx, face + 0.10, max(1.4, S.lo[2] + 1.4)), (0, 0, -1))
             if h: fl.append(h.z)
-        floor = sorted(fl)[len(fl) // 2]
+        floor = sorted(fl)[len(fl) // 2] if fl else 0.02   # (no step and no slab under the door: the model's own ground line)
+        # (2026-12-11: the Silver town hall's door knobs stand 10 cm proud at 1.2 m and caught the middle rays: a hit more than 60 cm up
+        # is checked against rays further out along the door, and the lowest of all wins)
+        if floor > min(S.lo[2] + 0.6, 0.6):
+            for ddx in (-0.45, -0.35, 0.35, 0.45):
+                for oy in (0.10, 0.20):
+                    h, _ = S.ray((dx + ddx * w_, face + oy, 1.4), (0, 0, -1))
+                    if h: fl.append(h.z)
+            floor = min(fl)
     face = face_at([floor + 0.3 + 0.2 * i for i in range(9)])
+    if os.environ.get("FIT_PROFILE"):   # (the ground's profile out from the door, to check a threshold by eye: z of the first hit down from 1.4 m)
+        print("FIT profile x %.0f face %.0f:" % (dx * 100, face * 100), " ".join("%+d:%s" % (round(d * 100), ("%.0f" % (S.ray((dx, face + d, floor + 1.4), (0, 0, -1))[0].z * 100)) if S.ray((dx, face + d, floor + 1.4), (0, 0, -1))[0] else "-") for d in (-0.3, -0.2, -0.1, -0.05, 0.03, 0.06, 0.1, 0.15, 0.2, 0.3, 0.4, 0.6, 0.8, 1.0, 1.3)))
+        print("FIT faces by height:", " ".join("%d:%s" % (round(z * 100), ("%.0f" % (S.ray((dx, S.hi[1] + 1, z), (0, -1, 0))[0].y * 100)) if S.ray((dx, S.hi[1] + 1, z), (0, -1, 0))[0] else "-") for z in [0.1 * i for i in range(1, 32, 2)]))
     return face, floor
 
 def room_clash(S, b, floor):
     x0, x1, y0, y1, H = b
     return S.clash(x0 - T - C, x1 + T + C, y0 - T - C, y1 + T + C, floor + 0.03, floor + H + CEIL + C)
 
+OPEN_FRONT = False   # (the row's Open column, 2026-12-11: a shell whose doorway is already an open hole (the trolls' halls): rays out of
+                     # the room's front wall may leave through it)
 def room_inside(S, b, floor):
     """Rays out from each wall's outer face (two heights, five spots) and up from the ceiling must meet the shell within reach."""
     x0, x1, y0, y1, H = b
@@ -99,6 +112,7 @@ def room_inside(S, b, floor):
         for t in (0.1, 0.3, 0.5, 0.7, 0.9):
             xa, ya = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
             for p, d in (((xa, y0 - T - C, z), (0, -1, 0)), ((x0 - T - C, ya, z), (-1, 0, 0)), ((x1 + T + C, ya, z), (1, 0, 0)), ((xa, y1 + T + C, z), (0, 1, 0))):
+                if OPEN_FRONT and d[1] > 0: continue
                 h, _ = S.ray(p, d, 20.0)
                 if not h: bad += 1
     for tx in (0.15, 0.5, 0.85):
@@ -144,9 +158,13 @@ def grow(S, dx, face, floor, H, w):
 
 def fit(r):
     side = r.get("Side") or "+Y"
-    S = Shell(load(os.path.join(src, os.path.basename(r["Mesh"]) + ".fbx"), side))
+    scale = float(r.get("Scale") or 1)
+    global OPEN_FRONT, MAXPASS
+    OPEN_FRONT = bool(r.get("Open"))
+    MAXPASS = float(r.get("Pass") or 160) / 100   # (the row's Pass column: a porch behind an open doorway may need a longer lined passage)
+    S = Shell(load(os.path.join(src, os.path.basename(r["Mesh"]) + ".fbx"), side, scale))
     dx, w, dh = float(r["DoorX"]) / 100, float(r["DoorW"]) / 100, float(r["DoorH"]) / 100
-    face, floor = measure_door(S, dx, float(r["Floor"]) / 100 if r.get("Floor") else None)
+    face, floor = measure_door(S, dx, float(r["Floor"]) / 100 if r.get("Floor") else None, w)
     if r.get("FaceY"): face = float(r["FaceY"]) / 100
     print("FIT %s door face %.0f, floor %.0f" % (r["Model"], face * 100, floor * 100))
     if r.get("X0"):
@@ -154,20 +172,23 @@ def fit(r):
         best, note = b, "given"
     else:
         best, bs, note = None, -1, ""
-        for H in (3.0, 2.8, 2.7, 2.6, 2.5, 2.4):
+        top = float(r.get("MaxH") or 300) / 100   # (MaxH: a hall may try higher ceilings first, 2026-12-11)
+        hs = [top - 0.5 * i for i in range(int((top - 3.0) / 0.5 + 0.999))] + [3.0, 2.8, 2.7, 2.6, 2.5, 2.4]
+        for H in hs:
             b = grow(S, dx, face, floor, H, w)
             if not b: print("FIT %s H %.0f: no room at the door" % (r["Model"], H * 100)); continue
-            ar = (b[1] - b[0]) * (b[3] - b[2]); sc = ar * min(1.0, (H - 2.25) / 0.45)
+            ar = (b[1] - b[0]) * (b[3] - b[2]); sc = ar * min(1.0, (H - 2.25) / 0.45) * (1.0 + 0.12 * max(0.0, H - 3.0))   # (a little credit for a hall's height)
             print("FIT %s H %.0f: x %.0f..%.0f y %.0f..%.0f (%.1f m2) score %.2f" % (r["Model"], H * 100, b[0] * 100, b[1] * 100, b[2] * 100, b[3] * 100, ar, sc))
             if sc > bs: best, bs = b, sc
         note = "grown"
+    if best and (best[1] - best[0]) * (best[3] - best[2]) < 6.0: print("FIT %s: only %.1f x %.1f m fits, too small" % (r["Model"], best[1] - best[0], best[3] - best[2])); best = None
     if not best: print("FIT %s: NO ROOM FITS" % r["Model"]); return None
     clash = room_clash(S, best, floor); leak = room_inside(S, best, floor)
     dh = min(dh, best[4] - 0.10)
     print("FIT %s (%s): door x %.0f, face %.0f, floor %.0f; room x %.0f..%.0f y %.0f..%.0f h %.0f (%.1f x %.1f m), passage %.0f cm; clash %s, rays out that miss the shell %d"
           % (r["Model"], note, dx * 100, face * 100, floor * 100, best[0] * 100, best[1] * 100, best[2] * 100, best[3] * 100, best[4] * 100, best[1] - best[0], best[3] - best[2], (face - best[3]) * 100, clash, leak))
     return dict(Model=r["Model"], Mesh=r["Mesh"], Side=side, DoorX=round(dx * 100), FaceY=round(face * 100), Floor=round(floor * 100), DoorW=round(w * 100), DoorH=round(dh * 100),
-                X0=round(best[0] * 100), X1=round(best[1] * 100), Y0=round(best[2] * 100), Y1=round(best[3] * 100), H=round(best[4] * 100), Clash=int(clash), Leak=leak)
+                X0=round(best[0] * 100), X1=round(best[1] * 100), Y0=round(best[2] * 100), Y1=round(best[3] * 100), H=round(best[4] * 100), Clash=int(clash), Leak=leak, Scale="%g" % scale)
 
 if __name__ == "__main__":
     out_path = os.path.join(HERE, "..", "Content", "Data", "InteriorFits.csv")
@@ -178,10 +199,11 @@ if __name__ == "__main__":
         if only and r["Model"] not in only: continue
         f = fit(r)
         if f: old[r["Model"]] = f
-    cols = ["Model", "Mesh", "Side", "DoorX", "FaceY", "Floor", "DoorW", "DoorH", "X0", "X1", "Y0", "Y1", "H", "Clash", "Leak"]
+        else: old.pop(r["Model"], None)   # (no stale row for a design that no longer fits)
+    cols = ["Model", "Mesh", "Side", "DoorX", "FaceY", "Floor", "DoorW", "DoorH", "X0", "X1", "Y0", "Y1", "H", "Clash", "Leak", "Scale"]
     with open(out_path, "w", newline="\n") as fo:
         fo.write("# Walk-in rooms fitted inside building shells (Tools/interior_fit.py; Docs/Interiors/WalkIn.md). cm, in the model's door frame (the door's wall turned to +Y).\n")
-        fo.write("# Side: the door's wall in the model frame. DoorX along it, FaceY its outer face, Floor the threshold. X0..Y1: the room's inside, H its height. Clash/Leak: the check (0 = fits).\n")
+        fo.write("# Side: the door's wall in the model frame. DoorX along it, FaceY its outer face, Floor the threshold. X0..Y1: the room's inside, H its height. Clash/Leak: the check (0 = fits). Scale: the scale the building is drawn at; every number here is in drawn cm (empty: 1).\n")
         fo.write(",".join(cols) + "\n")
         for k in sorted(old): fo.write(",".join(str(old[k].get(c, "")) for c in cols) + "\n")
     print("FIT done")

@@ -498,8 +498,27 @@ void AOpenWorld::BuildHouses()
 		float WorstGap = 0.f, WorstSunk = 0.f;
 		for (const JeebRoad::FHouse& H : JeebRoad::Houses())
 		{
-			FKit* K = RoadKits.Find(H.Mesh);
-			if (!K) K = &RoadKits.Add(H.Mesh, Load(JeebOakHill::FindModel(H.Model), FString(H.Mesh)));
+			// (2026-12-11, agent rooms2: the roadside houses get a real inside behind their own door too. A wizard home or troll hut with a
+			// room fitted in its shell is drawn cut open (as Silver Point's); a thatched house is drawn as Oak Hill's open house and
+			// borrows one of the ten Oak Hill rooms by its id. -PortalRooms: as before)
+			FString UseMesh(H.Mesh), WalkFile, HouseRoom;
+			if (AHouseInterior::UseWalkIn())
+			{
+				auto HasSolid = [](const FString& Path) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s_Col.%s_Col"), *Path, *FPaths::GetBaseFilename(Path)), nullptr, LOAD_Quiet | LOAD_NoWarn) != nullptr; };
+				const JeebOakHill::FModel* Md = JeebOakHill::FindModel(H.Model);
+				const float Sc = H.Scale > 0.f ? H.Scale : Md ? Md->Scale : 1.f;
+				const TCHAR* Pool = H.Kind == JeebRoad::Wizard ? TEXT("WizHomeW_") : FCString::Strcmp(H.Model, TEXT("TrollHut")) == 0 ? TEXT("TrollHutW_") : nullptr;
+				const FString Open = Pool ? AHouseInterior::WalkInMesh(H.Model, Sc) : FString();
+				if (!Open.IsEmpty() && Open == UseMesh + TEXT("Open") && AHouseInterior::HasRoom(*(FString(Pool) + TEXT("A"))) && HasSolid(Open)) { UseMesh = Open; WalkFile = FString(Pool) + TEXT("*"); }
+				else if (FCString::Strcmp(H.Model, TEXT("OakHillHouse")) == 0 && UseMesh.EndsWith(TEXT("SM_TL_House")) && Md && FMath::IsNearlyEqual(Sc, Md->Scale, 0.001f) && HasSolid(UseMesh + TEXT("Open")))
+				{
+					static const TCHAR* Rooms[] = { TEXT("House_SE1"), TEXT("House_SE2"), TEXT("House_SE3"), TEXT("House_SE4"), TEXT("House_NL1"), TEXT("House_FL1"), TEXT("House_CLN2"), TEXT("House_CLS1"), TEXT("House_CLS2"), TEXT("House_SW2") };
+					const TCHAR* Pick = Rooms[FCrc::StrCrc32(*H.Id) % UE_ARRAY_COUNT(Rooms)];
+					if (AHouseInterior::HasRoom(Pick)) { UseMesh += TEXT("Open"); HouseRoom = Pick; }
+				}
+			}
+			FKit* K = RoadKits.Find(UseMesh);
+			if (!K) K = &RoadKits.Add(UseMesh, Load(JeebOakHill::FindModel(H.Model), UseMesh));
 			if (!K->Model) continue;
 			const FVector2D Ax = JeebSilver::Dir(H.Yaw), Ay = JeebSilver::Dir(H.Yaw + 90.f);
 			// (on the lowest drawn ground round its walls, less 3 cm: no corner floats; the plinth takes the rest)
@@ -516,7 +535,18 @@ void AOpenWorld::BuildHouses()
 			for (float G : Gs) { Gap = FMath::Max(Gap, Z - G); Sunk = FMath::Max(Sunk, G - Z); }
 			WorstGap = FMath::Max(WorstGap, Gap); WorstSunk = FMath::Max(WorstSunk, Sunk);
 			Put(*K, H.Centre, H.Yaw, *FString::Printf(TEXT("roadside %s"), *H.Id), H.Scale, Z);
-			if (H.Kind == JeebRoad::Wizard) AHouseInterior::SpawnPortal(this, H.Id, TEXT("WizHome_*"), H.Model, H.Centre, H.Yaw, H.Scale);
+			if (!WalkFile.IsEmpty()) AHouseInterior::SpawnWalkIn(this, H.Id, WalkFile, H.Model, LastPut);
+			else if (!HouseRoom.IsEmpty())
+			{
+				const FTransform RoomXf(LastPut.GetRotation(), LastPut.GetLocation());
+				if (AHouseInterior* Room = GetWorld()->SpawnActorDeferred<AHouseInterior>(AHouseInterior::StaticClass(), RoomXf, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+				{
+					Room->PlotId = H.Id; Room->RoomFile = HouseRoom;
+					Room->FinishSpawning(RoomXf);
+					UE_LOG(LogTemp, Log, TEXT("JEEBROADHOUSE %s: an open thatched house with the room %s"), *H.Id, *HouseRoom);
+				}
+			}
+			else if (H.Kind == JeebRoad::Wizard) AHouseInterior::SpawnPortal(this, H.Id, TEXT("WizHome_*"), H.Model, H.Centre, H.Yaw, H.Scale);
 			else if (H.Kind == JeebRoad::Troll) AHouseInterior::SpawnPortal(this, H.Id, FCString::Strcmp(H.Model, TEXT("TrollBrewHut")) == 0 ? TEXT("SC_BrewHut") : TEXT("TrollHut_*"), H.Model, H.Centre, H.Yaw, H.Scale);
 			UE_LOG(LogTemp, Log, TEXT("JEEBROADHOUSE %s seated: walls up to %.0f cm over the drawn ground, up to %.0f cm into it"), *H.Id, Gap, Sunk);
 		}
