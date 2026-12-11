@@ -9,11 +9,13 @@
 // If the owner wants a purpose-made clip: Mixamo "Fishing Cast" (the main session fetches); it would replace the Throw here.
 #include "KnightAnimator.h"
 #include "HAL/IConsoleManager.h"
+#include "KnightDesign.h"
 
 using namespace JeebAnim;
 
-static TAutoConsoleVariable<float> CVarFishWrist(TEXT("jeeb.Fish.CastWrist"), 0.f,
-	TEXT("Degrees the pole hand is cocked back at the top of a fishing wind-up, on top of the throw clip's own wrist (live; eased out through the whip)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarFishBackUp(TEXT("jeeb.Fish.BackUp"), 40.f, TEXT("Degrees above level the pole points, back over his shoulder, at the top of a fishing wind-up (live)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarFishCastUp(TEXT("jeeb.Fish.CastUp"), 40.f, TEXT("Degrees above level the pole points, out ahead, where a cast stops and the float leaves it (live)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarFishRestUp(TEXT("jeeb.Fish.RestUp"), 22.f, TEXT("Degrees above level he holds the pole while the line is out (live)."), ECVF_Default);
 
 static TAutoConsoleVariable<float> CVarFishHold(TEXT("jeeb.Fish.HoldUp"), 0.5f,
 	TEXT("How much of the cast's end pose (pole high, out over the water) he keeps while the line is out: 0 the old stance with the pole at his hip, 1 the pole held where the cast stopped (live)."), ECVF_Default);
@@ -81,7 +83,30 @@ void FKnightAnimator::FishCastOver(const FInput& In, FPose& B, float Dt)
 		const int32 b = Bone[i];
 		B.Rot[b] = FQuat::Slerp(B.Rot[b], P.Rot[b], W * Fade).GetNormalized();
 	}
-	// the wrist cocked back at the top, so the pole lies back over the shoulder and whips through (live: jeeb.Fish.CastWrist)
-	const float Deg = CVarFishWrist.GetValueOnAnyThread() * Cock * W * Fade;
-	if (FMath::Abs(Deg) > 0.01f) TurnInMesh(B, RHand, FQuat(FVector::XAxisVector, FMath::DegreesToRadians(Deg)));   // (mesh space: +X his left, so this tips the pole's point back and down behind him)
+	// Where the pole points is set by measurement, not left to the borrowed clip (2026-12-10: three rounds of frame sheets had the throw's
+	// arm carry the pole down to his belt; the motion reviewer failed it). The pole's own line (the grip's blade axis in the hand) is turned
+	// onto a wanted line in his own frame (model space: +Y ahead, -X his right, +Z up): back over the right shoulder in the wind-up, up and
+	// out ahead as the float leaves, then lowered a little while he waits. Half the turn is the whole arm's, the rest the wrist's.
+	auto Dir = [](float UpDeg, float RightDeg, bool bBack)
+	{
+		const float U = FMath::DegreesToRadians(UpDeg), R = FMath::DegreesToRadians(RightDeg);
+		return FVector(-FMath::Sin(R) * FMath::Cos(U), (bBack ? -1.f : 1.f) * FMath::Cos(R) * FMath::Cos(U), FMath::Sin(U));
+	};
+	FVector Want; float AimW;
+	if (FishModeKept != 2) { Want = Dir(CVarFishBackUp.GetValueOnAnyThread(), 20.f, true); AimW = FMath::SmoothStep(0.f, 0.3f, T); }
+	else
+	{
+		const FVector Out = Dir(FMath::Lerp(CVarFishCastUp.GetValueOnAnyThread(), CVarFishRestUp.GetValueOnAnyThread(), FMath::SmoothStep(0.3f, 1.1f, T)), 0.f, false);
+		const float S = FMath::SmoothStep(0.f, WhipAt, T);
+		// (through the whip the wanted line swings over the top from behind to ahead, so the pole's point travels an arc, never through his head)
+		Want = FMath::Lerp(FMath::Lerp(Dir(CVarFishBackUp.GetValueOnAnyThread(), 20.f, true), FVector::UpVector, FMath::Min(S * 2.f, 1.f)), Out, FMath::Max(S * 2.f - 1.f, 0.f)).GetSafeNormal();
+		AimW = 1.f;
+	}
+	AimW *= W;
+	if (AimW > 0.005f)
+	{
+		auto PoleLine = [&]() { FQuat R; BonePos(B, RHand, &R); return R.RotateVector(L.RightGrip.TransformVectorNoScale(KnightDesign::BladeDir(1))).GetSafeNormal(); };
+		TurnInMesh(B, RArm, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(PoleLine(), Want), 0.5f * AimW));
+		TurnInMesh(B, RHand, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(PoleLine(), Want), AimW));
+	}
 }

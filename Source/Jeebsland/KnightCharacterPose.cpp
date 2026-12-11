@@ -500,6 +500,7 @@ void AKnightCharacter::TickSuitTests(float Dt)
 		SetActorRotation(FRotator(0.f, ShotFaceYaw, 0.f));
 		FishAutoAt = GetActorLocation() + FRotator(0.f, ShotFaceYaw, 0.f).Vector() * 1000.f;
 		FishAutoCharge = FMath::Clamp(FCString::Atoi(*Do.Mid(8)) / 100.f, 0.f, 3.f);   // (over 1: held at full charge a while)
+		if (HasAuthority() && FParse::Param(FCommandLine::Get(), TEXT("FishBaitShot")) && Skills) { Skills->AddItem(EItemType::Frog, 3); BaitLeft = 4; }   // (pictures of the bait chip: three frogs in the pack, one on the hook good for four fish)
 		FishPress();
 		UE_LOG(LogTemp, Log, TEXT("JEEBCAST test: phase %d kind %d, charge to %.2f"), Fish, SelectedKind(), FishAutoCharge);
 	}

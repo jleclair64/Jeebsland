@@ -40,13 +40,20 @@ namespace
 	constexpr int32 LineParts = 6;
 
 	// Water a float can sit on at (X, Y): the same answer on every machine (JeebWater and the terrain are shared constants)
-	bool WaterAt(float X, float Y, float& OutZ)
+	bool SeaAt(float X, float Y, float& OutZ)
 	{
 		float S;
 		if (!JeebWater::SurfaceAt(X, Y, S)) return false;
 		if (S < JeebTerrain::HeightAt(X, Y) + 8.f) return false;   // (land stands above it)
 		OutZ = S;
 		return true;
+	}
+	// (2026-12-10) ...or a pond that is only a disc on a floor (MoveLab's): within 3 m of a pond fishing spot counts as its water
+	bool WaterAt(const UWorld* W, float X, float Y, float& OutZ)
+	{
+		if (SeaAt(X, Y, OutZ)) return true;
+		for (TActorIterator<AFishingSpot> It(W); It; ++It) if (!It->IsRiverSpot() && FVector::DistSquared2D(It->GetActorLocation(), FVector(X, Y, 0.f)) < 300.f * 300.f) { OutZ = It->GetActorLocation().Z; return true; }
+		return false;
 	}
 	float CastDist(float Charge, int32 Tier)
 	{
@@ -88,7 +95,7 @@ bool AKnightCharacter::FishAimPoint(FVector& Out, int32& OutWhat) const
 	const FVector Me = GetActorLocation();
 	Out = FVector(Me.X + Dir.X * Dist, Me.Y + Dir.Y * Dist, 0.f);
 	float Z;
-	if (!WaterAt(Out.X, Out.Y, Z)) { Out.Z = JeebTerrain::HeightAt(Out.X, Out.Y); return true; }
+	if (!WaterAt(GetWorld(), Out.X, Out.Y, Z)) { Out.Z = JeebTerrain::HeightAt(Out.X, Out.Y); return true; }
 	Out.Z = Z;
 	OutWhat = 1;
 	const float Near = JeebTune::V().FishNear;
@@ -203,7 +210,7 @@ void AKnightCharacter::DoFishCast(const FVector& Toward, float Charge)
 	if (Dir.IsNearlyZero()) Dir = GetActorForwardVector().GetSafeNormal2D();
 	FVector Land(Me.X + Dir.X * Dist, Me.Y + Dir.Y * Dist, 0.f);
 	float Z = 0.f;
-	const bool bWater = WaterAt(Land.X, Land.Y, Z);
+	const bool bWater = WaterAt(GetWorld(), Land.X, Land.Y, Z);
 	Land.Z = bWater ? Z : JeebTerrain::HeightAt(Land.X, Land.Y);
 	RepFishFloat = Land;
 	FishFloatShown = Land;
