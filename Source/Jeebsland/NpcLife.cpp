@@ -15,6 +15,8 @@
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "Algo/Reverse.h"
+#include "Async/ParallelFor.h"
+#include "Misc/ScopeExit.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
 #include "ProceduralMeshComponent.h"
@@ -228,9 +230,10 @@ namespace
 		static FIntPoint CellOf(const FVector2D& P) { return FIntPoint(FMath::FloorToInt(P.X / Cell), FMath::FloorToInt(P.Y / Cell)); }
 		static FVector2D Centre(const FIntPoint& C) { return FVector2D((C.X + 0.5f) * Cell, (C.Y + 0.5f) * Cell); }
 
-		bool SolidFree(const FVector2D& P, float Radius = 30.f) const
+		bool SolidFree(const FVector2D& P, float Radius = 30.f) const { return SolidFreeAt(P, JeebLife::DrawnGround(P.X, P.Y), Radius); }
+		// (2026-12-11: physics reads only, the ground height given, so CostOf can test a block of cells at once on the task threads)
+		bool SolidFreeAt(const FVector2D& P, float G, float Radius = 30.f) const
 		{
-			const float G = JeebLife::DrawnGround(P.X, P.Y);
 			TArray<FOverlapResult> Hits;
 			FCollisionQueryParams Q(SCENE_QUERY_STAT(TownLifeRoute), false);
 			W->OverlapMultiByChannel(Hits, FVector(P.X, P.Y, G + 27.f + 70.f), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(Radius, 70.f), Q);
@@ -275,19 +278,67 @@ namespace
 			if (JeebSilver::Near(P.X, P.Y) && JeebSilver::StreetClearance(P.X, P.Y) < -30.f) return true;   // (Silver Point's cobbles, 2026-11-27)
 			return JeebTerrain::PathClearance(P.X, P.Y) < -30.f;
 		}
+		// (2026-12-11: the plan took 2.8 s, mostly these tests one cell at a time. A cell not known yet now has its whole aligned 4x4 block
+		// tested together: town shapes, water and ground on this thread, the physics overlaps spread over the task threads. A cell's cost
+		// still depends only on where it is, so the plan and its hash are the same as before.)
+		static constexpr int32 Block = 4;
+		int32 Asked = 0;            // (cells A* and the lines actually asked about)
+		double PhysSec = 0.0, ShapeSec = 0.0;
+		bool bSerial = false;       // (test -LifeSerialMap: one cell at a time, the old way)
+		static float TestCell(const FVector2D& P, bool& bNeedSolid, float& OutG, bool& bStreet)
+		{
+			bNeedSolid = false;
+			if (OnBuildings(P) || Wet(P)) return -1.f;
+			bNeedSolid = true; OutG = JeebLife::DrawnGround(P.X, P.Y); bStreet = OnStreet(P);
+			return 0.f;
+		}
 		float CostOf(const FIntPoint& C)
 		{
 			if (const float* F = Costs.Find(C)) return *F;
-			const FVector2D P = Centre(C);
-			float Cost = -1.f;
-			++Tests;
-			if (!OnBuildings(P) && !Wet(P) && SolidFree(P)) Cost = OnStreet(P) ? 1.f : 2.2f;
-			Costs.Add(C, Cost);
-			return Cost;
+			++Asked;
+			const double T0 = FPlatformTime::Seconds();
+			if (bSerial)
+			{
+				const FVector2D P = Centre(C);
+				bool bNeed = false, bStreet = false; float G = 0.f;
+				++Tests;
+				float Cost = TestCell(P, bNeed, G, bStreet);
+				const double T1 = FPlatformTime::Seconds();
+				ShapeSec += T1 - T0;
+				if (bNeed) Cost = SolidFreeAt(P, G) ? (bStreet ? 1.f : 2.2f) : -1.f;
+				PhysSec += FPlatformTime::Seconds() - T1;
+				Costs.Add(C, Cost);
+				return Cost;
+			}
+			const FIntPoint B0(FMath::FloorToInt(float(C.X) / Block) * Block, FMath::FloorToInt(float(C.Y) / Block) * Block);
+			// (measured 2026-12-11: the town shapes, water and drawn ground were 1.6 s of it, the physics 0.4 s, so both go on the task
+			// threads; they only read the towns' and terrain's tables, built long before, and -LifeMapCheck tests every cell again one at
+			// a time on this thread and counts any that differ)
+			struct FTodo { FIntPoint C; float Cost; };
+			TArray<FTodo, TInlineAllocator<Block * Block>> Todo;
+			for (int32 x = 0; x < Block; ++x)
+				for (int32 y = 0; y < Block; ++y)
+				{
+					const FIntPoint K(B0.X + x, B0.Y + y);
+					if (!Costs.Contains(K)) Todo.Add({ K, -1.f });
+				}
+			Tests += Todo.Num();
+			ParallelFor(Todo.Num(), [&](int32 i)
+			{
+				const FVector2D P = Centre(Todo[i].C);
+				bool bNeed = false, bStreet = false; float G = 0.f;
+				const float Cost = TestCell(P, bNeed, G, bStreet);
+				Todo[i].Cost = !bNeed ? Cost : SolidFreeAt(P, G) ? (bStreet ? 1.f : 2.2f) : -1.f;
+			});
+			PhysSec += FPlatformTime::Seconds() - T0;   // (shapes and physics together)
+			for (const FTodo& T : Todo) Costs.Add(T.C, T.Cost);
+			return Costs.FindChecked(C);
 		}
 		// Every 40 cm along a straight line is walkable (the ends' own cells always count as walkable); its cost per metre, summed
+		double LineSec = 0.0, RouteSec = 0.0;   // (test timings: whole LineFree calls, whole Route calls, cell tests included)
 		bool LineFree(const FVector2D& A, const FVector2D& B, float* OutCost = nullptr)
 		{
+			const double T0 = FPlatformTime::Seconds(); ON_SCOPE_EXIT { LineSec += FPlatformTime::Seconds() - T0; };
 			const float L = float(FVector2D::Distance(A, B));
 			const int32 N = FMath::Max(1, FMath::CeilToInt(L / 40.f));
 			const FIntPoint CA = CellOf(A), CB = CellOf(B);
@@ -313,6 +364,7 @@ namespace
 		// tight. Out holds the points after A, ending at B. False (a straight line) only if nothing was found.
 		bool Route(const FVector2D& A, const FVector2D& B, TArray<FVector2D>& Out)
 		{
+			const double TR = FPlatformTime::Seconds(); ON_SCOPE_EXIT { RouteSec += FPlatformTime::Seconds() - TR; };
 			Out.Reset();
 			if (FVector2D::Distance(A, B) < 10.f) { Out.Add(B); return true; }
 			float Straight = 0.f;
@@ -861,6 +913,9 @@ void ATownLife::Build()
 	if (!W) return;
 	const double T0 = FPlatformTime::Seconds();
 	FWalkMap Map; Map.W = W;
+#if !UE_BUILD_SHIPPING
+	Map.bSerial = FParse::Param(FCommandLine::Get(), TEXT("LifeSerialMap"));
+#endif
 	FActorSpawnParameters SP;
 	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	uint32 Hash = 0;
@@ -1679,6 +1734,23 @@ void ATownLife::Build()
 				100.0 * T.Value.Walk / FMath::Max<int64>(1, T.Value.N), 100.0 * T.Value.Chat / FMath::Max<int64>(1, T.Value.N), 100.0 * T.Value.Still / FMath::Max<int64>(1, T.Value.N), 100.0 * T.Value.Long / FMath::Max<int64>(1, T.Value.N));
 	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBLIFE built %d rounds in %.0f ms (%d walk tests), hash %08x:%s"), Done.Num(), (FPlatformTime::Seconds() - T0) * 1000.0, Map.Tests, Hash, *Report);
+	UE_LOG(LogTemp, Log, TEXT("JEEBLIFE map: %d cells asked, %d tested (%s), shapes %.0f ms, physics %.0f ms, lines %.0f ms, routes %.0f ms all told, outside routes %.0f ms"), Map.Asked, Map.Tests, Map.bSerial ? TEXT("one at a time") : TEXT("4x4 blocks on the task threads, all in the physics figure"),
+		Map.ShapeSec * 1000.0, Map.PhysSec * 1000.0, Map.LineSec * 1000.0, Map.RouteSec * 1000.0, (FPlatformTime::Seconds() - T0 - Map.RouteSec) * 1000.0);
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("LifeMapCheck")))   // (test: every cell tested again one at a time on this thread; the same answers?)
+	{
+		int32 Bad = 0; const double C0 = FPlatformTime::Seconds();
+		for (const TPair<FIntPoint, float>& K : Map.Costs)
+		{
+			const FVector2D P = FWalkMap::Centre(K.Key);
+			bool bNeed = false, bStreet = false; float G = 0.f;
+			float Cost = FWalkMap::TestCell(P, bNeed, G, bStreet);
+			if (bNeed) Cost = Map.SolidFreeAt(P, G) ? (bStreet ? 1.f : 2.2f) : -1.f;
+			if (Cost != K.Value) ++Bad;
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBLIFE map check: %d cells again one at a time in %.0f ms, %d differ"), Map.Costs.Num(), (FPlatformTime::Seconds() - C0) * 1000.0, Bad);
+	}
+#endif
 	bBuilt = true;
 	// (ticks twice a second to notice jeeb.Life.Lively / jeeb.Life.Chat; every frame for the test logs and pictures)
 	SetActorTickEnabled(true);

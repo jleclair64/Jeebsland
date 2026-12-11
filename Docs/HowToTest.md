@@ -9,6 +9,12 @@
 | The full game: starting screen, accounts, both worlds | Close the editor. `Tools\HostWorlds.bat`, wait for "Jeebsland world up", then `Tools\RunClient.bat` (twice for 2 players). Address `127.0.0.1`. Account names use only letters, numbers and spaces. |
 | See exactly what friends get | Same as above, but open `Packaged\Windows\Jeebsland.exe` instead of RunClient (only right after repackaging). |
 
+## Townsfolk walking and talking (2026-12-11, agent `npclife`)
+
+- Play and stand in Oak Hill, Silver Point or Steele Creek: people walk errands and stop to talk in pairs or threes (speech bubbles over their heads). Console `jeeb.Life.Lively 0` brings back the old rounds to compare (`1` again for the new); `jeeb.Life.Chat 30` makes conversations far more frequent (seconds; `-1` back to Tuning.ini `[Life] ChatEvery`). `jeeb.Life.ClockTo S` jumps the townsfolk's 480 s day to S.
+- Oak Hill bank stall: Snickle the goblin clerk stands behind the counter on the stall's raised floor, facing you.
+- Checks: `bash Tools/life_check.sh shares` (walking/talking shares, plan time, `map check ... 0 differ`).
+
 ## World lore: hints in people's talk (2026-12-08, agent `lore`; Docs/Lore/WorldBible.md)
 - The world's history, factions and six mysteries are written down in `Docs/Lore/WorldBible.md` (section 10 lists every line placed). Data only: restart the game to see them, no build.
 - To hear some: in Oak Hill talk to Marta, Wil, Corin or Tobiah a few times (each visit gives the next line; the new ones come last in each person's set), and to Mother Agnes and Old Tam on their errands. In Silver Point talk to the Mayor at the Town Hall (the clock), Madame Orla Vey at the crystal shop, Gilda at the tavern and Gribble at the bank. In Steele Creek, Chieftain Gorrumak at the Great Hall and Old Mossjaw at the Cairn (go as a wizard or troll: knights are turned away).
