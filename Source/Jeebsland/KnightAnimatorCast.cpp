@@ -52,6 +52,7 @@ namespace
 	TAutoConsoleVariable<float> CVarCastLift(TEXT("jeeb.Knight.CastLift"), 0.24f, TEXT("The staff's cast: the share of the move over which the arm leaves the upright carry for the spell's raised pose (0.24 of 1.1 s; 0.02 is the old snap)."), ECVF_Default);
 	// (the same review: the empty left arm stood stiffly raised: the sword-and-shield clips hold it up for a shield the staff never has)
 	TAutoConsoleVariable<float> CVarElbowCalm(TEXT("jeeb.Wizard.ElbowCalm"), 0.6f, TEXT("Running with the staff, how much of the wizard's right elbow's swing out and in is taken away (0 = as before, 2026-12-09; the fist stays on the staff)."), ECVF_Default);
+	TAutoConsoleVariable<int32> CVarElbowLog(TEXT("jeeb.Wizard.ElbowLog"), 0, TEXT("(test) 1: log the wizard's right elbow out from his hips every frame he moves (JEEBELBOW), before and after ElbowCalm."), ECVF_Default);
 	TAutoConsoleVariable<float> CVarStaffFreeArm(TEXT("jeeb.Knight.StaffFreeArm"), 1.f, TEXT("With the staff, how much the empty left arm hangs relaxed (his rest pose) where the sword-and-shield clips would hold it up for a shield, stepping sideways or back (0 = as the clips have it)."), ECVF_Default);
 
 	FQuat BlendRot(const FQuat& A, const FQuat& B, float W)
@@ -171,7 +172,7 @@ void FKnightAnimator::StaffCarry(const FInput& In, FPose& B, int32 Act, float Dt
 				}
 			}
 		}
-		if (In.bShotLog && bWizard && bMoving) UE_LOG(LogTemp, Log, TEXT("JEEBELBOW speed %.0f run %.2f out %.1f mean %.1f calmed %.1f (cm from the hips, to his right)"), SmSpeed, RunW, Out, StaffElbowMean, OutNow);
+		if ((In.bShotLog || CVarElbowLog.GetValueOnGameThread() != 0) && bWizard && bMoving) UE_LOG(LogTemp, Log, TEXT("JEEBELBOW speed %.0f run %.2f out %.1f mean %.1f calmed %.1f (cm from the hips, to his right)"), SmSpeed, RunW, Out, StaffElbowMean, OutNow);
 	}
 	if (In.bShotLog)
 	{
