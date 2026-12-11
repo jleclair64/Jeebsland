@@ -339,7 +339,7 @@ void AKnightCharacter::PlaceLights()
 	if (CarryLight)
 	{
 		const bool bSh = IsLocallyControlled() && CVarCarryShadows.GetValueOnGameThread() != 0 && ACaves::CameraInside > 0.3f;
-		if (CarryLight->CastShadows != bSh) { CarryLight->SetVisibility(false); CarryLight->SetCastShadows(bSh); }
+		if (CarryLight->CastShadows != bSh) { CarryLight->SetVisibility(false); CarryLight->SetCastShadows(bSh); CarryLight->SetLightingChannels(!bSh, true, false); }   // (shadowed: channel 1 only, the caves' rock and people, so the open ground's big tiles never draw into its six shadow maps)
 	}
 	if (GlimmerOrb) { GlimmerOrb->SetVisibility(!bInvisible); if (GlimmerCore) GlimmerCore->SetVisibility(!bInvisible); }
 	const float T = GetWorld()->GetTimeSeconds() + LightPhase;
@@ -550,15 +550,21 @@ void AKnightCharacter::TickLightTest(float Dt)
 #endif
 
 #if !UE_BUILD_SHIPPING
-// (2026-12-11, agent caves: pictures of the carried light's shadows underground) jeeb.Test.Glimmer: the first player's Glimmer on or off, in a
-// standalone test run (-ShotEyesSet "N:exec=jeeb.Test.Glimmer")
-static FAutoConsoleCommandWithWorld GTestGlimmerCmd(TEXT("jeeb.Test.Glimmer"), TEXT("Test builds: the first player's Glimmer on or off (standalone runs only)."),
+// (2026-12-11, agent caves: pictures of the carried light's shadows underground) jeeb.Test.Torch: the first player smiths a torch and lights
+// it (or puts it out), in a standalone test run (-ShotEyesSet "N:exec=jeeb.Test.Torch")
+static FAutoConsoleCommandWithWorld GTestTorchCmd(TEXT("jeeb.Test.Torch"), TEXT("Test builds: the first player lights a torch or puts it out (standalone runs only)."),
 	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* W)
 	{
 		APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;   // (a test tool, not gameplay)
 		AKnightCharacter* K = PC ? Cast<AKnightCharacter>(PC->GetPawn()) : nullptr;
-		if (!K || !K->HasAuthority()) return;
-		K->Magic = K->MagicCap();
-		K->ToggleGlimmer();
+		USkillComponent* S = K ? K->GetSkills() : nullptr;
+		if (!K || !S || !K->HasAuthority()) return;
+		if (!K->IsTorchLit())
+		{
+			S->AddInvItem(JeebItems::MaterialId(EItemType::Coal), 1); S->AddInvItem(JeebItems::MaterialId(EItemType::Logs), 1);
+			K->SmithTorchNow();
+			S->SetSelected(0);
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBLIGHTTEST jeeb.Test.Torch: %s"), K->ToggleTorch() ? TEXT("done") : TEXT("refused"));
 	}));
 #endif

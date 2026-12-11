@@ -43,7 +43,7 @@ namespace
 	TAutoConsoleVariable<float> CVarCaveLight(TEXT("jeeb.Cave.Light"), 225.f, TEXT("Caves: each light's mean strength (lumens; 450 until 2026-12-06, owner: 50% less)."));
 	TAutoConsoleVariable<float> CVarCaveReach(TEXT("jeeb.Cave.Reach"), 1100.f, TEXT("Caves: each crystal light's reach (cm)."));
 	TAutoConsoleVariable<int32> CVarCaveChannel(TEXT("jeeb.Cave.Channel"), 1, TEXT("Caves: 1 the crystal lights light only the cave shells, crystals, ore rocks and people (lighting channel 1), so they cannot shine through the rock onto the hillside; 0 everything."));
-	TAutoConsoleVariable<int32> CVarCaveShadows(TEXT("jeeb.Cave.Shadows"), 3, TEXT("Caves: lights casting shadows: 0 none (their light shines through the rock onto the next stretch or round a bend), 1 one per cave, 2 all (each costs the scene drawn six times), 3 the jeeb.Cave.ShadowNear lit lights nearest the camera (2026-12-11)."));
+	TAutoConsoleVariable<int32> CVarCaveShadows(TEXT("jeeb.Cave.Shadows"), 0, TEXT("Caves: lights casting shadows: 0 none (their light shines through the rock onto the next stretch or round a bend), 1 one per cave, 2 all (each costs the scene drawn six times), 3 the jeeb.Cave.ShadowNear lit lights nearest the camera (2026-12-11)."));
 	TAutoConsoleVariable<int32> CVarCaveShadowNear(TEXT("jeeb.Cave.ShadowNear"), 6, TEXT("Caves, jeeb.Cave.Shadows 3: how many of the lit lights nearest the camera cast shadows."));
 	TAutoConsoleVariable<float> CVarCaveNear(TEXT("jeeb.Cave.LightsNear"), 1500.f, TEXT("Caves: a cave's lights are on while the camera is this near its mouth (cm), or inside it."));
 
