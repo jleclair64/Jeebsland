@@ -78,6 +78,14 @@ namespace JeebCaves
 	bool Covered(float X, float Y);     // under a cave's rock frame: no grass, trees, bushes or small life
 	bool CoveredSolid(float X, float Y); // Covered, plus the Deeps' mouth aprons and the waterfall's rock and view lanes (JeebFall): for trees, bushes and stones (not grass)
 	float InsideAt(const FVector& P);   // 0 outside or at the mouth .. 1 from 10 m in (this machine's looks: the sky, exposure, storm)
+	// (2026-12-11, owner: "Why is it snowing in the cave?") THE one under-rock test every weather and sky effect uses (snow, the storm, haze,
+	// mist, fireflies, falling leaves, the sky light, the glint; through ACaves::CameraInside for this machine's camera): 0 in the open .. 1
+	// under rock. InsideAt, or anywhere well under the world's ground (one height field with no overhangs: a point 1.2-4 m under it is in
+	// rock or in a cave, whichever cave, including the places InsideAt misses). Looks only. The snow flakes test each flake against its
+	// ground (UnderGround): a flake under it is in the rock or a cave and is never drawn.
+	float Underground(const FVector& P);
+	bool OldUnderRock();   // (test builds: jeeb.Test.OldUnderRock 1 brings back the old test, InsideAt only and flakes drawn under the ground, for before-and-after pictures)
+	inline bool UnderGround(const FVector& P, float GroundZ) { return P.Z < GroundZ - 60.f && !OldUnderRock(); }
 	const TArray<FBox2D>& FineBoxes();  // the mountain caves' 2 m ground patches (empty until Prepare)
 	// A point of a ring, in the world (cm), with its noise; Phi: its angle round the mouth's middle (0 straight down, PI the roof)
 	FVector RingPoint(const FCave& C, int32 Station, int32 K);
@@ -93,6 +101,10 @@ namespace JeebCaves
 	inline FLinearColor CrystalTint(const FLinearColor& C) { const float Lo = FMath::Min3(C.R, C.G, C.B); FLinearColor D(C.R - 0.8f * Lo, C.G - 0.8f * Lo, C.B - 0.8f * Lo, 1.f); const float Hi = FMath::Max3(D.R, D.G, D.B); return Hi > 0.01f ? D * (1.f / Hi) : C; }
 }
 
+// (2026-12-11, test builds) -CaveCheck: once every cave's rock is built on this machine, measures every cave (The Deeps, the hill and sea
+// caves, the long Trollmaw) for holes (rays from the passages that see a culled face or leave through the ground), light leaks (rock
+// facing a cave light but hidden from it by rock: the light shines through) and the under-rock test; logs JEEBCAVECHECK (CaveCheck.cpp)
+namespace JeebCaveCheck { void Tick(UWorld* World); }
 // The caves' crystals and their lights, and the inside factor for this machine's camera (looks only: a player's machine; nothing here on a
 // dedicated server). Spawned by AKnightGameState after the world's ground.
 UCLASS()
@@ -103,14 +115,18 @@ public:
 	ACaves();
 	virtual void Tick(float Dt) override;
 	static float CameraInside;   // 0 .. 1 (eased), this machine's camera
+	static bool bDeepInside;     // (2026-12-11) this machine's camera well inside (under rock and 10 m or more in from a mouth): carried lights cast shadows
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 private:
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Gems;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
 	UPROPERTY() TArray<TObjectPtr<class UInstancedStaticMeshComponent>> TorchSets;
 	TArray<float> LampScale;
 	TArray<FVector> LampAt;
+	TArray<uint8> LampShadow;   // (2026-12-11: the lit lamps nearest the camera, which cast shadows: jeeb.Cave.Shadows 3)
+	float ShadowPick = 0.f;
 	void BuildBossDress(bool bServer);   // (2026-12-05b) the long Trollmaw's props, fallen goblins, bones and loot chests (collision on the server too)
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> DressParts;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GemMats;

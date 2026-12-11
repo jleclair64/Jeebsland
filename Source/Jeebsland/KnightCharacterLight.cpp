@@ -34,7 +34,10 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Deeds.h"
+#include "Caves.h"
 
+static TAutoConsoleVariable<int32> CVarCarryShadows(TEXT("jeeb.Light.CarryShadows"), 1, TEXT("Your own torch or Glimmer light casts shadows while you are underground (2026-12-11: without, it lit rock up to 22 m away through the rock, the next passage or round a bend). 1 from the drawn rock, deep inside a cave only, with Nanite left out of the shadow maps meanwhile (Caves.cpp: measured under 0.3 ms; with Nanite in, 3-4 ms); 2 from the Deeps' hidden shadow shell if one was built (jeeb.Deep.ProxyDepth); 0 off."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCarryShadowRes(TEXT("jeeb.Light.CarryShadowRes"), 1.f, TEXT("Your carried light's shadow resolution (x; underground, jeeb.Light.CarryShadows)."), ECVF_Default);
 static TAutoConsoleVariable<FString> CVarTorchHold(TEXT("jeeb.Torch.Hold"), TEXT("0,0,0,0,0,-12,1"),
 	TEXT("The torch in the closed left fist (2026-11-28): x,y,z (cm, from the fist's hole; z along the hole's line, up; x forward) of the torch's grip (the leather wrap, the model's origin), pitch,yaw,roll (degrees; pitch < 0 leans the head forward), scale."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTorchFlameUp(TEXT("jeeb.Torch.FlameUp"), 38.f, TEXT("How far above the grip, along the torch, the flame's foot sits (cm; the head's top is about 48)."), ECVF_Default);
@@ -47,6 +50,7 @@ static TAutoConsoleVariable<float> CVarGlimmerBright(TEXT("jeeb.Glimmer.Bright")
 #if !UE_BUILD_SHIPPING
 static TAutoConsoleVariable<int32> CVarTestLight(TEXT("jeeb.Test.Light"), -1,
 	TEXT("Single player test pictures (-ShotEyesSet): 1 your torch lit, 2 Glimmer on, 3 both, 0 neither, -1 leave it (no item or magic needed)"));
+static TAutoConsoleVariable<int32> CVarNoSelfShadow(TEXT("jeeb.Test.NoSelfShadow"), 0, TEXT("Frame-cost test: 1 your knight casts no shadows at all (not undone; restart)"));
 static TAutoConsoleVariable<int32> CVarLightCrowd(TEXT("jeeb.Test.LightCrowd"), 0,
 	TEXT("Single player frame-cost test: N extra knights without a player, each holding a lit torch, in a row 5 m ahead of the camera"));
 #endif
@@ -331,6 +335,23 @@ void AKnightCharacter::PlaceLights()
 	if (WizardBookHeld && WizardBookHeld->IsVisible() == bHeld) WizardBookHeld->SetVisibility(!bHeld);   // (the wizard's book, ball or pipe away while he holds a torch)
 	if (WizardPipeSmoke && WizardPipeSmoke->IsVisible() == bHeld) WizardPipeSmoke->SetVisibility(!bHeld);
 	if (CarryLight) CarryLight->SetVisibility(!bInvisible);
+	// (2026-12-11, owner: "Where is this light coming from in the cave?", a sharp crescent of light on the rock ahead: the carried light cast
+	// no shadow, so the Glimmer's 22 m and the torch's 11.5 m lit any rock facing them through the rock. Your own light casts shadows while
+	// you are underground (one shadowed light; other players' stay shadowless). Its shadows change only while it is off, for that frame.)
+	if (CarryLight)
+	{
+		const bool bSh = IsLocallyControlled() && CVarCarryShadows.GetValueOnGameThread() != 0 && ACaves::bDeepInside;   // (deep inside only: there Nanite leaves the shadow maps, Caves.cpp)
+		if (CarryLight->CastShadows != bSh) { CarryLight->SetVisibility(false); CarryLight->SetCastShadows(bSh); CarryLight->SetLightingChannels(!bSh, true, false); }   // (shadowed: channel 1 only, the caves' rock and people, so the open ground's big tiles never draw into its six shadow maps)
+		const float Res = FMath::Clamp(CVarCarryShadowRes.GetValueOnGameThread(), 0.1f, 2.f);
+		if (bSh && CarryLight->ShadowResolutionScale != Res) { CarryLight->ShadowResolutionScale = Res; CarryLight->MarkRenderStateDirty(); }
+#if !UE_BUILD_SHIPPING
+		if (bSh && CVarNoSelfShadow.GetValueOnGameThread() != 0)   // (test: what his own body costs in the carried light's shadows)
+		{
+			TArray<UPrimitiveComponent*> Ps; GetComponents<UPrimitiveComponent>(Ps);
+			for (UPrimitiveComponent* P : Ps) if (P && P->CastShadow) P->SetCastShadow(false);
+		}
+#endif
+	}
 	if (GlimmerOrb) { GlimmerOrb->SetVisibility(!bInvisible); if (GlimmerCore) GlimmerCore->SetVisibility(!bInvisible); }
 	const float T = GetWorld()->GetTimeSeconds() + LightPhase;
 	const auto& TW = JeebTune::V();
@@ -537,4 +558,27 @@ void AKnightCharacter::TickLightTest(float Dt)
 		if (LightTestStep == 3) { static bool bDone = false; if (!bDone) { bDone = true; UE_LOG(LogTemp, Log, TEXT("JEEBLIGHTTEST done")); } }
 	}
 }
+#endif
+
+#if !UE_BUILD_SHIPPING
+// (2026-12-11, agent caves: pictures of the carried light's shadows underground) jeeb.Test.Torch: the first player smiths a torch and lights
+// it (or puts it out), in a standalone test run (-ShotEyesSet "N:exec=jeeb.Test.Torch")
+static FAutoConsoleCommandWithWorld GTestTorchCmd(TEXT("jeeb.Test.Torch"), TEXT("Test builds: the first player lights a torch or puts it out (standalone runs only)."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* W)
+	{
+		APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;   // (a test tool, not gameplay)
+		AKnightCharacter* K = PC ? Cast<AKnightCharacter>(PC->GetPawn()) : nullptr;
+		USkillComponent* S = K ? K->GetSkills() : nullptr;
+		if (!K || !S || !K->HasAuthority()) return;
+		bool bOk = false;
+		if (!K->IsTorchLit())
+		{
+			for (int32 s = 0; s < 3 && s < S->Slots.Num(); ++s) S->Slots[s] = FInvSlot();   // (room: test characters start with a full practice pack, as the light test)
+			S->AddInvItem(JeebItems::MaterialId(EItemType::Coal), 1); S->AddInvItem(JeebItems::MaterialId(EItemType::Logs), 1);
+			K->SmithTorchNow();
+			for (int32 h = 0; h < JeebItems::NumHotbar && !bOk; ++h) { S->SetSelected(h); bOk = K->ToggleTorch(); }   // (a hand free: not a bow or two-handed weapon)
+		}
+		else bOk = K->ToggleTorch();
+		UE_LOG(LogTemp, Log, TEXT("JEEBLIGHTTEST jeeb.Test.Torch: %s, %d torches in the pack"), bOk ? TEXT("done") : TEXT("refused"), S->CountItem(JeebItems::IdTorch));
+	}));
 #endif

@@ -43,7 +43,8 @@ namespace
 	TAutoConsoleVariable<float> CVarCaveLight(TEXT("jeeb.Cave.Light"), 225.f, TEXT("Caves: each light's mean strength (lumens; 450 until 2026-12-06, owner: 50% less)."));
 	TAutoConsoleVariable<float> CVarCaveReach(TEXT("jeeb.Cave.Reach"), 1100.f, TEXT("Caves: each crystal light's reach (cm)."));
 	TAutoConsoleVariable<int32> CVarCaveChannel(TEXT("jeeb.Cave.Channel"), 1, TEXT("Caves: 1 the crystal lights light only the cave shells, crystals, ore rocks and people (lighting channel 1), so they cannot shine through the rock onto the hillside; 0 everything."));
-	TAutoConsoleVariable<int32> CVarCaveShadows(TEXT("jeeb.Cave.Shadows"), 0, TEXT("Caves: crystal lights casting shadows: 0 none, 1 one per cave, 2 all (each costs the scene drawn six times)."));
+	TAutoConsoleVariable<int32> CVarCaveShadows(TEXT("jeeb.Cave.Shadows"), 0, TEXT("Caves: lights casting shadows: 0 none (their light shines through the rock onto the next stretch or round a bend), 1 one per cave, 2 all (each costs the scene drawn six times), 3 the jeeb.Cave.ShadowNear lit lights nearest the camera (2026-12-11)."));
+	TAutoConsoleVariable<int32> CVarCaveShadowNear(TEXT("jeeb.Cave.ShadowNear"), 6, TEXT("Caves, jeeb.Cave.Shadows 3: how many of the lit lights nearest the camera cast shadows."));
 	TAutoConsoleVariable<float> CVarCaveNear(TEXT("jeeb.Cave.LightsNear"), 1500.f, TEXT("Caves: a cave's lights are on while the camera is this near its mouth (cm), or inside it."));
 
 	bool GPrepared = false;
@@ -873,6 +874,23 @@ float JeebCaves::InsideAt(const FVector& P)
 	return Best;
 }
 
+bool JeebCaves::OldUnderRock()
+{
+#if !UE_BUILD_SHIPPING
+	static IConsoleVariable* V = IConsoleManager::Get().RegisterConsoleVariable(TEXT("jeeb.Test.OldUnderRock"), 0, TEXT("Test builds: 1 the old under-rock test (InsideAt only; snow flakes drawn under the ground), for before-and-after pictures (2026-12-11)."));
+	return V && V->GetInt() != 0;
+#else
+	return false;
+#endif
+}
+
+float JeebCaves::Underground(const FVector& P)
+{
+	if (OldUnderRock()) return InsideAt(P);
+	const float Depth = JeebTerrain::HeightAt(P.X, P.Y) - P.Z;
+	return FMath::Max(InsideAt(P), Sm(120.f, 400.f, Depth));
+}
+
 FVector JeebCaves::RingPoint(const FCave& C, int32 Si, int32 K)
 {
 	const FStation& S = C.St[Si];
@@ -1079,6 +1097,32 @@ float JeebCaves::FireFlicker(double Seconds, float Phase)
 
 // ------------------------------------------------------------------------------------------------ the crystals and their lights
 float ACaves::CameraInside = 0.f;
+bool ACaves::bDeepInside = false;
+
+namespace
+{
+	// (2026-12-11, agent caves: the carried light's shadows for under 0.5 ms) a profile (ProfileGPU, Docs/Polish/Caves.md section 9) showed the
+	// shadowed carried torch's 2.9 of 3.0 ms GPU in "Nanite Cubemap": the engine runs Nanite's whole culling and drawing six times, once per
+	// cube face, for every shadowed point light, whatever is near (the rock itself, not Nanite, took 0.1 ms). There is no switch per light, so
+	// while this machine's own carried light casts shadows (deep in a cave, where the sun's shadows go unseen) Nanite meshes are left out of
+	// the non-virtual shadow maps (r.Shadow.Nanite 0), and put back as soon as it stops. Nothing Nanite inside the caves casts shadows.
+	TAutoConsoleVariable<int32> CVarCaveNaniteOff(TEXT("jeeb.Cave.NaniteShadowsOff"), 1, TEXT("Caves: 1 leaves Nanite meshes out of the shadow maps while your carried light casts shadows deep in a cave (saves about 3 ms; the sun's shadows are unseen there); 0 keeps them."));
+	int32 GNaniteShadowsKept = -1;   // (r.Shadow.Nanite's value before it was turned off, -1 while not)
+	void SetNaniteShadowsOff(bool bOff)
+	{
+		static IConsoleVariable* NV = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Nanite"));
+		if (!NV) return;
+		if (bOff && GNaniteShadowsKept < 0) { GNaniteShadowsKept = NV->GetInt(); NV->Set(0, ECVF_SetByCode); UE_LOG(LogTemp, Log, TEXT("JEEBCAVE Nanite shadows off (carried light)")); }
+		else if (!bOff && GNaniteShadowsKept >= 0) { NV->Set(GNaniteShadowsKept, ECVF_SetByCode); GNaniteShadowsKept = -1; UE_LOG(LogTemp, Log, TEXT("JEEBCAVE Nanite shadows back")); }
+	}
+}
+
+void ACaves::EndPlay(const EEndPlayReason::Type Why)
+{
+	SetNaniteShadowsOff(false);
+	bDeepInside = false;
+	Super::EndPlay(Why);
+}
 
 ACaves::ACaves()
 {
@@ -1228,8 +1272,23 @@ void ACaves::Tick(float Dt)
 	}
 #endif
 	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
-	const float In = JeebCaves::InsideAt(Cam);
+	const float In = JeebCaves::Underground(Cam);   // (2026-12-11: the one under-rock test, Caves.h)
 	CameraInside = FMath::FInterpConstantTo(CameraInside, In, Dt, 1.5f);
+	// (2026-12-11) deep inside: under rock and 10 m or more in from a mouth, so the open land (and the sun's shadows there) is out of sight
+	// or a small bright patch far off; only then do carried lights cast shadows (KnightCharacterLight.cpp) and Nanite leave the shadow maps
+	bDeepInside = CameraInside > 0.3f && JeebCaves::InsideAt(Cam) > 0.9f;
+	{
+		bool bOwnShadowed = false;
+		if (APawn* Me = Pc->GetPawn())
+		{
+			TInlineComponentArray<UPointLightComponent*> Ls(Me);
+			for (const UPointLightComponent* L : Ls) bOwnShadowed |= L && L->CastShadows && L->IsVisible();
+		}
+		SetNaniteShadowsOff(bOwnShadowed && bDeepInside && CVarCaveNaniteOff.GetValueOnGameThread() != 0);
+	}
+#if !UE_BUILD_SHIPPING
+	JeebCaveCheck::Tick(GetWorld());   // (-CaveCheck: the caves' holes, light leaks and under-rock check, CaveCheck.cpp)
+#endif
 	const TArray<JeebCaves::FCave>& All = JeebCaves::All();
 	const float Near = CVarCaveNear.GetValueOnGameThread();
 	Pulse += Dt;
@@ -1242,6 +1301,23 @@ void ACaves::Tick(float Dt)
 		On[c] = FVector2D::Distance(C2, All[c].Mouth) < Near || (In > 0.01f && All[c].Box.IsInside(C2));
 	}
 	const float Lm = CVarCaveLight.GetValueOnGameThread(), Reach = CVarCaveReach.GetValueOnGameThread();
+	// (2026-12-11, -CaveCheck: shadowless, the long Trollmaw's torches (16.5 m) lit the next stretch through its 6 m of rock and the walls
+	// round its bends. The lit lights nearest the camera cast shadows (jeeb.Cave.Shadows 3), picked twice a second; one keeps its shadow
+	// until two others are nearer, so a light seldom changes, and a change turns it off for one frame, as below.)
+	auto LampOn = [&](int32 i) { return On[LampCave[i]] && (!All[LampCave[i]].bBoss || All[LampCave[i]].St.Num() < 60 || FVector::DistSquared(Cam, LampAt[i]) < FMath::Square(4000.f)); };
+	LampShadow.SetNumZeroed(Lamps.Num());
+	ShadowPick -= Dt;
+	if (ShadowPick <= 0.f)
+	{
+		ShadowPick = 0.5f;
+		const int32 NS = FMath::Max(0, CVarCaveShadowNear.GetValueOnGameThread());
+		TArray<TPair<float, int32>> Lit;
+		for (int32 i = 0; i < Lamps.Num(); ++i) if (Lamps[i] && LampOn(i)) Lit.Add({ float(FVector::DistSquared(Cam, LampAt[i])), i });
+		Lit.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+		TArray<uint8> Next; Next.SetNumZeroed(Lamps.Num());
+		for (int32 k = 0; k < Lit.Num(); ++k) if (k < NS || (k < NS + 2 && LampShadow[Lit[k].Value])) Next[Lit[k].Value] = 1;
+		LampShadow = Next;
+	}
 	for (int32 i = 0; i < Lamps.Num(); ++i)
 	{
 		UPointLightComponent* L = Lamps[i];
@@ -1250,7 +1326,7 @@ void ACaves::Tick(float Dt)
 		// and crashed a test run, 2026-11-26. A change turns the light off for one frame.)
 		const bool bCh = CVarCaveChannel.GetValueOnGameThread() != 0;
 		const int32 Sh = CVarCaveShadows.GetValueOnGameThread();
-		const bool bShadow = Sh >= 2 || (Sh == 1 && (i == 0 || LampCave[i - 1] != LampCave[i]));
+		const bool bShadow = Sh == 2 || (Sh == 1 && (i == 0 || LampCave[i - 1] != LampCave[i])) || (Sh == 3 && LampShadow[i] != 0);
 		const float ReachI = Reach * (LampScale.IsValidIndex(i) ? LampScale[i] : 1.f);
 		const bool bStale = FMath::Abs(L->AttenuationRadius - ReachI) > 1.f || L->LightingChannels.bChannel1 != bCh || L->LightingChannels.bChannel0 == bCh || L->CastShadows != bShadow;
 		if (bStale)

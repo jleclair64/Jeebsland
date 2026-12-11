@@ -44,6 +44,7 @@ namespace
 		float LipD = 0.f, EdgeD = 0.f, LipZ = 0.f;   // cm upstream from Foot: the lip and the water's edge; the lip's height
 		float Drop = 0.f, Steep = 0.f;
 		bool bValid = false;
+		int32 Piece = 0;            // (2026-12-11) which set piece it gets: 0 the search's best (FallRock0), 1 the Frozen North's side fall
 	};
 
 	float Ground(float X, float Y)
@@ -105,6 +106,34 @@ namespace
 		C.Drop = H[Lip] - RiverLevel;
 		C.Steep = C.Drop / FMath::Max(C.LipD - C.EdgeD, Step);
 		C.bValid = C.Drop >= MinDrop && C.Steep >= MinSteep;
+	}
+
+	// (2026-12-11, owner at the edge of THE FROZEN NORTH: "Can we add a waterfall here?") The second fall: a stream off the bare rock face
+	// that stands 15-18 m straight out of the main river's east bank where the Frozen North begins (the river is the zone's edge there).
+	// It is not found by the search above (the river never runs in under that face): it falls across the river, not down it, so its
+	// frame's Down runs from the face to the river at a right angle to the current, and its Foot is the waterline at the face's foot.
+	// Set piece 1 (Tools/fall_rock.py -- site 1). Worked out the same on every machine (the rock's solid is in the hash).
+	const FVector2D SideFallNear(57900.f, 20000.f);
+	bool SideFall(FCandidate& C)
+	{
+		using namespace JeebWorld;
+		const TArray<FRiver>& Rs = Rivers();
+		if (!Rs.Num()) return false;
+		const TArray<FVector2D>& Pt = Rs[0].Pts;
+		int32 Bi = 0; float Bd = 1.0e18f;
+		for (int32 i = 0; i < Pt.Num(); ++i) { const float D = FVector2D::DistSquared(Pt[i], SideFallNear); if (D < Bd) { Bd = D; Bi = i; } }
+		if (Bi < 1 || Bi + 1 >= Pt.Num()) return false;
+		const FVector2D T = (Pt[Bi + 1] - Pt[Bi - 1]).GetSafeNormal(), Nl(-T.Y, T.X);
+		const FVector2D A = Pt[Bi] + Nl * 2500.f, B = Pt[Bi] - Nl * 2500.f;
+		const FVector2D Out = Ground(A.X, A.Y) > Ground(B.X, B.Y) ? Nl : -Nl;   // (toward the face)
+		float D = 0.f;
+		while (D < 4000.f) { const FVector2D Q = Pt[Bi] + Out * D; if (Surface(Q.X, Q.Y) >= RiverLevel + 30.f) break; D += 25.f; }
+		C.River = 0; C.Along = Rs[0].Arc.IsValidIndex(Bi) ? Rs[0].Arc[Bi] : 0.f;
+		C.Down = -Out; C.Foot = Pt[Bi] + Out * D;
+		float H; RiverDistance(C.Foot.X, C.Foot.Y, H); C.Half = H;
+		C.Piece = 1;
+		Probe(C);
+		return true;
 	}
 
 	// The set piece (2026-12-08, agent lights; Tools/fall_rock.py): a sculpted rock outcrop with a real channel the water runs down and
@@ -196,16 +225,20 @@ namespace
 	constexpr float LaneAlong = 6000.f;    // how far down the river the lanes start (cm along its line)
 	constexpr float LaneBack = 350.f;      // the eye stands this far up the bank from the water's edge
 	constexpr float LaneNear = 400.f, LaneFar = 900.f;   // the lane's half width at the eye and at the fall
-	const FFallClear& FallClear()
+	constexpr int32 NumPieces = 2;   // (2026-12-11: the Frozen North's side fall, FallPiece1.csv)
+	const FFallClear& FallClear(int32 Piece = 0)
 	{
-		static const FFallClear C = []()
+		static const TArray<FFallClear> All = []()
 		{
-			FFallClear R;
+		TArray<FFallClear> Out;
+		for (int32 Pi = 0; Pi < NumPieces; ++Pi)
+		{
+			FFallClear& R = Out.AddDefaulted_GetRef();
 #if !UE_BUILD_SHIPPING
-			if (FParse::Param(FCommandLine::Get(), TEXT("FallNoClear"))) return R;
+			if (FParse::Param(FCommandLine::Get(), TEXT("FallNoClear"))) continue;
 #endif
 			FString Text;
-			if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data") / TEXT("FallPiece0.csv")))) return R;
+			if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data") / FString::Printf(TEXT("FallPiece%d.csv"), Pi)))) continue;
 			TArray<FString> Lines; Text.ParseIntoArrayLines(Lines);
 			bool bFrame = false;
 			for (const FString& L : Lines)
@@ -226,7 +259,7 @@ namespace
 					else R.CNX = R.CNU = 0;
 				}
 			}
-			if (!bFrame) return R;
+			if (!bFrame) continue;
 			R.bOn = true;
 			auto W = [&](float X, float U) { return R.Foot + R.Down * X + R.Across * U; };
 			if (R.CNX > 0)
@@ -252,41 +285,66 @@ namespace
 				const float Half = Rs[BestR].Halfs.IsValidIndex(i) ? Rs[BestR].Halfs[i] : Rs[BestR].HalfWidth;
 				R.Eye[0] = Pt[i] + Side * (Half + LaneBack);
 				R.Eye[1] = Pt[i] - Side * (Half + LaneBack);
+				// (2026-12-11) a side fall (set piece 1: it falls across the river) is seen from the far bank: one eye straight across, one
+				// 30 m down the far bank
+				const FVector2D Tb = (Pt[FMath::Min(BestI + 1, N - 1)] - Pt[FMath::Max(BestI - 1, 0)]).GetSafeNormal();
+				if (FMath::Abs(FVector2D::DotProduct(Tb, R.Down)) < 0.5f)
+				{
+					const float Hb = Rs[BestR].Halfs.IsValidIndex(BestI) ? Rs[BestR].Halfs[BestI] : Rs[BestR].HalfWidth;
+					const FVector2D Far = Pt[BestI] + R.Down * (Hb + LaneBack);
+					R.Eye[0] = Far; R.Eye[1] = Far + Tb * 3000.f;
+				}
 				for (int32 e = 0; e < 2; ++e) { R.LaneBox += R.Eye[e]; }
 				R.LaneBox += R.Target;
 				R.LaneBox = R.LaneBox.ExpandBy(LaneFar * 1.3f);
 			}
-			return R;
+		}
+		return Out;
 		}();
-		return C;
+		return All[FMath::Clamp(Piece, 0, NumPieces - 1)];
 	}
 }
 
 bool JeebFall::Covered(float X, float Y)
 {
-	const FFallClear& C = FallClear();
-	if (!C.bOn || C.CNX <= 0 || !C.CoverBox.IsInside(FVector2D(X, Y))) return false;
-	const FVector2D Q = FVector2D(X, Y) - C.Foot;
-	const int32 I = FMath::FloorToInt((FVector2D::DotProduct(Q, C.Down) - C.CX0) / C.CStep), J = FMath::FloorToInt((FVector2D::DotProduct(Q, C.Across) - C.CU0) / C.CStep);
-	return I >= 0 && J >= 0 && I < C.CNX && J < C.CNU && C.Cover[I * C.CNU + J] != 0;
+	for (int32 Pi = 0; Pi < NumPieces; ++Pi)
+	{
+		const FFallClear& C = FallClear(Pi);
+		if (!C.bOn || C.CNX <= 0 || !C.CoverBox.IsInside(FVector2D(X, Y))) continue;
+		const FVector2D Q = FVector2D(X, Y) - C.Foot;
+		const int32 I = FMath::FloorToInt((FVector2D::DotProduct(Q, C.Down) - C.CX0) / C.CStep), J = FMath::FloorToInt((FVector2D::DotProduct(Q, C.Across) - C.CU0) / C.CStep);
+		if (I >= 0 && J >= 0 && I < C.CNX && J < C.CNU && C.Cover[I * C.CNU + J] != 0) return true;
+	}
+	return false;
+}
+
+namespace
+{
+	bool InLane(const FFallClear& C, const FVector2D& P)
+	{
+		// (the edges wander +-20% at 7 m and +-8% at 2.3 m, so the lane reads as a glade's ragged edge, not a cut)
+		const float Rag = 1.f + 0.2f * FMath::PerlinNoise2D(P / 700.f + FVector2D(3.7f, 1.1f)) + 0.08f * FMath::PerlinNoise2D(P / 230.f + FVector2D(9.3f, 5.2f));
+		for (int32 e = 0; e < 2; ++e)
+		{
+			const FVector2D A = C.Eye[e], AB = C.Target - A;
+			const float L2 = AB.SizeSquared();
+			if (L2 < 1.f) continue;
+			const float T = FVector2D::DotProduct(P - A, AB) / L2;
+			if (T < -0.03f || T > 0.95f) continue;
+			const float D = FVector2D::Distance(P, A + AB * FMath::Clamp(T, 0.f, 1.f));
+			if (D < FMath::Lerp(LaneNear, LaneFar, FMath::Clamp(T, 0.f, 1.f)) * Rag) return true;
+		}
+		return false;
+	}
 }
 
 bool JeebFall::ViewLane(float X, float Y)
 {
-	const FFallClear& C = FallClear();
 	const FVector2D P(X, Y);
-	if (!C.bOn || !C.LaneBox.bIsValid || !C.LaneBox.IsInside(P)) return false;
-	// (the edges wander +-20% at 7 m and +-8% at 2.3 m, so the lane reads as a glade's ragged edge, not a cut)
-	const float Rag = 1.f + 0.2f * FMath::PerlinNoise2D(P / 700.f + FVector2D(3.7f, 1.1f)) + 0.08f * FMath::PerlinNoise2D(P / 230.f + FVector2D(9.3f, 5.2f));
-	for (int32 e = 0; e < 2; ++e)
+	for (int32 Pi = 0; Pi < NumPieces; ++Pi)
 	{
-		const FVector2D A = C.Eye[e], AB = C.Target - A;
-		const float L2 = AB.SizeSquared();
-		if (L2 < 1.f) continue;
-		const float T = FVector2D::DotProduct(P - A, AB) / L2;
-		if (T < -0.03f || T > 0.95f) continue;
-		const float D = FVector2D::Distance(P, A + AB * FMath::Clamp(T, 0.f, 1.f));
-		if (D < FMath::Lerp(LaneNear, LaneFar, FMath::Clamp(T, 0.f, 1.f)) * Rag) return true;
+		const FFallClear& C = FallClear(Pi);
+		if (C.bOn && C.LaneBox.bIsValid && C.LaneBox.IsInside(P) && InLane(C, P)) return true;
 	}
 	return false;
 }
@@ -383,6 +441,31 @@ void AWaterfalls::Build(bool bVisual)
 		if (!bNear) Picked.Add(C);
 		if (Picked.Num() >= MaxFalls) break;
 	}
+	// (2026-12-11) the search's best keeps set piece 0; the second is always the Frozen North's side fall (set piece 1)
+	if (Picked.Num() > 1) Picked.SetNum(1);
+	for (FCandidate& Pk : Picked) Pk.Piece = 0;
+	// Each set piece stands in the frame it was made in (FallPiece<i>.csv), when the fall found today is within 30 m of it: the search
+	// finds a foot where the ground over the river first drops under 1.5 m, and on a gentle run a few centimetres of change anywhere
+	// up the river (a road's bank moved by the rivers' new banks, 2026-12-11) slid that point 7 to 12 m and the rock off its cliff
+	auto Pin = [&](FCandidate& C)
+	{
+		const FFallClear& K = FallClear(C.Piece);
+		if (!K.bOn || FVector2D::Distance(K.Foot, C.Foot) > 3000.f || FParse::Param(FCommandLine::Get(), TEXT("FallSite"))) return;   // (-FallSite: the site as found, to fit a new rock to)
+		C.Foot = K.Foot; C.Down = K.Down;
+		float H; RiverDistance(C.Foot.X, C.Foot.Y, H); C.Half = H;
+		Probe(C);
+	};
+	for (FCandidate& Pk : Picked) Pin(Pk);
+	{
+		FCandidate Sf;
+		if (SideFall(Sf))
+		{
+			Pin(Sf);
+			UE_LOG(LogTemp, Log, TEXT("JEEBFALL side fall (set piece 1) at the foot %.0f %.0f, down %.3f %.3f: drop %.1f m, lip %.1f m back (water's edge %.1f m), steep %.2f"),
+				Sf.Foot.X, Sf.Foot.Y, Sf.Down.X, Sf.Down.Y, Sf.Drop / 100.f, Sf.LipD / 100.f, Sf.EdgeD / 100.f, Sf.Steep);
+			Picked.Add(Sf);
+		}
+	}
 
 	UMaterialInterface* Base = bVisual ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Waterfall.M_Waterfall")) : nullptr;
 	if (!Base && bVisual) UE_LOG(LogTemp, Warning, TEXT("JEEBFALL no /Game/M_Waterfall (run Tools/BuildWater.ps1): falls not drawn"));
@@ -412,9 +495,10 @@ void AWaterfalls::Build(bool bVisual)
 	};
 
 	uint32 Hash = 0;
-	for (int32 FallIdx = 0; FallIdx < Picked.Num(); ++FallIdx)
+	for (int32 PickIdx = 0; PickIdx < Picked.Num(); ++PickIdx)
 	{
-		const FCandidate& C = Picked[FallIdx];
+		const FCandidate& C = Picked[PickIdx];
+		const int32 FallIdx = C.Piece;   // (the set piece's number: its files, its seed)
 		const FVector2D Dn = C.Down, Across(-C.Down.Y, C.Down.X);
 		// the set piece's frame: x along Down (away from the face, over the open river) from the foot, y across, z over the river
 		auto World = [&](float X, float U, float Z) { const FVector2D Q = C.Foot + Dn * X + Across * U; return FVector(Q.X, Q.Y, RiverLevel + Z); };

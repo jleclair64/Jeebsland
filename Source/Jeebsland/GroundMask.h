@@ -218,7 +218,7 @@ namespace JeebGround
 			{
 				const JeebWorld::FWaterNear* W = JeebWorld::NearWater(X, Y);
 				float Shoal = 0.f;
-				for (int32 r = 0; r < JeebWorld::MaxRivers; ++r) if (W[r].Dr < W[r].Half + 300.f) Shoal = FMath::Max(Shoal, W[r].Shoal);
+				for (int32 r = 0; r < JeebWorld::MaxRivers; ++r) if (W[r].Dr < W[r].Half + 300.f) Shoal = FMath::Max3(Shoal, W[r].Shoal, W[r].Bar);   // (and the gravel bars, 2026-12-11)
 				S = FMath::Max(S, JeebWorld::Smooth(0.25f, 0.7f, Shoal) * JeebWorld::Smooth(JeebWorld::RiverLevel + 70.f, JeebWorld::RiverLevel + 20.f, Z));
 			}
 			if (S > M.Sand) { M.Sand = S; M.Mud *= 1.f - S; }

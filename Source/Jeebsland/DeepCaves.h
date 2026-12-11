@@ -59,6 +59,8 @@ namespace JeebDeep
 	// The floor's middle line from one mouth to another through the maze (tests: -DeepWalk), from a spot just outside the first
 	bool Route(int32 FromMouth, int32 ToMouth, TArray<FVector>& Out);
 	uint32 Hash();
+	const TArray<FLightSrc>& Lights();   // (the torches' and glows' light spots, -CaveCheck)
+	bool RockMade();                     // (this machine's rock meshes are all made)
 }
 
 // The Deeps' rock (meshed here on every machine: with collision on the server, drawn on the others), the wall torches, the rooms' things
@@ -97,6 +99,10 @@ private:
 	TArray<int32> PoolSrc;
 	TArray<FLinearColor> CrystalCols;
 	float Clock = 0.f, PickIn = 0.f;
+	int32 ShadowSlots = -1;   // (how many of the pool's first lights cast shadows now, jeeb.Deep.Shadows)
+	// (2026-12-11) the hidden shadow shell (ComputeProxy), and which casts now: 0 the shell (the deep rock casts none), 1 the drawn rock (jeeb.Light.CarryShadows 1)
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RockProxy;
+	int32 CasterMode = -1;
 	// (2026-12-08, join time) a player's machine builds the rock on worker threads after joining; Pending holds it until it is done
 	TSharedPtr<FDeepRockBuild, ESPMode::ThreadSafe> Pending;
 	TFuture<void> PendingTask;

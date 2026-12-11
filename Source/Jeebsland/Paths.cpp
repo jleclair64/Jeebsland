@@ -116,6 +116,27 @@ void APaths::BeginPlay()
 			}
 		}
 		const int32 Rows = Def.bClosed ? L : L - 1;
+		// (2026-12-11, owner's picture of hillside ground drawn in jagged pieces over a road; -RoadCheck counts the ground drawn over the
+		// ribbons) the ribbon lies on the ground at its points, but where a fold of the ground's own triangles (8 m in the world, 2 m in the
+		// square and the patches) crosses one of its cells on a hump, the cell's flat middle sank under the ground there. Each cell's middle
+		// (halfway along its B-C diagonal) is measured on the ground too, and where the ground stands over it, the cell's four corners are
+		// raised by that much. -OldRibbon: as before.
+		static const bool bOldRibbon = FParse::Param(FCommandLine::Get(), TEXT("OldRibbon"));
+		if (!bOldRibbon)
+		{
+			TArray<float> Raise; Raise.SetNumZeroed(L * Cols);
+			for (int32 i = 0; i < Rows; ++i)
+				for (int32 c = 0; c < Cols - 1; ++c)
+				{
+					const int32 B = i * Cols + c + 1, C = ((i + 1) % L) * Cols + c;
+					const FVector M = 0.5f * (Verts[First + B] + Verts[First + C]);
+					const float G = (Def.Kind == 2 ? JeebTerrain::DrawnHeight(M.X, M.Y) : JeebTerrain::GroundMeshHeight(M.X, M.Y)) + Lift;
+					const float Up = G - M.Z;
+					if (Up <= 0.f) continue;
+					for (int32 v : { B - 1, B, C, C + 1 }) Raise[v] = FMath::Max(Raise[v], Up);
+				}
+			for (int32 v = 0; v < L * Cols; ++v) Verts[First + v].Z += Raise[v];
+		}
 		// (2026-12-06, towns polish: in Silver Point the road's ribbon lay 1.5-7 cm over the ground and the village's cobble disc only 3 cm
 		// since 2026-12-02, so the ribbon drew as a strip of brown earth on through the snowy cobbled lanes) no ribbon under the disc: the
 		// disc paints the road's last stretch to its rim as packed earth itself (OpenWorldActor.cpp BuildSilverGround).

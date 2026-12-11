@@ -68,13 +68,13 @@ namespace
 	// never here: water and its edge, roads, buildings and fill pieces, the towns, caves' rock frames, the stone circles, snow, the town sites
 	uint64 GSkipCycles[8];   // (where the build time goes, for the JEEBFLOOR log: water, boxes and rings, ground cover, fill, sites, snow, roads)
 	struct FTimed { int32 G; uint64 T; FTimed(int32 InG) : G(InG), T(FPlatformTime::Cycles64()) {} ~FTimed() { GSkipCycles[G] += FPlatformTime::Cycles64() - T; } };
-	bool Skip(float X, float Y, bool bRoadsFar)
+	bool Skip(float X, float Y, bool bRoadsFar, float RoadGap = 140.f)
 	{
 		{ FTimed Tm(1); if (JeebOakHill::InBox(X, Y, 500.f) || JeebSteele::InBox(X, Y, -4000.f)) return true;
 		  if (JeebCaves::CoveredSolid(X, Y) || JeebStones::KeepOut(X, Y, 400.f)) return true; }   // (Caves::Covered asks the Deeps' mouths too)
 		{ FTimed Tm(4); for (const JeebOpen::FSite& S : JeebOpen::Sites()) if (FVector2D::DistSquared(FVector2D(X, Y), S.Pos) < FMath::Square(S.Radius)) return true; }
 		{ FTimed Tm(0); if (JeebWorld::InWater(X, Y) || JeebWorld::NearRiver(X, Y, 200.f)) return true; }
-		{ FTimed Tm(6); if (!bRoadsFar && JeebTerrain::PathClearance(X, Y) < 140.f) return true; }
+		{ FTimed Tm(6); if (!bRoadsFar && JeebTerrain::PathClearance(X, Y) < RoadGap) return true; }
 		{ FTimed Tm(5); if (JeebOpen::SnowOnGround(X, Y) > 0.25f) return true; }
 		{ FTimed Tm(3); if (JeebFill::Covered(X, Y)) return true; }
 		{ FTimed Tm(2); return JeebTerrain::NoGroundCover(X, Y); }
@@ -122,6 +122,9 @@ void AForestFloor::BeginPlay()
 namespace
 {
 	constexpr float LChunk = 3200.f, LStep = 200.f;
+	// (2026-12-11) no litter vertex nearer a road's edge than one step and a bit: the sheet's cover fades over a whole step between
+	// vertices, so at the ferns' 140 cm it reached 60 cm onto the road (-RoadCheck counted litter drawn over the ribbons inside their edge)
+	constexpr float LRoadGap = LStep + 20.f;
 	constexpr int32 LN = 16;   // squares across a piece (32 m pieces: about 1.5 ms each to build, so no hitch; 64 m pieces took 6 ms)
 	FVector2D ChunkOrigin(const FIntPoint& K) { return FVector2D(JeebWorld::MinX + K.X * LChunk, JeebWorld::MinY + K.Y * LChunk); }
 }
@@ -169,7 +172,7 @@ bool AForestFloor::BuildLitterChunk(const FIntPoint& K)
 	bool RoadFar[LN / 4 + 1][LN / 4 + 1];
 	for (int32 a = 0; a <= LN / 4; ++a)
 		for (int32 b = 0; b <= LN / 4; ++b)
-			RoadFar[a][b] = JeebTerrain::PathClearance(O.X + (a + 0.5f) * 4.f * LStep, O.Y + (b + 0.5f) * 4.f * LStep) > 140.f + 570.f + 250.f;
+			RoadFar[a][b] = JeebTerrain::PathClearance(O.X + (a + 0.5f) * 4.f * LStep, O.Y + (b + 0.5f) * 4.f * LStep) > LRoadGap + 570.f + 250.f;
 	TArray<float> GroundG; GroundG.Init(-1.f, (LN / 2 + 1) * (LN / 2 + 1));
 	int32 Live = 0;
 	for (int32 i = 0; i < NV; ++i)
@@ -179,7 +182,7 @@ bool AForestFloor::BuildLitterChunk(const FIntPoint& K)
 			float N;
 			const float C = JeebCanopy::CoverAndNeedles(X, Y, N);
 			if (C < 0.03f) continue;
-			if (Skip(X, Y, RoadFar[FMath::Min(i / 4, LN / 4)][FMath::Min(j / 4, LN / 4)])) continue;
+			if (Skip(X, Y, RoadFar[FMath::Min(i / 4, LN / 4)][FMath::Min(j / 4, LN / 4)], LRoadGap)) continue;
 			// (round 2: none on bare rock, mud, sand, snow or a cliff face, where the grass does not grow either: litter lay orange on a rock slope)
 			float& Gm = GroundG[(i / 2) * (LN / 2 + 1) + (j / 2)];   // (one mask per 4 m: the mask is the costly part of a piece)
 			if (Gm < 0.f) Gm = JeebGround::GrassAmount(JeebGround::At(O.X + (i / 2) * 2 * LStep, O.Y + (j / 2) * 2 * LStep, false));
