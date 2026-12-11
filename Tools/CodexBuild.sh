@@ -16,7 +16,7 @@ SB=(--sandbox workspace-write); [ "$3" = "--full" ] && SB=(--dangerously-bypass-
 # Audit (full access): main's uncommitted state before and after (other copies change under their own agents).
 snap() { (cd "$MAIN" && git status --porcelain | md5sum | cut -c1-8; git -C "$MAIN" stash list | wc -l); }
 BEFORE="$(snap)"
-P="You are Codex, building your own solution on this game alongside Claude (Claude leads and merges). You work in your own project copy: $(cygpath -w "$COPY"), uqueue name $NAME. Read AGENTS.md and CLAUDE.md first and follow them. Don't run git commit, push or change branches: leave your files in place for Claude to review. Check your own results (numbers, and look at your pictures) and iterate until it is genuinely good. Finish with a short report: what you built, how you checked it, the numbers, what's still wrong.
+P="You are Codex, building your own solution on this game alongside Claude (Claude leads and merges). You work in your own project copy: $(cygpath -w "$COPY"), uqueue name $NAME. Read AGENTS.md first and follow it (read only the CLAUDE.md sections your task needs). If Saved/codex_scratch/RESUME.md exists in your copy, you were cut off before: start from it, don't redo the exploration. Don't run git commit, push or change branches: leave your files in place for Claude to review. Check your own results (numbers, and look at your pictures) and iterate until it is genuinely good. Finish with a short report: what you built, how you checked it, the numbers, what's still wrong.
 
 TASK:
 $(cat "$BRIEF")"

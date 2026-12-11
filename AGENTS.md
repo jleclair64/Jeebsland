@@ -10,6 +10,9 @@ You lead movement, animation and art-style problems: poses, grips, swings, strid
 - Art direction in one line: Breath of the Wild meets Overwatch; items a tiny bit cartoonish (HD RuneScape), armour may lean realistic, grass leans realistic.
 - An online game like RuneScape: the server decides all game state; the world is built the same on every machine from fixed seeds (same hash on server and clients).
 
+## Keep it cheap (owner, 2026-12-10)
+The owner's Codex plan has a tight limit, and every file and log you read is re-sent on each step. Read only what the task needs: grep for the section you want and read it with line ranges, never whole large files or logs (use tail/grep). Look at pictures only at the size you need, once. Prefer one script that prints a few result lines over many small commands.
+
 ## When answering (read-only)
 Be concrete: the method you'd use, which files and numbers, how to measure that it worked, and where you disagree with what has been tried. If a picture is attached, say what you see first.
 
@@ -19,4 +22,5 @@ Be concrete: the method you'd use, which files and numbers, how to measure that 
 - Never open a visible Unreal window: runs use `-RenderOffScreen -Multiprocess -LiveCoding=false -abslog=<copy>/Saved/Logs/<name>.log` (servers `-server -nullrhi`), always with a time limit.
 - Build: `& "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" JeebslandEditor Win64 Development "<copy>\Jeebsland.uproject" -waitmutex` (success ends `Result: Succeeded`).
 - Data in `Content/Data/*.csv` and `Tuning.ini`, not code. Measure instead of eyeballing; a problem seen twice gets a different method. Scratch files stay in your copy; delete test pictures once checked.
+- Keep `Saved/codex_scratch/RESUME.md` in your copy current (under 60 lines): the task, what's done with key numbers, what's next, files and tools you made. Update it at each milestone and before you stop. A usage limit can cut you off at any moment; the next run starts fresh from that file, so it must be enough to carry on without redoing your exploration.
 - Don't read `Game Updates.txt` (the owner's private notes). Never print or store the Meshy key.
