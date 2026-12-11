@@ -40,7 +40,7 @@ static TAutoConsoleVariable<float> CVarIntLight(TEXT("jeeb.Interior.Light"), 0.8
 // (2026-12-06, owner: "warm and inviting"): the soft fill, the window's daylight and the picture outside the window. Local visuals only.
 static TAutoConsoleVariable<float> CVarIntFill(TEXT("jeeb.Interior.Fill"), 0.15f, TEXT("The rooms: strength of the soft shadowless warm fill lights (0 off; 0.6 until 2026-12-09, when they gave the room a flat pastel look)."));
 static TAutoConsoleVariable<float> CVarIntWinLight(TEXT("jeeb.Interior.WindowLight"), 0.12f, TEXT("The rooms: strength of the light that comes in at the window (daylight by day, warm at dusk, moonlight by night; 0 off)."));
-static TAutoConsoleVariable<float> CVarIntWinView(TEXT("jeeb.Interior.WindowView"), 1.6f, TEXT("The step-through rooms: brightness of the painted view outside the window (0 hides it)."));
+static TAutoConsoleVariable<float> CVarIntWinView(TEXT("jeeb.Interior.WindowView"), 1.0f, TEXT("The step-through rooms: brightness of the painted view outside the window (0 hides it; 1.6 until 2026-12-10, when the rooms' noon exposure rose 0.7 stop and the view read white)."));
 static TAutoConsoleVariable<float> CVarIntFlame(TEXT("jeeb.Interior.Flame"), 1.f, TEXT("The open house: brightness of the little flames and their halos at every wick (0 hides them)."));
 static TAutoConsoleVariable<float> CVarIntBlink(TEXT("jeeb.Interior.Blink"), 1.f, TEXT("The open house: how strongly the flames now and then gutter and blink (0: only a gentle flicker)."));
 static TAutoConsoleVariable<float> CVarIntReachK(TEXT("jeeb.Interior.LightRadius"), 1.f, TEXT("The open house: every light's reach times this (smaller = pools of light round each flame, darker corners)."));

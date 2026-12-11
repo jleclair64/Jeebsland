@@ -642,3 +642,15 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
 - **Watchtower door:** Steele Creek, the watchtower by the bone gate: the door should read as brown planks with battens and a brace, at noon and dusk.
 - **Runt upright walk:** at Steele Creek type `jeeb.Runt.Walk 1` and watch a runt: an upright little porter's walk instead of the crouch (`0`).
   Pick the one you like. Slide numbers: `bash Tools/gait_lab.sh 40 -GaitLabOnly=TrollRunt_walk,TrollRunt_upright`; films `bash Tools/runt_shots.sh`.
+
+## Rooms' brightness and softer grain (2026-12-10, agent lights; Docs/Polish/Interiors.md "Brightness and grain")
+- **Rooms:** step into a Silver Point wizard home, a shop and an Oak Hill house at noon, at sunset and at night (fast travel, or the clock).
+  They should read as warm, lamp-lit rooms with rich colours and shade, about the same at every hour, never washed out at sunset (they
+  blew out to pastel then: the sky's evening exposure lifts applied indoors). The window is a little brighter by day.
+  Live (console): `jeeb.Interior.Exposure` (-0.3: all rooms brighter or darker, in stops), `jeeb.Interior.NightExposure` (0.3),
+  `jeeb.Interior.Fill` (0.15, soft fill), `jeeb.Interior.WindowLight` (0.12), `jeeb.Interior.WindowView` (1.0, the painted view),
+  `jeeb.Interior.FillNight` (1), `jeeb.Interior.SkyLifts 1` shows the old blown-out sunset. Log `JEEBINTLIGHT` (lumens by kind, exposure).
+- **Grain:** look at wood beams indoors and grass and path shadows outside, still and turning the camera: less speckle than before, a touch
+  softer picture. `r.Tonemapper.Sharpen` tries values live (HIGH 0.4, MEDIUM/LOW 0.6; was 1.0 / 1.2; 0 = softest, least grain).
+- Tests: `bash Tools/room_light_shots.sh NAME LISTFILE` (rooms or outdoor eyes, one change per eye; list format in its header), then
+  `powershell -ExecutionPolicy Bypass -File Tools/RoomLightMeasure.ps1 -Set NAME` (lightness, clipped %, chroma, contrast, grain per picture).
