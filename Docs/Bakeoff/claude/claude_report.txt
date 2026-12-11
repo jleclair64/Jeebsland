@@ -1,0 +1,75 @@
+mount_profile claude (before: base): middle 51050 56250, village 230 m, way in -87 deg
+
+SILHOUETTES (metres at the mountain's distance; ratio = W90/W50: cone ~0.2, dome ~0.4, mesa 0.6+; flatRun = longest skyline stretch in the top fifth under 10 deg)
+  Oak Hill plaza               665 m  top 319 m (+89 over village), W90 42 / W50 395 = 0.11, flatRun 6 m, hidden 19%
+                                   before: top 321 m (+91 over village), W90 2 / W50 319 = 0.01, flatRun 0 m, hidden 25%
+  Oak Hill road 300 m out      299 m  top 139 m (-91 over village), W90 15 / W50 496 = 0.03, flatRun 9 m, hidden 2%
+                                   before: top 139 m (-91 over village), W90 15 / W50 496 = 0.03, flatRun 9 m, hidden 2%
+  Oak Hill road 500 m out      406 m  top 318 m (+88 over village), W90 27 / W50 313 = 0.08, flatRun 9 m, hidden 14%
+                                   before: top 205 m (-25 over village), W90 151 / W50 224 = 0.67, flatRun 54 m, hidden 14%
+  north 500 m                  500 m  top 281 m (+51 over village), W90 54 / W50 241 = 0.23, flatRun 6 m, hidden 54%
+                                   before: top 320 m (+90 over village), W90 26 / W50 235 = 0.11, flatRun 0 m, hidden 54%
+  east 740 m                   740 m  top 320 m (+90 over village), W90 36 / W50 549 = 0.07, flatRun 9 m, hidden 11%
+                                   before: top 322 m (+92 over village), W90 30 / W50 430 = 0.07, flatRun 6 m, hidden 16%
+  south 1300 m                1300 m  top 320 m (+90 over village), W90 54 / W50 379 = 0.14, flatRun 6 m, hidden 28%
+                                   before: top 320 m (+90 over village), W90 29 / W50 315 = 0.09, flatRun 0 m, hidden 45%
+  west 920 m                   920 m  top 320 m (+90 over village), W90 43 / W50 591 = 0.07, flatRun 9 m, hidden 15%
+                                   before: top 320 m (+90 over village), W90 39 / W50 446 = 0.09, flatRun 0 m, hidden 18%
+
+TOP: ground within 15 m of the village's level and under 10 deg: 11372 m2 (3152 m2 of it outside the village's 74 m level disc)
+BANDING: cliff 2.77 benches / 5.09 risers per profile (drop CV 0.59), flanks 1.37/2.93, road side 1.10/1.98; bench heights line up 3.7x (of 551)
+   before: cliff 2.48 benches / 4.87 risers per profile (drop CV 0.56), flanks 2.50/5.52, road side 1.06/1.95; bench heights line up 3.6x (of 494)
+PITS on the mountain (closed hollows deeper than 0.3 m): 25; deepest:
+    16.6 m deep, 24424 m2 at 46450 78050 (z 3.3), 223 m out at -171 deg from the way in, 223 m from the road
+     6.4 m deep,  6744 m2 at 15250 76850 (z 23.7), 413 m out at -123 deg from the way in, 367 m from the road
+     2.1 m deep,  4196 m2 at 53050 56250 (z 230.0), 20 m out at 87 deg from the way in, 20 m from the road
+     1.6 m deep,   344 m2 at 68450 73450 (z 24.1), 245 m out at 131 deg from the way in, 227 m from the road
+     3.5 m deep,    24 m2 at 96450 50450 (z 71.3), 458 m out at 79 deg from the way in, 198 m from the road
+     1.5 m deep,    40 m2 at 48650 66250 (z 129.6), 103 m out at -170 deg from the way in, 103 m from the road
+     1.0 m deep,    76 m2 at 67250 73050 (z 24.1), 233 m out at 133 deg from the way in, 219 m from the road
+     0.7 m deep,    88 m2 at 76650 85850 (z 6.6), 391 m out at 136 deg from the way in, 374 m from the road
+     0.7 m deep,    48 m2 at 49050 66850 (z 98.9), 108 m out at -173 deg from the way in, 108 m from the road
+     0.7 m deep,    36 m2 at 48450 67250 (z 98.2), 113 m out at -170 deg from the way in, 113 m from the road
+     1.7 m deep,     4 m2 at 57250 64250 (z 63.4), 101 m out at 139 deg from the way in, 101 m from the road
+     1.3 m deep,     4 m2 at 57450 64450 (z 52.4), 104 m out at 139 deg from the way in, 104 m from the road
+   before: 92 pits, deepest 16.6 m
+HIGHEST: 320.1 m at 34250 64450
+
+WORLD: raised flat plateaus (under 2.5 deg, 12 m+ over the lowest ground within 150 m, off towns, roads and water, 3000 m2+): 2
+    11904 m2 at -75078 87891, 3.3 m up
+     3872 m2 at -87255 54408, 13.0 m up
+WORLD: spires (12 m+ over the ground 12 m round, 20 m+ over 24 m round): 18
+   at -69600 100000, 16.0 m up, +17.3 / +20.5 m
+   at -50000 80400, 56.6 m up, +22.1 / +24.3 m
+   at 34400 106000, 21.4 m up, +36.4 / +40.9 m
+   at 34800 97600, 48.3 m up, +16.4 / +25.0 m (Silver Point)
+   at 36400 107600, 7.3 m up, +27.8 / +26.0 m
+   at 36800 97200, 48.2 m up, +18.1 / +23.8 m (Silver Point)
+   at 39600 102400, 4.9 m up, +25.4 / +22.8 m
+   at 51200 69600, 107.1 m up, +40.4 / +57.5 m (Silver Point)
+   at 58800 102800, 29.6 m up, +38.4 / +49.1 m
+   at 60800 105600, 16.5 m up, +36.6 / +36.9 m
+   at 68000 100400, 20.7 m up, +33.6 / +36.5 m
+   at 69600 102800, 4.4 m up, +24.2 / +22.3 m
+   at 83200 97600, 24.4 m up, +42.0 / +43.7 m
+   at 84800 91200, 37.0 m up, +16.2 / +20.8 m
+   at 84800 100000, 12.5 m up, +33.5 / +32.3 m
+WORLD: bumps (1.5-20 m tops): 135; most alike fields (240 m cells: count, mean height, size CV, spacing, spacing CV):
+     6 bumps at -6733 -6200: 2.2 m, CV 0.22, every 28 m, CV 0.41
+     7 bumps at 61429 -13771: 2.8 m, CV 0.42, every 57 m, CV 0.36
+     9 bumps at 60800 85778: 8.6 m, CV 0.60, every 41 m, CV 0.54
+     6 bumps at 13267 89133: 4.8 m, CV 0.20, every 60 m, CV 0.72
+     7 bumps at -42057 84629: 7.5 m, CV 0.82, every 37 m, CV 0.14
+     6 bumps at 5067 12600: 2.2 m, CV 0.21, every 56 m, CV 0.83
+     6 bumps at -55533 83867: 10.7 m, CV 0.30, every 54 m, CV 0.87
+WORLD: pits off the water (0.5 m+): 138; deepest:
+    16.7 m deep,  24032 m2 at 46400 78000 (z 3.3)
+     9.7 m deep,  39360 m2 at 47200 -16000 (z 4.7)
+     8.4 m deep,   8144 m2 at 15200 76800 (z 23.8)
+     9.3 m deep,   4992 m2 at 100400 68000 (z 68.9)
+     6.2 m deep,   4016 m2 at -110400 -24800 (z 23.8)
+     7.5 m deep,   2512 m2 at -121600 -15600 (z 17.4)
+     4.4 m deep,   1136 m2 at -81200 23600 (z 41.4)
+     3.2 m deep,   2096 m2 at 63600 -2800 (z 8.3)
+     2.1 m deep,   4016 m2 at 53600 56000 (z 230.0)
+     4.9 m deep,    656 m2 at 75600 10800 (z 22.9)
