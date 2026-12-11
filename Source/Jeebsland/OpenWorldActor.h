@@ -76,8 +76,9 @@ private:
 	TArray<FTransform> CandleNow[3], CandlePrev[3];
 	bool bCandleSeen = false;
 	UPROPERTY() UInstancedStaticMeshComponent* Flakes = nullptr;
-	struct FFlake { FVector Pos; float Fall, Phase, Size, Spin; bool bUnderRoof; };
+	struct FFlake { FVector Pos; float Fall, Phase, Size, Spin; bool bUnderRoof; float Ground = -1.0e9f; };   // (Ground: the ground's height over it, JeebCaves::UnderGround)
 	TArray<FFlake> Flake;
+	int32 GroundNext = 0;   // (the next flake whose ground height is looked up again)
 	TArray<FTransform> NewT, PrevT;
 	TArray<uint8> Seen;       // (each flake drawn last frame: its previous transform is real)
 	FRandomStream Rand;

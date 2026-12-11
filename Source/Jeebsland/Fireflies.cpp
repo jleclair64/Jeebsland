@@ -7,6 +7,7 @@
 #include "Fill.h"
 #include "OakHill.h"
 #include "SteeleCreek.h"
+#include "Caves.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
@@ -111,7 +112,7 @@ void AFireflies::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const bool bOn = CVarCritters.GetValueOnGameThread() != 0 && CVarFireflyDensity.GetValueOnGameThread() > 0.f;
-	const float Target = bOn ? FMath::Clamp((ADayNight::Night - 0.35f) / 0.4f, 0.f, 1.f) : 0.f;
+	const float Target = bOn ? FMath::Clamp((ADayNight::Night - 0.35f) / 0.4f, 0.f, 1.f) * (1.f - FMath::Clamp(ACaves::CameraInside, 0.f, 1.f)) : 0.f;   // (2026-12-11: none with the camera under rock, Caves.h Underground)
 	Fade = FMath::FInterpTo(Fade, Target, DeltaSeconds, 0.5f);
 	if (Fade <= 0.002f)
 	{

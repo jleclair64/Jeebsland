@@ -873,6 +873,12 @@ float JeebCaves::InsideAt(const FVector& P)
 	return Best;
 }
 
+float JeebCaves::Underground(const FVector& P)
+{
+	const float Depth = JeebTerrain::HeightAt(P.X, P.Y) - P.Z;
+	return FMath::Max(InsideAt(P), Sm(120.f, 400.f, Depth));
+}
+
 FVector JeebCaves::RingPoint(const FCave& C, int32 Si, int32 K)
 {
 	const FStation& S = C.St[Si];
@@ -1228,8 +1234,11 @@ void ACaves::Tick(float Dt)
 	}
 #endif
 	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
-	const float In = JeebCaves::InsideAt(Cam);
+	const float In = JeebCaves::Underground(Cam);   // (2026-12-11: the one under-rock test, Caves.h)
 	CameraInside = FMath::FInterpConstantTo(CameraInside, In, Dt, 1.5f);
+#if !UE_BUILD_SHIPPING
+	JeebCaveCheck::Tick(GetWorld());   // (-CaveCheck: the caves' holes, light leaks and under-rock check, CaveCheck.cpp)
+#endif
 	const TArray<JeebCaves::FCave>& All = JeebCaves::All();
 	const float Near = CVarCaveNear.GetValueOnGameThread();
 	Pulse += Dt;

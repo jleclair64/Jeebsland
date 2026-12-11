@@ -59,6 +59,8 @@ namespace JeebDeep
 	// The floor's middle line from one mouth to another through the maze (tests: -DeepWalk), from a spot just outside the first
 	bool Route(int32 FromMouth, int32 ToMouth, TArray<FVector>& Out);
 	uint32 Hash();
+	const TArray<FLightSrc>& Lights();   // (the torches' and glows' light spots, -CaveCheck)
+	bool RockMade();                     // (this machine's rock meshes are all made)
 }
 
 // The Deeps' rock (meshed here on every machine: with collision on the server, drawn on the others), the wall torches, the rooms' things

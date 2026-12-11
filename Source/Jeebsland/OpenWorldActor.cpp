@@ -709,6 +709,16 @@ void AOpenWorld::Tick(float DeltaSeconds)
 	const FRotator CamRot = PC->PlayerCameraManager->GetCameraRotation();
 	const FQuat Face = FRotationMatrix::MakeFromZX(-CamRot.Vector(), FRotationMatrix(CamRot).GetScaledAxis(EAxis::Y)).ToQuat();
 	const int32 Upto = FMath::Max(Want, Shown);
+	// (2026-12-11, owner: "Why is it snowing in the cave?" Measured with -CaveCheck: the flakes fall in a box from 5 m under the camera to 11 m
+	// over it, so near or in a cave they fell on through the hill into the passage under it, where nothing hid them. Each flake now knows the
+	// ground's height over it (looked up again every half second or so as it drifts) and is not drawn under it: under the ground is the rock or
+	// a cave, every cave, whatever the camera's own under-rock share is.)
+	for (int32 n = FMath::Max(1, Upto / 24); n > 0 && Upto > 0; --n)
+	{
+		GroundNext = GroundNext % Upto;
+		FFlake& F = Flake[GroundNext++];
+		F.Ground = JeebTerrain::HeightAt(F.Pos.X, F.Pos.Y);
+	}
 	for (int32 i = 0; i < Upto; ++i)
 	{
 		FFlake& F = Flake[i];
@@ -725,9 +735,9 @@ void AOpenWorld::Tick(float DeltaSeconds)
 		if (FMath::Abs(Rel.X) > BoxR) { Rel.X = FMath::Fmod(FMath::Fmod(Rel.X + BoxR, 2.f * BoxR) + 2.f * BoxR, 2.f * BoxR) - BoxR; bJumped = true; }
 		if (FMath::Abs(Rel.Y) > BoxR) { Rel.Y = FMath::Fmod(FMath::Fmod(Rel.Y + BoxR, 2.f * BoxR) + 2.f * BoxR, 2.f * BoxR) - BoxR; bJumped = true; }
 		if (Rel.Z < -BoxBelow || Rel.Z > BoxAbove) { const float Hgt = BoxBelow + BoxAbove; Rel.Z = FMath::Fmod(FMath::Fmod(Rel.Z + BoxBelow, Hgt) + Hgt, Hgt) - BoxBelow; bJumped = true; }
-		if (bJumped) { F.Pos = C + Rel; F.bUnderRoof = UnderRoof(F.Pos.X, F.Pos.Y); }
+		if (bJumped) { F.Pos = C + Rel; F.bUnderRoof = UnderRoof(F.Pos.X, F.Pos.Y); F.Ground = JeebTerrain::HeightAt(F.Pos.X, F.Pos.Y); }
 		// (never in the camera's face: a flake within a couple of metres of it shrinks away, or it reads as a white block)
-		const float S = F.bUnderRoof ? 0.001f : F.Size * SizeK * FMath::Max(0.03f, JeebWorld::Smooth(120.f, 320.f, float(FVector::Dist(F.Pos, Cam))));
+		const float S = (F.bUnderRoof || JeebCaves::UnderGround(F.Pos, F.Ground)) ? 0.001f : F.Size * SizeK * FMath::Max(0.03f, JeebWorld::Smooth(120.f, 320.f, float(FVector::Dist(F.Pos, Cam))));
 		const FTransform Now(Face, F.Pos, FVector(S * 1.25f));   // (a round flake faces the camera; its spin would not show)
 		PrevT[i] = bJumped ? Now : NewT[i];
 		NewT[i] = Now;

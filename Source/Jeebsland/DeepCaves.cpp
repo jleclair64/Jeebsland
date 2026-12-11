@@ -102,6 +102,7 @@ namespace
 	// (things, worked out with the rest so every machine agrees: the chests' spots above all)
 	TArray<FTransform> GTorches;
 	TArray<FLightSrc> GLights;
+	bool GRockMade = false;   // (this machine's rock meshes are all made: -CaveCheck waits for it)
 	TArray<FProp> GProps;
 	struct FCrystal { FVector At, Up; float Size; FLinearColor Col; };
 	TArray<FCrystal> GCrystals;
@@ -1557,6 +1558,8 @@ const TArray<FRoom>& JeebDeep::Rooms() { return GRooms; }
 const TArray<FTunnel>& JeebDeep::Tunnels() { return GTun; }
 const TArray<FSpot>& JeebDeep::Spots() { return GSpots; }
 uint32 JeebDeep::Hash() { return GHash; }
+const TArray<JeebDeep::FLightSrc>& JeebDeep::Lights() { return GLights; }
+bool JeebDeep::RockMade() { return GRockMade; }
 
 void JeebDeep::Prepare(UWorld* World)
 {
@@ -2354,6 +2357,7 @@ void ADeepCaves::MakeRock(FDeepRockBuild& B, bool bServer)
 		if (B.BadAfter > 0) UE_LOG(LogTemp, Warning, TEXT("JEEBDEEP normals: %d faces still have a corner's normal against them: the cave rock will show lit specks"), B.BadAfter);
 	}
 	Pending.Reset();
+	GRockMade = true;
 }
 
 void ADeepCaves::BuildThings(bool bServer)
