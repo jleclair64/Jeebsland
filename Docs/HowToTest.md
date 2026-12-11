@@ -740,6 +740,7 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
 - **Quests:** The Deep Shift (Bruga, Mining 10), Short Carts (Pennick at Steele Creek's bank), The Old Hearth (Mother Ashra at the smithy; after The Deep Shift), What Gnaws Below (Bruga; ends with Grindmaw the Rockgnawer in the Den, a rock-slab boss that fights like the Shardheart Construct).
 - **Switches:** `-NoDelve` (no Delve, every machine of a test the same). Console: `jeeb.Delve.Torch`, `jeeb.Delve.TorchReach`, `jeeb.Delve.Lights`, `jeeb.Delve.MinerSwing`. Logs: `JEEBDELVE` (layout, spots, mesh hash, eyes for `-ShotEyes`).
 - **Tests:** `bash Tools/delve_run.sh NAME SECONDS [switches]`; `bash Tools/quest_run.sh DeepShift+ShortCarts+OldHearth+Rockgnawer`; `bash Tools/qboss_net.sh Gnawer`; `bash Tools/map_net.sh` (JEEBDELVE all/mesh hashes must match).
+
 ## Silver Point's mountain: the bake-off sculpt and the village's shoulders (2026-12-11, agent mountain3; MountSculpt.cpp)
 
 - **What changed:** the mountain is now the bake-off winner (Codex's broken summit about 66 m over the village, with ribs running into the
