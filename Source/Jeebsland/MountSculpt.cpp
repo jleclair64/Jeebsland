@@ -77,9 +77,10 @@ void JeebSculpt::Prepare()
 		for (const FVector2D& P : { La.Pos, La.Pos + La.Out * 300.f, La.Pos - La.Out * 300.f }) LadderMove = FMath::Max(LadderMove, FMath::Abs(Delta(P.X, P.Y)));
 	for (const JeebDeep::FMouth& M : JeebDeep::Mouths())
 		for (float s = -4.f; s <= 12.f; s += 2.f) { const FVector2D P = FVector2D(M.At.X, M.At.Y) - M.D * (s * 100.f); MouthMove = FMath::Max(MouthMove, FMath::Abs(Delta(P.X, P.Y))); }
+	float RoadMove = 0.f; for (const FVector2D& P : JeebOpen::SilverRoadLine()) RoadMove = FMath::Max(RoadMove, FMath::Abs(Delta(P.X, P.Y)));
 	float Lo = 0.f, Hi = 0.f; for (const float V : G.D) { Lo = FMath::Min(Lo, V); Hi = FMath::Max(Hi, V); }
-	UE_LOG(LogTemp, Log, TEXT("JEEBSCULPT on: %dx%d at %.0f cm, %.1f to +%.1f m; the Deeps' least rock over a roof %.1f m (was %.1f; %d points under 3.5 m, were %d) at %.0f %.0f %.0f; moved at the ladders %.0f cm, at the mouths %.0f cm; hash=%08x"),
-		G.NX, G.NY, G.S, Lo / 100.f, Hi / 100.f, L1 / 100.f, L0 / 100.f, T1, T0, A1.X, A1.Y, A1.Z, LadderMove, MouthMove, G.Hash);
+	UE_LOG(LogTemp, Log, TEXT("JEEBSCULPT on: %dx%d at %.0f cm, %.1f to +%.1f m; the Deeps' least rock over a roof %.1f m (was %.1f; %d points under 3.5 m, were %d) at %.0f %.0f %.0f; moved on the road %.0f cm, at the ladders %.0f cm, at the mouths %.0f cm; hash=%08x"),
+		G.NX, G.NY, G.S, Lo / 100.f, Hi / 100.f, L1 / 100.f, L0 / 100.f, T1, T0, A1.X, A1.Y, A1.Z, RoadMove, LadderMove, MouthMove, G.Hash);
 #endif
 }
 

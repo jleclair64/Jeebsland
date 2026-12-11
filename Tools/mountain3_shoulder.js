@@ -66,7 +66,7 @@ module.exports = function shoulder(meta, base, out) {
     // the peak's shoulder: from the village's edge a crest rising across the saddle into the summit's ridge, so the village sits on it
     { pts: [[-93, 52, 0], [-95, 72, 4], [-99, 95, 10], [-102, 118, 16], [-101, 142, 12], [-100, 168, 2]], side: 1.1, round: 6, seed: 11 },
     // the far shoulder: from the village's other side up to a rocky knob, then on into the lower ridge
-    { pts: [[88, 52, 0], [90, 72, 8], [93, 92, 22], [96, 110, 50], [97, 116, 32], [99, 124, 40], [101, 134, 12], [104, 150, 0]], side: 1.25, round: 3, seed: 12 },
+    { pts: [[88, 52, 0], [90, 72, 8], [93, 92, 22], [96, 110, 40], [97, 116, 24], [99, 124, 30], [101, 134, 12], [104, 150, 0]], side: 1.25, round: 3, seed: 12 },
     // a rocky knoll on the rim below the village's side, between the top two legs: the near edge seen from Oak Hill
     { pts: [[-20, 84, 2], [-28, 90, 12], [-33, 93, 22], [-38, 96, 9], [-44, 97, 17], [-52, 99, 3]], side: 1.25, round: 3, seed: 15 },
     // and small ribs down the round face between the legs
@@ -121,9 +121,11 @@ module.exports = function shoulder(meta, base, out) {
   // ------------------------------------------------ no new closed hollows: fill those the shapes made (only where the ground changed)
   const cm = Float32Array.from(h, z => z * 100);
   const skip = k => free[k] <= 0;
-  const flood = L.pits(cm, g, skip, 1), was = L.pits(Float32Array.from(before, z => z * 100), g, skip, 1);
-  let filled = 0;   // (a hollow the bake-off sculpt already had is left alone)
-  for (let k = 0; k < count; k++) if (free[k] > 0 && flood.fill[k] > cm[k] + 1 && was.fill[k] <= before[k] * 100 + 1) { cm[k] = flood.fill[k] + 2; ++filled; }
+  // (over the whole sculpt, against today's bare ground: the bake-off's change laid on ground that has moved since, e.g. the road's banks
+  // re-traced after the river work, can close a hollow too; a hollow today's ground already has, or ground the sculpt leaves alone, stays)
+  const flood = L.pits(cm, g, () => false, 1), was = L.pits(base, g, () => false, 1);
+  let filled = 0;
+  for (let k = 0; k < count; k++) if (Math.abs(cm[k] - base[k]) > 1 && flood.fill[k] > cm[k] + 1 && was.fill[k] <= base[k] + 1) { cm[k] = flood.fill[k] + 2; ++filled; }
   let moved = 0, most = 0, heldMoved = 0, mk = 0;
   for (let k = 0; k < count; k++) { const d = cm[k] - out[k]; if (Math.abs(d) > 5) ++moved; if (Math.abs(d) > most) { most = Math.abs(d); mk = k; } if (free[k] <= 0 && Math.abs(d) > 0.5) ++heldMoved; out[k] = cm[k]; }
   console.log(`shoulder: village level ${Zv.toFixed(1)} m; ${moved} cells moved (${(moved * S * S / 1e4).toFixed(2)} ha), most ${(most / 100).toFixed(1)} m at r ${(Math.hypot(X(mk) - cx, Y(mk) - cy) / 100).toFixed(0)} b ${((((Math.atan2(Y(mk) - cy, X(mk) - cx) - wi) * 180 / Math.PI) % 360 + 540) % 360 - 180).toFixed(0)}, ${filled} cells filled, held cells moved: ${heldMoved}`);
