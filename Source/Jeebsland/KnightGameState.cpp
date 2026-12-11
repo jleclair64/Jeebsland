@@ -161,6 +161,7 @@ void AKnightGameState::BuildWorld()
 	JeebTownLab::SetActive(GetWorld()->GetMapName().Contains(TEXT("TownLab")));   // (the TownLab test map: the rebuilt Oak Hill beside the real one, TownLab.h; Field never)
 	UWorld* World = GetWorld();
 	JeebTerrain::ExtraLadders().Reset();   // (MoveLab adds its own below; none in the real world)
+	JeebSculpt::Reset();   // (2026-12-11, agent mountain3) the mountain's sculpt off too until JeebSculpt::Prepare below: every plan is made on the bare ground
 	JeebSmooth::Reset();   // (2026-12-08, agent mouths) the ground's smoothing off too until JeebSmooth::Prepare below: on a player's second build Silver Point's pit search saw the first build's smoothing and found other pits (client 6749cfa4, server d3b170ee), so the whole mountain differed
 	JeebTerrain::SetMouthPads({});   // (2026-12-08, agent mouths) the Deeps' mouth pads off while the plans below are worked out from the bare ground; JeebDeep::Prepare sets them again (a client builds the world twice: the second build saw the first one's pads and its ground differed from the server's)
 	JeebOpen::SilverReset();   // (2026-12-09, agent terrain) Silver Point's wear and pit fill off too: a second build starts from the same bare ground
@@ -176,6 +177,7 @@ void AKnightGameState::BuildWorld()
 	JeebRoad::Prepare();   // (2026-11-28: the roadside houses and their pads, RoadHouses.h; after the mountain, before any ground is built)
 	JeebOutposts::Prepare();   // (2026-12-09: the towers and forts in the PvP lands and their pads, Outposts.h; clear of the roadside houses, before the ground's smoothing and any ground)
 	JeebSmooth::Prepare();   // (2026-12-05: the ground's sharp creases relaxed, GroundSmooth.h; after everything placed from the height, before any ground is built)
+	JeebSculpt::Prepare();   // (2026-12-11, agent mountain3: Silver Point's mountain as sculpted offline, MountSculpt.h; last, over the finished ground the plans above were made on)
 	// the caves in the mountains and the sea cliffs (Caves.h, 2026-11-26): placed from the finished height; before anything asks for the ground's 2 m patches
 #if !UE_BUILD_SHIPPING
 	JeebHills::LogStats();   // (about 30 ms of checks: slopes, heights, the finished ground's hash)
