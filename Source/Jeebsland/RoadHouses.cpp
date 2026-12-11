@@ -4,6 +4,7 @@
 #include "OpenWorld.h"
 #include "SteeleCreek.h"
 #include "Caves.h"
+#include "Outposts.h"
 #include "Algo/Reverse.h"
 
 // The roadside houses (RoadHouses.h, 2026-11-28)
@@ -13,6 +14,9 @@ namespace
 	TArray<JeebRoad::FHouse> GHouses;
 	TArray<JeebTerrain::FBuildingPad> GPads;
 	FBox2D GBox[2] = { FBox2D(ForceInit), FBox2D(ForceInit) };   // (each road's pads, with their blend)
+	// (2026-12-09, Outposts.h) other buildings' pads that ride on this list: the outposts in the PvP lands; GAll is the houses' pads and theirs
+	TArray<JeebTerrain::FBuildingPad> GExtra, GAll;
+	FBox2D GExtraBox(ForceInit);
 
 	constexpr float PadBack = 450.f;      // the level yard round the back and sides of the walls (before PadFlat); the door side gets PadFlat and the doorstep
 	constexpr int32 PerKind = 7;
@@ -211,9 +215,15 @@ void JeebRoad::Prepare()
 {
 	if (GReady) return;
 	Build();
+	GAll = GPads; GAll.Append(GExtra);
 	GReady = true;   // (only now do the pads go on the ground: nothing worked out above saw them)
 }
 bool JeebRoad::Ready() { return GReady; }
+void JeebRoad::SetExtraPads(const TArray<JeebTerrain::FBuildingPad>& Pads, const FBox2D& Box)
+{
+	GExtra = Pads; GExtraBox = Box;
+	GAll = GPads; GAll.Append(GExtra);
+}
 const TArray<JeebRoad::FHouse>& JeebRoad::Houses() { static const TArray<FHouse> None; return GReady ? GHouses : None; }
 
 const JeebRoad::FHouse* JeebRoad::Find(int32 Road, EKind Kind, int32 Num)
@@ -234,6 +244,7 @@ float JeebRoad::WallSD(const FHouse& H, float X, float Y)
 
 bool JeebRoad::OnBuilding(float X, float Y, float MarginM)
 {
+	if (JeebOutposts::OnBuilding(X, Y, MarginM)) return true;   // (the outposts: trees, grass, snow and the ground's smoothing ask here)
 	if (!GReady) return false;
 	const FVector2D P(X, Y);
 	if (!GBox[0].IsInside(P) && !GBox[1].IsInside(P)) return false;
@@ -253,5 +264,5 @@ FVector2D JeebRoad::DoorSpot(const FHouse& H, float Out, float* OutYaw)
 }
 
 bool JeebTerrain::RoadHouseOnBuilding(float X, float Y, float MarginM) { return JeebRoad::OnBuilding(X, Y, MarginM); }
-const TArray<JeebTerrain::FBuildingPad>& JeebTerrain::RoadHousePads() { static const TArray<FBuildingPad> None; return GReady ? GPads : None; }
-bool JeebTerrain::RoadPadsNear(float X, float Y) { return GReady && (GBox[0].IsInside(FVector2D(X, Y)) || GBox[1].IsInside(FVector2D(X, Y))); }
+const TArray<JeebTerrain::FBuildingPad>& JeebTerrain::RoadHousePads() { static const TArray<FBuildingPad> None; return GReady ? GAll : None; }
+bool JeebTerrain::RoadPadsNear(float X, float Y) { return GReady && (GBox[0].IsInside(FVector2D(X, Y)) || GBox[1].IsInside(FVector2D(X, Y)) || (GExtra.Num() > 0 && GExtraBox.IsInside(FVector2D(X, Y)))); }

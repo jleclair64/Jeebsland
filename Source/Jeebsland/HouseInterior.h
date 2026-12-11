@@ -89,6 +89,15 @@ public:
 	bool bHasKeeper = false;
 	FVector KeeperLocal = FVector::ZeroVector;
 	float KeeperYaw = 0.f;
+	// (2026-12-09, outposts) The door, in the house's frame (cm): its hinge, size, the doorway's middle, and the zones where someone stops it shutting (its swing) or
+	// keeps it open. The defaults are the thatched house's (see HouseInterior.cpp); the stone watchtower sets its own before FinishSpawning (Outposts.cpp).
+	// bDoorOnly: a door and nothing else (no room list needed): the tower's inside is part of its own model.
+	FVector DoorHinge = FVector(96.f, 228.f, 0.f);
+	float DoorW = 138.f, DoorH = 216.f;
+	FVector DoorMid = FVector(27.f, 262.f, 0.f);
+	FBox SwingZone = FBox(FVector(-60.f, 70.f, -60.f), FVector(110.f, 320.f, 260.f));
+	FBox ClearZone = FBox(FVector(-100.f, 40.f, -60.f), FVector(150.f, 420.f, 260.f));
+	bool bDoorOnly = false;
 	// The house's floor height above its foot, in the house's frame (cm): the props' Z is from here
 	float FloorZ = 0.f;
 	uint32 Hash = 2166136261u;

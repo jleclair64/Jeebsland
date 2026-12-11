@@ -28,7 +28,7 @@ namespace JeebTownLab
 		{ TEXT("PotionStall"), TEXT("/Game/TownLab/Buildings/SM_TL_PotionStall"), 0.f, 0.f, 0.f },    // build-c's rebuilt potion stall
 		// the war buildings (2026-11-18): only these models (no old /Game/Buildings one; the old town, -OldOakHill, gets their walls' box)
 		{ TEXT("OakHillFort"), TEXT("/Game/TownLab/War/SM_TL_Fort"), 0.f, 0.f, 0.f },
-		{ TEXT("OakHillWatchtower"), TEXT("/Game/TownLab/War/SM_TL_Watchtower"), 0.f, 0.f, 0.f },
+		{ TEXT("OakHillWatchtower"), TEXT("/Game/TownLab/War/SM_TL_WatchtowerOpen"), 0.f, 0.f, 0.f },   // (2026-12-09: the walk-in tower, Tools/BuildOutposts.ps1)
 		{ TEXT("OakHillRuins"), TEXT("/Game/TownLab/War/SM_TL_Ruins"), 0.f, 0.f, 0.f },
 		{ TEXT("TrollHall"), TEXT("/Game/TownLab/Troll/SM_TL_TRHall"), 0.f, 0.f, 0.f },   // Steele Creek's Great Hall (2026-11-27, Tools/BuildTrollTown.ps1)
 		{ TEXT("TrollBoneCarver"), TEXT("/Game/TownLab/Troll/SM_TL_TRBoneCarver"), 0.f, 0.f, 0.f },

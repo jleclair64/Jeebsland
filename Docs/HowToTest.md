@@ -684,3 +684,19 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
   softer picture. `r.Tonemapper.Sharpen` tries values live (HIGH 0.4, MEDIUM/LOW 0.6; was 1.0 / 1.2; 0 = softest, least grain).
 - Tests: `bash Tools/room_light_shots.sh NAME LISTFILE` (rooms or outdoor eyes, one change per eye; list format in its header), then
   `powershell -ExecutionPolicy Bypass -File Tools/RoomLightMeasure.ps1 -Set NAME` (lightness, clipped %, chroma, contrast, grain per picture).
+## Outposts: the walk-in watchtower, forts and tollmen in the PvP lands (2026-12-09, agent outposts; Outposts.cpp, Docs/OutpostsPlan.md)
+- **Oak Hill's watchtower** (north-west of the plaza by the north fort): it is 1.65 times bigger, with a real plank door. Walk up, press E, go in:
+  a stone spiral stair (65 steps, three and a half turns) climbs to the balcony. At the top step off the stair between the rail's end and a
+  roof post. The door shuts by itself behind you.
+- **Outposts** (Tab map, the two red PvP lands): five more towers and three log forts. Nearest to Oak Hill: **Quarrel Watch** (386 m south,
+  842 m east of the map's origin) and **Tollgate Fort** (450 m south, 700 m east). Each tower has two **tollmen** before its door and a hoard
+  chest on its balcony; each fort has a **Toll Captain** and four tollmen (some before the gate, some in the yard) and two hoard chests
+  under the plank walk at the back. They attack on sight, sleep while nobody is within 90 m, and stand again after 4 (tollman) or 7 (captain) minutes.
+- **Hoard chests:** never locked, press E. Four draws from HouseLoot.csv tier 4 (ingots 150-400, steel/silver/bronze bars, potions, steel sword
+  and shields, Knight's Armor pieces, fire and eagle arrows, emerald, diamond). One shared world: a chest someone emptied is empty for everyone
+  for 30 minutes (`[Outposts] OutpostChestRefillSeconds` in Tuning.ini). Taking it is not theft (no guard comes).
+- **Data:** `Content/Data/Outposts.csv` (rows: where, which way the door faces, garrison, chests; its `ChestModel` line names the chest's model),
+  Foes.csv rows `Tollman` / `TollCaptain`. A new row changes the ground there (a level pad): restart the game and the worlds.
+- **Switches:** `jeeb.Outposts.Foes 0` (server, before the world is built) no garrisons; `-NoOutposts` none at all (test builds).
+- **Tests:** `bash Tools/outpost_net.sh` (server + two players, JEEBOUTPOSTTEST PASS lines), `bash Tools/map_net.sh` (JEEBOUTPOST hashes),
+  `bash Tools/outpost_shots.sh` (pictures), `bash Tools/outpost_cost.sh` (frame cost). The tower model: `Tools/BuildOutposts.ps1`.

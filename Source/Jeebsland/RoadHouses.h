@@ -13,6 +13,7 @@
 //    roads, the towns and the mountain. Pure functions of the fixed world, so every machine has the same houses (log JEEBROADHOUSE hash).
 //  - AOpenWorld::BuildHouses draws them and their collision; AOakForest leaves out trees on them; each has one person (Townsfolk.csv, Town
 //    "Silver Road" or "Steele Road", Place "wizard N" / "knight N" / "troll N" / "oakhill N").
+namespace JeebTerrain { struct FBuildingPad; }
 namespace JeebRoad
 {
 	enum EKind : uint8 { Wizard, Knight, Troll, OakHill };
@@ -34,6 +35,8 @@ namespace JeebRoad
 	// Works them out (KnightGameState, after the mountain); until then there are none and no pads
 	void Prepare();
 	bool Ready();
+	// (2026-12-09) other buildings' pads joined to the houses' (the outposts, Outposts.h): on the ground with them; an empty list takes them off
+	void SetExtraPads(const TArray<JeebTerrain::FBuildingPad>& Pads, const FBox2D& Box);
 	const TArray<FHouse>& Houses();
 	const FHouse* Find(int32 Road, EKind Kind, int32 Num);
 	// Signed distance (cm) to a house's walls (negative inside)
