@@ -32,3 +32,4 @@ Bass,Bass,fish,10,8,0.5 0.5 0.5,1,14,,,,,no
 BronzeBar,Bronze Bar,bar,99,8,0.80 0.50 0.22,1,0,CopperOre,TinOre,1,6,no
 SteelBar,Steel Bar,bar,99,18,0.45 0.47 0.52,10,0,IronOre,Coal,10,14,no
 SilverBar,Silver Bar,bar,99,40,0.86 0.88 0.92,20,0,SilverOre,Coal,20,25,no
+Frog,Frog,animal,20,1,0.30 0.55 0.16,1,0,,,,,no

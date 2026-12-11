@@ -327,6 +327,8 @@ void AKnightHUD::DrawHUD()
 	DrawChat(Knight, PC);   // (before the side panel: its drop box also uses Enter)
 	if (!bBigWindow) DrawWeaponBar(Knight);
 	DrawReticle(Knight);
+	DrawFishAim(Knight);   // (the fishing cast: KnightHUDFish.cpp)
+	if (!bBigWindow) DrawBaitChip(Knight);
 	DrawCastReticle(Knight);   // (the wand and staff: KnightHUDReticle.cpp)
 	if (!Knight->IsUIOpen() && !bBigWindow && !bEmoteWheel && (Knight->GetPanelAlways() || Knight->IsPanelCursor())) DrawSidePanel(Knight);   // (not under the emote wheel)
 	if (!Knight->IsUIOpen()) DrawSkillPopup(Skills);

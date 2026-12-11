@@ -221,6 +221,8 @@ private:
 	void DrawDialogue(AKnightCharacter* Knight);
 	void DrawWeaponBar(AKnightCharacter* Knight);
 	void DrawReticle(AKnightCharacter* Knight);   // the bow's aim, while drawing
+	void DrawFishAim(AKnightCharacter* Knight);    // (2026-12-09, KnightHUDFish.cpp) the fishing cast: the charge ring and where the float will land
+	void DrawBaitChip(AKnightCharacter* Knight);   // frogs, on the right of the fishing pole's slot
 	void DrawCastReticle(AKnightCharacter* Knight);   // the wand's and staff's aim, up and right of the middle (KnightHUDReticle.cpp)
 	void DrawSkills(const USkillComponent* Skills);
 	void DrawSkillsScreen(AKnightCharacter* Knight);

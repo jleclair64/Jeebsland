@@ -84,6 +84,7 @@ void AKnightCharacter::Interact()
 		return;
 	}
 	if (ActiveNode.IsValid()) return;                               // already working
+	if (RodInHand()) { FishPress(); return; }   // (2026-12-09, owner: the pole is never swung like a sword: hold to wind up, let go to cast; KnightCharacterFish.cpp)
 	if (bAttacking) { QueuedClick = GetWorld()->GetTimeSeconds(); QueuedJabs = 1; return; }   // swinging: buffer ONE press for the next swing (Smash style: more presses in the same swing don't stack)
 
 	// Gather from the closest rock or tree within reach that the knight is facing
@@ -93,7 +94,7 @@ void AKnightCharacter::Interact()
 	{
 		const FVector ToNode = It->GetActorLocation() - GetActorLocation();
 		const float D = ToNode.Size2D();
-		if (D >= It->ReachRadius()) continue;
+		if (D >= It->ReachRadius() || It->IsA<AFishingSpot>()) continue;   // (a fishing spot is cast at with the pole, not clicked)
 		const float FacingDot = FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(), ToNode.GetSafeNormal2D());
 		if (FacingDot < It->MinFacing()) continue; // outside about 60 degrees (wider for fishing)
 		if (D < BestDist)
@@ -153,6 +154,7 @@ void AKnightCharacter::InteractReleased()
 	bAttackDown = false;
 	if (InRockMode()) { if (!bAimHeld) { if (IsUIOpen() || bPanelCursor) { if (Rock == ERock::Charging) { SetRockPhase(ERock::None); if (!HasAuthority()) ServerRockCancel(); } } else RockRelease(); } return; }   // (the last button let go throws)
 	if (bCastCharging) { ReleaseCastCharge(); return; }   // (the wand's and staff's charged shot)
+	if (Fish == 1) { if (IsUIOpen() || bPanelCursor) FishCancel(); else FishRelease(); return; }   // (the fishing pole: let go to cast)
 	if (SelectedKind() == JeebItems::K_Crossbow) return;   // (letting go of the left button does nothing with the crossbow: the click shot)
 	if (Bow == EBow::Drawing && !bAimHeld)
 	{
@@ -334,6 +336,8 @@ bool AKnightCharacter::GetInteractPrompt(FString& OutText) const
 		return true;
 	}
 	// Facing a place to fish
+	// (2026-12-09) a frog within reach: bait (KnightCharacterFish.cpp)
+	{ FVector FH, FP; if (FrogInReach(FH, FP)) { OutText = TEXT("Press E to catch the frog"); return true; } }
 	if (!bFishing)
 	{
 		for (TActorIterator<AFishingSpot> It(GetWorld()); It; ++It)
@@ -414,6 +418,7 @@ bool AKnightCharacter::GetInteractAnchor(FVector& Out, bool& bOutE) const
 		Out = FVector(P.X, P.Y, JeebTerrain::HeightAt(C->At.X, C->At.Y) + 120.f);   // (about the counter's height)
 		return true;
 	}
+	{ FVector FH, FP; if (FrogInReach(FH, FP)) { Float(FP, 22.f); return true; } }   // (a frog to catch)
 	if (!bFishing)
 	{
 		for (TActorIterator<AFishingSpot> It(GetWorld()); It; ++It)
@@ -486,6 +491,8 @@ void AKnightCharacter::OnInteractKey()
 		}
 		break;
 	default:
+		// (2026-12-09) a frog within reach: the server decides the catch (DoCatchFrog)
+		{ FVector FH, FP; if (FrogInReach(FH, FP)) { Inv(EInvOp::CatchFrog, 0, 0, 0, nullptr, FH); break; } }
 		// An open house's door: the server opens or shuts it, and everyone's copy swings (HouseInterior.h)
 		if (const AHouseInterior* H = AHouseInterior::DoorInReach(this)) { if (H->bPortal) AHouseInterior::PortalAsk(this, H); else Inv(EInvOp::HouseDoor, 0, 0, 0, nullptr, H->DoorKey()); break; }
 		// An Oak Hill shop's counter: straight to its window (the server checks the range on every trade, NearTrader)
@@ -750,7 +757,7 @@ void AKnightCharacter::BeginGathering(AResourceNode* Node, ESkillType Skill)
 	{
 		// Face the water and cast: no swinging, just the pole held out
 		const FVector To = Node->GetActorLocation() - GetActorLocation();
-		SetActorRotation(FRotator(0.f, FVector(To.X, To.Y, 0.f).Rotation().Yaw, 0.f));
+		if (Fish == 0) SetActorRotation(FRotator(0.f, FVector(To.X, To.Y, 0.f).Rotation().Yaw, 0.f));   // (a cast already turned him to his float, which may not be the way to the ripples' middle)
 		bFishing = true;
 		bSwinging = false;
 		return;
@@ -805,6 +812,7 @@ void AKnightCharacter::EndGathering()
 	ActiveNode.Reset();
 	bSwinging = false;
 	bFishing = false;
+	if (Fish == 2) SetFish(0);   // (the line comes in: KnightCharacterFish.cpp)
 }
 
 

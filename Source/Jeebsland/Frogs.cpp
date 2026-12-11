@@ -443,6 +443,7 @@ void AFrogs::Tick(float DeltaSeconds)
 	// wake the near frogs into meshes, put the far ones to sleep, and run the near ones
 	for (FFrog& F : Frogs)
 	{
+		if (Caught.Num() > 0 && IsCaught(F)) { if (F.Comp) Sleep(F); continue; }   // (the catch, agent fishing: in someone's pack until it is back)
 		const float D = FVector2D::Distance(FVector2D(F.Pos), FVector2D(Pl));
 		if (!F.Comp && D < WakeReach) Wake(F);
 		else if (F.Comp && D > SleepReach) { Sleep(F); continue; }
@@ -467,4 +468,45 @@ void AFrogs::Tick(float DeltaSeconds)
 			}
 		}
 	}
+}
+
+// ======================================================================================= the catch (2026-12-09, agent fishing)
+// Only this block, the one line in Tick's wake loop and the three declarations in Frogs.h belong to the catch; placement and hopping are
+// untouched. A frog is caught with E (AKnightCharacter::FrogInReach asks, the server's DoCatchFrog decides, MulticastFrogCaught tells
+// every machine near). A caught frog is known by where it lives (Home), which every machine works out alike.
+AFrogs* AFrogs::Get(const UWorld* World)
+{
+	static TWeakObjectPtr<AFrogs> Last;
+	if (Last.IsValid() && Last->GetWorld() == World) return Last.Get();
+	if (World) for (TActorIterator<AFrogs> It(World); It; ++It) { Last = *It; return *It; }
+	return nullptr;
+}
+
+bool AFrogs::IsCaught(const FFrog& F) const
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (const TPair<FVector, double>& C : Caught) if (C.Value > Now && FVector::DistSquared2D(C.Key, F.Home) < 15.f * 15.f) return true;
+	return false;
+}
+
+bool AFrogs::CatchTarget(const FVector& From, float Reach, FVector& OutHome, FVector& OutPos) const
+{
+	float Best = Reach * Reach;
+	bool bFound = false;
+	for (const FFrog& F : Frogs)
+	{
+		if (!F.Comp || F.State == EState::Sink || F.State == EState::Gone) continue;   // (a frog that reached the water is away)
+		const float D = float(FVector::DistSquared2D(F.Pos, From));
+		if (D >= Best || FMath::Abs(F.Pos.Z - From.Z) > 220.f) continue;
+		Best = D; OutHome = F.Home; OutPos = F.Pos; bFound = true;
+	}
+	return bFound;
+}
+
+void AFrogs::MarkCaught(const FVector& Home, float Seconds)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (int32 i = Caught.Num() - 1; i >= 0; --i) if (Caught[i].Value < Now) Caught.RemoveAtSwap(i);
+	Caught.Add(TPair<FVector, double>(Home, Now + FMath::Clamp(Seconds, 1.f, 3600.f)));
+	UE_LOG(LogTemp, Log, TEXT("JEEBFROG the frog of %.0f %.0f is caught: gone here for %.0f s (%d away)"), Home.X, Home.Y, Seconds, Caught.Num());
 }

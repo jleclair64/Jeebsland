@@ -59,7 +59,9 @@ enum class EItemType : uint8
 	// (2026-11-27, the metals rework: smelted at the smithy from two ores; smiths make bronze, steel and silver gear from them. Ingots stay the money)
 	BronzeBar,
 	SteelBar,
-	SilverBar
+	SilverBar,
+	// (2026-12-09, frog bait: Docs/FishingPlan.md) caught with E beside the water, hooked by the next cast
+	Frog
 };
 
 // Sizes of the skill and worn-gear arrays (outside the class so the replication code generator can see them)

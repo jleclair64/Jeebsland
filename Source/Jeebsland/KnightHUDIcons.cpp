@@ -713,6 +713,20 @@ void AKnightHUD::DrawIconBody(int32 Id, float X, float Y, float S)
 		Poly({ P(14, 41), P(40, 20), P(46, 22), P(20, 46) }, FLinearColor(0.97f, 0.86f, 0.76f));
 		Poly({ P(24, 49), P(46, 30), P(50, 32), P(28, 52) }, FLinearColor(0.97f, 0.86f, 0.76f));
 		break;
+	case EItemType::Frog:   // (2026-12-09, bait: a little green frog seen from its side, sitting)
+	{
+		const FLinearColor G(0.30f, 0.56f, 0.16f), Gd(0.19f, 0.38f, 0.10f), Belly(0.86f, 0.88f, 0.55f);
+		Poly({ P(30, 40), P(46, 34), P(58, 46), P(60, 54), P(44, 54), P(38, 48) }, Gd);   // the folded back leg
+		DiscP(32, 38, 21, 13, G);                                                         // body
+		DiscP(30, 44, 16, 7, Belly);
+		DiscP(15, 30, 11, 9, G);                                                          // head
+		DiscP(14, 21, 6, 6, G);                                                           // the eye bump
+		DiscP(13, 21, 3.4f, 3.4f, FLinearColor(0.95f, 0.85f, 0.3f));
+		DiscP(12.5f, 21, 1.7f, 1.7f, FLinearColor(0.02f, 0.02f, 0.02f));
+		Poly({ P(14, 42), P(20, 42), P(18, 54), P(8, 55), P(8, 52), P(13, 51) }, Gd);     // the front leg
+		Quad(5, 33, 13, 34.5f, Gd);                                                       // the mouth line
+		break;
+	}
 		case EItemType::Hide:
 		Poly({ P(8, 16), P(30, 8), P(52, 16), P(58, 34), P(50, 52), P(30, 58), P(10, 50), P(4, 32) }, FLinearColor(0.42f, 0.27f, 0.14f));
 		Poly({ P(16, 24), P(30, 18), P(46, 24), P(50, 36), P(44, 46), P(30, 50), P(16, 44), P(12, 34) }, FLinearColor(0.52f, 0.35f, 0.19f));
