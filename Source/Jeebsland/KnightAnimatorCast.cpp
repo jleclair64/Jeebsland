@@ -51,6 +51,8 @@ namespace
 	// blended joint by joint, so the fist travels a curve up and out from his hip, the staff staying near upright, instead of a straight jump.
 	TAutoConsoleVariable<float> CVarCastLift(TEXT("jeeb.Knight.CastLift"), 0.24f, TEXT("The staff's cast: the share of the move over which the arm leaves the upright carry for the spell's raised pose (0.24 of 1.1 s; 0.02 is the old snap)."), ECVF_Default);
 	// (the same review: the empty left arm stood stiffly raised: the sword-and-shield clips hold it up for a shield the staff never has)
+	TAutoConsoleVariable<float> CVarElbowCalm(TEXT("jeeb.Wizard.ElbowCalm"), 0.6f, TEXT("Running with the staff, how much of the wizard's right elbow's swing out and in is taken away (0 = as before, 2026-12-09; the fist stays on the staff)."), ECVF_Default);
+	TAutoConsoleVariable<int32> CVarElbowLog(TEXT("jeeb.Wizard.ElbowLog"), 0, TEXT("(test) 1: log the wizard's right elbow out from his hips every frame he moves (JEEBELBOW), before and after ElbowCalm."), ECVF_Default);
 	TAutoConsoleVariable<float> CVarStaffFreeArm(TEXT("jeeb.Knight.StaffFreeArm"), 1.f, TEXT("With the staff, how much the empty left arm hangs relaxed (his rest pose) where the sword-and-shield clips would hold it up for a shield, stepping sideways or back (0 = as the clips have it)."), ECVF_Default);
 
 	FQuat BlendRot(const FQuat& A, const FQuat& B, float W)
@@ -132,6 +134,45 @@ void FKnightAnimator::StaffCarry(const FInput& In, FPose& B, int32 Act, float Dt
 		BonePos(B, RHand, &HandNow);
 		TurnInMesh(B, RHand, HandWas * HandNow.Inverse());
 		TurnHeldTo(L, B, Up, 1.f);
+	}
+	// (2026-12-09, owner: "The wizard's right elbow is protruding in and out to the right when he's running. I want you to reduce the amount of
+	// that motion by 60% or so.") Measured first (JEEBELBOW): running, the reach above swings the elbow out and back in with every stride. Now the
+	// arm turns about its own shoulder-to-fist line (the fist, and the staff in it, stay exactly where they are) so the elbow's distance out from
+	// his hips keeps only (1 - jeeb.Wizard.ElbowCalm) of its swing about its slow mean. Running only (it eases in from a jog), wizards only.
+	{
+		const FVector Sh = BonePos(B, RArm), El = BonePos(B, RFore), Hd = BonePos(B, RHand), Hp = BonePos(B, Hips);
+		const float Out = Hp.X - El.X;   // (cm out to his right: -X is his right)
+		StaffElbowMean = StaffElbowMean < -900.f ? Out : FMath::FInterpTo(StaffElbowMean, Out, Dt, 0.8f);
+		const float RunW = bMoving ? FMath::SmoothStep(230.f, 400.f, SmSpeed) : 0.f;
+		const float Calm = bWizard ? FMath::Clamp(CVarElbowCalm.GetValueOnGameThread(), 0.f, 1.f) * RunW : 0.f;
+		float OutNow = Out;
+		if (Calm > 0.001f)
+		{
+			const FVector Ax = (Hd - Sh).GetSafeNormal();
+			const FVector C = Sh + Ax * FVector::DotProduct(El - Sh, Ax);
+			const FVector R0 = El - C;
+			const float Rad = R0.Size();
+			if (Rad > 1.f && !Ax.IsNearlyZero())
+			{
+				// the elbow on its circle round the line: X(t) = C.X + a cos t + b sin t; wanted X = hips' X - (Out + (mean - Out) x Calm)
+				const FVector U = R0 / Rad, V = FVector::CrossProduct(Ax, U);
+				const float A = Rad * U.X, Bv = Rad * V.X, D = Hp.X - (Out + (StaffElbowMean - Out) * Calm) - C.X;
+				const float Amp = FMath::Sqrt(A * A + Bv * Bv);
+				if (Amp > 0.1f)
+				{
+					const float Phi = FMath::Atan2(Bv, A), Ac = FMath::Acos(FMath::Clamp(D / Amp, -1.f, 1.f));
+					const float T1 = FMath::UnwindRadians(Phi + Ac), T2 = FMath::UnwindRadians(Phi - Ac);
+					const float T = FMath::Clamp(FMath::Abs(T1) < FMath::Abs(T2) ? T1 : T2, -0.6f, 0.6f);   // (never more than about 35 degrees round)
+					FQuat HandWas2, HandNow2;
+					BonePos(B, RHand, &HandWas2);
+					TurnInMesh(B, RArm, FQuat(Ax, T));
+					BonePos(B, RHand, &HandNow2);
+					TurnInMesh(B, RHand, HandWas2 * HandNow2.Inverse());
+					OutNow = Hp.X - BonePos(B, RFore).X;
+				}
+			}
+		}
+		if ((In.bShotLog || CVarElbowLog.GetValueOnGameThread() != 0) && bWizard && bMoving) UE_LOG(LogTemp, Log, TEXT("JEEBELBOW speed %.0f run %.2f out %.1f mean %.1f calmed %.1f (cm from the hips, to his right)"), SmSpeed, RunW, Out, StaffElbowMean, OutNow);
 	}
 	if (In.bShotLog)
 	{

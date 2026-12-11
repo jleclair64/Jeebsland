@@ -1333,6 +1333,10 @@ void FKnightAnimator::SetFists(const FInput& In, float Dt)
 		{
 			TMap<FName, float> WCurves;
 			for (int32 h = 0; h < 2; ++h) if (W[h] > 0.001f) WCurves.Add(FistName[h], W[h]);
+			// (2026-12-09, owner: "I can see the wizard's hair through his hat") the hair under the hat drawn in inside it while the hat is on
+			// (Tools/wizard_export.py hat_hair: HatHair on the robed body, HatHairBase on the plain one; with the hat off his hair is as it was)
+			if (WizardHatShown()) { WCurves.Add(TEXT("HatHair"), 1.f); WCurves.Add(TEXT("HatHairBase"), 1.f); }
+			PitWeights(WCurves);
 			WizComp->ActiveMorphTargets.Reset();
 			WizComp->MorphTargetWeights.SetNumZeroed(WM->GetMorphTargets().Num());
 			for (float& V : WizComp->MorphTargetWeights) V = 0.f;

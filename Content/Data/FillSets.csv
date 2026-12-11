@@ -79,7 +79,7 @@ BushClump,BushLow,1.6,0.5,0,0,1,turn=180|drop
 CypressPair,Cypress,-1,0,0,0,1,turn=180
 CypressPair,Cypress,1,0,0,0,1,turn=180
 # DoorstepBox (wall-backed): a flower box and two pots beside a door
-DoorstepBox,FlowerBoxLong,0,0.35,0,0,1,alt=FlowerBoxIvy/WindowBoxRed
+DoorstepBox,FlowerBoxLong,0,0.35,0,0,1,alt=FlowerBoxIvy
 DoorstepBox,PotRound,0.98,0.28,0,0,1,turn=180|alt=PotWide
 DoorstepBox,PotSmall,1.45,0.21,0,0,1,turn=180|drop
 # DoorstepPots (wall-backed): jugs and a vase by a door
@@ -91,7 +91,7 @@ DoorstepPots,PotAmphora,-0.7,0.57,0,0,1,turn=30
 DoorstepBench,BenchCarved,0,0.4,0,0,1,
 DoorstepBench,PotRound,1.33,0.28,0,0,1,turn=180|alt=PotWide
 # DoorstepIvy (wall-backed): an ivy box and a watering can
-DoorstepIvy,FlowerBoxIvy,0,0.29,0,0,1,alt=WindowBoxRed
+DoorstepIvy,FlowerBoxIvy,0,0.29,0,0,1,
 DoorstepIvy,WateringCan,1.07,0.31,0,20,1,
 # DoorstepCandles (wall-backed): candle cages and a vase (church graveyard side)
 DoorstepCandles,CandleCageTall,0,0.2,0,0,1,
@@ -430,3 +430,41 @@ PlazaBed,TulipBed,0,0.4,0,0,1,
 PlazaBed,TulipBed,0,-0.4,0,180,1,
 # WallBannerLionNarrow (wall-backed) (hung on a building wall: Z up the wall): the lion banner at three quarters, for the town hall's narrow bays between the door arch and the timber posts (townbuild2)
 WallBannerLionNarrow,BannerLion,0,0.07,3.3,0,0.75,hang
+# --- Street-front sets (2026-12-09, the Oak Hill and Silver Point prop review): compact groups that stay within 1.2 m of the wall, for shop fronts on narrow lanes
+# KegRow (wall-backed): two barrels and a keg against a wall, a lantern on one
+KegRow,Barrel,-0.65,0.6,0,0,1,turn=180
+KegRow,Barrel,0.55,0.6,0,0,1,turn=180
+KegRow,BarrelSmall,1.5,0.42,0,0,1,turn=180
+KegRow,LanternOil,-0.65,0.6,1.14,0,1,stack|drop
+# CrateStack (wall-backed): a crate with an open crate on it and a keg
+CrateStack,Crate,0,0.5,0,3,1,
+CrateStack,CrateNoLid,0,0.5,0.86,-7,1,stack
+CrateStack,BarrelSmall,1.25,0.42,0,0,1,turn=180
+# SackNook (wall-backed): a stack of sacks with a grain sack leaning by it
+SackNook,SackStack,0,0.45,0,0,1,
+SackNook,WheatSack,1.95,0.4,0,-12,1,
+# FirewoodNook (wall-backed): the winter woodpile: a firewood rack against the wall, split logs and the chopping block
+FirewoodNook,FirewoodRack,0,0.35,0,0,1,
+FirewoodNook,Firewood,2.15,0.35,0,90,1,
+FirewoodNook,ChoppingBlock,-2.1,0.55,0,0,1,turn=180
+# WinterStore (wall-backed): a big log stack with a barrel and a burning torch to work by
+WinterStore,LogStack,0,0.8,0,0,1,
+WinterStore,Barrel,1.9,0.6,0,0,1,turn=180
+WinterStore,TorchBlazing,2.75,0.3,0,0,1,drop
+# BroomStraw (wall-backed): bales of straw for the broom maker, stacked, with a keg
+BroomStraw,HayBale,-0.6,0.4,0,0,1,
+BroomStraw,HayBale,0.6,0.4,0,0,1,
+BroomStraw,HayBale,0,0.4,0.5,8,1,stack
+BroomStraw,BarrelSmall,1.65,0.42,0,0,1,turn=180
+# PetFeed (wall-backed): water tub, pail, a feed sack and a bale of bedding
+PetFeed,WoodTub,-0.6,0.4,0,0,1,turn=180
+PetFeed,Pail,0.1,0.3,0,0,1,turn=180
+PetFeed,WheatSack,0.9,0.4,0,10,1,
+PetFeed,HayBale,1.95,0.4,0,0,1,
+# HerbStoop (wall-backed): the potion maker's herbs: an ivy box, a pot and a watering can
+HerbStoop,FlowerBoxIvy,0,0.25,0,0,1,
+HerbStoop,PotRound,0.9,0.28,0,0,1,turn=180
+HerbStoop,WateringCan,-0.95,0.3,0,25,1,
+# Grave (row, 2026-12-09): one grave: a stone at its head and a planted bed along it (no headstone model exists yet); the graveyard plot lays them in rows
+Grave,WallPillarEnd,-1.15,0,0,90,0.8,
+Grave,TulipBed,0.2,0,0,0,0.85,

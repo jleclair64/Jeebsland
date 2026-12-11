@@ -9,6 +9,7 @@
 #include "JeebTuning.h"
 #include "Combat.h"
 #include "Terrain.h"
+#include "Caves.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -369,7 +370,9 @@ void AProjectile::Tick(float DeltaSeconds)
 	bool bHit = GetWorld()->LineTraceSingleByChannel(Blocked, From, To, ECC_Visibility, Q);
 	FVector Land = bHit ? Blocked.ImpactPoint : To;
 	const float Ground = JeebTerrain::HeightAt(To.X, To.Y);
-	if (!bHit && To.Z < Ground) { bHit = true; Land = FVector(To.X, To.Y, Ground); Blocked = FHitResult(); }   // (the ground itself, where it has no collision)
+	// (2026-12-09, owner: "the wand projectile doesn't work in the caves") a cave lies under the ground's height, so this test stopped every
+	// spell, arrow and rock the moment it left the hand inside one; in a cave the rock's own collision (the trace above) does the stopping
+	if (!bHit && To.Z < Ground && JeebCaves::InsideAt(To) <= 0.f) { bHit = true; Land = FVector(To.X, To.Y, Ground); Blocked = FHitResult(); }   // (the ground itself, where it has no collision)
 	if (bHit)
 	{
 		if (L.bBolt) { BoltBurst(Land); if (bAuth) Destroy(); else Wait(); return; }

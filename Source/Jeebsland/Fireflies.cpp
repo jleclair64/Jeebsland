@@ -156,7 +156,9 @@ void AFireflies::Tick(float DeltaSeconds)
 			{
 				const uint32 Id = HashCombine(GetTypeHash(i * 7919 + j), GetTypeHash(Idx++)) | 1u;
 				// (2026-12-05, owner: "flicker on and off like actual lightning bugs") a glow of half a second, then dark for a while, each bug on its own beat
-				const float Glow = 0.5f, Cycle = Glow + B.Blink;
+				// (2026-12-09, owner: "blinking way too fast ... 80% slower") the whole beat stretched by FireflySlow (5): a 2.5 s glow, 4-20 s dark
+				const float Slow = FMath::Max(0.1f, JeebTune::V().FireflySlow);
+				const float Glow = 0.5f * Slow, Cycle = Glow + B.Blink * Slow;
 				const float Tc = FMath::Fmod(T + B.Phase * Cycle, Cycle);
 				if (Tc >= Glow) continue;
 				if (Used >= MaxBugs) break;

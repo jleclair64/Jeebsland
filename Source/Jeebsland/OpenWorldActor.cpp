@@ -93,9 +93,11 @@ AOpenWorld::AOpenWorld()
 	bReplicates = false;
 	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
+	Root->SetMobility(EComponentMobility::Static);   // (2026-12-09: its fixed pieces (walls, rocks, town names) are Static; a Movable root made the editor log 723 "is not static, cannot attach" warnings and leave them unattached. The actor never moves)
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Plane.Plane"));   // (soft round flakes: camera-facing quads with M_Snowflake, 2026-11-26; they were cubes)
 	Flakes = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("SnowFlakes"));
 	Flakes->SetupAttachment(Root);
+	Flakes->SetMobility(EComponentMobility::Movable);   // (the snowflakes follow the camera)
 	Flakes->SetStaticMesh(Cube.Object);
 	Flakes->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Flakes->SetCanEverAffectNavigation(false);
@@ -201,7 +203,7 @@ static void JeebCheckPeople(UWorld* World, int32 Pass)
 void AOpenWorld::BeginPlay()
 {
 	Super::BeginPlay();
-	SetActorLocation(FVector::ZeroVector);
+	if (!GetActorLocation().IsNearlyZero()) SetActorLocation(FVector::ZeroVector);   // (its root is Static: moving it after spawning would warn; it is spawned at the origin)
 	BuildHouses();
 	{ FTimerHandle H; GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this]() { JeebCheckBuildings(GetWorld()); }), 8.f, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("NpcCheck"))) for (int32 k = 0; k < 6; ++k) { FTimerHandle H; GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this, k]() { JeebCheckPeople(GetWorld(), k); }), 12.f + 25.f * k, false); }   // (towns polish: -NpcCheck, JEEBNPCCHECK)

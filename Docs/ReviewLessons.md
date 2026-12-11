@@ -649,3 +649,10 @@ not the one-off fix). Keep each line short; merge lines that say the same thing.
 - LESSON: a material split by distance from a point (a ball 2 m over a mouth's floor) cuts every flat floor in a disc: the "pale slab" at all five mouths. Split by the shape's own frame (from the frame's front in), and pick the pixel (`pick=`) before theorising.
 - LESSON: a smear film must catch the thing moving: 24 frames at 120 fps (0.2 s) caught the drip in its 0.7 s swell at the tip, standing still; 160 frames caught one falling (one crisp copy).
 - LESSON: a player's machine builds the world twice (starting screen, then joining). Any ground layer set during one build (pads, smoothing, pit fill) is still in force when the next build's plans read the height: reset every such layer at the start of `BuildWorld`, and check the player's second set of hashes in `map_net.sh`, not only the first.
+
+## Town props and hung pieces (2026-12-10, agent `terrain`; Docs/Polish/Towns.md)
+- LESSON: a hand-placed set is whole or nothing; a placer that keeps "whatever fits" turns every blocked set into a lone random item, silently. Log every row that loses a piece.
+- LESSON: anything hung on a wall is placed against the building's real triangles, never its outer box (porches, steps and jetties put the box metres in front of the wall), and a check line must re-measure every hung piece in every town (FAIL 0) on each run.
+- LESSON: do not let a hung piece search far along a wall for a flat spot: past about 60 cm it lands on doors and windows. Leave it out and log it instead.
+- LESSON: an offset that must clear a margin is worked out from the piece's size, not typed in (all 9 street lamps were refused for a year-old 70 cm).
+- LESSON: a data-folder switch path with a space in it loads nothing and the run looks like "0 pieces"; check the piece count before trusting a before picture.

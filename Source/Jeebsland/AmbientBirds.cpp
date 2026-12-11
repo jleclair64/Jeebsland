@@ -371,8 +371,8 @@ void AAmbientBirds::Tick(float Dt)
 			if (F.State == EState::Fly)
 			{
 				Want = WheelV + (WheelP - B.Pos) * 1.2f;
-				const float X = FMath::Frac(T / 3.1f + B.FlapPhase);   // wings: short bursts of beats between glides
-				FlapWant = FMath::SmoothStep(0.f, 0.06f, X) * (1.f - FMath::SmoothStep(0.42f, 0.5f, X));
+				const float X = FMath::Frac(T / (4.4f + 1.6f * B.FlapPhase) + B.FlapPhase);   // wings (2026-12-09, owner): beating 75% of the time, then a glide of 1.1-1.5 s
+				FlapWant = FMath::SmoothStep(0.f, 0.04f, X) * (1.f - FMath::SmoothStep(0.72f, 0.76f, X));
 				if (B.Vel.Z > 150.f) FlapWant = 1.f;
 			}
 			else if (F.State == EState::Land)

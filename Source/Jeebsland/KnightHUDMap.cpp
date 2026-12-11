@@ -15,6 +15,7 @@
 #include "GameFramework/PlayerController.h"
 #include "OakHill.h"
 #include "OakForest.h"
+#include "PvpZones.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -502,6 +503,43 @@ void AKnightHUD::DrawWorldMap(AKnightCharacter* Knight, float X, float Y, float 
 			const FVector2D A = ToScreen(FVector2D(Hi.X, Lo.Y)), B = ToScreen(FVector2D(Lo.X, Hi.Y));   // (top-left: north-west; bottom-right: south-east)
 			const float TU = (Lo.Y - TownMin.Y) / TownSize, TV = 1.f - (Hi.X - TownMin.X) / TownSize;
 			DrawTexture(TownTex, A.X, A.Y, B.X - A.X, B.Y - A.Y, TU, TV, (Hi.Y - Lo.Y) / TownSize, (Hi.X - Lo.X) / TownSize, FLinearColor(1.f, 1.f, 1.f, Close), BLEND_Translucent);
+		}
+	}
+
+	// ---- PvP zones (2026-12-09, owner: "show up on the mini map in the tab screen as transparently shaded in red"): a see-through red fill,
+	// drawn as screen rows between the outline's crossings (any outline shape, even-odd as JeebPvp::FZone::Contains), and a darker red edge ----
+	for (const JeebPvp::FZone& Zn : JeebPvp::Zones())
+	{
+		const TArray<FVector2D> Loop = Zn.Loop();
+		if (Loop.Num() < 3) continue;
+		TArray<FVector2D> Sc;
+		Sc.Reserve(Loop.Num());
+		FBox2D Bx(ForceInit);
+		for (const FVector2D& P : Loop) { const FVector2D Q = ToScreen(P); Sc.Add(Q); Bx += Q; }
+		if (Bx.Max.X < X || Bx.Min.X > X + S || Bx.Max.Y < Y || Bx.Min.Y > Y + S) continue;
+		const float Y0 = FMath::Max(Bx.Min.Y, Y), Y1 = FMath::Min(Bx.Max.Y, Y + S);
+		TArray<float> Xs;
+		for (float Ry = Y0; Ry < Y1; Ry += 2.f)
+		{
+			const float Cy = Ry + 1.f;
+			Xs.Reset();
+			for (int32 i = 0, n = Sc.Num(); i < n; ++i)
+			{
+				const FVector2D& A = Sc[i];
+				const FVector2D& C = Sc[(i + 1) % n];
+				if ((A.Y <= Cy) != (C.Y <= Cy)) Xs.Add(A.X + (Cy - A.Y) / (C.Y - A.Y) * (C.X - A.X));
+			}
+			Xs.Sort();
+			for (int32 k = 0; k + 1 < Xs.Num(); k += 2)
+			{
+				const float L = FMath::Max(Xs[k], X), R = FMath::Min(Xs[k + 1], X + S);
+				if (R > L) DrawRect(FLinearColor(0.85f, 0.08f, 0.05f, 0.26f), L, Ry, R - L, FMath::Min(2.f, Y1 - Ry));
+			}
+		}
+		for (int32 i = 0, n = Sc.Num(); i < n; ++i)
+		{
+			FVector2D A = Sc[i], C = Sc[(i + 1) % n];
+			if (ClipSeg(A, C, SLo, SHi)) DrawLine(A.X, A.Y, C.X, C.Y, FLinearColor(0.62f, 0.04f, 0.03f, 0.85f), 2.f);
 		}
 	}
 
