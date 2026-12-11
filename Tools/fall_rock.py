@@ -39,14 +39,19 @@ import openvdb as vdb
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
 SITE = os.path.join(PROJ, "Art", "Waterfall")
-OUT_BIN = os.path.join(PROJ, "Content", "Data", "FallRock0.bin")
-OUT_CSV = os.path.join(PROJ, "Content", "Data", "FallPiece0.csv")
-PREV = os.path.join(PROJ, "Saved", "FallRock")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+# (2026-12-11, agent water) "site N" builds set piece N from Art/Waterfall/siteN.* (1: the Frozen North's side fall off the main river's
+# east bank, Waterfalls.cpp SideFall). The design below was drawn for site 0's cliff; another site gets it moved along x by DX and
+# stretched in height by ZS, fitted to that site's own face (its ground in the design's frame is the site's ground moved back by DX
+# and squashed by ZS; the rock, water and checks come back out through the same map), "dx V" / "zs V" to set them by hand.
+SITE_IDX = int(ARGS[ARGS.index("site") + 1]) if "site" in ARGS else 0
+OUT_BIN = os.path.join(PROJ, "Content", "Data", "FallRock%d.bin" % SITE_IDX)
+OUT_CSV = os.path.join(PROJ, "Content", "Data", "FallPiece%d.csv" % SITE_IDX)
+PREV = os.path.join(PROJ, "Saved", "FallRock%s" % ("" if SITE_IDX == 0 else str(SITE_IDX)))
 PREVIEW = "preview" in ARGS
 TARGET_TRIS = 70000
 RNG = np.random.default_rng(20261208)
-OUT_COL = os.path.join(PROJ, "Content", "Data", "FallCol0.bin")
+OUT_COL = os.path.join(PROJ, "Content", "Data", "FallCol%d.bin" % SITE_IDX)
 COL_TRIS = 6000
 
 
@@ -108,9 +113,37 @@ if "colonly" in ARGS:
     sys.exit(0)
 
 # ---------------------------------------------------------------- the measured ground
-meta = json.load(open(os.path.join(SITE, "site0.json")))
-GH = np.fromfile(os.path.join(SITE, "site0.f32"), dtype=np.float32).reshape(meta["nx"], meta["ny"]) / 100.0
+meta = json.load(open(os.path.join(SITE, "site%d.json" % SITE_IDX)))
+GH = np.fromfile(os.path.join(SITE, "site%d.f32" % SITE_IDX), dtype=np.float32).reshape(meta["nx"], meta["ny"]) / 100.0
 GX0, GU0, GS = meta["x0"] / 100.0, meta["y0"] / 100.0, meta["step"] / 100.0
+DX, ZS = 0.0, 1.0
+if SITE_IDX != 0:
+    def _bil(G, x, u):
+        fx = np.clip((np.asarray(x) - GX0) / GS, 0, meta["nx"] - 1.001); fu = np.clip((np.asarray(u) - GU0) / GS, 0, meta["ny"] - 1.001)
+        i, j = fx.astype(int), fu.astype(int); a, b = fx - i, fu - j
+        return G[i, j] * (1 - a) * (1 - b) + G[i + 1, j] * a * (1 - b) + G[i, j + 1] * (1 - a) * b + G[i + 1, j + 1] * a * b
+    # the fit: site 0's face (x -12..1 m, u -5..3 m, under 22 m) against this one moved by DX and squashed by ZS, least mean difference
+    m0 = json.load(open(os.path.join(SITE, "site0.json")))
+    G0 = np.fromfile(os.path.join(SITE, "site0.f32"), dtype=np.float32).reshape(m0["nx"], m0["ny"]) / 100.0
+    fx_, fu_ = np.meshgrid(np.arange(-12.0, 1.01, 0.5), np.arange(-5.0, 3.01, 1.0), indexing="ij")
+    ref = _bil(G0, fx_, fu_)
+    best = (1e9, 0.0, 1.0)
+    for dx_ in np.arange(-8.0, 8.01, 0.25):
+        for zs_ in np.arange(0.6, 1.61, 0.05):
+            d = np.minimum(_bil(GH, fx_ + dx_, fu_) / zs_, 22.0) - np.minimum(ref, 22.0)
+            e = float(np.mean(np.abs(d)))
+            if e < best[0]: best = (e, float(dx_), float(zs_))
+    DX, ZS = best[1], best[2]
+    if "dx" in ARGS: DX = float(ARGS[ARGS.index("dx") + 1])
+    if "zs" in ARGS: ZS = float(ARGS[ARGS.index("zs") + 1])
+    print("FALLROCK site %d: fitted to site 0's face, mean difference %.2f m at dx %.2f, zs %.2f; using dx %.2f zs %.2f" % (SITE_IDX, best[0], best[1], best[2], DX, ZS))
+    gi, gj = np.meshgrid(np.arange(meta["nx"]), np.arange(meta["ny"]), indexing="ij")
+    GH = (_bil(GH, GX0 + gi * GS + DX, GU0 + gj * GS) / ZS).astype(np.float32)
+
+
+def to_site(x, z):
+    """design frame (m) to the site's own frame"""
+    return x + DX, z * ZS
 
 
 def ground(x, u):
@@ -539,7 +572,8 @@ for li in range(len(me.loops)):
     idx = key.get(k)
     if idx is None:
         idx = len(outv); key[k] = idx
-        outv.append((co[v][0] * 100, co[v][1] * 100, co[v][2] * 100, n[0], n[1], n[2], rock[v], shade[v]))
+        ns = np.array([n[0], n[1], n[2] / ZS]); ns /= np.linalg.norm(ns)
+        outv.append(((co[v][0] + DX) * 100, co[v][1] * 100, co[v][2] * ZS * 100, ns[0], ns[1], ns[2], rock[v], shade[v]))
     outi.append(idx)
 # (the game's front faces wind the other way: a triangle's cross product points into the rock, as the drawn ground's)
 tri = np.array(outi, dtype=np.int32).reshape(-1, 3)[:, [0, 2, 1]]
@@ -624,7 +658,7 @@ with open(OUT_CSV, "w", newline="\n") as f:
             a, b = s["pts"][k - 1], s["pts"][k]
             arc += math.dist((a[0], a[2]), (b[0], b[2]))
             if k == s["lip"] - 1: v0 = arc
-        row = ["sheet", "%.1f" % (s["u"] * 100), "%.2f" % s["share"], "%.2f" % s["uoff"], "%.1f" % s["bow"], "%.1f" % (s["endz"] * 100), "%.1f" % (v0 * 100)]
+        row = ["sheet", "%.1f" % (s["u"] * 100), "%.2f" % s["share"], "%.2f" % s["uoff"], "%.1f" % s["bow"], "%.1f" % (s["endz"] * ZS * 100), "%.1f" % (v0 * 100)]
         arc = 0.0
         for k, ((x, u, z, hw), al) in enumerate(zip(s["pts"], s["al"])):
             if k: arc += math.dist((s["pts"][k - 1][0], s["pts"][k - 1][2]), (x, z))
@@ -636,12 +670,12 @@ with open(OUT_CSV, "w", newline="\n") as f:
             wl = 1.0 + ramp * (0.06 * math.sin(arc / 2.1 + s["uoff"]) + 0.035 * math.sin(arc / 0.83 + 2.0 * s["uoff"] + 1.1))
             wr = 1.0 + ramp * (0.06 * math.sin(arc / 1.7 + 1.9 * s["uoff"] + 2.3) + 0.035 * math.sin(arc / 0.67 + s["uoff"] + 0.4))
             uu, hh = u + hw * (wr - wl) / 2, hw * (wl + wr) / 2
-            row += ["%.1f" % (x * 100), "%.1f" % (uu * 100), "%.1f" % (z * 100), "%.1f" % (hh * 100), "%.2f" % al]
+            row += ["%.1f" % ((x + DX) * 100), "%.1f" % (uu * 100), "%.1f" % (z * ZS * 100), "%.1f" % (hh * 100), "%.2f" % al]
         f.write(",".join(row) + "\n")
     for kind, x, u, z, a, b in pads:
-        f.write("%s,%.1f,%.1f,%.1f,%.1f,%.2f\n" % (kind, x * 100, u * 100, z * 100, a * 100, b if kind == "foam" else b * 100))
+        f.write("%s,%.1f,%.1f,%.1f,%.1f,%.2f\n" % (kind, (x + DX) * 100, u * 100, z * ZS * 100, a * 100, b if kind == "foam" else b * 100))
     for x, u in ((-12, -6), (-12, 4), (-8, -1), (-5, -6), (-5, 4), (-2, -6), (-2, 4), (0, -6), (2, 4), (5, -7), (8, 4), (-15, -1)):
-        f.write("check,%.0f,%.0f,%.1f\n" % (x * 100, u * 100, float(ground(np.array([x]), np.array([u]))[0]) * 100))
+        f.write("check,%.0f,%.0f,%.1f\n" % ((x + DX) * 100, u * 100, float(ground(np.array([x]), np.array([u]))[0]) * ZS * 100))
     # (2026-12-09) the frame in the world (from site0.json), and where the rock stands on the ground: a 50 cm grid in the frame, 1 where
     # the rock covers the drawn ground (the field is rock 10 cm over it at a cell's middle or any corner), grown by one cell. The game
     # keeps trees, bushes, stones, ferns and litter off it (Waterfalls.cpp JeebFall::Covered; a stone had come up through the rock right
@@ -659,7 +693,7 @@ with open(OUT_CSV, "w", newline="\n") as f:
             cov[ci] |= sample(F, np.stack([xq, uq, zq], axis=1)) < 0.0
     grown = cov.copy()
     grown[1:] |= cov[:-1]; grown[:-1] |= cov[1:]; grown[:, 1:] |= cov[:, :-1]; grown[:, :-1] |= cov[:, 1:]
-    f.write("cover,%.0f,%.0f,%.0f,%d,%d,%s\n" % (cx0 * 100, cu0 * 100, CS * 100, cnx, cnu, "".join("1" if b else "0" for b in grown.ravel())))
+    f.write("cover,%.0f,%.0f,%.0f,%d,%d,%s\n" % ((cx0 + DX) * 100, cu0 * 100, CS * 100, cnx, cnu, "".join("1" if b else "0" for b in grown.ravel())))
 print("FALLROCK cover: %d of %d half-metre cells" % (int(grown.sum()), grown.size))
 print("FALLROCK wrote %s: %d sheets" % (OUT_CSV, len(sheets)))
 

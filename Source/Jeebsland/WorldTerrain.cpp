@@ -1001,14 +1001,14 @@ void AWorldTerrain::BuildWater()
 			const int64 Key = int64(i) * NJ + j;
 			if (Wet.Contains(Key)) return;
 			const float Cx = MinX + (i + 0.5f) * Cell, Cy = MinY + (j + 0.5f) * Cell;
-			if (WaterEdge(Cx, Cy) < 250.f + Cell * 0.71f) Wet.Add(Key);
+			if (WaterEdge(Cx, Cy) < 250.f + Cell * 0.71f && !(JeebRework::On() && !StraightBanks() && Cy - CoastY(Cx) > 600.f)) Wet.Add(Key);   // (2026-12-11: past the shore the sea's own sheet carries on)
 		};
 		TSet<int64> Tried;
 		auto Visit = [&](int32 i, int32 j) { const int64 K = int64(i) * NJ + j; if (!Tried.Contains(K)) { Tried.Add(K); Try(i, j); } };
 		for (const FRiver& Rv : Rivers())
 			for (int32 s = 0; s + 1 < Rv.Pts.Num(); ++s)
 			{
-				const float Pad = FMath::Max(Rv.Halfs[s], Rv.Halfs[s + 1]) + 250.f + Cell;
+				const float Pad = FMath::Max(Rv.Halfs[s], Rv.Halfs[s + 1]) + (Rv.OffL.IsValidIndex(s + 1) ? FMath::Max(FMath::Max(Rv.OffL[s], Rv.OffL[s + 1]), FMath::Max(Rv.OffR[s], Rv.OffR[s + 1])) + 200.f : 0.f) + 250.f + Cell;   // (2026-12-11: the banks' own lines and their ragged noise)
 				const FVector2D A = Rv.Pts[s], B = Rv.Pts[s + 1];
 				const int32 I0 = FMath::FloorToInt((FMath::Min(A.X, B.X) - Pad - MinX) / Cell), I1 = FMath::FloorToInt((FMath::Max(A.X, B.X) + Pad - MinX) / Cell);
 				const int32 J0 = FMath::FloorToInt((FMath::Min(A.Y, B.Y) - Pad - MinY) / Cell), J1 = FMath::FloorToInt((FMath::Max(A.Y, B.Y) + Pad - MinY) / Cell);
