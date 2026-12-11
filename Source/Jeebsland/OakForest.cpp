@@ -462,6 +462,7 @@ const TArray<TArray<FVector2D>>& JeebOakForest::RoadLines()
 			TArray<FVector2D> Ctrl = { Start };
 			FVector2D P = Start, Head = (Goal - Start).GetSafeNormal();
 			const bool bSilver = FCString::Strcmp(Pl.Toward, TEXT("Silver Point")) == 0;
+			const float SideW = bSilver ? 0.f : 0.4f * JeebOpen::RoadSideK();   // (not the Silver Point road: tried, and its new end moved the open road on to the mountain, whose shape follows the line that road comes in on: the JEEBMOUNT road and summit hashes changed)
 			const FVector2D Far = TownAt(Pl.Toward);
 			for (int32 s = 0; s < 120 && FVector2D::Distance(P, Plaza) < Reach + 1500.f && (!bSilver || FVector2D::Distance(P, Far) > 41500.f); ++s)   // (2026-11-28: the north road ends 415 m short of Silver Point, clear of its 230 m mountain's foot; was 313 m)
 			{
@@ -478,7 +479,16 @@ const TArray<TArray<FVector2D>>& JeebOakForest::RoadLines()
 					const FVector2D Q = P + D * Step;
 					if (!Ok(Q) || !Ok(P + D * Step * 0.5f) || (bTown && (!Ok(P + D * Step * 0.25f) || !Ok(P + D * Step * 0.75f)))) continue;
 					const float Grade = FMath::Abs(JeebTerrain::HeightAt(Q.X, Q.Y, true, 1) - H0) / Step;
-					const float Cost = Grade * 6.f + FMath::Abs(a) * 0.06f + (1.f - FVector2D::DotProduct(D, G)) * 0.9f;   // (climb weighed 6, was 14: with the hills 14 sent the north road round them to the south-east; JeebHills levels each road to 5 degrees, cutting through the saddles)
+					float Cost = Grade * 6.f + FMath::Abs(a) * 0.06f + (1.f - FVector2D::DotProduct(D, G)) * 0.9f;   // (climb weighed 6, was 14: with the hills 14 sent the north road round them to the south-east; JeebHills levels each road to 5 degrees, cutting through the saddles)
+					// (2026-12-11, owner: "ensure the paths are on mostly flat ground and not on the sides of hills") the hills' slope across the
+					// step (8 m either side), squared: least climb alone sent a road along a hill's flank. Not the Silver Point road: see SideW.
+					if (SideW > 0.f)
+					{
+						const FVector2D Across(-D.Y, D.X);
+						const FVector2D L1 = Q + Across * 800.f, R1 = Q - Across * 800.f;
+						const float Side = FMath::Abs(JeebTerrain::HeightAt(L1.X, L1.Y, true, 1) - JeebTerrain::HeightAt(R1.X, R1.Y, true, 1)) / 1600.f;
+						Cost += SideW * Side * Side;
+					}
 					if (Cost < Best) { Best = Cost; BestQ = Q; }
 				}
 				if (Best >= 1.0e9f) break;

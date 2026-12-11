@@ -244,7 +244,20 @@ namespace
 				}
 			return Best;
 		}
-		TArray<FVector2D> Route(const FVector2D& From, const FVector2D& To) const
+		// the land's slope across a step from n heading (Dx, Dy) (tan; from the neighbouring search points, 16 m either side)
+		float SideTan(int32 n, float Dx, float Dy) const
+		{
+			const int32 a = n / NB, b = n % NB;
+			const int32 a0 = FMath::Max(a - 1, 0), a1 = FMath::Min(a + 1, NA - 1), b0 = FMath::Max(b - 1, 0), b1 = FMath::Min(b + 1, NB - 1);
+			const float Gx = (Z(a1 * NB + b) - Z(a0 * NB + b)) / FMath::Max(1, a1 - a0) / (2.f * Step);
+			const float Gy = (Z(a * NB + b1) - Z(a * NB + b0)) / FMath::Max(1, b1 - b0) / (2.f * Step);
+			return FMath::Abs(-Gx * Dy + Gy * Dx);
+		}
+		// SideK (2026-12-11, owner: "please ensure the paths are on mostly flat ground and not on the sides of hills"): a step also costs SideK
+		// x the land's side slope squared (tan) at both its ends. Grade alone made a road contour round a hill's flank, the cheapest climb and
+		// the worst place for a road (its bench cut into the hillside, the uphill bank over it); with it a road keeps to valley floors, saddles
+		// and ridge backs, crossing a slope head on where it must. 0: the old routes.
+		TArray<FVector2D> Route(const FVector2D& From, const FVector2D& To, float SideK = 0.f) const
 		{
 			TArray<FVector2D> Out;
 			const int32 S = Snap(From), E = Snap(To);
@@ -277,7 +290,13 @@ namespace
 					if (D[0] != 0 && D[1] != 0 && (Block[(a + Sa) * NB + b] || Block[a * NB + b + Sb] || Block[(a + Sa) * NB + b + Sb])) continue;
 					const float L = 2.f * Step * FMath::Sqrt(float(D[0] * D[0] + D[1] * D[1]));
 					const float Grade = FMath::Abs(Z(N2) - Zc) / L;
-					const float C = Cost[Cur.N] + L * (1.f + 30.f * Grade * Grade + Pen[N2]);
+					float Side2 = 0.f;
+					if (SideK > 0.f)
+					{
+						const float Dl = 2.f * Step / L, Dx = D[0] * Dl, Dy = D[1] * Dl;   // (the step's unit heading)
+						Side2 = 0.5f * (FMath::Square(SideTan(Cur.N, Dx, Dy)) + FMath::Square(SideTan(N2, Dx, Dy)));
+					}
+					const float C = Cost[Cur.N] + L * (1.f + 30.f * Grade * Grade + SideK * Side2 + Pen[N2]);
 					if (C >= Cost[N2]) continue;
 					Cost[N2] = C; From2[N2] = Cur.N;
 					Heap.HeapPush(FOpen{ C + float(FVector2D::Distance(Pos(N2), Goal)), N2 }, Less);
@@ -412,17 +431,17 @@ namespace
 		{
 			const FRouter Router(G);
 			auto TownAt = [](const TCHAR* Name) { for (const JeebWorld::FTown& T : JeebWorld::Towns()) if (FCString::Strcmp(T.Name, Name) == 0) return SiteMid(T.Pos); return FVector2D::ZeroVector; };
-			auto Add = [&](const TCHAR* What, const FVector2D& From, const FVector2D& To)
+			auto Add = [&](const TCHAR* What, const FVector2D& From, const FVector2D& To, float SideK = JeebOpen::RoadSideK())
 			{
 				FRoad R;
-				R.Line = Router.Route(From, To);
+				R.Line = Router.Route(From, To, SideK);
 				for (int32 i = 1; i < R.Line.Num(); ++i) R.Len += FVector2D::Distance(R.Line[i], R.Line[i - 1]);
 				UE_LOG(LogTemp, Log, TEXT("JEEBOPEN road %s: from %.0f %.0f to %.0f %.0f, %.0f m%s"), What, From.X, From.Y, To.X, To.Y, R.Len / 100.f, R.Line.Num() < 2 ? TEXT(" (NO ROUTE: left out)") : TEXT(""));
 				if (R.Line.Num() >= 2) G.Roads.Add(MoveTemp(R));
 			};
 			const TArray<TArray<FVector2D>>& F = JeebOakForest::RoadLines();
 			const FVector2D Birch = TownAt(TEXT("Birch Grove"));
-			if (F.Num() > 0) Add(TEXT("Oak Hill north road to Silver Point"), F[0].Last(), TownAt(TEXT("Silver Point")));
+			if (F.Num() > 0) Add(TEXT("Oak Hill north road to Silver Point"), F[0].Last(), TownAt(TEXT("Silver Point")), 0.f);   // (no side-slope cost: Silver Point's mountain is shaped round the line this road comes in on, SM::Entry)
 			if (F.Num() > 1) Add(TEXT("Oak Hill east road to Anchorage"), F[1].Last(), TownAt(TEXT("Anchorage")));
 			// Steele Creek's long road north: a fork where it passes nearest Birch Grove
 			{
@@ -440,15 +459,25 @@ namespace
 			if (F.Num() > 2 && F[2].Num() > 60)
 			{
 				const FVector2D E = F[2].Last(), Dir = (E - F[2][F[2].Num() - 50]).GetSafeNormal();
-				bool bWet = false; FVector2D Across = FVector2D::ZeroVector;
-				for (float D = 500.f; D < 20000.f; D += 500.f)
+				// (2026-12-11: straight on first, then turning a little either way, until the far bank found is one Birch Grove can reach by
+				// land: with the Birch Grove road rerouted off a hillside, straight on crossed a second water and the road was left out)
+				bool bDone = false;
+				for (const float Turn : { 0.f, 10.f, -10.f, 20.f, -20.f, 30.f, -30.f, 45.f, -45.f })
 				{
-					const FVector2D Q = E + Dir * D;
-					if (JeebWorld::InWater(Q.X, Q.Y)) bWet = true;
-					else if (bWet && JeebWorld::WaterEdge(Q.X, Q.Y) > 1700.f) { Across = Q; break; }
+					const FVector2D Dr = Dir.GetRotated(Turn);
+					bool bWet = false; FVector2D Across = FVector2D::ZeroVector;
+					for (float D = 500.f; D < 20000.f; D += 500.f)
+					{
+						const FVector2D Q = E + Dr * D;
+						if (JeebWorld::InWater(Q.X, Q.Y)) bWet = true;
+						else if (bWet && JeebWorld::WaterEdge(Q.X, Q.Y) > 1700.f) { Across = Q; break; }
+					}
+					if (Across.IsZero() || Router.Route(Birch, Across, JeebOpen::RoadSideK()).Num() < 2) continue;
+					Add(TEXT("Birch Grove north to the east branch (opposite Oak Hill's south-east road)"), Birch, Across);
+					bDone = true;
+					break;
 				}
-				if (!Across.IsZero()) Add(TEXT("Birch Grove north to the east branch (opposite Oak Hill's south-east road)"), Birch, Across);
-				else UE_LOG(LogTemp, Warning, TEXT("JEEBOPEN no far bank found past Oak Hill's south-east road: the Birch Grove north road is left out"));
+				if (!bDone) UE_LOG(LogTemp, Warning, TEXT("JEEBOPEN no far bank found past Oak Hill's south-east road: the Birch Grove north road is left out"));
 			}
 		}
 
@@ -1895,6 +1924,12 @@ float JeebOpen::Woods(float X, float Y)
 	// intermittent woods: copses where a 50 m noise says, in the band between plain and forest
 	const float Copse = 0.55f * Smooth(0.2f, 0.42f, Val) * Smooth(0.5f, 0.72f, 0.5f + 0.5f * Perlin(P, 5200.f, 8.3f, 0.6f));
 	return FMath::Max3(Dense, Copse, 0.03f);
+}
+
+float JeebOpen::RoadSideK()
+{
+	static const float K = []() { if (FParse::Param(FCommandLine::Get(), TEXT("OldRoads"))) return 0.f; float V = 40.f; FParse::Value(FCommandLine::Get(), TEXT("RoadSideK="), V); return FMath::Max(0.f, V); }();
+	return K;
 }
 
 float JeebOpen::SnowRaw(float X, float Y, float Z, float Up)

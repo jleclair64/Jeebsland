@@ -520,6 +520,15 @@ def build_dirt(dirt_tex, cobble_tex, cobble_n, patches, grass_tex):
     finish(mat, "M_Dirt")
 
 
+def rock_snow(g):
+    # The ground's snow at a rock (0..1, 2026-12-11): per-instance custom data 0 on instanced rocks, custom primitive data 0 on single
+    # ones (the default when an instance has none); RockSnow.cpp fills both from JeebOpen::SnowOnGround. A rock nobody tagged reads 0.
+    cpd = g.node(unreal.MaterialExpressionScalarParameter, parameter_name="RockSnow", use_custom_primitive_data=True, primitive_data_index=0)
+    pic = g.node(unreal.MaterialExpressionPerInstanceCustomData, data_index=0)
+    g.link(cpd, pic, "DefaultValue")
+    return g.sat(pic)
+
+
 def build_stone(rock_tex, patches):
     # Loose stones at building foundations: the painted rock, from above and from the side by the surface's facing, with a
     # touch of moss on their tops
@@ -540,10 +549,13 @@ def build_stone(rock_tex, patches):
     col = g.lerp(side, top, g.ramp(nz, 0.45, 0.75))
     col = g.muln(col, g.vector("Tint", (1.0, 1.0, 1.0)))
     moss = g.mul(g.muln(g.ramp(nz, 0.6, 0.9), g.mask(g.tex(patches, g.mul(g.mask(wp, True, True), 1.0 / 90.0)), True, False)), 0.45)
-    snow_gate = g.muln(g.ramp(wz, 3800.0, 4800.0), g.ramp(g.mask(wp, True, False), 29000.0, 33000.0))   # (above the snow line: snow, not moss; 2026-12-02)
-    moss = g.muln(moss, g.one(unreal.MaterialExpressionOneMinus, snow_gate))
+    # (2026-12-11, owner: snow-white rocks on green grass) snow only as deep as the ground's own at the stone (rock_snow), not by height
+    s = rock_snow(g)
+    moss = g.muln(moss, g.one(unreal.MaterialExpressionOneMinus, g.ramp(s, 0.03, 0.35)))
     col = g.lerp(col, palette.grade_plant_extra(mat, palette.colour(mat, "Moss")), moss)
-    col = g.lerp(col, palette.colour(mat, "Snow"), g.mul(g.muln(snow_gate, g.ramp(nz, 0.3, 0.8)), 0.95))
+    sn = g.mask(g.tex(patches, g.mul(g.mask(wp, True, True), 1.0 / 130.0)), True, False)
+    stone_snow = g.muln(g.ramp(g.addn(g.addn(g.mul(s, 0.9), g.mul(g.ramp(nz, 0.25, 0.8), 0.9)), g.mul(g.add(sn, -0.5), 0.25)), 0.95, 1.25), g.ramp(s, 0.02, 0.15))
+    col = g.lerp(col, palette.colour(mat, "Snow"), g.mul(stone_snow, 0.95))
     g.out(palette.grade_world(mat, col), unreal.MaterialProperty.MP_BASE_COLOR)
     g.out(g.c(0.85), unreal.MaterialProperty.MP_ROUGHNESS)
     g.out(g.c(0.25), unreal.MaterialProperty.MP_SPECULAR)
@@ -620,12 +632,17 @@ def build_boulder(rock_tex, patches):
     # Snow instead of moss on the mountain (2026-12-02, owner: "snow on them instead of moss"): above the ground's snow line
     # (JeebOpen::SnowFrom 4500 cm, OpenWorld.h) and east of X 29000..33000 (where snow lies at all) the moss is gone and the rock tops and
     # ledges wear white: patchy low down, nearly solid by 65 m, thinner on steep sides.
-    wpx = g.mask(wp, True, False)
-    snow_gate = g.muln(g.ramp(wz, 3800.0, 4800.0), g.ramp(wpx, 29000.0, 33000.0))
-    moss_a = g.muln(moss_a, g.one(unreal.MaterialExpressionOneMinus, snow_gate))
-    zr = g.ramp(wz, 4000.0, 6500.0)
-    sfield = g.addn(g.addn(zr, g.mul(up, 0.6)), g.addn(g.mul(g.add(mid, -0.5), 0.45), g.mul(g.add(big, -0.5), 0.35)))
-    snow_a = g.muln(g.ramp(g.add(sfield, -0.5), 0.0, 0.3), snow_gate)
+    # (2026-12-11, owner: "check that the rocks that have snow on them are also in areas where the ground has snow"; a boulder stood
+    # snow-white in a green meadow: the height rule above painted every rock over 65 m white, while the ground's snow keeps off the land
+    # south of X 350-550 m and breaks up with noise.) Now the snow comes from the ground's snow at the rock's own spot (rock_snow: the
+    # game puts JeebOpen::SnowOnGround in each rock's custom data, RockSnow.cpp): none on bare ground, patchy tops where the ground is
+    # patchy, white tops and broken sides in deep snow. The moss gives way to it.
+    s = rock_snow(g)
+    moss_a = g.muln(moss_a, g.one(unreal.MaterialExpressionOneMinus, g.ramp(s, 0.03, 0.35)))
+    # (Codex, same day: the sides read as mottled camouflage) up-facing faces lead and the fine noise is weak: connected caps on the tops
+    # and ledges, steep sides mostly bare rock, only the big noise breaking the line
+    sfield = g.addn(g.addn(g.mul(s, 0.9), g.mul(g.ramp(up, 0.25, 0.8), 0.9)), g.addn(g.mul(g.add(mid, -0.5), 0.18), g.mul(g.add(big, -0.5), 0.35)))
+    snow_a = g.muln(g.ramp(sfield, 0.95, 1.25), g.ramp(s, 0.02, 0.15))
     moss_c = g.lerp(g.c3((0.06, 0.07, 0.045)), g.c3((0.1, 0.115, 0.065)), fine)   # dark, muted olive with lighter tufts
     col = g.lerp(col, palette.grade_plant_extra(mat, moss_c), g.mul(moss_a, 0.75))
     col = g.lerp(col, palette.colour(mat, "Snow"), g.mul(snow_a, 0.95))
@@ -683,7 +700,14 @@ def build_stumps():
         unreal.log("WORLDDIAG stump %s recoloured" % kind)
 
 
-if os.environ.get("JEEB_WORLD_ONLY") == "dirt":
+if os.environ.get("JEEB_WORLD_ONLY") == "rocks":
+    # (2026-12-11: M_Stone and M_Boulder alone, from the pictures already in /Game: set JEEB_WORLD_ONLY=rocks before Tools\BuildWorldMaterial.ps1)
+    load = unreal.EditorAssetLibrary.load_asset
+    palette.ensure_mpc()
+    build_stone(load("/Game/T_Rock"), load("/Game/T_Patches"))
+    build_boulder(load("/Game/T_Rock"), load("/Game/T_Patches"))
+    unreal.log("WORLDDIAG world ground material built")
+elif os.environ.get("JEEB_WORLD_ONLY") == "dirt":
     # (2026-11-16: M_Dirt alone, from the textures already in /Game, leaving M_Ground, M_Stone and the pictures untouched:
     # set JEEB_WORLD_ONLY=dirt before Tools\BuildWorldMaterial.ps1)
     load = unreal.EditorAssetLibrary.load_asset
