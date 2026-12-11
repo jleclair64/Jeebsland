@@ -45,6 +45,8 @@ namespace JeebLife
 	bool MeetLine(const FMeet& M, double Time, int32& OutSpeaker, FString& OutLine, float& OutFade);
 	// A wild goblin's muttering (Chatter.csv kind "wild"), by a number; empty if none
 	FString WildLine(uint32 N);
+	// (2026-12-11) a one-speaker line of exactly this Chatter.csv kind ("digger", "diggershout": Diggers.cpp), by a number; empty if none
+	FString KindLine(const TCHAR* Kind, uint32 N);
 
 	enum class ESeg : uint8 { Stay, Walk, Turn };
 	struct FSeg

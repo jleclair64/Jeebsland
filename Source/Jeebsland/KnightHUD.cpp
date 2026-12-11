@@ -10,6 +10,7 @@
 #include "Loot.h"
 #include "Npc.h"
 #include "Goblins.h"
+#include "Diggers.h"
 #include "HealthComponent.h"
 #include "Combat.h"
 #include "Lore.h"
@@ -208,6 +209,11 @@ void AKnightHUD::DrawHUD()
 		{
 			FString Line; float A = 0.f;
 			if (It->MutterShown(Line, A)) Chatter(It->GetActorLocation() + FVector(0.f, 0.f, 120.f), Line, A);
+		}
+		for (TActorIterator<ADigger> It(GetWorld()); It; ++It)   // (2026-12-11: the Grabber diggers dig muttering and shout when they spot you, Diggers.h)
+		{
+			FString Line; float A = 0.f;
+			if (It->SayShown(Line, A)) Chatter(It->GetActorLocation() + FVector(0.f, 0.f, 125.f), Line, A);
 		}
 		for (TActorIterator<ATownGuard> It(GetWorld()); It; ++It)
 		{

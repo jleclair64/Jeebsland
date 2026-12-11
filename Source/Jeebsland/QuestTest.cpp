@@ -20,6 +20,7 @@
 #include "QuestBoss.h"
 #include "DeepCaves.h"
 #include "Goblins.h"
+#include "Diggers.h"
 #include "HealthComponent.h"
 #include "EngineUtils.h"
 #include "UnrealClient.h"
@@ -367,6 +368,37 @@ struct FQuestRunDriver
 					Log(FString::Printf(TEXT("struck a goblin (%s alive %d) -> %s"), *G->GetName(), G->Hp->IsAlive() ? 1 : 0, *State(C, *Q)));
 				}
 				else { UQuestComponent::OnFoeBeaten(K, TEXT("Goblin")); Log(FString::Printf(TEXT("no goblin to strike: the kill hook -> %s"), *State(C, *Q))); }
+				Wait(1.f); return;
+			}
+			if (S.Target.Equals(TEXT("GoblinDigger"), ESearchCase::IgnoreCase))
+			{
+				// (2026-12-11) Nackle's diggers: into the warren, let them wake and shout, then strike awake ones down
+				ADiggerBand* Bd = nullptr;
+				for (TActorIterator<ADiggerBand> It(K->GetWorld()); It; ++It) Bd = *It;
+				if (Bd && Bd->bBuilt && Bd->Diggers.Num() > 0 && Tries < 20)
+				{
+					if (Tries == 1)
+					{
+						K->TeleportTo(FVector(Bd->C, Bd->FloorAt(Bd->C.X, Bd->C.Y) + 110.f), K->GetActorRotation(), false, true);
+						Log(FString::Printf(TEXT("%s: in the warren (%d diggers)"), *Q->Key.ToString(), Bd->Diggers.Num()));
+						Wait(4.f); return;
+					}
+					if (Tries == 2)
+					{
+						int32 Up = 0; for (const TWeakObjectPtr<ADigger>& W : Bd->Diggers) if (ADigger* D = W.Get()) Up += D->StateNow() != EDigState::Dig ? 1 : 0;
+						Log(FString::Printf(TEXT("diggers awake %d, %d stirred"), Bd->bAwake ? 1 : 0, Up));
+						Shot(Q->Key.ToString() + TEXT("_diggers"));
+					}
+					ADigger* G = nullptr;
+					for (const TWeakObjectPtr<ADigger>& W : Bd->Diggers) if (ADigger* D = W.Get()) if (!D->IsDown()) { G = D; break; }
+					if (G)
+					{
+						G->Hp->ApplyDamage(G->Hp->Max * 3, K, false);
+						Log(FString::Printf(TEXT("struck digger %s (alive %d) -> %s"), *G->DiggerName(), G->Hp->IsAlive() ? 1 : 0, *State(C, *Q)));
+						Wait(1.f); return;
+					}
+				}
+				UQuestComponent::OnFoeBeaten(K, TEXT("GoblinDigger")); Log(FString::Printf(TEXT("no digger to strike: the kill hook -> %s"), *State(C, *Q)));
 				Wait(1.f); return;
 			}
 			UQuestComponent::OnFoeBeaten(K, *S.Target);

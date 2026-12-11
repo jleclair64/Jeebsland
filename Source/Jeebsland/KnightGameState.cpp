@@ -114,6 +114,7 @@
 #include "FoeCamps.h"
 #include "Guards.h"
 #include "Goblins.h"
+#include "Diggers.h"
 #include "TrollGuards.h"
 #include "TrollBoss.h"
 #include "Deer.h"
@@ -450,6 +451,7 @@ void AKnightGameState::BuildWorld()
 	{
 		JeebGuards::SpawnAll(World);   // Oak Hill's town guards (Guards.h; the server only, replicated; after the town's people)
 		JeebGoblins::SpawnBand(World);   // Steele Creek's goblin pickpockets (Goblins.h; the server only)
+		JeebDiggers::SpawnBand(World);   // Nackle's Grabber diggers in the Delve's Goblin Warren (Diggers.h; the server only)
 		ASteelePit::Spawn(World);   // Steele Creek's fighting ring, its queue and PvP matches (PitFight.h; the server spawns it, replicated; every machine builds the ring)
 		ATrollBoss::Spawn(World);        // the cave troll in Trollmaw Cave near Oak Hill (TrollBoss.h; the server only)
 		JeebTrollGuards::Spawn(World);   // Steele Creek's troll guards at its gates and on its lanes (TrollGuards.h; the server only)

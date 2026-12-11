@@ -888,6 +888,21 @@ namespace JeebLife
 		const TArray<FExchange>& C = Chatter();
 		return C[Pool[N % uint32(Pool.Num())]].Text[0];
 	}
+
+	FString KindLine(const TCHAR* Kind, uint32 N)
+	{
+		static TMap<FString, TArray<int32>> Pools;
+		TArray<int32>* Pool = Pools.Find(Kind);
+		if (!Pool)
+		{
+			TArray<int32> P;
+			const TArray<FExchange>& C = Chatter();
+			for (int32 i = 0; i < C.Num(); ++i) if (C[i].Speakers == 1 && C[i].Kind == Kind && C[i].Text.Num() > 0) P.Add(i);
+			Pool = &Pools.Add(Kind, MoveTemp(P));
+		}
+		if (Pool->Num() == 0) return FString();
+		return Chatter()[(*Pool)[N % uint32(Pool->Num())]].Text[0];
+	}
 }
 
 // ======================================================================================================== ATownLife

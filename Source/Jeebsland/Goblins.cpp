@@ -7,6 +7,7 @@
 #include "Projectile.h"
 #include "FoeData.h"
 #include "SteeleCreek.h"
+#include "SteeleDeep.h"
 #include "TrollGuards.h"
 #include "JeebWater.h"
 #include "JeebTuning.h"
@@ -376,6 +377,7 @@ AKnightCharacter* AGoblin::PickTarget() const
 		AKnightCharacter* K = *It;
 		if (!Alive(K) || K->GetSkills()->GetIngots() <= 0 || K->IsInvisible()) continue;
 		if (!AGoblinBand::StealableSpot(FVector2D(K->GetActorLocation()))) continue;
+		if (JeebDelve::Underground(K->GetActorLocation())) continue;   // (2026-12-11: never a knight down in the Delve under the ring)
 		const float D = FVector::DistSquared2D(K->GetActorLocation(), GetActorLocation());
 		if (D < BD) { BD = D; Best = K; }
 	}
