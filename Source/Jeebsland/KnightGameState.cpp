@@ -123,6 +123,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Caves.h"
 #include "DeepCaves.h"
+#include "SteeleDeep.h"
 #include "JeebGameInstance.h"
 #if !UE_BUILD_SHIPPING
 namespace JeebPlayTest { void Tick(UWorld* W, float Dt); }
@@ -176,6 +177,7 @@ void AKnightGameState::BuildWorld()
 	JeebRoad::Prepare();   // (2026-11-28: the roadside houses and their pads, RoadHouses.h; after the mountain, before any ground is built)
 	JeebOutposts::Prepare();   // (2026-12-09: the towers and forts in the PvP lands and their pads, Outposts.h; clear of the roadside houses, before the ground's smoothing and any ground)
 	JeebSmooth::Prepare();   // (2026-12-05: the ground's sharp creases relaxed, GroundSmooth.h; after everything placed from the height, before any ground is built)
+	JeebDelve::Prepare(World);   // (2026-12-11, agent delve: the Delve under Steele Creek, SteeleDeep.h: from the finished height, after the smoothing, before any ground is built)
 	// the caves in the mountains and the sea cliffs (Caves.h, 2026-11-26): placed from the finished height; before anything asks for the ground's 2 m patches
 #if !UE_BUILD_SHIPPING
 	JeebHills::LogStats();   // (about 30 ms of checks: slopes, heights, the finished ground's hash)
@@ -235,6 +237,7 @@ void AKnightGameState::BuildWorld()
 	World->SpawnActor<AWorldEdge>(FVector::ZeroVector, FRotator::ZeroRotator);   // invisible pawn-only walls inside the map edge + server put-back for stray pawns (WorldEdge.h)
 	World->SpawnActor<AWorldTerrain>(FVector::ZeroVector, FRotator::ZeroRotator);   // the whole world round it (WorldMap.h): mountains, rivers, coast, sea
 	World->SpawnActor<ACaves>(FVector::ZeroVector, FRotator::ZeroRotator);
+	World->SpawnActor<ASteeleDeep>(FVector::ZeroVector, FRotator::ZeroRotator);   // the Delve under Steele Creek: its rock, mounds, torches, seams and miners (SteeleDeep.h)
 	World->SpawnActor<ADeepCaves>(FVector::ZeroVector, FRotator::ZeroRotator);   // the Deeps' rock, torches, rooms and chests (DeepCaves.h)   // the caves' crystals and lights, and this machine's camera inside one (Caves.h; the shells are the terrain's)
 	World->SpawnActor<AOakHillTown>(FVector::ZeroVector, FRotator::ZeroRotator);    // Oak Hill's plan checks (JEEBOAK), and the old town itself only with -OldOakHill or in TownLab (OakHill.h)
 	if (JeebTownLab::RealTown())   // Oak Hill (2026-11-14): the rebuilt town at the real plaza (TownLab.h, TownLabTown.cpp)

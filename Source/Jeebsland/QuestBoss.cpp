@@ -1,5 +1,6 @@
 #include "QuestBoss.h"
 #include "DeepCaves.h"
+#include "SteeleDeep.h"
 #include "Caves.h"
 #include "JeebTuning.h"
 #include "KnightCharacter.h"
@@ -72,8 +73,29 @@ namespace
 		return Cast<AKnightCharacter>(From->GetOwner());
 	}
 	JeebDeep::ERoom RoomOfKind(EQBKind K) { return K == EQBKind::Warden ? JeebDeep::ERoom::Shrine : K == EQBKind::Construct ? JeebDeep::ERoom::Crystal : JeebDeep::ERoom::Lair; }
-	const TCHAR* FoeOfKind(EQBKind K) { return K == EQBKind::Warden ? TEXT("HollowWarden") : K == EQBKind::Construct ? TEXT("ShardheartConstruct") : TEXT("GoblinKing"); }
-	const TCHAR* QuestOfKind(EQBKind K) { return K == EQBKind::Warden ? TEXT("HollowWarden") : K == EQBKind::Construct ? TEXT("Shardheart") : TEXT("GoblinGrab"); }
+	const TCHAR* FoeOfKind(EQBKind K) { return K == EQBKind::Gnawer ? TEXT("Rockgnawer") : K == EQBKind::Warden ? TEXT("HollowWarden") : K == EQBKind::Construct ? TEXT("ShardheartConstruct") : TEXT("GoblinKing"); }
+	const TCHAR* QuestOfKind(EQBKind K) { return K == EQBKind::Gnawer ? TEXT("Rockgnawer") : K == EQBKind::Warden ? TEXT("HollowWarden") : K == EQBKind::Construct ? TEXT("Shardheart") : TEXT("GoblinGrab"); }
+	bool Rocky(EQBKind K) { return K == EQBKind::Construct || K == EQBKind::Gnawer; }   // (Grindmaw fights as the Construct does)
+	// a boss's room: The Deeps' (Shrine, Crystal, Lair) or, for Grindmaw, the Delve's den under Steele Creek (SteeleDeep.h); and its boss spot
+	struct FBossRoom { bool bOk = false, bSpot = false; FVector C = FVector::ZeroVector; float Rx = 0.f, Ry = 0.f, Yaw = 0.f, Ht = 0.f; FString Name; FVector2D Spot = FVector2D::ZeroVector; };
+	FBossRoom RoomFor(EQBKind K)
+	{
+		FBossRoom Out;
+		if (K == EQBKind::Gnawer)
+		{
+			Out.Name = JeebDelve::RoomName(JeebDelve::ERoom::Den);
+			if (const JeebDelve::FRoom* R = JeebDelve::FindRoom(JeebDelve::ERoom::Den)) { Out.bOk = true; Out.C = R->C; Out.Rx = R->Rx; Out.Ry = R->Ry; Out.Yaw = R->Yaw; Out.Ht = R->Ht; }
+			FVector S; if (JeebDelve::SpotAt(Out.Name, TEXT("boss"), S)) { Out.bSpot = true; Out.Spot = FVector2D(S); }
+			return Out;
+		}
+		Out.Name = JeebDeep::RoomName(RoomOfKind(K));
+		const JeebDeep::FRoom* Rm = JeebDeep::Rooms().FindByPredicate([&](const JeebDeep::FRoom& R) { return R.Kind == RoomOfKind(K); });
+		if (!Rm) return Out;
+		Out.bOk = true; Out.C = Rm->C; Out.Rx = Rm->Rx; Out.Ry = Rm->Ry; Out.Yaw = Rm->Yaw; Out.Ht = Rm->Ht;
+		for (const JeebDeep::FSpot& S : JeebDeep::Spots())
+			if (S.Room.Equals(Out.Name, ESearchCase::IgnoreCase) && S.Kind.Equals(TEXT("boss"), ESearchCase::IgnoreCase)) { Out.bSpot = true; Out.Spot = FVector2D(S.At); break; }
+		return Out;
+	}
 	const JeebFoes::FFoeDef* DefOf(EQBKind K) { const int32 i = JeebFoes::FindFoe(FName(FoeOfKind(K))); return JeebFoes::Foes().IsValidIndex(i) ? &JeebFoes::Foes()[i] : nullptr; }
 	bool GTestSoft = false;   // (-QuestBossTest: his blows land at a fifth, so the test players live through the whole script)
 	// the distance from P to the segment A..B (2D)
@@ -147,7 +169,7 @@ void AQuestBoss::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(AQuestBoss, RepNum);
 }
 
-const TCHAR* AQuestBoss::KindName(EQBKind K) { return K == EQBKind::Warden ? TEXT("Warden") : K == EQBKind::Construct ? TEXT("Construct") : TEXT("Goblin"); }
+const TCHAR* AQuestBoss::KindName(EQBKind K) { return K == EQBKind::Gnawer ? TEXT("Gnawer") : K == EQBKind::Warden ? TEXT("Warden") : K == EQBKind::Construct ? TEXT("Construct") : TEXT("Goblin"); }
 
 void AQuestBoss::SpawnAll(UWorld* World)
 {
@@ -158,15 +180,15 @@ void AQuestBoss::SpawnAll(UWorld* World)
 		const EQBKind K = EQBKind(k);
 		if (Find(World, K)) continue;
 		if (!DefOf(K)) { UE_LOG(LogJeebQBoss, Warning, TEXT("JEEBQBOSS no %s row in Foes.csv: no %s"), FoeOfKind(K), KindName(K)); continue; }
-		const JeebDeep::FRoom* Rm = JeebDeep::Rooms().FindByPredicate([&](const JeebDeep::FRoom& R) { return R.Kind == RoomOfKind(K); });
-		if (!Rm) { UE_LOG(LogJeebQBoss, Warning, TEXT("JEEBQBOSS no %s room in The Deeps: no %s"), JeebDeep::RoomName(RoomOfKind(K)), KindName(K)); continue; }
-		const FTransform Xf(FRotator::ZeroRotator, Rm->C);
+		const FBossRoom Rm = RoomFor(K);
+		if (!Rm.bOk) { UE_LOG(LogJeebQBoss, Warning, TEXT("JEEBQBOSS no %s room: no %s"), *Rm.Name, KindName(K)); continue; }
+		const FTransform Xf(FRotator::ZeroRotator, Rm.C);
 		AQuestBoss* B = World->SpawnActorDeferred<AQuestBoss>(AQuestBoss::StaticClass(), Xf);
 		if (!B) continue;
 		B->RepKind = uint8(k);
 		B->FinishSpawning(Xf);
-		UE_LOG(LogJeebQBoss, Log, TEXT("JEEBQBOSS spawned %s (%s) in the %s at %.0f %.0f %.0f, home %.0f %.0f, floor %.0f, health %d"), *B->BossName(), KindName(K), JeebDeep::RoomName(Rm->Kind),
-			Rm->C.X, Rm->C.Y, Rm->C.Z, B->Home.X, B->Home.Y, B->FloorZ, B->Hp->Max);
+		UE_LOG(LogJeebQBoss, Log, TEXT("JEEBQBOSS spawned %s (%s) in the %s at %.0f %.0f %.0f, home %.0f %.0f, floor %.0f, health %d"), *B->BossName(), KindName(K), *Rm.Name,
+			Rm.C.X, Rm.C.Y, Rm.C.Z, B->Home.X, B->Home.Y, B->FloorZ, B->Hp->Max);
 	}
 }
 
@@ -186,15 +208,13 @@ bool AQuestBoss::SetupArena()
 {
 	if (bRoom) return true;
 	const EQBKind K = KindNow();
-	const JeebDeep::FRoom* Rm = JeebDeep::Rooms().FindByPredicate([&](const JeebDeep::FRoom& R) { return R.Kind == RoomOfKind(K); });
-	if (!Rm) return false;
-	ArenaC = FVector2D(Rm->C); FloorZ = Rm->C.Z;
-	RoomRx = Rm->Rx; RoomRy = Rm->Ry; RoomYaw = Rm->Yaw; RoomHt = Rm->Ht;
-	ArenaR = FMath::Max(400.f, FMath::Min(Rm->Rx, Rm->Ry) - 220.f);
-	// home: the room's boss spot (CaveSpots.csv) if it has one, else its middle; facing the middle (or along the room)
-	Home = ArenaC;
-	for (const JeebDeep::FSpot& S : JeebDeep::Spots())
-		if (S.Room.Equals(JeebDeep::RoomName(Rm->Kind), ESearchCase::IgnoreCase) && S.Kind.Equals(TEXT("boss"), ESearchCase::IgnoreCase)) { Home = FVector2D(S.At); break; }
+	const FBossRoom Rm = RoomFor(K);
+	if (!Rm.bOk) return false;
+	ArenaC = FVector2D(Rm.C); FloorZ = Rm.C.Z;
+	RoomRx = Rm.Rx; RoomRy = Rm.Ry; RoomYaw = Rm.Yaw; RoomHt = Rm.Ht;
+	ArenaR = FMath::Max(400.f, FMath::Min(Rm.Rx, Rm.Ry) - 220.f);
+	// home: the room's boss spot (CaveSpots.csv, or the Delve's own) if it has one, else its middle; facing the middle (or along the room)
+	Home = Rm.bSpot ? Rm.Spot : ArenaC;
 	HomeYaw = FVector2D::Distance(Home, ArenaC) > 100.f ? YawOf(ArenaC - Home) : FMath::RadiansToDegrees(RoomYaw) + 180.f;
 	bRoom = true;
 	BuildFloor();
@@ -267,14 +287,14 @@ double AQuestBoss::ServerNow() const { const AGameStateBase* GS = GetWorld()->Ge
 float AQuestBoss::StateTime() const { return FMath::Max(0.f, float(ServerNow() - RepStateAt)); }
 float AQuestBoss::Scale() const { return KindNow() == EQBKind::Warden ? 1.3f : KindNow() == EQBKind::Goblin ? FMath::Clamp(JeebTune::V().KingScale, 1.f, 3.f) : 1.f; }
 float AQuestBoss::Hover() const { return KindNow() == EQBKind::Warden ? 45.f : 0.f; }
-float AQuestBoss::BaseHealth() const { const JeebTune::FValues& T = JeebTune::V(); return KindNow() == EQBKind::Warden ? T.WardenHealth : KindNow() == EQBKind::Construct ? T.ConstructHealth : T.KingHealth; }
-float AQuestBoss::ExtraHealth() const { const JeebTune::FValues& T = JeebTune::V(); return KindNow() == EQBKind::Warden ? T.WardenHealthPerExtraPlayer : KindNow() == EQBKind::Construct ? T.ConstructHealthPerExtraPlayer : T.KingHealthPerExtraPlayer; }
+float AQuestBoss::BaseHealth() const { const JeebTune::FValues& T = JeebTune::V(); return KindNow() == EQBKind::Warden ? T.WardenHealth : Rocky(KindNow()) ? (KindNow() == EQBKind::Gnawer ? T.ConstructHealth * 0.955f : T.ConstructHealth) : T.KingHealth; }
+float AQuestBoss::ExtraHealth() const { const JeebTune::FValues& T = JeebTune::V(); return KindNow() == EQBKind::Warden ? T.WardenHealthPerExtraPlayer : Rocky(KindNow()) ? T.ConstructHealthPerExtraPlayer : T.KingHealthPerExtraPlayer; }
 
 FString AQuestBoss::Callout() const
 {
 	const EQBState S = StateNow();
 	const EQBKind K = KindNow();
-	if (S == EQBState::Phase) return K == EQBKind::Warden ? TEXT("The Warden fades... watch your back!") : K == EQBKind::Construct ? TEXT("The Construct spins faster: three beams now!") : TEXT("Grubnik is furious: more bombs!");
+	if (S == EQBState::Phase) return K == EQBKind::Warden ? TEXT("The Warden fades... watch your back!") : K == EQBKind::Gnawer ? TEXT("Grindmaw grinds faster: the floor splits!") : K == EQBKind::Construct ? TEXT("The Construct spins faster: three beams now!") : TEXT("Grubnik is furious: more bombs!");
 	if (S == EQBState::Vent) return TEXT("His heart glows red: strike now!");
 	if (S == EQBState::Stunned) return TEXT("He chokes on his potion: strike now!");
 	if (S == EQBState::Wind && MoveNow() == EQBMove::Drink) return TEXT("He's drinking: hit him to make him choke!");
@@ -334,7 +354,7 @@ void AQuestBoss::BeginPlay()
 	const float S = Scale();
 	const EQBKind K = KindNow();
 	if (K == EQBKind::Warden) { Hp->HitHeight = 110.f * S; Hp->HitRadius = 50.f * S; Hp->BarHeight = 150.f * S; }
-	else if (K == EQBKind::Construct) { Hp->HitHeight = 220.f; Hp->HitRadius = 100.f; Hp->BarHeight = 260.f; Block->SetCapsuleSize(80.f, 170.f); Block->SetRelativeLocation(FVector(0.f, 0.f, 170.f)); }
+	else if (Rocky(K)) { Hp->HitHeight = 220.f; Hp->HitRadius = 100.f; Hp->BarHeight = 260.f; Block->SetCapsuleSize(80.f, 170.f); Block->SetRelativeLocation(FVector(0.f, 0.f, 170.f)); }
 	else { Hp->HitHeight = 60.f * S; Hp->HitRadius = 35.f * S; Hp->BarHeight = 80.f * S; Block->SetCapsuleSize(28.f * S, 55.f * S); Block->SetRelativeLocation(FVector(0.f, 0.f, 55.f * S)); }
 	Hp->GatherHurt = [this](TArray<JeebHit::FCapsule>& Out) { GatherHurt(Out); };
 	Hp->ZoneTake = [this](uint8) { return StateNow() == EQBState::Vent ? FMath::Max(1.f, JeebTune::V().VentTake) : StateNow() == EQBState::Stunned ? 1.5f : 1.f; };
@@ -395,6 +415,7 @@ void AQuestBoss::GatherHurt(TArray<JeebHit::FCapsule>& Out) const
 		H.A = H.B = L + FVector(0, 0, 168.f * S); H.R = 22.f * S; H.Zone = JeebHit::Z_Head; Out.Add(H);
 		break;
 	case EQBKind::Construct:
+	case EQBKind::Gnawer:
 	{
 		const float Low = StateNow() == EQBState::Vent ? -60.f : 0.f;
 		T.A = L + FVector(0, 0, 90.f + Low); T.B = L + FVector(0, 0, 290.f + Low); T.R = 95.f; T.Zone = JeebHit::Z_Torso; Out.Add(T);
@@ -625,11 +646,13 @@ bool AQuestBoss::PickMove(const TArray<AKnightCharacter*>& F, AKnightCharacter* 
 		return false;
 	}
 	case EQBKind::Construct:
+	case EQBKind::Gnawer:
 	{
 		int32 Near = 0; for (const AKnightCharacter* O : F) Near += FVector::Dist2D(O->GetActorLocation(), GetActorLocation()) < T.PulseRadius * 0.9f ? 1 : 0;
-		if (Cd[int32(EQBMove::Pulse)] <= 0.f && Near > 0) { Use(EQBMove::Pulse, 13.f); Wind(EQBMove::Pulse, TEXT("pulls his shards in")); return true; }
-		if (Cd[int32(EQBMove::Erupt)] <= 0.f) { Use(EQBMove::Erupt, 8.f); MakeSpots(F, b2 ? 4 : 2, 2.2f * T.EruptRadius); Wind(EQBMove::Erupt, TEXT("the floor glows")); return true; }
-		if (Cd[int32(EQBMove::Beam)] <= 0.f) { Use(EQBMove::Beam, b2 ? 6.f : 5.f); RepAim = K->GetActorLocation(); Wind(EQBMove::Beam, TEXT("the prism turns")); return true; }
+		const bool bGn = KindNow() == EQBKind::Gnawer;   // (Grindmaw: a grinding lash round it, the floor splitting under you, gravel spat at you)
+		if (Cd[int32(EQBMove::Pulse)] <= 0.f && Near > 0) { Use(EQBMove::Pulse, 13.f); Wind(EQBMove::Pulse, bGn ? TEXT("its slabs grind together") : TEXT("pulls his shards in")); return true; }
+		if (Cd[int32(EQBMove::Erupt)] <= 0.f) { Use(EQBMove::Erupt, bGn ? 7.f : 8.f); MakeSpots(F, b2 ? 4 : 2, 2.2f * T.EruptRadius); Wind(EQBMove::Erupt, bGn ? TEXT("cracks run under the floor") : TEXT("the floor glows")); return true; }
+		if (Cd[int32(EQBMove::Beam)] <= 0.f) { Use(EQBMove::Beam, b2 ? 6.f : 5.f); RepAim = K->GetActorLocation(); Wind(EQBMove::Beam, bGn ? TEXT("its maw glows") : TEXT("the prism turns")); return true; }
 		return false;
 	}
 	default:
@@ -748,7 +771,7 @@ void AQuestBoss::TickMind(float Dt)
 	}
 	TArray<AKnightCharacter*> F; Fighters(F);
 	const float Rest = T.QBossRest * (Phase >= 2 ? 0.75f : 1.f);
-	const float Walk = KindNow() == EQBKind::Warden ? T.WardenSpeed : KindNow() == EQBKind::Construct ? T.ConstructSpeed : T.KingSpeed;
+	const float Walk = KindNow() == EQBKind::Warden ? T.WardenSpeed : Rocky(KindNow()) ? T.ConstructSpeed : T.KingSpeed;
 
 	if (TestLoop > 0)
 	{
@@ -808,7 +831,7 @@ void AQuestBoss::TickMind(float Dt)
 		AKnightCharacter* K = PickTarget(F);
 		Target = K;
 		if (!K) { Speed = FMath::FInterpConstantTo(Speed, 0.f, Dt, 1400.f); break; }
-		const float Keep = KindNow() == EQBKind::Warden ? 420.f : KindNow() == EQBKind::Construct ? 520.f : 200.f;
+		const float Keep = KindNow() == EQBKind::Warden ? 420.f : Rocky(KindNow()) ? 520.f : 200.f;
 		Step(FVector2D(K->GetActorLocation()), Walk, Keep, Dt);
 		if (Speed < 30.f) Face(FVector2D(K->GetActorLocation()), 240.f, Dt);
 		if (Cool <= 0.f && PickMove(F, K)) Target = K;
@@ -995,7 +1018,7 @@ void AQuestBoss::BuildLooks()
 	switch (KindNow())
 	{
 	case EQBKind::Warden: BuildWarden(); break;
-	case EQBKind::Construct: BuildConstruct(); break;
+	case EQBKind::Construct: case EQBKind::Gnawer: BuildConstruct(); break;
 	default: BuildGoblin(); break;
 	}
 	UE_LOG(LogJeebQBoss, Log, TEXT("JEEBQBOSS %s looks: body %s, held %s, %d shards, ghost %s, tells %s"), KindName(KindNow()), Body ? TEXT("ok") : TEXT("none"), Held ? TEXT("ok") : TEXT("none"), Shards.Num(), GhostMat() ? TEXT("ok") : TEXT("MISSING"), TellMat ? TEXT("ok") : TEXT("MISSING"));
@@ -1019,7 +1042,7 @@ void AQuestBoss::BuildPools()
 		D->SetScalarParameterValue(TEXT("Soft"), 1.f);
 		D->SetScalarParameterValue(TEXT("Bright"), KindNow() == EQBKind::Goblin ? 0.12f : 0.6f);
 		D->SetScalarParameterValue(TEXT("Opacity"), KindNow() == EQBKind::Goblin ? 0.8f : 0.45f);
-		D->SetVectorParameterValue(TEXT("Color"), KindNow() == EQBKind::Warden ? FLinearColor(0.6f, 0.85f, 1.f) : KindNow() == EQBKind::Construct ? FLinearColor(0.85f, 0.6f, 1.f) : FLinearColor(0.42f, 0.4f, 0.44f));
+		D->SetVectorParameterValue(TEXT("Color"), KindNow() == EQBKind::Warden ? FLinearColor(0.6f, 0.85f, 1.f) : KindNow() == EQBKind::Gnawer ? FLinearColor(0.75f, 0.6f, 0.45f) : KindNow() == EQBKind::Construct ? FLinearColor(0.85f, 0.6f, 1.f) : FLinearColor(0.42f, 0.4f, 0.44f));
 		Puffs->SetMaterial(0, D);
 	}
 	constexpr int32 NumPuffs = 70;
@@ -1062,19 +1085,21 @@ void AQuestBoss::BuildConstruct()
 	// (2026-12-09, agent banker: the shards read pale pink and white; now the Deeps' gem material, a deeper tint, glowing edges)
 	UMaterialInterface* Crys = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Caves/M_DeepGem.M_DeepGem"));
 	if (!Crys) Crys = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_CaveCrystal.M_CaveCrystal"));
+	const bool bGn = KindNow() == EQBKind::Gnawer;   // (2026-12-11: Grindmaw the Rockgnawer: the same frame of slabs in dark ironstone and slate round a furnace-red maw)
+	if (bGn) Crys = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
 	auto Gem = [](const FLinearColor& C) { const FLinearColor T = JeebCaves::CrystalTint(C); return FLinearColor(FMath::Pow(T.R, 1.6f), FMath::Pow(T.G, 1.6f), FMath::Pow(T.B, 1.6f), 1.f); };
-	const FLinearColor Pink(0.78f, 0.42f, 1.f), Blue(0.45f, 0.75f, 1.f);
+	const FLinearColor Pink = bGn ? FLinearColor(0.11f, 0.095f, 0.085f) : FLinearColor(0.78f, 0.42f, 1.f), Blue = bGn ? FLinearColor(0.2f, 0.13f, 0.09f) : FLinearColor(0.45f, 0.75f, 1.f);
 	FRandomStream R(4242);
 	auto Add = [&](int32 Group, const FVector& At, const FVector& Up, float Rad, float Len, const FLinearColor& C)
 	{
 		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
 		PM->SetupAttachment(Root);
 		PM->RegisterComponent();
-		CrystalMesh(PM, Rad, Len, R.GetUnsignedInt());
+		CrystalMesh(PM, bGn ? Rad * 1.45f : Rad, bGn ? Len * 0.85f : Len, R.GetUnsignedInt());
 		PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		PM->SetCastShadow(true);
 		PM->SetLightingChannels(true, true, false);
-		if (Crys) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Crys, this); D->SetVectorParameterValue(TEXT("Tint"), Gem(C)); D->SetVectorParameterValue(TEXT("Color"), Gem(C)); D->SetScalarParameterValue(TEXT("Glow"), 1.f); PM->SetMaterial(0, D); ShardMats.Add(D); }
+		if (Crys) { UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Crys, this); D->SetVectorParameterValue(TEXT("Tint"), bGn ? C : Gem(C)); D->SetVectorParameterValue(TEXT("Color"), bGn ? C : Gem(C)); D->SetScalarParameterValue(TEXT("Glow"), 1.f); PM->SetMaterial(0, D); ShardMats.Add(D); }
 		FShardRest S; S.Rest = At; S.Rot = FRotationMatrix::MakeFromZ(Up.GetSafeNormal()).Rotator(); S.Phase0 = R.FRandRange(0.f, 2.f * PI); S.Group = Group;
 		S.Fall = FVector(R.FRandRange(-160.f, 160.f), R.FRandRange(-160.f, 160.f), 0.f);
 		PM->SetRelativeLocationAndRotation(At, S.Rot);
@@ -1105,14 +1130,14 @@ void AQuestBoss::BuildConstruct()
 	Heart->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Heart->SetCastShadow(false);
 	Heart->RegisterComponent();
-	if (UMaterialInterface* G = GhostMat()) { HeartMat = UMaterialInstanceDynamic::Create(G, this); Ghost(HeartMat, FLinearColor(1.f, 0.5f, 0.95f), 4.f, 0.95f, 0.f); Heart->SetMaterial(0, HeartMat); }
+	if (UMaterialInterface* G = GhostMat()) { HeartMat = UMaterialInstanceDynamic::Create(G, this); Ghost(HeartMat, bGn ? FLinearColor(1.f, 0.32f, 0.06f) : FLinearColor(1.f, 0.5f, 0.95f), 4.f, 0.95f, 0.f); Heart->SetMaterial(0, HeartMat); }
 	Glow = NewObject<UPointLightComponent>(this);
 	Glow->SetupAttachment(Root);
 	Glow->SetRelativeLocation(FVector(0.f, 0.f, 240.f));
 	Glow->SetIntensityUnits(ELightUnits::Lumens);
 	Glow->SetIntensity(320.f);
 	Glow->SetAttenuationRadius(1600.f);
-	Glow->SetLightColor(FLinearColor(0.85f, 0.6f, 1.f));
+	Glow->SetLightColor(bGn ? FLinearColor(1.f, 0.45f, 0.15f) : FLinearColor(0.85f, 0.6f, 1.f));
 	Glow->SetCastShadows(false);
 	Glow->SetLightingChannels(false, true, false);
 	Glow->RegisterComponent();
@@ -1199,6 +1224,7 @@ FLinearColor AQuestBoss::Tint(int32 Which) const
 	switch (KindNow())
 	{
 	case EQBKind::Warden: return Which == 0 ? FLinearColor(0.42f, 0.82f, 1.f) : FLinearColor(0.75f, 0.92f, 1.f);
+	case EQBKind::Gnawer: return Which == 0 ? FLinearColor(1.f, 0.42f, 0.12f) : FLinearColor(0.85f, 0.7f, 0.5f);
 	case EQBKind::Construct: return Which == 0 ? FLinearColor(1.f, 0.38f, 0.92f) : FLinearColor(0.45f, 0.78f, 1.f);
 	default: return Which == 0 ? FLinearColor(1.f, 0.58f, 0.12f) : FLinearColor(0.95f, 0.16f, 0.1f);
 	}
@@ -1413,6 +1439,7 @@ void AQuestBoss::TickBody(float Dt, EQBState S, EQBMove M, float St)
 		break;
 	}
 	case EQBKind::Construct:
+	case EQBKind::Gnawer:
 	{
 		// the shards: a slow orbit and breath round the heart; pulled in for the pulse and flung out; arms forward for the beam and up then
 		// down for the eruption; sunk while he vents; scattered on the floor when he is shattered, gathering as he wakes
@@ -1457,9 +1484,9 @@ void AQuestBoss::TickBody(float Dt, EQBState S, EQBMove M, float St)
 			const bool bRed = S == EQBState::Vent;
 			Heart->SetRelativeLocation(FVector(0.f, 0.f, 230.f + Sink));
 			Heart->SetRelativeScale3D(FVector(0.55f * (1.f + 0.06f * FMath::Sin(Now * 4.f)) * (bDead ? FMath::Max(0.f, 1.f - St / 2.f) : 1.f)));
-			Ghost(HeartMat, bRed ? FLinearColor(1.f, 0.12f, 0.06f) : FLinearColor(1.f, 0.5f, 0.95f), (bRed ? 7.f + 3.f * FMath::Sin(Now * 10.f) : 4.f) * (S == EQBState::Sleep ? 0.3f : 1.f), 0.95f, 0.f);
+			Ghost(HeartMat, bRed ? FLinearColor(1.f, 0.12f, 0.06f) : (KindNow() == EQBKind::Gnawer ? FLinearColor(1.f, 0.32f, 0.06f) : FLinearColor(1.f, 0.5f, 0.95f)), (bRed ? 7.f + 3.f * FMath::Sin(Now * 10.f) : 4.f) * (S == EQBState::Sleep ? 0.3f : 1.f), 0.95f, 0.f);
 		}
-		if (Glow) { Glow->SetLightColor(S == EQBState::Vent ? FLinearColor(1.f, 0.3f, 0.2f) : FLinearColor(0.85f, 0.6f, 1.f)); Glow->SetIntensity(S == EQBState::Dead ? 320.f * FMath::Max(0.1f, 1.f - St / 3.f) : S == EQBState::Sleep ? 120.f : 320.f); }
+		if (Glow) { Glow->SetLightColor(S == EQBState::Vent ? FLinearColor(1.f, 0.3f, 0.2f) : (KindNow() == EQBKind::Gnawer ? FLinearColor(1.f, 0.45f, 0.15f) : FLinearColor(0.85f, 0.6f, 1.f))); Glow->SetIntensity(S == EQBState::Dead ? 320.f * FMath::Max(0.1f, 1.f - St / 3.f) : S == EQBState::Sleep ? 120.f : 320.f); }
 		break;
 	}
 	default:
@@ -1773,12 +1800,12 @@ struct FQBossTest
 
 void JeebQBossTestTick(AQuestBoss* B, float Dt)
 {
-	static FQBossTest Tests[3];
+	static FQBossTest Tests[int32(EQBKind::Num)];
 	static FString Which;
 	static const bool bNet = FParse::Value(FCommandLine::Get(), TEXT("QuestBossTest="), Which);
 	if (bNet && Which.Equals(AQuestBoss::KindName(B->KindNow()), ESearchCase::IgnoreCase))
 	{
-		FQBossTest& Tt = Tests[FMath::Clamp(int32(B->KindNow()), 0, 2)];
+		FQBossTest& Tt = Tests[FMath::Clamp(int32(B->KindNow()), 0, int32(EQBKind::Num) - 1)];
 		if (B->HasAuthority() && B->GetNetMode() != NM_Standalone) Tt.Server(B, Dt); else if (!B->HasAuthority()) Tt.Client(B, Dt);
 	}
 	// single player consoles: go to a boss's room, make them repeat a move for pictures, take the quests at their kill steps

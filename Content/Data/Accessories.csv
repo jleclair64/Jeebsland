@@ -24,3 +24,4 @@ ring,Oakwarden's Band,300,1.05,1.05,0,0,0,no,1.03,0,0.62 0.42 0.20,0.35 0.75 0.3
 amulet,Frostpeak Pendant,300,1,1.06,0,0,0,no,1,12,0.82 0.86 0.92,0.65 0.88 1.0,"+6% defence, +12 maximum health. Cold and clear as the summit. A reward of the Silver Point deeds",no
 ring,Forgefire Ring,300,1.10,1,0,1,0,no,1,0,0.30 0.30 0.34,1.0 0.45 0.1,"+10% attack, lowest damage +1. Still warm from the forge. A reward of the Steele Creek deeds",no
 amulet,Deepglow Amulet,300,1,1,0.12,0,0,no,1,10,0.40 0.42 0.48,0.25 0.95 0.80,"12% of hits are critical: +50% damage; +10 maximum health. It glows faintly in the dark, and rings of tiny runes circle the stone. A reward of The Deeps deeds",no
+ring,Hearthstone Band,300,1,1.05,0,1,0,no,1,10,0.12 0.11 0.10,1.0 0.50 0.18,"+5% defence, lowest damage +1, +10 maximum health. A band of soot-black stone, always a little warm. A reward of The Old Hearth",no
