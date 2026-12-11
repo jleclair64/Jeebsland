@@ -5,6 +5,7 @@
 #include "FoeData.h"
 #include "Caves.h"
 #include "DeepCaves.h"
+#include "SteeleDeep.h"
 #include "SilverPoint.h"
 #include "SteeleCreek.h"
 #include "OpenWorld.h"
@@ -391,6 +392,7 @@ namespace JeebQuests
 				if (OutYaw) *OutYaw = S.Yaw;
 				return true;
 			}
+		if (Room.StartsWith(TEXT("Delve"), ESearchCase::IgnoreCase)) return JeebDelve::SpotAt(Room, Kind, Out, OutYaw);   // (2026-12-11: the Delve under Steele Creek, SteeleDeep.h)
 		return false;
 	}
 
@@ -446,6 +448,8 @@ namespace JeebQuests
 					FString Room, Kind; P.Anchor.Mid(5).Split(TEXT(":"), &Room, &Kind);
 					for (const JeebDeep::FRoom& R : JeebDeep::Rooms())
 						if (Room.Equals(JeebDeep::RoomName(R.Kind), ESearchCase::IgnoreCase) && FVector::Dist2D(R.C, S) > 80.f) Y = FMath::RadiansToDegrees(FMath::Atan2(R.C.Y - S.Y, R.C.X - S.X));
+					for (const JeebDelve::FRoom& R : JeebDelve::Rooms())
+						if (Room.Equals(JeebDelve::RoomName(R.Kind), ESearchCase::IgnoreCase) && FVector::Dist2D(R.C, S) > 80.f) Y = FMath::RadiansToDegrees(FMath::Atan2(R.C.Y - S.Y, R.C.X - S.X));
 					Along(FVector2D(S), Y); P.Z = S.Z;
 				}
 			}

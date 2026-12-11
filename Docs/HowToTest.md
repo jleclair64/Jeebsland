@@ -733,6 +733,14 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
 - **Switches (test builds):** `-OldRoads` routes as before (no side-slope cost), `-RoadSideK=N` tries another strength (40 default),
   `-OldRibbon` leaves the road surface unlifted. Rock materials: `JEEB_WORLD_ONLY=rocks` with `Tools/BuildWorldMaterial.ps1`.
 
+## The Delve: the mine under Steele Creek (2026-12-11, agent delve; SteeleDeep*.cpp, Docs/SteeleDeepPlan.md, pictures Docs/Polish/delve_*.jpg)
+- **Find it:** leave Steele Creek by the mine-track gate (towards the quarry); the **Mine Head** (a timbered portal in a rock mound) stands about 35 m outside it, with Bruga Seamsplitter beside it. Walk in: the way in goes down about 37 m to the first level.
+- **Levels:** 1 (-10 m) and 2 (-24 m) are the trolls' worked galleries: timber sets every 3.5 m, rails, wall torches, the Shaft Bottom, the Gallery, the Ore Hall (seams, Tibbs the tally goblin) and the miners' camp (Dorga, resting trolls). 3 (-38 m) and 4 (-52 m) are dark burrows: carry a torch or Glimmer. The Warren has green goblin lanterns; the Underground River, the silver grotto, the Old Hearth and Grindmaw's Den are dark. Spiral ramps join the levels.
+- **Miners:** troll miners swing pickaxes at the seams (all players see the same swing); mine the seams yourself (iron, coal, silver).
+- **Quests:** The Deep Shift (Bruga, Mining 10), Short Carts (Pennick at Steele Creek's bank), The Old Hearth (Mother Ashra at the smithy; after The Deep Shift), What Gnaws Below (Bruga; ends with Grindmaw the Rockgnawer in the Den, a rock-slab boss that fights like the Shardheart Construct).
+- **Switches:** `-NoDelve` (no Delve, every machine of a test the same). Console: `jeeb.Delve.Torch`, `jeeb.Delve.TorchReach`, `jeeb.Delve.Lights`, `jeeb.Delve.MinerSwing`. Logs: `JEEBDELVE` (layout, spots, mesh hash, eyes for `-ShotEyes`).
+- **Tests:** `bash Tools/delve_run.sh NAME SECONDS [switches]`; `bash Tools/quest_run.sh DeepShift+ShortCarts+OldHearth+Rockgnawer`; `bash Tools/qboss_net.sh Gnawer`; `bash Tools/map_net.sh` (JEEBDELVE all/mesh hashes must match).
+
 ## Silver Point's mountain: the bake-off sculpt and the village's shoulders (2026-12-11, agent mountain3; MountSculpt.cpp)
 
 - **What changed:** the mountain is now the bake-off winner (Codex's broken summit about 66 m over the village, with ribs running into the

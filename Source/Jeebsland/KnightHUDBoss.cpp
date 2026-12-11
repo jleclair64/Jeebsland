@@ -35,7 +35,7 @@ void AKnightHUD::DrawBoss(AKnightCharacter* K)
 		const float Cy = Canvas->ClipY * 0.3f;
 		// each boss's own colour: the Warden's ghostly teal, the Construct's violet, Grubnik's gold
 		const EQBKind Kd = Q->KindNow();
-		const FLinearColor Fill = Kd == EQBKind::Warden ? FLinearColor(0.2f, 0.62f, 0.66f, 1.f) : Kd == EQBKind::Construct ? FLinearColor(0.52f, 0.3f, 0.8f, 1.f) : FLinearColor(0.82f, 0.6f, 0.14f, 1.f);
+		const FLinearColor Fill = Kd == EQBKind::Warden ? FLinearColor(0.2f, 0.62f, 0.66f, 1.f) : Kd == EQBKind::Gnawer ? FLinearColor(0.72f, 0.32f, 0.12f, 1.f) : Kd == EQBKind::Construct ? FLinearColor(0.52f, 0.3f, 0.8f, 1.f) : FLinearColor(0.82f, 0.6f, 0.14f, 1.f);
 		if (S == EQBState::Wake)
 		{
 			const float A = FMath::Clamp(St / 0.5f, 0.f, 1.f) * FMath::Clamp((2.6f - St) / 0.6f, 0.f, 1.f);

@@ -1,6 +1,7 @@
 #include "SteeleCreekTown.h"
 #include "HouseInterior.h"
 #include "SteeleCreek.h"
+#include "SteeleDeep.h"
 #include "Terrain.h"
 #include "TownLabDecor.h"
 #include "LanternBrackets.h"
@@ -313,6 +314,7 @@ const TArray<JeebSteeleWoods::FSpot>& JeebSteeleWoods::Plan()
 			}
 			const float Crown = CrownOf[K] * S, Trunk = TrunkOf[K] * S;
 			if (JeebWorld::InWater(X, Y) || JeebWorld::NearRiver(X, Y, 600.f + Crown * 0.3f)) continue;
+			if (JeebDelve::Apron(X, Y)) continue;   // (2026-12-11: the Delve's mine-head mound and its yard, SteeleDeep.h)
 			if (JeebTerrain::PathClearance(X, Y) < 300.f + Crown * 0.3f) continue;   // (streets, the road out, the forge yard's patch)
 			if (FVector2D::Distance(P, Mid) < 1500.f || FVector2D::Distance(P, Arrival) < 1500.f) continue;   // (the yard, where players start and land)
 			if (JeebSteele::BuildingDistance(X, Y) < 400.f + Crown * 0.6f) continue;   // (a few metres off the walls, the crown clear of the roofs)
