@@ -14,7 +14,7 @@ Owner's request: the pole is cast, not swung; hold to cast further; aim where th
 ## Checks
 - Motion review: round 1 FAIL (pole to the belt, float not seen leaving, whip a snap); round 2 PASS.
 - Smear film (120 fps, HIGH, camera turning, frames around the release): no ghost copies of the pole, float or line.
-- Online: `Tools/fishcast_net.sh` and `Tools/fishsize_net.sh` (see the agent's report for the latest result).
+- Online (2026-12-11, after the pole and water-rule change): `Tools/fishcast_net.sh` 6 passed, 0 failed (frog refused from too far then caught, hooked for 3 fish, line out 8 cm from the ripples, a fish takes one use; the second machine sees every cast phase and float); `Tools/fishsize_net.sh` 10 passed, 0 failed.
 
 ## Still wrong / next
 - The torso stays square through the cast: no lean back in the wind-up and forward at release, no weight onto the front foot (reviewer's note; about 5-8 degrees of chest turn and lean would help).
