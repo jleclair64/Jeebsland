@@ -15,6 +15,9 @@ using namespace JeebAnim;
 static TAutoConsoleVariable<float> CVarFishWrist(TEXT("jeeb.Fish.CastWrist"), 0.f,
 	TEXT("Degrees the pole hand is cocked back at the top of a fishing wind-up, on top of the throw clip's own wrist (live; eased out through the whip)."), ECVF_Default);
 
+static TAutoConsoleVariable<float> CVarFishHold(TEXT("jeeb.Fish.HoldUp"), 0.5f,
+	TEXT("How much of the cast's end pose (pole high, out over the water) he keeps while the line is out: 0 the old stance with the pole at his hip, 1 the pole held where the cast stopped (live)."), ECVF_Default);
+
 void FKnightAnimator::FishCastOver(const FInput& In, FPose& B, float Dt)
 {
 	constexpr float WhipAt = 0.12f;
@@ -66,8 +69,8 @@ void FKnightAnimator::FishCastOver(const FInput& In, FPose& B, float Dt)
 	else
 	{
 		const float From = WindAt(10.f);
-		CT = T < WhipAt ? FMath::Lerp(From, TRel, FMath::Pow(T / WhipAt, 1.5f)) : FMath::Min(TRel + 0.5f * (T - WhipAt), FMath::Min(TRel + 0.07f, TC->Len));   // (a cast stops the pole high, out over the water: only the first of the throw's follow-through, which would carry it down to his knees)
-		Fade = 1.f - FMath::SmoothStep(0.3f, 0.85f, T);   // (then into the fishing stance: the pole held out over the water)
+		CT = T < WhipAt ? FMath::Lerp(From, TRel, FMath::Pow(T / WhipAt, 1.5f)) : TRel;   // (a cast stops the pole where the throw lets go, high and out over the water: none of the throw's follow-through, which chops it down to his knees within two frames; measured on the frame sheets, 2026-12-10)
+		Fade = FMath::Lerp(1.f, FMath::Clamp(CVarFishHold.GetValueOnAnyThread(), 0.f, 1.f), FMath::SmoothStep(0.35f, 1.1f, T));   // (then he lowers it part of the way towards the old fishing stance, which holds the pole at his hip, and waits like that)
 		Cock = Deep * (1.f - FMath::SmoothStep(0.f, WhipAt, T));
 	}
 	FPose P;

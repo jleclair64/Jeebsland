@@ -60,7 +60,7 @@ void AKnightCharacter::FillAnimInput(JeebAnim::FInput& In) const
 	In.bMounted = bMounted || bOnBroom; In.bBroom = bOnBroom;   // (the broom rides astride, as the horse: KnightCharacterBroom.cpp)
 	In.bSliding = bSliding;
 	In.bFishing = bFishing || Fish >= 2;   // (2026-12-09: a cast that found no fish holds the pole out too, until the float is back)
-	In.FishMode = Fish == 1 ? 1 : (Fish >= 2 && FishCastT < 1.2f) ? 2 : 0;
+	In.FishMode = Fish == 1 ? 1 : Fish >= 2 ? 2 : 0;   // (2 for as long as the line is out: the pole is held part of the way up, jeeb.Fish.HoldUp)
 	In.FishU = Fish == 1 ? FishChargeFrac() : FishChargeAtCast;
 	In.FishT = Fish == 1 ? FishWindT : FishCastT;
 	In.bFishLineOut = Fish != 0;
