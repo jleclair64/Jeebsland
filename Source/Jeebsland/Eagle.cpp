@@ -758,7 +758,11 @@ void AEagle::TickLook(float Dt)
 	{
 		const float Hs = FVector2D(Vel).Size();
 		// (2026-12-09) the bank a real turn needs: tan(bank) = turn rate x speed / g (a 30 m circle at 10 m/s leans about 20 degrees, a tight swerve up to 50)
-		Bank = FMath::FInterpTo(Bank, FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan(FMath::DegreesToRadians(YawRate) * Hs / 980.f)), -50.f, 50.f) * CVarEagleBank.GetValueOnGameThread(), Dt, 2.5f);
+		// (2026-12-11, motion review: the lean jumped 50 degrees in under a second at a figure-of-eight reversal, a snap on a big bird)
+		// the turn rate is smoothed first, the lean is held to 40 degrees and never changes faster than 30 degrees a second
+		LeanTurn = Dt > 0.f ? FMath::FInterpTo(LeanTurn, YawRate, Dt, 2.f) : YawRate;
+		const float WantBank = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan(FMath::DegreesToRadians(LeanTurn) * Hs / 980.f)), -40.f, 40.f) * CVarEagleBank.GetValueOnGameThread();
+		Bank += FMath::Clamp(FMath::FInterpTo(Bank, WantBank, Dt, 1.5f) - Bank, -30.f * Dt, 30.f * Dt);
 		// the climb or dive angle: only ClimbTilt of it in ordinary flight (owner: flatter), all of it in a steep stoop
 		const float Slope = FMath::RadiansToDegrees(FMath::Atan2(Vel.Z, FMath::Max(Hs, 100.f)));
 		const float Share = FMath::Lerp(CVarEagleClimb.GetValueOnGameThread(), 1.f, Slope < 0.f ? FMath::SmoothStep(18.f, 45.f, -Slope) : 0.f);

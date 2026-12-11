@@ -52,7 +52,7 @@ private:
 	FVector2D Home = FVector2D::ZeroVector;
 	float Radius = 5000.f, Height = 4500.f, CircleA = 0.f, CircleDir = 1.f;
 	FVector Goal = FVector::ZeroVector, KillAt = FVector::ZeroVector, Vel = FVector::ZeroVector;
-	float StateT = 0.f, StateFor = 0.f, PerchClock = 60.f, SleepClock = 0.f, RespawnT = 0.f, Bank = 0.f, LastYaw = 0.f;
+	float StateT = 0.f, StateFor = 0.f, PerchClock = 60.f, SleepClock = 0.f, RespawnT = 0.f, Bank = 0.f, LastYaw = 0.f, LeanTurn = 0.f;   // (LeanTurn: the smoothed yaw rate the bank follows, 2026-12-11)
 	bool bSleeping = false, bLab = false;
 	UPROPERTY() UMaterialInstanceDynamic* FlapMat = nullptr;   // (looks) the flying body's own copy of its material: Amp is how far the wing tips beat
 	float FlapAmp = 0.f;                                      // 0 gliding .. 1 full beats

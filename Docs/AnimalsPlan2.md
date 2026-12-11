@@ -100,13 +100,18 @@ single animal: about even at level 15.
 - 20, each over a herd. The flight is a string of moves chosen by the server (`EEagleFlight`): thermal circles, a long glide to a
   new spot, a figure of eight, a low swoop over the tree tops, a steep stoop, a contour glide along the ground's shape. It lands on
   a tree every 40-100 s (65% of the time near where it is).
-- The body leans by what the turn really needs (`atan(turn rate x speed / g)`, at most 50 degrees; `jeeb.Eagle.Bank`), lies level
+- The body leans by what the turn really needs (`atan(turn rate x speed / g)` on a smoothed turn rate, at most 40 degrees and never faster than 30 degrees a second; `jeeb.Eagle.Bank`), lies level
   (`jeeb.Eagle.BodyPitch -35`, set from a side picture of level flight: at 0 the model rears up about 40 degrees), tilts 40% of a
   climb or dive (`jeeb.Eagle.ClimbTilt`), all of it in a stoop.
 - Wings: main's rhythm kept (6.5 s: about 5 s of beats, a 1.5 s glide); climbs beat harder, stoops hold the wings.
 - Measured, not guessed: `-EagleLog` writes `JEEBEAGLEPATH` ten times a second and `Tools/eagle_path.ps1` draws the path from above
   by move, with height, lean and wing beat against time, and prints the fastest changes and the share of time beating.
 - Small birds (`AmbientBirds`): the flock's middle now wanders, wheels and swerves; birds hold their places in the flock.
+
+## Frame cost (measured 2026-12-11)
+One solo window, editor game on HIGH, four spots (lab stags and eagles, a frog bank, Oak Hill plaza with its cats, a wolf pack's
+home), then the same four with every animal hidden (554 parts): GPU 6.58/6.64, 8.46/8.56, 6.41/6.45, 6.84/6.80 ms. Nothing
+measurable (under 0.1 ms, 6-24 draws). `bash Saved/animals_scratch/cost_run.sh` in the animals copy.
 
 ## Cats, horses, frogs
 - `ACat::SpawnAll`: 30 cats on each player's machine (none on a world server); far ones sleep (hidden, ticking twice a second).
