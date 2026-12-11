@@ -21,8 +21,31 @@ class ANpc;
 //   - Quest givers: a few steps round their post (the quest marker and the map still find them), meeting a neighbour halfway.
 //   - Gate knights and the far villagers: their old beats, now on the clock too.
 // Locally (looks only) a person holds still while you talk to them or stand in their way and catches up afterwards during their stays.
+//
+// (2026-12-09, owner: "too many NPCs standing around in Silver Point ... I want them to be walking around doing things, and I want them to have
+// conversations with other NPCs about current events with some lore drops") jeeb.Life.Lively 1 (the default): a town's folk share one period
+// and their CONVERSATIONS are planned together (FMeet: who, where, when), the gaps between filled with errands and small tasks at real places;
+// keepers fidget, step and turn to their shelves; the words come from Content/Data/Chatter.csv, a different exchange each time round, shown in
+// speech bubbles. All of it from the town data and the clock, so every machine plans and shows the same.
 namespace JeebLife
 {
+	struct FRound;
+	// A planned conversation of two or three people at one spot, at AbsT0 (s, the clock modulo Period) for Dur seconds, every Period
+	struct FMeet
+	{
+		TArray<TWeakPtr<FRound>> Members;
+		TArray<FString> Short;        // their short names ({me} and {you} in Chatter.csv)
+		FVector2D Spot = FVector2D::ZeroVector;
+		float AbsT0 = 0.f, Dur = 0.f, Period = 1.f;
+		TArray<int32> Pool;           // Chatter.csv exchanges that suit them (town, kind, number of speakers), in a shuffled order
+		int32 Ordinal = 0;            // (meetings sharing a pool start at different places in it)
+	};
+	// Who speaks now in a meeting (index into Members, -1 nobody: before the first line, between lines, after the last) and the line, with
+	// {me}/{you} filled in; Fade 0..1 for the bubble
+	bool MeetLine(const FMeet& M, double Time, int32& OutSpeaker, FString& OutLine, float& OutFade);
+	// A wild goblin's muttering (Chatter.csv kind "wild"), by a number; empty if none
+	FString WildLine(uint32 N);
+
 	enum class ESeg : uint8 { Stay, Walk, Turn };
 	struct FSeg
 	{
@@ -31,6 +54,7 @@ namespace JeebLife
 		float YawA = 0.f, YawB = 0.f;   // Stay faces YawA; Turn goes from YawA to YawB
 		float T0 = 0.f, Dur = 0.f;      // seconds into the round
 		bool bChat = false;             // a stay where they meet their partner (they talk if the partner is there too)
+		TSharedPtr<FMeet> Meet;         // (lively rounds) a planned conversation
 	};
 	struct FRound
 	{
@@ -49,7 +73,10 @@ namespace JeebLife
 		FVector2D At = FVector2D::ZeroVector;
 		float Yaw = 0.f;
 		bool bWalk = false, bStay = true, bChat = false, bTurn = false;
-		FVector2D ChatAt = FVector2D::ZeroVector;   // the partner, when chatting
+		FVector2D ChatAt = FVector2D::ZeroVector;   // the partner, when chatting (the others' middle in a lively meeting)
+		const FMeet* Meet = nullptr;  // (lively) in a planned conversation's stay
+		int32 MeetSlot = -1;          // which member this is
+		float SegDur = 0.f;           // how long the current step lasts (s; a night at home counts as long)
 	};
 	// Where the round has them at this clock time
 	FPose Eval(const FRound& R, double Time, bool bCheckPartner = true);
@@ -76,5 +103,8 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	void Build();
+	void CheckRebuild();          // jeeb.Life.Lively / jeeb.Life.Chat changed on this machine: plan again
 	int64 LastLogSlot = -1;
+	bool bBuilt = false;
+	int32 BuiltLively = -1; float BuiltChat = -1.f;
 };

@@ -75,3 +75,7 @@ Pictures: `oakhill_props_before_after.jpg`, `silver_props_before_after.jpg` (lef
 **Left:** the church and smithy have no banner now (no flat wall where they hung; a standing banner pole would suit); the academy has one griffin banner (the tower side is too uneven); a street lamp now stands in the view of the bank's door from the road; sled, brazier and fur models for Silver Point wait for the community models from main; the old square's zones were not reviewed.
 
 **Frame cost** (one solo window, 1920x1080, old fill and new fill twice each, GPU ms): Oak Hill plaza, three views: 6.91 before, 6.95 after (run-to-run spread 0.07: no change; draws +30 to +95). Silver Point plaza, four views: 5.07 before, 5.15 after (+0.08 ms; draws +170 to +300, the town had almost no props before). Frame time stays far inside the budget on both.
+
+## Townsfolk life and the bank clerk (2026-12-11, agent `npclife`)
+
+Townsfolk now walk errands and hold planned conversations (Oak Hill folk walking 54% / talking 15% / still 31%, was 31/6/64 with 56% long stands; details in ProjectNotes "NPC life and chatter"). Snickle, the Oak Hill bank clerk, stands behind the counter on the stall's raised floor: `bank_clerk_before_after.jpg` (left the owner's picture, right after). Planning at load 2.9 s -> 2.2 s (cell tests on the task threads, same plan, 0 cells differ).

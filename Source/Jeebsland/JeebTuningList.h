@@ -579,3 +579,6 @@ JEEB_TUNE(Progression, CombatOther, 0.075f)
 JEEB_TUNE(Progression, LevelColourBand, 3.f)
 JEEB_TUNE(Progression, PlayerTagRange, 3000.f)
 JEEB_TUNE(Progression, FoeTagRange, 2000.f)
+
+// [Life] (2026-12-09, NpcLife.cpp: the townsfolk's planned conversations)
+JEEB_TUNE(Life, ChatEvery, 100.f)
