@@ -545,7 +545,7 @@ static float ChainBareSide = 13.5f, ChainBareBack = -12.5f, ChainBareUp = 6.5f;
 // (2026-12-09, owner: "The amulets go through the wizard's beard, can you have it sit lower on him?") On the wizard the pendant hangs below his
 // beard's tip, on the robe's front, and the chain runs down under the beard (inside it, where nothing shows) instead of across its front:
 // jeeb.Wizard.AmuletAt = <pendant ahead of the neck bone>,<pendant below it>,<pendant scale> (cm, cm, x); the knight and the troll are unchanged.
-static TAutoConsoleVariable<FString> CVarWizAmulet(TEXT("jeeb.Wizard.AmuletAt"), TEXT("19,35,3.4"), TEXT("The wizard's amulet: the pendant this far ahead of his neck bone and this far below it (cm, in his chest's frame), and its scale (the knight's is 3.9). Wizard only."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarWizAmulet(TEXT("jeeb.Wizard.AmuletAt"), TEXT("19,30,3.4"), TEXT("The wizard's amulet: the pendant this far ahead of his neck bone and this far below it (cm, in his chest's frame), and its scale (the knight's is 3.9). Wizard only."), ECVF_Default);
 void AKnightCharacter::UpdateAmulet()
 {
 	if (!Skills || !UpperPivot || !Anim.IsValid() || GetNetMode() == NM_DedicatedServer) return;
