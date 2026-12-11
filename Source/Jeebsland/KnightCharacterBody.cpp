@@ -1,5 +1,7 @@
 #include "KnightCharacter.h"
 #include "JeebProps.h"
+#include "Misc/ScopeExit.h"
+#include "HAL/IConsoleManager.h"
 #include "KnightShieldRest.h"
 #include "Messages.h"
 #include "Components/StaticMeshComponent.h"
@@ -540,6 +542,10 @@ static float ChainScale = 3.f;       // (the links too, and the chain spacing wi
 // half and the sides lie wider and higher, on top of the collar: with a chest plate these, bare (on the mail) the B numbers. The pendant stays where it was.
 static float ChainPlateSide = 13.f, ChainPlateBack = -11.f, ChainPlateUp = 8.f;
 static float ChainBareSide = 13.5f, ChainBareBack = -12.5f, ChainBareUp = 6.5f;
+// (2026-12-09, owner: "The amulets go through the wizard's beard, can you have it sit lower on him?") On the wizard the pendant hangs below his
+// beard's tip, on the robe's front, and the chain runs down under the beard (inside it, where nothing shows) instead of across its front:
+// jeeb.Wizard.AmuletAt = <pendant ahead of the neck bone>,<pendant below it>,<pendant scale> (cm, cm, x); the knight and the troll are unchanged.
+static TAutoConsoleVariable<FString> CVarWizAmulet(TEXT("jeeb.Wizard.AmuletAt"), TEXT("19,30,3.4"), TEXT("The wizard's amulet: the pendant this far ahead of his neck bone and this far below it (cm, in his chest's frame), and its scale (the knight's is 3.9). Wizard only."), ECVF_Default);
 void AKnightCharacter::UpdateAmulet()
 {
 	if (!Skills || !UpperPivot || !Anim.IsValid() || GetNetMode() == NM_DedicatedServer) return;
@@ -547,7 +553,10 @@ void AKnightCharacter::UpdateAmulet()
 	for (int32 C : { Skills->Worn[JeebItems::K_Amulet], Skills->Worn[JeebItems::K_Ring], Skills->RingB })
 		if (C != 0 && JeebItems::KindOf(C) == JeebItems::K_Amulet && C != JeebHorse::SaddleId()) { Id = C; break; }   // (the saddle is carried, not hung round the neck)
 	const bool bPlate = Anim->WornTier(JeebAnim::Piece_Chest) >= 0;
-	const int32 Shown = Id * 2 + (bPlate ? 1 : 0);   // (rebuilt when the chest plate comes on or off too)
+	TArray<FString> WizAt;
+	if (bIsWizard) CVarWizAmulet.GetValueOnGameThread().ParseIntoArray(WizAt, TEXT(","));
+	const bool bWizAt = WizAt.Num() == 3;
+	const int32 Shown = (Id * 2 + (bPlate ? 1 : 0)) ^ (bWizAt ? int32(GetTypeHash(CVarWizAmulet.GetValueOnGameThread())) & 0x7ffffff0 : 0);   // (rebuilt when the chest plate comes on or off too, or the wizard's numbers change)
 	if (Shown == AmuletShownId) return;
 	AmuletShownId = Shown;
 	for (USceneComponent* C : AmuletParts) if (C) C->DestroyComponent();
@@ -573,6 +582,10 @@ void AKnightCharacter::UpdateAmulet()
 	}
 #endif
 	const float SideY = bPlate ? ChainPlateSide : ChainBareSide, BackX = bPlate ? ChainPlateBack : ChainBareBack, RoundUp = bPlate ? ChainPlateUp : ChainBareUp;
+	// the wizard: his own pendant spot and size (the beard), for the rest of this build only; the robe is a chest piece, so he takes the plate's ring
+	const float KFront = ChainFrontX, KDrop = ChainDrop, KScale = PendantScale;
+	if (bWizAt) { ChainFrontX = FCString::Atof(*WizAt[0]); ChainDrop = FCString::Atof(*WizAt[1]); PendantScale = FCString::Atof(*WizAt[2]); }
+	ON_SCOPE_EXIT { ChainFrontX = KFront; ChainDrop = KDrop; PendantScale = KScale; };
 	UE_LOG(LogTemp, Log, TEXT("JEEBAMULET id %d variant %d neck in the chest frame (%.1f, %.1f, %.1f), pendant at (%.1f, %.1f, %.1f); chest in the world %s"), Id, JeebItems::VariantOf(Id), N.X, N.Y, N.Z, N.X + ChainFrontX, 0.f, N.Z + ChainUp - ChainDrop, *UpperPivot->GetComponentLocation().ToString());
 	// the chain's line, all the way round from the pendant (a = 0) and back
 	auto At = [&](float A)
