@@ -99,6 +99,7 @@ private:
 	TArray<int32> PoolSrc;
 	TArray<FLinearColor> CrystalCols;
 	float Clock = 0.f, PickIn = 0.f;
+	int32 ShadowSlots = -1;   // (how many of the pool's first lights cast shadows now, jeeb.Deep.Shadows)
 	// (2026-12-08, join time) a player's machine builds the rock on worker threads after joining; Pending holds it until it is done
 	TSharedPtr<FDeepRockBuild, ESPMode::ThreadSafe> Pending;
 	TFuture<void> PendingTask;

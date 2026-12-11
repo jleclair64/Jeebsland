@@ -217,20 +217,20 @@ namespace
 		// ---- under: the old and the new under-rock test, and where snow could show
 		{
 			const FVector2D Mid = JeebOpen::SilverMid();
-			int32 N = 0, OldLow = 0, NewLow = 0, SnowOld = 0, SnowNew = 0, Above = 0;
+			int32 N = 0, OldLow = 0, NewLow = 0, SnowOld = 0, SnowNew = 0, Above = 0, NMouth = 0, SnowMouthOld = 0, SnowMouthNew = 0;
 			FPlaces OldP, AboveP;
 			for (const FSample& S : Smp)
 			{
-				if (S.FromMouth < 1200.f) continue;   // (the first 12 m: the mouth's light is meant to fade in)
-				++N;
+				const bool bMouthZ = InMouthZone(S.P, 0.f);   // (in a mouth's frame box: the light is meant to fade in there)
+				if (!bMouthZ) ++N; else ++NMouth;
 				const float Old = JeebCaves::InsideAt(S.P), New = JeebCaves::Underground(S.P);
 				const float H = JeebTerrain::HeightAt(S.P.X, S.P.Y);
 				const bool bSnow = JeebOpen::SnowOnGround(S.P.X, S.P.Y) > 0.05f
 					|| (FVector2D::Distance(FVector2D(S.P.X, S.P.Y), Mid) < 17000.f && S.P.Z > JeebOpen::SilverTop - 4500.f);
-				if (Old < 0.9f) { ++OldLow; OldP.Add(S.P, FString::Printf(TEXT("%s old %.2f new %.2f, %.1f m under the ground, %.0f m in, snow there %d, eye %s"), *S.Cave, Old, New, (H - S.P.Z) / 100.f, S.FromMouth / 100.f, bSnow ? 1 : 0, *Eye(S.P, S.P + FVector(300.f, 0.f, 0.f)))); }
-				if (New < 0.9f) ++NewLow;
-				if (bSnow && Old < 0.95f) ++SnowOld;
-				if (bSnow && New < 0.95f) ++SnowNew;
+				if (!bMouthZ && Old < 0.9f) { ++OldLow; OldP.Add(S.P, FString::Printf(TEXT("%s old %.2f new %.2f, %.1f m under the ground, %.0f m in, snow there %d, eye %s"), *S.Cave, Old, New, (H - S.P.Z) / 100.f, S.FromMouth / 100.f, bSnow ? 1 : 0, *Eye(S.P, S.P + FVector(300.f, 0.f, 0.f)))); }
+				if (!bMouthZ && New < 0.9f) ++NewLow;
+				if (bSnow && Old < 0.95f) ++(bMouthZ ? SnowMouthOld : SnowOld);
+				if (bSnow && New < 0.95f) ++(bMouthZ ? SnowMouthNew : SnowNew);
 				// (a flake is drawn only over its ground: a point of passage air over the ground is open to the snow, and a hole)
 				for (const float Up : { 0.f, 200.f })
 				{
@@ -239,8 +239,8 @@ namespace
 					if (!JeebCaves::UnderGround(Q, JeebTerrain::HeightAt(Q.X, Q.Y))) { ++Above; AboveP.Add(Q, FString::Printf(TEXT("%s %.1f m under the ground, eye %s"), *S.Cave, (JeebTerrain::HeightAt(Q.X, Q.Y) - Q.Z) / 100.f, *Eye(S.P, Q + FVector(0.f, 0.f, 300.f)))); }
 				}
 			}
-			UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK under: %d points 12 m or more in; old inside under 0.9 at %d (snow could show at %d), new under-rock test under 0.9 at %d (snow could show at %d); passage air not under the ground (flakes drawn there) at %d"),
-				N, OldLow, SnowOld, NewLow, SnowNew, Above);
+			UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK under: %d points past the mouths' frames: old inside under 0.9 at %d (snow could fall round the camera at %d), new under-rock test under 0.9 at %d (at %d); %d points in a mouth's frame: snow round the camera old %d, new %d; passage air not under the ground (flakes drawn there) at %d of all"),
+				N, OldLow, SnowOld, NewLow, SnowNew, NMouth, SnowMouthOld, SnowMouthNew, Above);
 			OldP.Log(TEXT("old-inside-low"), 10);
 			AboveP.Log(TEXT("air-over-ground"), 10);
 		}
@@ -357,7 +357,7 @@ namespace
 				TArray<UPointLightComponent*> Pl; It->GetComponents<UPointLightComponent>(Pl);
 				for (const UPointLightComponent* L : Pl) if (L) Ls.Add({ L->GetComponentLocation(), L->AttenuationRadius, TEXT("cave light") });
 			}
-			struct FLR { int32 Leaks = 0, Other = 0, Corner = 0; float Nearest = 1.0e9f, Worst = 0.f, OtherNear = 1.0e9f, OtherWorst = 0.f; FVector At = FVector::ZeroVector; FVector3f N = FVector3f::ZeroVector; };
+			struct FLR { int32 Leaks = 0, Other = 0, Corner = 0; float Nearest = 1.0e9f, Worst = 0.f, OtherNear = 1.0e9f, OtherWorst = 0.f; FVector At = FVector::ZeroVector; FVector3f N = FVector3f::ZeroVector; FVector OAt = FVector::ZeroVector; FVector3f ON = FVector3f::ZeroVector; };
 			TArray<FLR> LR; LR.SetNum(Ls.Num());
 			ParallelFor(Ls.Num(), [&](int32 li)
 			{
@@ -416,7 +416,7 @@ namespace
 						if (FMath::Abs(V.X) <= NR && FMath::Abs(V.Y) <= NR && FMath::Abs(V.Z) <= NR && Vox[Ix(V)] == 1) { bJoined = true; break; }
 					}
 					if (bJoined) { ++R.Corner; continue; }
-					++R.Other; R.OtherNear = FMath::Min(R.OtherNear, F.D); R.OtherWorst = FMath::Max(R.OtherWorst, F.W);
+					++R.Other; R.OtherNear = FMath::Min(R.OtherNear, F.D); if (F.W > R.OtherWorst) { R.OtherWorst = F.W; R.OAt = FVector(F.C); R.ON = F.N; }
 				}
 			});
 			int32 Leaky = 0, Tris = 0; int32 Hist[4] = { 0, 0, 0, 0 };
@@ -434,6 +434,16 @@ namespace
 				for (const FLR& R : LR) { CornerT += R.Corner; OtherT += R.Other; OtherSum += R.OtherWorst; if (R.Other > 0) { ++OtherL; OH[R.OtherNear < 300.f ? 0 : R.OtherNear < 500.f ? 1 : R.OtherNear < 700.f ? 2 : 3]++; } }
 				UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK leaks (the Deeps' lights): %d lit-through faces round a corner of the light's own passage; %d lights shine through rock into another passage onto %d faces (nearest under 3 m: %d, 3-5 m: %d, 5-7 m: %d, further: %d), brightness sum %.2f"),
 					CornerT, OtherL, OtherT, OH[0], OH[1], OH[2], OH[3], OtherSum);
+				TArray<int32> Oo; for (int32 i = 0; i < LR.Num(); ++i) if (LR[i].Other > 0) Oo.Add(i);
+				Oo.Sort([&](int32 a, int32 b) { return LR[a].OtherWorst > LR[b].OtherWorst; });
+				for (int32 k = 0; k < FMath::Min(8, Oo.Num()); ++k)
+				{
+					const FLR& R = LR[Oo[k]];
+					float T = 30.f; while (T < 600.f && JeebDeep::Field(R.OAt + FVector(R.ON) * T) < -20.f) T += 30.f;   // (across that passage to its near wall)
+					const FVector EyeAt = R.OAt + FVector(R.ON) * FMath::Max(60.f, T - 60.f);
+					UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK other-leak %d: %s at %.0f %.0f %.0f lights %d faces of another passage, brightest %.3f at %.0f %.0f %.0f; eye %s"),
+						k, *Ls[Oo[k]].Who, Ls[Oo[k]].P.X, Ls[Oo[k]].P.Y, Ls[Oo[k]].P.Z, R.Other, R.OtherWorst, R.OAt.X, R.OAt.Y, R.OAt.Z, *Eye(EyeAt + FVector(0.f, 0.f, 40.f), R.OAt));
+				}
 			}
 			UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK leaks: %d lights, %d shine through rock onto %d faces (nearest lit-through face under 3 m: %d, 3-5 m: %d, 5-7 m: %d, further: %d); brightness sum %.2f (1 = the light itself at 2 m)"),
 				Ls.Num(), Leaky, Tris, Hist[0], Hist[1], Hist[2], Hist[3], Sum);

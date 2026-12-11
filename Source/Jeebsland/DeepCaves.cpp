@@ -45,6 +45,7 @@ namespace
 	TAutoConsoleVariable<float> CVarDeepTorchReach(TEXT("jeeb.Deep.TorchReach"), 950.f, TEXT("The Deeps: each wall torch's reach (cm)."));
 	TAutoConsoleVariable<int32> CVarDeepLights(TEXT("jeeb.Deep.Lights"), 24, TEXT("The Deeps: how many of the nearest torches and glows light the rock at once (a pool of shadowless lights, lighting channel 1 only)."));
 	TAutoConsoleVariable<float> CVarDeepNear(TEXT("jeeb.Deep.LightsNear"), 7200.f, TEXT("The Deeps: torches and glows further than this from the camera (cm) give no light (their flames still burn)."));
+	TAutoConsoleVariable<int32> CVarDeepShadows(TEXT("jeeb.Deep.Shadows"), 6, TEXT("The Deeps: how many of the nearest torches and glows cast shadows (2026-12-11: without, their light shines through the rock onto the next passage or round a bend; 0 the old shadowless pool)."));
 	// (2026-12-08, AAA cave pass, agent caves; Docs/Polish/Caves.md) live looks, this machine only
 	TAutoConsoleVariable<int32> CVarDeepNewRock(TEXT("jeeb.Deep.NewRock"), 1, TEXT("The Deeps: 1 the cave rock material (M_DeepRock: wet sheen, dark crevices, warm torch bounce, damp floors); 0 the old world ground material, to compare."));
 	TAutoConsoleVariable<float> CVarDeepBounce(TEXT("jeeb.Deep.Bounce"), 1.f, TEXT("The Deeps: warm torchlight bounce on the rock round each torch, so lit rooms' corners still read (0 none; dark passages never get any)."));
@@ -2325,9 +2326,10 @@ void ADeepCaves::MakeRock(FDeepRockBuild& B, bool bServer)
 		// (lighting channels below: channel 1, the torches and glows, light only the rock, the things in it and people)
 		// (the sun gets in only at the mouths: the ground over the rest shadows it, so the rock deeper in casts none, which saves the sun's
 		// shadow maps drawing 800 thousand hidden triangles)
-		bool bNearMouth = false;
-		for (const FMouth& M : GMouths) bNearMouth |= Bk.Box.Intersect(M.Box.ExpandBy(3000.f));
-		PM->SetCastShadow(bNearMouth);
+		// (2026-12-11: all the rock casts shadows again, for the pool's shadowed torches (jeeb.Deep.Shadows). The rock deep in is on lighting
+		// channel 1 only, and the engine pairs a light with a caster only when they share a channel (LightSceneInfo, the VSM pass too), so
+		// the sun still never draws it.)
+		PM->SetCastShadow(!bServer);
 		// (2026-12-07 polish: rock away from the mouths casts no shadow, so it no longer takes the sun either (channel 0 off); see SunReaches)
 		PM->SetLightingChannels(SunReaches(Bk.Box), true, false);
 		PM->bCastShadowAsTwoSided = true;
@@ -2737,22 +2739,43 @@ void ADeepCaves::Tick(float Dt)
 	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
 	const float Near = CVarDeepNear.GetValueOnGameThread();
 	PickIn -= Dt;
-	if (PickIn <= 0.f)
+	// (2026-12-11, owner: "Where is this light coming from in the cave?" -CaveCheck measured 658 of the 751 cave lights lighting rock that
+	// faces them but is hidden from them by rock: the pool's lights cast no shadow, so a torch lit the far wall round a bend or of the next
+	// passage through the rock, a sharp warm crescent in the dark. The first jeeb.Deep.Shadows slots of the pool now cast shadows and go
+	// to the nearest sources (all the rock casts shadows now; deep rock is on lighting channel 1 only, and the engine draws a caster only
+	// into the shadows of lights sharing a channel, so the sun's shadow maps still never draw it). A change of the count turns every light
+	// off for one pick first: a light's shadows are never changed while it is lit.)
+	const int32 NS = FMath::Clamp(CVarDeepShadows.GetValueOnGameThread(), 0, Pool.Num());
+	if (NS != ShadowSlots && PickIn <= 0.f)
+	{
+		bool bAnyLit = false;
+		for (int32 i = 0; i < Pool.Num(); ++i) if (PoolSrc[i] >= 0 || Pool[i]->IsVisible()) { bAnyLit = true; PoolSrc[i] = -1; Pool[i]->SetVisibility(false); }
+		if (!bAnyLit) { for (int32 i = 0; i < Pool.Num(); ++i) Pool[i]->SetCastShadows(i < NS); ShadowSlots = NS; }
+		PickIn = bAnyLit ? 0.05f : 0.f;
+	}
+	if (PickIn <= 0.f && NS == ShadowSlots)
 	{
 		PickIn = 0.2f;
-		// the nearest sources get a light; one that keeps its light keeps the same one (no blinking)
+		// the nearest sources get a light (the nearest NS a shadowed one); one that keeps its light keeps the same one (no blinking)
 		TArray<TPair<float, int32>> Close;
 		if (GAll.ExpandBy(Near).IsInside(Cam))
 			for (int32 s = 0; s < Srcs.Num(); ++s) { const float D = FVector::DistSquared(Srcs[s].At, Cam); if (D < Near * Near) Close.Add({ D, s }); }
 		Close.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
 		if (Close.Num() > Pool.Num()) Close.SetNum(Pool.Num());
-		TSet<int32> Want; for (const TPair<float, int32>& C : Close) Want.Add(C.Value);
-		for (int32 i = 0; i < Pool.Num(); ++i) if (PoolSrc[i] >= 0 && !Want.Contains(PoolSrc[i])) { PoolSrc[i] = -1; Pool[i]->SetVisibility(false); }
-		for (const TPair<float, int32>& C : Close)
+		TMap<int32, bool> Want; for (int32 k = 0; k < Close.Num(); ++k) Want.Add(Close[k].Value, k < NS);
+		for (int32 i = 0; i < Pool.Num(); ++i)
 		{
+			if (PoolSrc[i] < 0) continue;
+			const bool* W = Want.Find(PoolSrc[i]);
+			if (!W || *W != (i < NS)) { PoolSrc[i] = -1; Pool[i]->SetVisibility(false); }
+		}
+		for (int32 k = 0; k < Close.Num(); ++k)
+		{
+			const TPair<float, int32>& C = Close[k];
 			if (PoolSrc.Contains(C.Value)) continue;
-			const int32 Free = PoolSrc.Find(-1);
-			if (Free == INDEX_NONE) break;
+			int32 Free = INDEX_NONE;
+			for (int32 i = (k < NS ? 0 : NS); i < (k < NS ? NS : Pool.Num()); ++i) if (PoolSrc[i] < 0) { Free = i; break; }
+			if (Free == INDEX_NONE) continue;
 			PoolSrc[Free] = C.Value;
 			UPointLightComponent* L = Pool[Free];
 			const FLightSrc& S = Srcs[C.Value];

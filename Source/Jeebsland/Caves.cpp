@@ -43,7 +43,8 @@ namespace
 	TAutoConsoleVariable<float> CVarCaveLight(TEXT("jeeb.Cave.Light"), 225.f, TEXT("Caves: each light's mean strength (lumens; 450 until 2026-12-06, owner: 50% less)."));
 	TAutoConsoleVariable<float> CVarCaveReach(TEXT("jeeb.Cave.Reach"), 1100.f, TEXT("Caves: each crystal light's reach (cm)."));
 	TAutoConsoleVariable<int32> CVarCaveChannel(TEXT("jeeb.Cave.Channel"), 1, TEXT("Caves: 1 the crystal lights light only the cave shells, crystals, ore rocks and people (lighting channel 1), so they cannot shine through the rock onto the hillside; 0 everything."));
-	TAutoConsoleVariable<int32> CVarCaveShadows(TEXT("jeeb.Cave.Shadows"), 0, TEXT("Caves: crystal lights casting shadows: 0 none, 1 one per cave, 2 all (each costs the scene drawn six times)."));
+	TAutoConsoleVariable<int32> CVarCaveShadows(TEXT("jeeb.Cave.Shadows"), 3, TEXT("Caves: lights casting shadows: 0 none (their light shines through the rock onto the next stretch or round a bend), 1 one per cave, 2 all (each costs the scene drawn six times), 3 the jeeb.Cave.ShadowNear lit lights nearest the camera (2026-12-11)."));
+	TAutoConsoleVariable<int32> CVarCaveShadowNear(TEXT("jeeb.Cave.ShadowNear"), 6, TEXT("Caves, jeeb.Cave.Shadows 3: how many of the lit lights nearest the camera cast shadows."));
 	TAutoConsoleVariable<float> CVarCaveNear(TEXT("jeeb.Cave.LightsNear"), 1500.f, TEXT("Caves: a cave's lights are on while the camera is this near its mouth (cm), or inside it."));
 
 	bool GPrepared = false;
@@ -873,8 +874,19 @@ float JeebCaves::InsideAt(const FVector& P)
 	return Best;
 }
 
+bool JeebCaves::OldUnderRock()
+{
+#if !UE_BUILD_SHIPPING
+	static IConsoleVariable* V = IConsoleManager::Get().RegisterConsoleVariable(TEXT("jeeb.Test.OldUnderRock"), 0, TEXT("Test builds: 1 the old under-rock test (InsideAt only; snow flakes drawn under the ground), for before-and-after pictures (2026-12-11)."));
+	return V && V->GetInt() != 0;
+#else
+	return false;
+#endif
+}
+
 float JeebCaves::Underground(const FVector& P)
 {
+	if (OldUnderRock()) return InsideAt(P);
 	const float Depth = JeebTerrain::HeightAt(P.X, P.Y) - P.Z;
 	return FMath::Max(InsideAt(P), Sm(120.f, 400.f, Depth));
 }
@@ -1251,6 +1263,23 @@ void ACaves::Tick(float Dt)
 		On[c] = FVector2D::Distance(C2, All[c].Mouth) < Near || (In > 0.01f && All[c].Box.IsInside(C2));
 	}
 	const float Lm = CVarCaveLight.GetValueOnGameThread(), Reach = CVarCaveReach.GetValueOnGameThread();
+	// (2026-12-11, -CaveCheck: shadowless, the long Trollmaw's torches (16.5 m) lit the next stretch through its 6 m of rock and the walls
+	// round its bends. The lit lights nearest the camera cast shadows (jeeb.Cave.Shadows 3), picked twice a second; one keeps its shadow
+	// until two others are nearer, so a light seldom changes, and a change turns it off for one frame, as below.)
+	auto LampOn = [&](int32 i) { return On[LampCave[i]] && (!All[LampCave[i]].bBoss || All[LampCave[i]].St.Num() < 60 || FVector::DistSquared(Cam, LampAt[i]) < FMath::Square(4000.f)); };
+	LampShadow.SetNumZeroed(Lamps.Num());
+	ShadowPick -= Dt;
+	if (ShadowPick <= 0.f)
+	{
+		ShadowPick = 0.5f;
+		const int32 NS = FMath::Max(0, CVarCaveShadowNear.GetValueOnGameThread());
+		TArray<TPair<float, int32>> Lit;
+		for (int32 i = 0; i < Lamps.Num(); ++i) if (Lamps[i] && LampOn(i)) Lit.Add({ float(FVector::DistSquared(Cam, LampAt[i])), i });
+		Lit.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+		TArray<uint8> Next; Next.SetNumZeroed(Lamps.Num());
+		for (int32 k = 0; k < Lit.Num(); ++k) if (k < NS || (k < NS + 2 && LampShadow[Lit[k].Value])) Next[Lit[k].Value] = 1;
+		LampShadow = Next;
+	}
 	for (int32 i = 0; i < Lamps.Num(); ++i)
 	{
 		UPointLightComponent* L = Lamps[i];
@@ -1259,7 +1288,7 @@ void ACaves::Tick(float Dt)
 		// and crashed a test run, 2026-11-26. A change turns the light off for one frame.)
 		const bool bCh = CVarCaveChannel.GetValueOnGameThread() != 0;
 		const int32 Sh = CVarCaveShadows.GetValueOnGameThread();
-		const bool bShadow = Sh >= 2 || (Sh == 1 && (i == 0 || LampCave[i - 1] != LampCave[i]));
+		const bool bShadow = Sh == 2 || (Sh == 1 && (i == 0 || LampCave[i - 1] != LampCave[i])) || (Sh == 3 && LampShadow[i] != 0);
 		const float ReachI = Reach * (LampScale.IsValidIndex(i) ? LampScale[i] : 1.f);
 		const bool bStale = FMath::Abs(L->AttenuationRadius - ReachI) > 1.f || L->LightingChannels.bChannel1 != bCh || L->LightingChannels.bChannel0 == bCh || L->CastShadows != bShadow;
 		if (bStale)

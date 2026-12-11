@@ -84,7 +84,8 @@ namespace JeebCaves
 	// rock or in a cave, whichever cave, including the places InsideAt misses). Looks only. The snow flakes test each flake against its
 	// ground (UnderGround): a flake under it is in the rock or a cave and is never drawn.
 	float Underground(const FVector& P);
-	inline bool UnderGround(const FVector& P, float GroundZ) { return P.Z < GroundZ - 60.f; }
+	bool OldUnderRock();   // (test builds: jeeb.Test.OldUnderRock 1 brings back the old test, InsideAt only and flakes drawn under the ground, for before-and-after pictures)
+	inline bool UnderGround(const FVector& P, float GroundZ) { return P.Z < GroundZ - 60.f && !OldUnderRock(); }
 	const TArray<FBox2D>& FineBoxes();  // the mountain caves' 2 m ground patches (empty until Prepare)
 	// A point of a ring, in the world (cm), with its noise; Phi: its angle round the mouth's middle (0 straight down, PI the roof)
 	FVector RingPoint(const FCave& C, int32 Station, int32 K);
@@ -122,6 +123,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<class UInstancedStaticMeshComponent>> TorchSets;
 	TArray<float> LampScale;
 	TArray<FVector> LampAt;
+	TArray<uint8> LampShadow;   // (2026-12-11: the lit lamps nearest the camera, which cast shadows: jeeb.Cave.Shadows 3)
+	float ShadowPick = 0.f;
 	void BuildBossDress(bool bServer);   // (2026-12-05b) the long Trollmaw's props, fallen goblins, bones and loot chests (collision on the server too)
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> DressParts;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GemMats;
