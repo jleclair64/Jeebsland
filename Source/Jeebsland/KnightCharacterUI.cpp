@@ -318,6 +318,7 @@ void AKnightCharacter::ApplyGraphics()
 	{
 		Set(TEXT("sg.ShadowQuality"), 0);
 		Set(TEXT("r.ShadowQuality"), 0);
+		Set(TEXT("r.LightFunctionQuality"), 1);   // (2026-12-11, agent look: sg.ShadowQuality 0 turns light functions off; LOW keeps the moon's, M_MoonShade, its only night shadows)
 		GEngine->Exec(W, TEXT("jeeb.Grass.PackFade 2000"));
 		GEngine->Exec(W, TEXT("jeeb.Grass.Thin 0.5"));
 		GEngine->Exec(W, TEXT("jeeb.Forest.FarShadeReach 0"));
