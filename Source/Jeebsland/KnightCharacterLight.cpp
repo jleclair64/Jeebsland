@@ -559,12 +559,15 @@ static FAutoConsoleCommandWithWorld GTestTorchCmd(TEXT("jeeb.Test.Torch"), TEXT(
 		AKnightCharacter* K = PC ? Cast<AKnightCharacter>(PC->GetPawn()) : nullptr;
 		USkillComponent* S = K ? K->GetSkills() : nullptr;
 		if (!K || !S || !K->HasAuthority()) return;
+		bool bOk = false;
 		if (!K->IsTorchLit())
 		{
+			for (int32 s = 0; s < 3 && s < S->Slots.Num(); ++s) S->Slots[s] = FInvSlot();   // (room: test characters start with a full practice pack, as the light test)
 			S->AddInvItem(JeebItems::MaterialId(EItemType::Coal), 1); S->AddInvItem(JeebItems::MaterialId(EItemType::Logs), 1);
 			K->SmithTorchNow();
-			S->SetSelected(0);
+			for (int32 h = 0; h < JeebItems::NumHotbar && !bOk; ++h) { S->SetSelected(h); bOk = K->ToggleTorch(); }   // (a hand free: not a bow or two-handed weapon)
 		}
-		UE_LOG(LogTemp, Log, TEXT("JEEBLIGHTTEST jeeb.Test.Torch: %s"), K->ToggleTorch() ? TEXT("done") : TEXT("refused"));
+		else bOk = K->ToggleTorch();
+		UE_LOG(LogTemp, Log, TEXT("JEEBLIGHTTEST jeeb.Test.Torch: %s, %d torches in the pack"), bOk ? TEXT("done") : TEXT("refused"), S->CountItem(JeebItems::IdTorch));
 	}));
 #endif

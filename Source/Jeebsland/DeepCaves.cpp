@@ -7,6 +7,7 @@
 #include "HouseLoot.h"
 #include "WaterLook.h"
 #include "WorldTerrain.h"
+#include "MapRework.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "GameFramework/GameStateBase.h"
@@ -1996,7 +1997,18 @@ namespace
 				for (const FMouth& M : GMouths) Near = FMath::Min(Near, FVector::Dist(P, M.At + FVector(0.f, 0.f, 200.f)));
 				O.U2[v] = FVector2D(bCave ? Sm(250.f, 900.f, Near) : 0.f, 0.f);
 				if (bServer) continue;
-				if (bHood) O.U1[v] = FVector2D(JeebOpen::SnowRaw(P.X, P.Y, P.Z, O.N[v].Z) + 1.f, 0.f);
+				// (2026-12-11, owner: a mouth's frame "dark grey-brown on a reddish/orange cliff". -CaveCheck's mouth-look lines: the frame and the
+				// cliff round it give the ground material the same vertex colour (rock), normals and snow, and differ only in the second UV's V:
+				// the world mesh's walls carry 1 + paleness there (WorldTerrain.cpp), the frame carried 0. A frame point now takes what the
+				// world's ground would at that spot: a steep face the walls' V and, on the mountain, their capped snow; a flatter one the moor's.)
+				if (bHood)
+				{
+					const bool bWall = FMath::Abs(O.N[v].Z) < 0.6f;
+					const float Mount = JeebOpen::SilverMountW(P.X, P.Y);
+					const float Snow = JeebOpen::SnowRaw(P.X, P.Y, P.Z, O.N[v].Z) + 1.f;
+					O.U1[v] = bWall ? FVector2D(Mount > 0.f ? FMath::Min(Snow, 0.9f) : Snow, 1.f + JeebRework::PaleAt(P.X, P.Y))
+						: FVector2D(Snow, JeebRework::MoorTint(P.X, P.Y) * (1.f - Mount));
+				}
 				if (bCave) O.D[v] = FLinearColor(Cf > -150.f ? 1.f : 0.f, Looks.Wet(P, O.N[v]), Crevice(P, O.N[v]), Looks.Warm(P));
 			}
 			for (int32 t = 0; t + 2 < Tri.Num(); t += 3) if (O.K[Tri[t]] || O.K[Tri[t + 1]] || O.K[Tri[t + 2]]) O.T.Append({ Tri[t], Tri[t + 1], Tri[t + 2] });
