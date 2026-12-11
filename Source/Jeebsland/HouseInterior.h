@@ -160,6 +160,13 @@ private:
 	void FadeTick(class APlayerController* Pc, APawn* Me);
 	UPROPERTY() TArray<UPointLightComponent*> Lights;
 	TArray<float> LightBase;
+	// (2026-12-11) a shadowed twin for each shadow-casting light (null for the rest), how much of the light it carries now (0 to 1) and
+	// whether it is among the nearest few this frame (jeeb.Room.ShadowLights, PickShadows); local visuals only
+	UPROPERTY() TArray<UPointLightComponent*> ShadowTwins;
+	TArray<float> ShadowMix;
+	TArray<uint8> ShadowPicked;
+	bool bRoomChannel = false;   // (jeeb.Room.Channel when the room was built: its shadowless lights on lighting channel 1)
+	static void PickShadows(UWorld* World, const FVector& Eye, const FVector& Fwd, float Dt);
 	// (2026-11-22, owner: "each candle light up"): a small bright flame and a soft halo at every wick (Content/Data/InteriorFlames.csv:
 	// each fixture mesh's wicks in its own frame), each flickering on its own; a fixture's one real light follows its flames' average
 	UPROPERTY() UInstancedStaticMeshComponent* FlameCones = nullptr;

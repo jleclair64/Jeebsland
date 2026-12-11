@@ -50,11 +50,28 @@ static TAutoConsoleVariable<float> CVarIntLoad(TEXT("jeeb.Interior.LoadReach"), 
 static TAutoConsoleVariable<float> CVarIntUnload(TEXT("jeeb.Interior.UnloadReach"), 1000.f, TEXT("The open house: its room is taken down again once you are further than this many cm from its door."));
 static TAutoConsoleVariable<float> CVarDoorClose(TEXT("jeeb.Interior.DoorClose"), 2.f, TEXT("The open house's door (server): it shuts by itself this many seconds after the doorway is clear (0: never)."));
 static TAutoConsoleVariable<float> CVarDoorSpeed(TEXT("jeeb.Interior.DoorSpeed"), 4.f, TEXT("The open house's door: how fast it swings (higher = snappier)."));
+// (2026-12-11, owner: "let's go with your pick on the shadows": each shadow-casting light in a room cost about 6 ms (the town hall 31 ms).
+// Every lamp keeps its light, colour and reach; only the few shadow-casting ones nearest the camera cast shadows, cross-faded so nothing pops.)
+static TAutoConsoleVariable<int32> CVarRoomShadows(TEXT("jeeb.Room.ShadowLights"), 2, TEXT("Walk-in rooms: how many of the shadow-casting lights (hearths, chandeliers) nearest your camera cast shadows; the rest light the room without them. 0 none, 99 all (each costs about 6 ms). Live; looks only."));
+static TAutoConsoleVariable<float> CVarRoomShadowFade(TEXT("jeeb.Room.ShadowFade"), 0.6f, TEXT("Walk-in rooms: seconds a light's shadow takes to fade in or out when it joins or leaves the nearest few (jeeb.Room.ShadowLights)."));
+static TAutoConsoleVariable<float> CVarRoomShadowRes(TEXT("jeeb.Room.ShadowRes"), 0.5f, TEXT("Walk-in rooms: the shadowed lights' shadow map size, times the engine's own (0.5: softer edges, about 0.5 ms less a light). Read when a room is built."));
+static TAutoConsoleVariable<int32> CVarRoomHZB(TEXT("jeeb.Room.ShadowHZB"), 1, TEXT("Walk-in rooms: 1 turns off Nanite's occlusion test in the shadow maps (r.Shadow.NaniteUseHZB 0) while a room light casts shadows: each light's six faces cost about 2.8 ms instead of 5.2 (measured 2026-12-11, Oak Hill bank); 0 leaves it alone."));
+static TAutoConsoleVariable<int32> CVarRoomChannel(TEXT("jeeb.Room.Channel"), 1, TEXT("Walk-in rooms: 1 the room's shadowless lights light only the room (its shell, furniture and people: lighting channel 1), so they cannot shine through the walls onto the street or the next house; 0 everything. Read when a room is built."));
 
 namespace
 {
 	TArray<TWeakObjectPtr<AHouseInterior>> GRooms;
-	TWeakObjectPtr<AHouseInterior> GBiasBy;   // (the house whose room darkens the exposure now: ADayNight::IndoorBias)
+	TWeakObjectPtr<AHouseInterior> GBiasBy;
+	// (2026-12-11, jeeb.Room.ShadowHZB) r.Shadow.NaniteUseHZB's value before a room light's shadow turned it off, -1 while not. In the
+	// rooms nearly all of a cube shadow's cost was Nanite culling every instance in the world, twice per face (main and occlusion passes).
+	int32 GRoomHZBKept = -1;
+	void SetRoomHZBOff(bool bOff)
+	{
+		static IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.NaniteUseHZB"));
+		if (!V) return;
+		if (bOff && GRoomHZBKept < 0) { GRoomHZBKept = V->GetInt(); V->Set(0, ECVF_SetByCode); }
+		else if (!bOff && GRoomHZBKept >= 0) { V->Set(GRoomHZBKept, ECVF_SetByCode); GRoomHZBKept = -1; }
+	}   // (the house whose room darkens the exposure now: ADayNight::IndoorBias)
 	void HashIn(uint32& H, float V) { const int32 I = FMath::RoundToInt(V * 10.f); H = (H ^ uint32(I)) * 16777619u; }
 	float F(const TArray<FString>& C, int32 i, float Def = 0.f) { return C.IsValidIndex(i) && !C[i].TrimStartAndEnd().IsEmpty() ? FCString::Atof(*C[i]) : Def; }
 
@@ -101,6 +118,7 @@ void AHouseInterior::EndPlay(const EEndPlayReason::Type Why)
 	GRooms.RemoveAll([this](const TWeakObjectPtr<AHouseInterior>& R) { return !R.IsValid() || R.Get() == this; });
 	JeebHouseLoot::RemoveHouse(this);
 	if (GBiasBy.Get() == this || !GBiasBy.IsValid()) { ADayNight::IndoorBias = 0.f; GBiasBy = nullptr; }
+	SetRoomHZBOff(false);   // (put back; a room still shadowing turns it off again next frame)
 	JeebOakHill::OpenRooms().RemoveAll([this](const JeebOakHill::FOpenRoom& R) { return R.Owner == this; });
 	Super::EndPlay(Why);
 }
@@ -625,6 +643,7 @@ void AHouseInterior::LoadRoom()
 	if (bLoaded || IsNetMode(NM_DedicatedServer)) return;
 	const double T0 = FPlatformTime::Seconds();
 	const FTransform Xf = GetActorTransform();
+	bRoomChannel = bWalkIn && CVarRoomChannel.GetValueOnGameThread() != 0;
 	for (const FRow& R : Rows)
 	{
 		if (R.bMesh)
@@ -652,6 +671,7 @@ void AHouseInterior::LoadRoom()
 			Sm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Sm->SetCachedMaxDrawDistance(3000.f);
 			Sm->LDMaxDrawDistance = 3000.f;
+			if (bRoomChannel) Sm->SetLightingChannels(true, true, false);   // (lit by the room's shadowless lights too: jeeb.Room.Channel)
 			Sm->RegisterComponent();
 			Pieces.Add(Sm);
 		}
@@ -667,17 +687,62 @@ void AHouseInterior::LoadRoom()
 			L->SetLightColor(R.bFire ? FLinearColor(1.f, 0.46f, 0.15f) : FLinearColor(1.f, 0.64f, 0.30f));   // (2026-12-06: lamps a golden warm, were deep amber 1 0.52 0.2)
 			// (few shadowed lights for cost: the hearth and the chandelier; the small candles and lamps are shadowless)
 			const bool bChandelier = R.Mesh.Contains(TEXT("SM_Lamp_001"));
-			L->SetCastShadows(!bPortal && (R.bShadow || R.bFire || bChandelier));   // (2026-12-06: the step-through rooms' lights cast none, for cost)
+			const bool bShadowed = !bPortal && (R.bShadow || R.bFire || bChandelier);   // (2026-12-06: the step-through rooms' lights cast none, for cost)
 			L->SetSourceRadius(R.bFire ? 25.f : 2.f);
+			// (2026-12-11) this light never casts shadows; a shadowed light (hearth, chandelier) gets a twin that does, the same light
+			// in every way, shadowed. Tick shares the brightness between the two (ShadowMix: 1 all on the twin), so a shadow fades in and
+			// out rather than switching, and casting shadows is never changed on a lit light (that crashed the caves, 2026-11-26).
+			L->SetCastShadows(false);
+			if (bRoomChannel) L->SetLightingChannels(false, true, false);   // (shadowless: only the room takes it, never the street through a wall)
 			L->SetVisibility(false);
 			L->RegisterComponent();
 			Lights.Add(L);
+			UPointLightComponent* Tw = nullptr;
+			if (bShadowed)
+			{
+				Tw = NewObject<UPointLightComponent>(this);
+				Tw->SetupAttachment(RootComponent);
+				Tw->SetWorldLocation(L->GetComponentLocation());
+				Tw->SetIntensityUnits(ELightUnits::Lumens);
+				Tw->SetIntensity(0.f);
+				Tw->SetAttenuationRadius(L->AttenuationRadius);
+				Tw->SetLightColor(L->GetLightColor());
+				Tw->SetSourceRadius(L->SourceRadius);
+				Tw->SetCastShadows(true);
+				Tw->ShadowResolutionScale = FMath::Clamp(CVarRoomShadowRes.GetValueOnGameThread(), 0.125f, 2.f);
+				Tw->SetVisibility(false);
+				Tw->RegisterComponent();
+			}
+			ShadowTwins.Add(Tw);
+			ShadowMix.Add(0.f);
+			ShadowPicked.Add(0);
 			LightBase.Add(R.Lm);
 			LightFlicker.Add(1.f);
 			AddFlames(R, Lights.Num() - 1);
 		}
 	}
 	BuildWindowView();
+	if (bRoomChannel && RoomLocal.IsValid)
+	{
+		// (2026-12-11, jeeb.Room.Channel) the room's shadowless lights are on lighting channel 1 only: whatever stands in the room takes
+		// channel 1 too: the cut-open shell (its walls' outer faces face away from these lights), the door, and anything placed in the room
+		// (chests, keepers' counters). People get it in PickShadows. Outside the rooms only the caves' lights use channel 1.
+		const FBox World = RoomLocal.ExpandBy(FVector(60.f, 60.f, 100.f)).TransformBy(Xf);
+		auto Take = [](UPrimitiveComponent* P) { if (P && P->LightingChannels.bChannel0 && !P->LightingChannels.bChannel1) P->SetLightingChannels(true, true, P->LightingChannels.bChannel2); };
+		if (AActor* Town = GetOwner())
+		{
+			TInlineComponentArray<UStaticMeshComponent*> Ms(Town);
+			for (UStaticMeshComponent* M : Ms)
+				if (M && M->GetStaticMesh() && M->GetStaticMesh()->GetName().EndsWith(TEXT("Open")) && M->Bounds.GetBox().Intersect(World)) Take(M);
+		}
+		Take(DoorMesh);
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (*It == this || *It == GetOwner() || It->IsA<APawn>() || !World.IsInside(It->GetActorLocation())) continue;
+			TInlineComponentArray<UPrimitiveComponent*> Ps(*It);
+			for (UPrimitiveComponent* P : Ps) Take(P);
+		}
+	}
 	// A gentle exposure lift inside, so the room reads cosy rather than black (a box over the room, above the land's own volume)
 	if (RoomLocal.IsValid)
 	{
@@ -696,12 +761,86 @@ void AHouseInterior::LoadRoom()
 	UE_LOG(LogTemp, Log, TEXT("JEEBINT room %s loaded: %d pieces, %d lights in %.1f ms"), *PlotId, Pieces.Num(), Lights.Num(), (FPlatformTime::Seconds() - T0) * 1000.0);
 }
 
+// (2026-12-11) Which shadow-casting room lights cast shadows now, on this machine only (local camera; nothing replicated): the
+// jeeb.Room.ShadowLights nearest the camera. With the camera inside a room, that room's lights first; outside, lights ahead before those
+// behind. A light holding its shadow counts as 30% nearer, so two lights at about the same distance never trade back and forth; a change
+// fades over jeeb.Room.ShadowFade seconds (Tick shares each light with its shadowed twin). Once a frame, from whichever room ticks first.
+void AHouseInterior::PickShadows(UWorld* World, const FVector& Eye, const FVector& Fwd, float Dt)
+{
+	static uint64 Frame = 0;
+	if (Frame == GFrameCounter) return;
+	Frame = GFrameCounter;
+	const int32 N = FMath::Max(0, CVarRoomShadows.GetValueOnGameThread());
+	const float Rate = 1.f / FMath::Max(0.05f, CVarRoomShadowFade.GetValueOnGameThread());
+	AHouseInterior* In = nullptr; float InW = 0.5f;
+	bool bAny = false;
+	for (const TWeakObjectPtr<AHouseInterior>& W : GRooms)
+	{
+		AHouseInterior* R = W.Get();
+		if (!R || !R->bLoaded || R->GetWorld() != World) continue;
+		bAny |= R->bRoomChannel;
+		if (R->Post && R->Post->BlendWeight > InW) { InW = R->Post->BlendWeight; In = R; }
+	}
+	struct FCand { AHouseInterior* R; int32 i; float Score; };
+	TArray<FCand, TInlineAllocator<32>> Cand;
+	for (const TWeakObjectPtr<AHouseInterior>& W : GRooms)
+	{
+		AHouseInterior* R = W.Get();
+		if (!R || !R->bLoaded || R->GetWorld() != World) continue;
+		for (int32 i = 0; i < R->ShadowTwins.Num(); ++i)
+		{
+			R->ShadowPicked[i] = 0;
+			const UPointLightComponent* Tw = R->ShadowTwins[i];
+			if (!Tw || R->LitAlpha <= 0.f) continue;
+			const FVector P = Tw->GetComponentLocation();
+			float D = FVector::Dist(Eye, P);
+			if (In && R != In) D += 4000.f;
+			else if (!In && FVector::DotProduct(Fwd, P - Eye) < 0.f) D *= 1.5f;
+			if (R->ShadowMix[i] > 0.5f) D *= 0.7f;
+			Cand.Add({ R, i, D });
+		}
+	}
+	Cand.Sort([](const FCand& A, const FCand& B) { return A.Score < B.Score; });
+	for (int32 k = 0; k < FMath::Min(N, Cand.Num()); ++k) Cand[k].R->ShadowPicked[Cand[k].i] = 1;
+	bool bShadowing = false;
+	for (const TWeakObjectPtr<AHouseInterior>& W : GRooms)
+	{
+		AHouseInterior* R = W.Get();
+		if (!R || !R->bLoaded) continue;
+		for (int32 i = 0; i < R->ShadowMix.Num(); ++i)
+		{
+			R->ShadowMix[i] = FMath::FInterpConstantTo(R->ShadowMix[i], R->ShadowPicked[i] ? 1.f : 0.f, Dt, Rate);
+			bShadowing |= R->ShadowMix[i] > 0.f && R->LitAlpha > 0.f;
+		}
+	}
+	SetRoomHZBOff(bShadowing && CVarRoomHZB.GetValueOnGameThread() != 0);
+	// (people in the rooms take the room's shadowless lights too (channel 1): every pawn's parts and what it carries, looked over once a second)
+	static double PawnAt = 0.0;
+	if (bAny && FPlatformTime::Seconds() > PawnAt)
+	{
+		PawnAt = FPlatformTime::Seconds() + 1.0;
+		auto Take = [](AActor* A)
+		{
+			TInlineComponentArray<UPrimitiveComponent*> Ps(A);
+			for (UPrimitiveComponent* P : Ps) if (P && P->LightingChannels.bChannel0 && !P->LightingChannels.bChannel1) P->SetLightingChannels(true, true, P->LightingChannels.bChannel2);
+		};
+		for (TActorIterator<APawn> It(World); It; ++It)
+		{
+			Take(*It);
+			TArray<AActor*> Held; It->GetAttachedActors(Held, true, true);
+			for (AActor* H : Held) if (H) Take(H);
+		}
+	}
+}
+
 void AHouseInterior::UnloadRoom()
 {
 	if (!bLoaded) return;
 	for (UStaticMeshComponent* Sm : Pieces) if (Sm) Sm->DestroyComponent();
 	for (UPointLightComponent* L : Lights) if (L) L->DestroyComponent();
+	for (UPointLightComponent* L : ShadowTwins) if (L) L->DestroyComponent();
 	Pieces.Empty(); Lights.Empty(); LightBase.Empty(); LightFlicker.Empty(); Flames.Empty();
+	ShadowTwins.Empty(); ShadowMix.Empty(); ShadowPicked.Empty();
 	for (UPointLightComponent* L : FillLights) if (L) L->DestroyComponent();
 	FillLights.Empty(); FillBase.Empty();
 	if (WindowLight) { WindowLight->DestroyComponent(); WindowLight = nullptr; }
@@ -731,6 +870,7 @@ void AHouseInterior::Tick(float Dt)
 	const APawn* Me = Pc ? Pc->GetPawn() : nullptr;
 	FVector Eye = Me ? Me->GetActorLocation() : FVector(1.0e9f);
 	if (Pc && Pc->PlayerCameraManager) Eye = Pc->PlayerCameraManager->GetCameraLocation();
+	PickShadows(GetWorld(), Eye, Pc && Pc->PlayerCameraManager ? Pc->PlayerCameraManager->GetCameraRotation().Vector() : FVector::ForwardVector, Dt);
 	const FTransform Xf = GetActorTransform();
 	{
 		const FVector Door = Xf.TransformPosition(DoorMid);
@@ -786,8 +926,18 @@ void AHouseInterior::Tick(float Dt)
 	{
 		UPointLightComponent* L = Lights[i];
 		if (!L) continue;
-		if (L->IsVisible() != bOn) L->SetVisibility(bOn);
-		L->SetIntensity(LightBase[i] * K * LightFlicker[i]);
+		const float Lm = LightBase[i] * K * LightFlicker[i];
+		UPointLightComponent* Tw = ShadowTwins.IsValidIndex(i) ? ShadowTwins[i] : nullptr;
+		const float S = Tw ? ShadowMix[i] : 0.f;
+		// (the shadowless light and its shadowed twin share the brightness: S of it shadowed; whichever has none is hidden, costing nothing)
+		const bool bPlain = bOn && S < 0.999f, bTwin = Tw && bOn && S > 0.001f;
+		if (L->IsVisible() != bPlain) L->SetVisibility(bPlain);
+		L->SetIntensity(Lm * (1.f - S));
+		if (Tw)
+		{
+			if (Tw->IsVisible() != bTwin) Tw->SetVisibility(bTwin);
+			Tw->SetIntensity(Lm * S);
+		}
 	}
 #if !UE_BUILD_SHIPPING
 	// (2026-12-09, measuring the rooms' brightness) every 2 s while the camera is inside: the lights by kind (lumens now), and the exposure
@@ -796,10 +946,12 @@ void AHouseInterior::Tick(float Dt)
 		LightLogAt = FPlatformTime::Seconds() + 2.0;
 		float Lamp = 0.f, Fill = 0.f, Win = 0.f; int32 NFill = 0;
 		for (const UPointLightComponent* L : Lights) if (L && L->IsVisible()) Lamp += L->Intensity;
+		int32 NShadow = 0, NTwin = 0;
+		for (const UPointLightComponent* L : ShadowTwins) if (L) { ++NTwin; if (L->IsVisible()) { Lamp += L->Intensity; ++NShadow; } }
 		for (const UPointLightComponent* L : FillLights) if (L && L->IsVisible()) { Fill += L->Intensity; ++NFill; }
 		if (WindowLight && WindowLight->IsVisible()) Win = WindowLight->Intensity;
-		UE_LOG(LogTemp, Log, TEXT("JEEBINTLIGHT %s (%s): %d lamps %.0f lm, %d fills %.0f lm, window %.0f lm; room exposure %.2f stops, clock lifts kept %.2f, night %.2f dusk %.2f"),
-			*PlotId, *RoomFile, Lights.Num(), Lamp, NFill, Fill, Win, ADayNight::IndoorBias, 1.f - ADayNight::IndoorShare, ADayNight::Night, ADayNight::Dusk);
+		UE_LOG(LogTemp, Log, TEXT("JEEBINTLIGHT %s (%s): %d lamps %.0f lm (%d of %d shadowed now), %d fills %.0f lm, window %.0f lm; room exposure %.2f stops, clock lifts kept %.2f, night %.2f dusk %.2f"),
+			*PlotId, *RoomFile, Lights.Num(), Lamp, NShadow, NTwin, NFill, Fill, Win, ADayNight::IndoorBias, 1.f - ADayNight::IndoorShare, ADayNight::Night, ADayNight::Dusk);
 	}
 #endif
 }
