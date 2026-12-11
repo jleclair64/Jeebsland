@@ -25,6 +25,8 @@ Run everything with `Tools/BuildWalkIn.ps1 [-Export] [-Only A,B] [-NoFit] [-NoIm
    Then it grows the biggest box behind the door. The room's 15 cm walls, 10 cm ceiling and a 4 cm margin may not touch the shell anywhere. Rays out of every wall and up from the ceiling must meet the shell, so nothing pokes out of a wall or the roof. The door must sit in the box's front wall with a 7 cm jamb each side, and the passage from the face to the room may be at most 1.6 m long. It tries heights from 3.0 to 2.4 m, scored by floor area with full credit from 2.7 m. `Clash` and `Leak` must both be 0. A row that fails is skipped, and that building keeps its portal.
 4. **Cut: `Tools/interior_open.py`** cuts the doorway into the shell and into its solid copy, using the same bisect-and-delete as `interior_house_open.py`.
    - It cuts the passage from the room's front wall out to 15 cm in front of the face, DoorW wide and DoorH tall from 2 cm under the threshold.
+   - The solid copy is also cleared from 15 cm to 1 m in front of the face, from 30 cm over the threshold up (2026-12-11): the store's collision model stood 31 cm proud of its drawn door and stopped him there. The steps below stay, so he can still climb them.
+   - The room's own box, floor to ceiling, is cleared of shell faces too (none of the five Silver designs had any).
    - It lines the passage with jambs, a head and a threshold board, coloured from the door frame's own texture patch and marked "not glass" in the vertex colour.
    - The solid copy gets solid jambs and a solid head.
    - Output is `<Mesh>Open.fbx` and `<Mesh>Open_Col.fbx`.
@@ -42,13 +44,20 @@ Run everything with `Tools/BuildWalkIn.ps1 [-Export] [-Only A,B] [-NoFit] [-NoIm
 - `AHouseInterior::FindFit(Model)` reads InteriorFits.csv.
 - `WalkInMesh(Model)` returns the `...Open` path, or empty with `-PortalRooms` (non-Shipping) or when there is no fit.
 - `SpawnWalkIn(Owner, Id, File, Model, MeshXf)` places the room in the drawn building's transform: turned from the door's wall, the door's middle on DoorX, the front wall on the fit's Y1, the planks on the threshold. It sets the door's size (`SetDoorSize`: hinge, swing and clear zones follow the width) and `bWalkIn`.
+- Lights: `BuildWindowView`'s fill, corner and window lights were placed for the standard 9.5 x 5.45 m room. In a walk-in room they move in proportion to its own box, and their lumens scale by its floor area against the standard room (`LightScale`, 0.35 to 1). Before this, the window light stood in the pet shop's back wall: a white strip on the floor and glare on the plaster.
 - The room's solid boxes and its door exist on every machine. The door's state is the server's.
 - `KeeperSpot` (NpcLife's shop keepers), `PortalNear` (street counters stand down) and `InPortalRoom` (no broom indoors; for walk-in rooms only inside the walls) all cover walk-in rooms.
 - A town drawing buildings needs a design's open kit, plus `SpawnWalkIn` with the transform it drew the building at. See `AOpenWorld::BuildHouses`: `SilverPath`, `LastPut`.
 
 ## Tests
 
-`-WalkInTour[=Id+Id]` (single player, test builds) walks him into and out of every walk-in room in turn and logs `JEEBTOUR`. For pictures, add the output of `python Tools/walkin_eyes.py <an earlier run's log>`.
+`-WalkInTour[=Id+Id]` (test builds; add `-JeebShot`, or the game stops at the login menu) walks him into and out of every walk-in room in turn and logs `JEEBTOUR`:
+- `GOT IN` / `GOT OUT` (or `DID NOT`); `STUCK on <actor> / <component> at (x, y, z)` names whatever stops him on the way in or out.
+- `room scan, N foreign hits`: traces down a 10 x 10 grid in each room and names anything that isn't the room's own (the keeper shows here, nothing else should).
+- E again on the way out if the door shut by itself while he was deep inside (the store's 5.8 m room).
+- `JEEBINT WALK-IN GROUND` (at spawn): how far the ground lies under each room's floor.
+
+For pictures, add the output of `python Tools/walkin_eyes.py <an earlier run's log> [Id+Id]` (any Python 3, e.g. Blender's). During the tour the eyes only watch; they no longer move him. Without eyes, `-JeebShot` would quit at 11 s; the tour keeps it running.
 
 ## Silver Point (2026-12-09)
 
@@ -63,3 +72,7 @@ Run everything with `Tools/BuildWalkIn.ps1 [-Export] [-Only A,B] [-NoFit] [-NoIm
 | SilverSmith | portal: its front is an open forge arch with the forge in it, no door to cut |
 
 The Bank, Tavern, TownHall, Academy and BroomShop have no room at all yet.
+
+Tested 2026-12-11 (all 15 walk-in rooms, -WalkInTour): every one opens, he walks in and back out, except the road home SPM6, whose front step stands too high over the ground there to climb (a placement issue, not the room). Online (`Tools/portal_net.sh SP_PotionShop`): the server opens the door on E and every client sees it open. Server and client hashes match (`Tools/map_net.sh`). Frame cost at the plaza (1080p, HIGH, three views): GPU the same as the step-through rooms (4.9 to 5.1 ms); the game thread 0.2 to 1.1 ms more.
+
+Still open: a pale band along the pet shop's back wall at the floor (`Docs/Polish/silver_doors_petstrip.jpg`, right with the sun off). Ruled out by measurement: the sun, the window light, the floor slab (a full 10 x 10 m slab, clean atlas UVs), the shell (no faces inside the room box), foreign actors (the room scan), any drawn piece with bounds 6 cm over the floor 25 cm from the wall. Next to try: hide the room's pieces one kind at a time (walls, floor, ceiling) in one picture run, and check whether Oak Hill's 5.45 m deep rooms show the same band behind their furniture.

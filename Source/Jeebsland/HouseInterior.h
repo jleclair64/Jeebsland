@@ -81,6 +81,7 @@ public:
 	// him inside the room's door, E at the room's door puts him back on the street. The server moves him (EInvOp::HouseDoor); the
 	// room's own door never opens. Set by ATownLabTown before FinishSpawning (corner houses with a room list).
 	bool bPortal = false;
+	float LightScale = 1.f;   // (a walk-in room's fill and window lumens against the standard room's, by floor area: BuildWindowView)
 	bool bWalkIn = false;   // (SpawnWalkIn: a room fitted in a building's shell, InteriorFits.csv; the Oak Hill house's is false too, it was built round its room)
 	FVector PortalOuter = FVector::ZeroVector;   // the street spot in front of the shell's door (ground height)
 	float PortalOutYaw = 0.f;                    // yaw from the shell's door out to the street

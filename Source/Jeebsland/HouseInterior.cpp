@@ -997,6 +997,7 @@ void AHouseInterior::WalkInTour(UWorld* World, APlayerController* Pc, APawn* Me)
 			}
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: room scan, %d foreign hits over the planks"), *R->PlotId, Foreign);
+
 	}
 	if (T > 1.f && Once(1)) { Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: E at the door from outside; door in reach %d"), *R->PlotId, DoorInReach(Me, true) == R ? 1 : 0); }
 	if (T > 5.f && Once(3)) { const bool bWasOpen = R->bDoorOpen; if (!bWasOpen) Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: inside, door %s%s"), *R->PlotId, bWasOpen ? TEXT("still open") : TEXT("had shut: E from inside"), DoorInReach(Me, false) == R ? TEXT(", in reach") : TEXT(", NOT in reach")); }
@@ -1020,6 +1021,20 @@ void AHouseInterior::WalkInTour(UWorld* World, APlayerController* Pc, APawn* Me)
 					P.X, P.Y, P.Z, *Xf.InverseTransformVectorNoScale(Hit.ImpactNormal).ToCompactString());
 			}
 			else UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: stuck but the sweep hits nothing"), *R->PlotId);
+		}
+	}
+	static int32 FloorProbed = -1;
+	if (T > 4.6f && FloorProbed != Idx && R->Pieces.Num() > 0)   // (inside, the room built)
+	{
+		FloorProbed = Idx;
+		const FBox B = R->RoomLocal;
+		for (int32 k = 0; k < 4; ++k)   // (what is drawn at the floor along the back wall: every piece whose bounds hold that spot, 6 cm over the planks' level)
+		{
+			const FVector At = Xf.TransformPosition(FVector(FMath::Lerp(B.Min.X + 40.f, B.Max.X - 40.f, k / 3.f), B.Min.Y + 25.f, 6.f));
+			FString Found;
+			for (const UStaticMeshComponent* Sm : R->Pieces)
+				if (Sm && Sm->Bounds.GetBox().IsInsideOrOn(At)) Found += FString::Printf(TEXT("%s [%s] "), *GetNameSafe(Sm->GetStaticMesh()), *GetNameSafe(Sm->GetMaterial(0)));
+			UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: drawn at the back floor (%d): %s"), *R->PlotId, k, *Found);
 		}
 	}
 	const bool bInWalk = T > 1.5f && T < 4.f, bOutWalk = T > 5.5f && T < 9.f;
@@ -1284,19 +1299,32 @@ void AHouseInterior::BuildWindowView()
 		L->RegisterComponent();
 		return L;
 	};
+	// (2026-12-11, agent banker: Docs/Interiors/WalkIn.md) the fill, corner and window lights below are placed for the standard 9.5 x 5.45 m
+	// room (X -455..495, Y -315..230). A walk-in room is fitted to its shell and often far smaller: its lights are moved in proportion to its
+	// own box (the window light had stood in the pet shop's back wall: a white strip on the floor and glare on the plaster), and their
+	// lumens scaled by its floor area against the standard room's, so a small room is lit as brightly as Oak Hill's, not three times as hot
+	const FBox Ref(FVector(-455.f, -315.f, 0.f), FVector(495.f, 230.f, 270.f));
+	const float CeilZ = RoomLocal.Max.Z - FloorZ;
+	auto Fit = [&](const FVector& V) -> FVector
+	{
+		if (!bWalkIn) return V;
+		const FVector In(RoomLocal.Min.X + 30.f, RoomLocal.Min.Y + 30.f, 0.f), Ax(RoomLocal.Max.X - 30.f, RoomLocal.Max.Y - 30.f, 0.f);
+		return FVector(FMath::Lerp(In.X, Ax.X, (V.X - Ref.Min.X) / (Ref.Max.X - Ref.Min.X)), FMath::Lerp(In.Y, Ax.Y, (V.Y - Ref.Min.Y) / (Ref.Max.Y - Ref.Min.Y)), FMath::Min(V.Z, CeilZ - 35.f));
+	};
+	LightScale = bWalkIn ? FMath::Clamp((RoomLocal.Max.X - RoomLocal.Min.X) * (RoomLocal.Max.Y - RoomLocal.Min.Y) / ((Ref.Max.X - Ref.Min.X) * (Ref.Max.Y - Ref.Min.Y)), 0.35f, 1.f) : 1.f;
 	// the soft fill: three shadowless warm lights along the ceiling, so no corner is black and the plaster reads its colour
 	const FVector Fills[] = { FVector(-200.f, -30.f, 205.f), FVector(130.f, -40.f, 205.f), FVector(360.f, -50.f, 205.f) };
-	for (const FVector& F3 : Fills) { FillLights.Add(AddLight(F3, 800.f, 750.f, FLinearColor(1.f, 0.84f, 0.66f))); FillBase.Add(800.f); }
+	for (const FVector& F3 : Fills) { FillLights.Add(AddLight(Fit(F3), 800.f, 750.f, FLinearColor(1.f, 0.84f, 0.66f))); FillBase.Add(800.f * LightScale); }
 	// (2026-12-06 polish: the wizard and troll rooms have dark plasters, deep blue, plum, brown stone, and their corners went black: four
 	// soft corner fills more there, shadowless, warm for the trolls' firelit huts and a cooler candle white for the wizards)
 	const bool bTroll = RoomFile.Contains(TEXT("TrollHut")) || RoomFile.Contains(TEXT("BrewHut"));
 	if (bTroll || RoomFile.Contains(TEXT("WizHome")) || RoomFile.StartsWith(TEXT("SP_")))
 	{
 		const FVector Corners[] = { FVector(-380.f, -250.f, 200.f), FVector(420.f, -250.f, 200.f), FVector(-380.f, 160.f, 200.f), FVector(420.f, 160.f, 200.f) };
-		for (const FVector& C3 : Corners) { FillLights.Add(AddLight(C3, 450.f, 520.f, bTroll ? FLinearColor(1.f, 0.72f, 0.48f) : FLinearColor(1.f, 0.88f, 0.76f))); FillBase.Add(450.f); }
+		for (const FVector& C3 : Corners) { FillLights.Add(AddLight(Fit(C3), 450.f, 520.f, bTroll ? FLinearColor(1.f, 0.72f, 0.48f) : FLinearColor(1.f, 0.88f, 0.76f))); FillBase.Add(450.f * LightScale); }
 	}
 	// the daylight at the window (the window wall's piece spans X 115..305 on the back wall, Y -327)
-	WindowLight = AddLight(FVector(210.f, -190.f, 190.f), 2500.f, 800.f, FLinearColor(0.82f, 0.9f, 1.f));
+	WindowLight = AddLight(Fit(FVector(210.f, -190.f, 190.f)), 2500.f, 800.f, FLinearColor(0.82f, 0.9f, 1.f));
 	if (!bPortal) return;   // (the thatched houses' windows look out on the real street)
 
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Interior/Mats/M_Int_WindowSky.M_Int_WindowSky"));
@@ -1416,7 +1444,7 @@ void AHouseInterior::TickWindowView(float Alpha)
 	{
 		if (WindowLight->IsVisible() != bOn) WindowLight->SetVisibility(bOn);
 		WindowLight->SetLightColor(WinCol);
-		WindowLight->SetIntensity(WinLm * Alpha * FMath::Max(0.f, CVarIntWinLight.GetValueOnGameThread()));
+		WindowLight->SetIntensity(WinLm * LightScale * Alpha * FMath::Max(0.f, CVarIntWinLight.GetValueOnGameThread()));
 	}
 	if (WindowCard && WindowMat)
 	{
