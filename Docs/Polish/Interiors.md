@@ -64,3 +64,71 @@ Pictures: `Interiors/beds_after.jpg`, `Interiors/hearths_after.jpg`, `Interiors/
   - Round 1: deep rock off the sun's lighting channel (0). Round 2: every cave prop, torch, crystal and pool deep in off channel 0 too (`SunReaches`, DeepCaves.cpp; kept, as nothing deep casts a shadow; `-CaveSunAll` for the old). Neither changed them.
   - So a directional light reaches those triangles in spite of the lighting channel. Best lead: they are moss-coloured, which the rock gets only where its *vertex* normal points up (N.Z > 0.72), on a roof whose faces point down: folds where the smoothed normal and the face disagree, lit as if facing the sky. Next: (1) add each component's lighting channels and shadow flags to the `pick=` lines, and log the sun's and moonlight's channels, to see which light and why the channel mask does not hold; (2) at the source, when building the rock, flip or re-derive a vertex normal that disagrees with its faces (and never colour a down-facing face as moss).
   - **Fixed 2026-12-08 (agent caves, Docs/Polish/Caves.md):** they were holes, not lit faces: 2601 roof quads were wound the wrong way (the turn was judged from a twisted quad's shape), culled from below, and the mountain's sunlit grass showed through from underneath (hence DirectionalLights). Each quad now takes its turn from the grid; the normal mismatch (the lead above) was real too and is mended (`JEEBDEEP winding`, `JEEBDEEP normals`, 0 after).
+
+## Brightness and grain (2026-12-09/10, agent lights)
+Owner: "the wizard houses are wayyy too bright" (a Silver Point wizard home: blown-out walls, beams and table, washed pastel colours), then
+"Is there anything to can do to make the shadows less grainy? I want them to be softer and less rigid/spotty" (dark speckle on wood indoors).
+Pictures: `interiors_brightness.jpg` (left before, right after; rows: wizard home noon, sunset, night; a second wizard home and the Oak Hill
+store at sunset; a thatched house at noon; the troll brew hut at sunset; a corner house at night), `shadows_grain.jpg` (2x crops, left
+sharpening 1.0, right 0.4: room ceiling, grass, town path; bottom row MEDIUM 1.2 against 0.6).
+
+### Measured first (one hidden run each; the same build with the old settings gave the same numbers as the old build)
+Same still frame, one light source off at a time, in a wizard home (L* = average lightness 0-100; Y = linear luminance %):
+
+| Probe (wizard home, noon) | Y | L* |
+|---|---|---|
+| as it was | 17.5 | 43 |
+| no sky light / no sun | 16.9 / 17.5 | 42 / 43 |
+| no point lights at all | 1.6 | 5 |
+| no lamps (candles, chandelier, hearth) | 15.9 | 41 |
+| no soft fills | 10.8 | 31 |
+| no window light | 10.8 | 34 |
+| no indoor exposure (-1 stop) | 33.1 | 60 |
+
+So the sky light and the sun do not leak in (no distance fields, but the walls and ceiling shadow the sun); nearly all the light came from
+seven shadowless fill lights and the window light (about 5,000 lm in a 9.5 x 5.5 m room against a 6.2 lux sun), the lamps only 10%.
+The real cause of "wayyy too bright": the clock's exposure lifts (`jeeb.Look.LowLift` 1.56 stops whenever the sun is low AND all night,
+plus the night, twilight, dusk and sunset lifts) applied indoors too. Measured with the sun 1 degree down:
+
+| Room | Before: noon / 5 deg / -1 deg / night (L*) | Clipped at -1 deg | After: noon / 5 deg / -1 deg / night | Clipped |
+|---|---|---|---|---|
+| Wizard home 1 | 43 / 72 / 87 / 45 | 45% | 36 / 28 / 29 / 28 | 0.1% |
+| Wizard home 5 | 62 / 84 / 93 / 64 | 74% | 39 / 31 / 31 / 31 | 0.1% |
+| Silver Point store | 47 / 74 / 89 / 49 | 41% | 39 / 30 / 31 / 30 | 0% |
+| Oak Hill store | 55 / 79 / 90 / 59 | 78% | 51 / 43 / 43 / 43 | 0% |
+| Corner house CLN1 | 51 / 73 / 86 / 55 | 58% | 48 / 40 / 41 / 41 | 0.7% |
+| Thatched house SE1 | 57 / 78 / 90 / 63 | 74% | 54 / 46 / 47 / 48 | 2.4% |
+| Troll brew hut | 35 / 66 / 83 / 41 | 59% | 30 / 24 / 25 / 26 | 1.4% |
+| Troll hut | 36 / 64 / 81 / 38 | 46% | 30 / 22 / 22 / 23 | 0.7% |
+
+Colour (chroma) at -1 degree 9-29 before (pastel), 25-33 after; contrast 0.9-2.3 stops before, 4.7-7.5 after.
+
+### The fix (HouseInterior.cpp light/exposure code, DayNight.cpp)
+- Inside a room the clock's lifts give way to the room's own exposure, as in caves: `ADayNight::IndoorShare` (written each frame by the
+  room the camera is most inside) takes them out of `SkyShare`. `jeeb.Interior.SkyLifts` 1 brings the old behaviour back to compare.
+- The room's exposure: `jeeb.Interior.Exposure` -0.3 stops by day (the brightness knob), `jeeb.Interior.NightExposure` +0.3 at night.
+- The lamps lead: soft fills `jeeb.Interior.Fill` 0.6 -> 0.15, kept at night (`jeeb.Interior.FillNight` 1, was 0.25: they stand for the
+  lamps' bounce); window light `jeeb.Interior.WindowLight` 0.5 -> 0.12; the painted view `jeeb.Interior.WindowView` 1.6 -> 1.0 (it read white
+  at the new noon exposure).
+- Two rooms built near each other no longer fight over the exposure (the last to tick used to win: a wizard home measured half lifted).
+- Log `JEEBINTLIGHT` (non-Shipping, every 2 s inside): lamps, fills and window in lumens, the room's exposure and the share of lifts kept.
+- Lights and exposure are local looks: no hash changes.
+
+### Grain (KnightCharacterUI.cpp ApplyGraphics)
+One still frame, one setting at a time, in the wizard room, the forest edge and an Oak Hill street, TSR as shipped and raw (anti-aliasing off);
+grain = mean |pixel - its 3x3 mean| (luminance, 0-255). PCF instead of the soft filter, search kernel 4, 2048 shadow map, contact shadows off,
+AO quality 100, reflections off: all within +-0.1 (noise). Ambient occlusion off: -5 to -10%. The final picture's sharpening
+(`r.Tonemapper.Sharpen`): 1.0 / 0.7 / 0.5 / 0.3 / 0: room 3.06 / 2.75 / 2.53 / 2.31 / 2.00, forest 6.78 / 6.02 / 5.52 / 4.99 / 3.81, town
+6.69 / 5.96 / 5.51 / 5.05 / 4.22. The sharpening lifts the leftover per-pixel speckle (soft shadow and AO samples TSR has not fully settled,
+the wood texture's fine noise) into visible grain. HIGH 1.0 -> 0.4, MEDIUM and LOW (TAA) 1.2 -> 0.6. After: HIGH grain -20% (room 2.87 -> 2.28,
+forest 6.51 -> 5.16, town 6.35 -> 5.19), panning camera -18 to -21%; MEDIUM -17 to -20%. The picture is a touch softer overall.
+
+### Frame cost
+One solo window, 1920x1080 HIGH, night, old settings against new twice each (`jeeb.Interior.*` set per eye): wizard home GPU 3.82 / 3.85 ms
+old, 3.83 / 3.84 new; Oak Hill store 3.65 / 3.66 old, 3.66 / 3.67 new. Unchanged (the same lights, only their strength and the exposure
+change; the sharpening is the same pass at another strength). Tools: `Tools/room_light_shots.sh` and `Tools/RoomLightMeasure.ps1`.
+
+### Left
+- If the owner wants it softer still: `r.Tonemapper.Sharpen 0` halves the grain again at the cost of crispness (try live); AO off removes a
+  little more. Not judged live yet.
+- Oak Hill rooms with cream plaster are still the brightest (L* 43-54): cream walls; `jeeb.Interior.Exposure` lowers all rooms at once.
