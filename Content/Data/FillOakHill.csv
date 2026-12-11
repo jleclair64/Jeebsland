@@ -19,30 +19,19 @@
 Set,E,N,Yaw,Seed,Var,Plot,Note,Site
 MarketRed,-4.7,8.14,60,1,0,-1,plaza market stall on the lawn edge facing the oak
 MarketGreen,2.99,9.58,120,2,0,-1,plaza market stall on the lawn edge facing the oak
-BenchNook,0.84,5.86,-80.0,3,0,-1,bench on the lawn facing the plaza path (round 1: was facing the oak trunk)
-BenchNook,1.54,-7.1,75.0,4,0,-1,bench on the lawn facing the plaza path (round 1: was facing the oak trunk)
-BenchNook,-3.44,-5.29,130.0,5,0,-1,bench on the lawn facing the plaza path (round 1: was facing the oak trunk)
-VegCorner,9.76,-2.61,-165,6,0,-1,plaza: veg corner on the lawn edge
 StallStock,-2.6,7.0,60,7,0,-1,plaza: a barrel and crates at the red market stall's corner (townbuild2; the cart failed: spawn keep)
-BenchNook,6.48,2.36,160,8,0,-1,plaza: bench nook on the lawn edge
 LampStone,-0.57,11.3,-88,11,0,-1,lamp post on the plaza ring
 LampPillar,-9.46,6.62,-145,12,0,-1,lamp post on the plaza ring
 LampStone,-6.12,-9.46,125,13,0,-1,lamp post on the plaza ring
 LampPillar,10,-5.78,30,14,0,-1,lamp post on the plaza ring
-BannerLionPole,18.60,3.10,90,15,0,-1,Oak Hill lion banner pole where East Street leaves the market place for the church,
-BannerLionPole,18.60,-3.10,-90,16,0,-1,Oak Hill lion banner pole where East Street leaves the market place for the church,
-BannerLionPole,-48.00,3.10,90,17,0,-1,Oak Hill lion banner pole at the town gate by the bridge,
-BannerLionPole,-48.00,-2.25,-90,18,0,-1,Oak Hill lion banner pole at the town gate by the bridge,
 DoorstepCandles,2.75,6.09,0.0,19,1,8,doorstep of church 8,Plot
 DoorstepIvy,-2.70,3.76,0.0,20,1,10,doorstep of house 10,Plot
 DoorstepPots,-2.77,2.88,0.0,21,1,11,doorstep of house 11,Plot
 DoorstepIvy,-3.39,2.88,0.0,22,1,12,doorstep of house 12,Plot
-DoorstepBox,1.93,4.66,0.0,23,1,13,doorstep of house 13,Plot
 DoorstepPots,3.51,2.88,0.0,24,1,14,doorstep of house 14,Plot
 DoorstepPots,-3.27,2.87,0.0,25,1,14,doorstep of house 14,Plot
 DoorstepPots,3.26,2.88,0.0,26,1,16,doorstep of house 16,Plot
 DoorstepIvy,-3.14,2.88,0.0,27,1,16,doorstep of house 16,Plot
-DoorstepBox,1.93,4.66,0.0,28,1,17,doorstep of house 17,Plot
 DoorstepIvy,1.87,4.66,0.0,29,1,18,doorstep of house 18,Plot
 DoorstepPots,3.25,2.88,0.0,30,1,19,doorstep of house 19,Plot
 DoorstepPots,-2.77,2.88,0.0,31,1,19,doorstep of house 19,Plot
@@ -56,15 +45,9 @@ WallBannerLionNarrow,-1.27,4.95,0.0,38,0,7,banner on the town hall front between
 WallBannerLionNarrow,1.82,4.95,0.0,39,0,7,banner on the town hall front between the door arch and the timber post (owner 2026-11-16),Plot
 WallBannerSwordShield,-3.00,5.09,0.0,40,0,1,banner hung on the bank front (check it sits on the wall),Plot
 WallBannerSwordShield,3.00,5.09,0.0,41,0,1,banner hung on the bank front (check it sits on the wall),Plot
-WallBannerSwords,-2.60,3.52,0.0,42,0,2,banner hung on the smith front (check it sits on the wall),Plot
-WallBannerKnot,2.61,6.05,0.0,43,0,8,banner hung on the church front (check it sits on the wall),Plot
 BarrelRow,-4.20,-2.30,90.0,44,1,0,barrel row by bank stall 0,Plot
-BarrelRow,-1.84,-3.66,-180.0,46,1,0,barrel row by bank stall 0,Plot
-BarrelRow,5.98,-0.73,-90.0,47,1,1,barrel row by bank 1,Plot
 BarrelRow,-1.14,-6.10,-180.0,48,1,1,barrel row by bank 1,Plot
-BarrelRow,3.57,-6.11,-180.0,49,1,1,barrel row by bank 1,Plot
 AmphoraRow,4.75,2.52,-90.0,52,1,3,amphora row by potion stall 3,Plot
-AmphoraRow,4.75,-1.56,-90.0,53,1,3,amphora row by potion stall 3,Plot
 AmphoraRow,-4.75,-2.52,90.0,54,1,3,amphora row by potion stall 3,Plot
 AmphoraRow,5.65,0.35,-90.0,55,1,4,amphora row by potion shop 4,Plot
 AmphoraRow,-5.13,-2.84,90.0,56,1,4,amphora row by potion shop 4,Plot
@@ -72,43 +55,36 @@ AmphoraRow,-5.13,1.73,90.0,57,1,4,amphora row by potion shop 4,Plot
 SackCorner,-5.90,1.30,90.0,60,1,5,sack corner by store 5,Plot
 StorageCorner,-3.27,-5.40,-180.0,61,1,5,storage corner by store 5,Plot
 BenchNookStone,10.97,-4.81,-90.0,62,1,7,bench nook stone by town hall 7,Plot
-StorageCorner,9.73,0.57,-90.0,63,1,7,storage corner by town hall 7,Plot
 Junction,-3.00,-24.00,-40,148,0,-1,sign at the fork of the southwest and southeast roads,
 JunctionArrow,10.80,19.60,135,149,0,-1,sign where Church Lane leaves North Lane,
 Junction,-39.60,3.00,45,150,0,-1,sign where Fort Lane leaves West Street,
-StonePole,-40.54,-54.41,-141.66,151,0,-1,stone banner pole where a lane leaves town
 TrainingGround,2.52,-2.04,-51.7,152,1,26,boxing ring plot,Plot
 RingCorner,0.41,0.13,-51.7,153,1,26,boxing ring plot: one tight group with the training ground (townbuild2: the bench and second corner gone),Plot
-RingBanner,4.30,-3.10,128.3,154,1,26,boxing ring plot: the banner post across from the training ground,Plot
-Dock,-75.97,-0.94,90,192,1,33,bridge plot
-RiverRest,-71.97,-0.94,180,193,1,33,bridge plot
-Dock,-74.97,3.06,90,194,1,33,bridge plot
 CobbleWell,58.02,-61.75,0,195,0,-1,the big cobbled well: a landmark on the fringe
 FieldWell,39.45,61.18,-90,200,1,-1,fringe farmland
-Boulders,-48.32,39.29,90,207,1,-1,fringe farmland
 Boulders,82,40,0,208,1,-1,fringe farmland
 Boulders,19.75,-82.43,30,209,1,-1,fringe farmland
-Boulders,-30,62,0,210,1,-1,fringe farmland
 # fillfix 2026-11-16: the graveyard plot (29) made to read as a graveyard: a walled square with the way in at its north-west corner
 # where the lane comes in, three rows of graves (no headstone model exists: stone posts, planted beds, grave candles), cypresses in
 # the corners and at the way in, and a bench facing the graves. Replaces the scattered GraveyardRow and cypress sets.
-GraveRow,0.50,-6.30,-90.0,701,1,29,graveyard plot: graves,Plot
-GraveRow,0.50,-2.50,-90.0,702,1,29,graveyard plot: graves,Plot
-GraveRow,0.50,1.30,-90.0,703,1,29,graveyard plot: graves,Plot
-Cypress,6.70,-6.70,0.0,704,0,29,graveyard plot: corner cypress,Plot
-Cypress,6.70,6.70,0.0,705,0,29,graveyard plot: corner cypress,Plot
-Cypress,-6.70,-6.70,0.0,706,0,29,graveyard plot: corner cypress,Plot
-Cypress,-2.70,6.70,0.0,707,0,29,graveyard plot: cypress at the way in,Plot
-Cypress,-6.70,-1.10,0.0,708,0,29,graveyard plot: cypress at the way in,Plot
-BenchStone,0.90,5.90,90.0,709,0,29,graveyard plot: bench facing the graves,Plot
-PotVase,2.10,6.10,0.0,710,0,29,graveyard plot: flowers by the bench,Plot
-CandleCageTall,-0.30,6.10,0.0,711,0,29,graveyard plot: candle by the bench,Plot
-Bush1,-6.10,-4.10,90.0,712,1,29,graveyard plot: a bush in the west corner,Plot
 # fillfix 2026-11-16: the thinnest open grass round and between the houses (yards and lanes), cozier
 PlazaBed,0.5,0.3,0,7001,0,-1,townbuild2: a low tulip bed where the plaza oak stood
-RiverRest,-52.00,9.00,180,7002,1,-1,river lawn north of the bridge street: a rest by the bank,
 BenchNook,-51.50,14.00,180,7003,1,-1,river lawn north of the bridge street: a bench looking at the river,
-BenchNook,24.50,4.50,90,7004,1,-1,the church forecourt: a bench beside the door, facing across the street,
+# The prop review (2026-12-09; owner: "random items littered around Oak Hill"; Docs/Polish/Towns.md). Removed: the four benches loose on the plaza
+# lawn, the veg cart's crate and basket left on the lawn's bank, the lion banner poles jammed against the bank stall and on the bridge's bank, the
+# doorstep boxes on the road at two corner houses, two of the bank's three barrel rows and one at its stall, the crate left at the town hall's side,
+# the barrel and rock on the far river bank, two boulder rows on a fort, the graveyard's hand rows (the graveyard is a plot now: FillUses.csv) and
+# two rests on the river's steep bank. Added, each with a reason to be there:
+BenchNook,-2.6,0.3,0,9000,0,-1,plaza: bench facing the tulip bed from the west,
+BenchNook,3.6,0.3,180,9001,0,-1,plaza: bench facing the tulip bed from the east,
+BenchNook,1.0,-4.0,0,9002,0,-1,plaza: bench facing the well,
+BenchNook,4.5,-8.4,-90,9003,0,-1,plaza: bench facing the well from the south,
+VegCorner,7.5,6.5,131,9004,0,-1,plaza: the veg cart beside the green stall: one market row,
+Dock,-50.5,10.5,180,9007,1,-1,river bank north of the bridge: a fishing seat with a barrel and rope,
+SmithYard,-5.0,-0.3,90,9008,1,2,smithy: quench cauldron block and barrel against its side wall,Plot
+WoodYard,0.0,-3.9,180,9009,1,2,smithy: fuel for the forge stacked behind it,Plot
+PlanterPair,-5.6,5.6,0,9011,0,7,town hall: planter under the left windows,Plot
+PlanterPair,5.6,5.6,0,9012,0,7,town hall: planter under the right windows,Plot
 # Steele Creek (townbuild2 2026-11-18; Site Steele: E, N are metres from the town centre, SteeleCreek.h): the forge yard, shop fronts, lamps, doorsteps, the quarry and the landing (made by Saved/Steele/genfill.py)
 SmithYard,13.80,-3.20,180,7000,1,-1,steele: forge yard - left of the smithy door,Steele
 WoodYard,14.60,7.40,180,7001,1,-1,steele: forge yard - fuel for the forge,Steele
@@ -150,7 +126,6 @@ LampPillar,30.71,26.93,0,139,0,-1,street lamp on Church Lane,
 LampStone,47.85,25.04,0,140,0,-1,street lamp on Church Lane,
 LampGallows,62.93,21.46,0,141,0,-1,street lamp on Church Lane,
 LampPillar,-39.31,10.02,0,142,0,-1,street lamp on Fort Lane,
-LampStone,-39.54,22.89,0,143,0,-1,street lamp on Fort Lane,
 LampPillar,-1.96,-29.88,0,144,0,-1,street lamp on the southwest road,
 LampStone,-17.16,-36.23,0,145,0,-1,street lamp on the southwest road,
 LampGallows,-31.65,-44.86,0,146,0,-1,street lamp on the southwest road,
@@ -215,3 +190,68 @@ BannerPoleStone,3.60,-11.00,-90,8018,0,-1,silver plaza: banner pole left of the 
 BannerPoleStone,-3.60,-11.00,-90,8019,0,-1,silver plaza: banner pole right of the town hall door,Silver
 PlanterGilded,-5.00,-8.66,-60,8020,0,-1,silver plaza: planter between the town hall and the smith,Silver
 PlanterGilded,-8.65,5.41,32,8021,0,-1,silver plaza: planter between the crystal and wand shops,Silver
+# Silver Point dressed (2026-12-09, the prop review; owner: "more items in Silver point like barrels and other stuff"). Site SilverF|B|L|R: the row stands
+# at a wall of building Plot (JeebSilver::Plots() index: 0 PotionShop 1 Tavern 2 Bank 3 TownHall 4 Smith 5 CrystalShop 6 WandShop 7 Store 8 BroomShop
+# 9 PetShop 10 Home2 11 Home3 12 Home4 13 Home5 14 Home6 15 Academy 16 Home7 17 Home8 18 Home1). F the door wall, B the back, L / R the model's -X / +X
+# side. E: metres along the wall to the right as you face it from outside, from the door on F, from the wall's middle elsewhere (on R negative
+# E is toward the front, on L positive). N: metres out from the wall; a wall-backed set is then pulled onto the real wall. Yaw 0 faces out.
+# Fill.cpp keeps every piece 1.6 m either side of a door and 2.8 m out, and out of the walking middle of the lanes; log JEEBFILL SILVERPLOT gives each wall's size.
+AmphoraRow,-3.7,0.5,0,8100,1,0,silver potion shop: amphorae and pots left of the door,SilverF
+HerbStoop,1.0,0.5,0,8101,1,0,silver potion shop: herbs along the side wall,SilverL
+WallSconce,-1.9,0.3,0,8102,0,0,silver potion shop: a lit sconce by the door,SilverF
+KegRow,-3.6,0.6,0,8103,1,1,silver tavern: kegs left of the door,SilverF
+DoorstepBench,3.3,0.5,0,8104,1,1,silver tavern: a bench right of the door,SilverF
+WallSconce,-1.8,0.3,0,8105,0,1,silver tavern: sconce left of the door,SilverF
+WallSconce,1.8,0.3,0,8106,0,1,silver tavern: sconce right of the door,SilverF
+FirewoodNook,0.0,0.6,0,8107,1,1,silver tavern: the winter woodpile behind it,SilverB
+BarrelRow,-1.0,0.6,0,8108,1,1,silver tavern: empties stacked by the side wall,SilverR
+CandleCageTall,-2.2,0.35,0,8109,0,2,silver bank: candle cage left of the door,SilverF
+CandleCageTall,2.2,0.35,0,8110,0,2,silver bank: candle cage right of the door,SilverF
+WallBannerSwordShield,-2.0,0.3,0,8111,0,2,silver bank: banner hung left of the door,SilverF
+WallBannerSwordShield,2.0,0.3,0,8112,0,2,silver bank: banner hung right of the door,SilverF
+BenchNookStone,-5.2,0.5,0,8113,1,3,silver town hall: stone bench under the left windows,SilverF
+BenchNookStone,4.4,0.5,0,8114,1,3,silver town hall: stone bench under the right windows,SilverF
+WallBannerKnot,-2.6,0.3,0,8115,0,3,silver town hall: knot banner hung left of the door,SilverF
+WallBannerKnot,2.6,0.3,0,8116,0,3,silver town hall: knot banner hung right of the door,SilverF
+SmithYard,-3.9,0.6,0,8117,1,4,silver smith: quench cauldron block and barrel left of the forge arch,SilverF
+WinterStore,-1.5,0.6,0,8118,1,4,silver smith: fuel for the forge along the side,SilverR
+BarrelRow,0.0,0.6,0,8119,1,4,silver smith: barrels behind the forge,SilverB
+CrateStack,-3.6,0.5,0,8120,1,5,silver crystal shop: crates left of the door,SilverF
+WallSconce,-1.8,0.3,0,8121,0,5,silver crystal shop: sconce by the door,SilverF
+KegRow,0.0,0.6,0,8122,1,5,silver crystal shop: kegs at the side,SilverL
+PotAmphora,2.3,0.4,0,8123,0,6,silver wand shop: a tall pot by the door,SilverF
+CrateStack,-0.3,0.5,0,8124,1,6,silver wand shop: crates of wand wood at the side,SilverR
+StallStock,-6.8,6.0,66,8125,0,-1,silver plaza: stock beside the green stall,Silver
+StallStock,6.8,6.0,114,8126,0,-1,silver plaza: stock beside the red stall,Silver
+CrateStack,-4.2,0.5,0,8127,1,7,silver store: crates of goods left of the door,SilverF
+SackNook,4.0,0.5,0,8128,1,7,silver store: sacks right of the door,SilverF
+CartCorner,-1.5,1.4,0,8129,1,7,silver store: the delivery cart at the side,SilverR
+StorageCorner,0.0,0.6,0,8130,1,7,silver store: stores behind,SilverB
+BroomStraw,-3.9,0.5,0,8131,1,8,silver broom shop: straw bales left of the door,SilverF
+DoorstepBench,3.8,0.5,0,8132,1,8,silver broom shop: a bench right of the door,SilverF
+PetFeed,2.6,0.5,0,8133,1,9,silver pet shop: feed and water right of the door,SilverF
+NestingBoxes,-3.0,0.6,0,8134,0,9,silver pet shop: a hutch left of the door,SilverF
+FirewoodNook,-0.8,0.6,0,8135,1,10,silver home 2: woodpile at the side,SilverR
+PotAmphora,1.95,0.4,0,8136,0,10,silver home 2: pot by the door,SilverF
+KegRow,1.0,0.6,0,8137,1,11,silver home 3: kegs at the side,SilverL
+PotWide,1.9,0.35,0,8138,0,11,silver home 3: pot by the door,SilverF
+FirewoodNook,0.8,0.6,0,8139,1,12,silver home 4: woodpile at the side,SilverL
+WashingCorner,-0.5,0.6,0,8141,1,13,silver home 5: washing tub and bench at the side,SilverR
+PotJug,1.9,0.35,0,8142,0,13,silver home 5: jug by the door,SilverF
+FirewoodNook,-0.8,0.6,0,8143,1,14,silver home 6: woodpile at the side,SilverR
+CrateStack,1.0,0.5,0,8144,1,16,silver home 7: crates at the side,SilverL
+KegRow,0.0,0.6,0,8145,1,16,silver home 7: kegs at the other side,SilverR
+WinterStore,-0.5,0.6,0,8146,1,17,silver home 8: log stack at the side,SilverR
+PotAmphora,1.95,0.4,0,8147,0,17,silver home 8: pot by the door,SilverF
+KegRow,-1.0,0.6,0,8148,1,18,silver home 1: kegs at the side,SilverR
+FirewoodNook,0.5,0.6,0,8149,1,18,silver home 1: woodpile at the other side,SilverL
+CandleCageTall,-2.3,0.35,0,8150,0,15,silver academy: candle cage left of the door,SilverF
+CandleCageTall,2.3,0.35,0,8151,0,15,silver academy: candle cage right of the door,SilverF
+PlanterGilded,-5.2,0.7,0,8152,0,15,silver academy: planter under the left windows,SilverF
+PlanterGilded,5.2,0.7,0,8153,0,15,silver academy: planter under the right windows,SilverF
+BenchStone,-8.2,0.45,0,8154,0,15,silver academy: stone bench for students (left),SilverF
+BenchStone,8.2,0.45,0,8155,0,15,silver academy: stone bench for students (right),SilverF
+WallBannerGriffin,3.8,0.3,0,8157,0,15,silver academy: griffin banner right of the door,SilverF
+LampPostStone,3.0,19.0,180,8158,0,-1,silver high street: lamp post at the lane's edge,Silver
+LampPostStone,-3.2,37.3,0,8159,0,-1,silver high street: lamp post at the lane's edge,Silver
+LampPostStone,3.2,53.1,180,8160,0,-1,silver high street: lamp post at the lane's edge,Silver

@@ -54,3 +54,24 @@ Pictures (left before, right after): `Towns/silver_plaza_before_after.jpg`, `Tow
 
 ## Roof snow re-check (2026-12-08, agent dusk)
 Asked again for snow on Silver Point's roofs; it was already in (item 2 above, `Snow` in M_TL_Building). Looked again at noon: roofs, dormers, sills and the tower's cap carry ragged white patches, walls and glass stay clear, Oak Hill is unchanged. `silver_roof_snow_before_after.jpg` (left `-NoRoofSnow`, right as shipped). CLAUDE.md's "no snow on roofs" open item is stale. No change made.
+
+## Props review: Oak Hill tidied, Silver Point dressed, hung pieces on the real wall (2026-12-10, agent `terrain`)
+Pictures: `oakhill_props_before_after.jpg`, `silver_props_before_after.jpg` (left before, right after).
+
+**What was wrong, and why (found by a survey of every placed piece, `-FillDump`):**
+1. **Lone "random" items.** 35 of Oak Hill's 109 hand rows had lost pieces: a hand row placed whichever of its pieces happened to fit and dropped the rest without a word, so a cart corner became one sack, a market stall's stock one crate in the grass. Cause fixed in `Fill.cpp`: a hand row (and a plot's open or row set) is now **whole or nothing**: if its main piece or more than a third of its pieces cannot stand, none are placed and a `JEEBFILL OAKROW` line says which piece and why.
+2. **Banners hanging in the air** (town hall, bank, smithy, church; a repeat). They were pushed back to the building's outer box (`OakHill.h` wall boxes), which is 1.6-2.4 m in front of the real wall wherever a porch, steps or a jetty stick out. New method, no numbers to tune: every hung piece (banner, sconce, window box) casts 9 rays at the building's own **collision triangles** (the `SM_TL_*_Col` models, the same data on server and clients, no scene query) and its back goes 1 cm off the nearest upright face. A wall over 40 cm uneven behind the piece (a porch post in front of a deeper wall) makes it look 60 cm either way for a flat stretch; with none, the set is left out (`JEEBFILL HUNG NOFLAT`), never hung beside a post.
+3. **The check:** `JEEBFILL HUNG n hung pieces in every town, FAIL k`: every hung piece in every town re-measured against the triangles, FAIL for one over 3 cm off a wall or with no wall. Old method: 8 pieces, 8 FAIL (162-241 cm). Now: 13 pieces, FAIL 0, worst 1.1 cm.
+4. **No street lamps.** All 9 `LampStone` rows were refused by the road check (set 70 cm from the road's edge, the check wants the post's half-width + 40 cm clear). The offset is now worked out from the post's own size.
+5. **Graveyard** read as bollards on a lawn: now a smaller walled plot beside the church with graves in rows (a stone and a flower bed each), cypresses at the corners.
+
+**Oak Hill:** 43 hand rows removed (orphans, pieces on roads or in doorways, repeats of the same pot row, the smithy's and church's banners that had no flat wall), 10 added (four benches on the plaza facing the well, a vegetable corner by the stalls, a dock stack at the bridge end, a smith's yard and wood yard, two pairs of planters at the town hall), the graveyard reshaped.
+**Silver Point:** 59 new rows, each in a building's own frame (`Site` = `SilverF|B|L|R`: front, back, left, right wall; E along the wall, N out from it): keg rows and crate stacks at the tavern and store, amphoras and herbs at the potion shop, a winter store of firewood and sacks at the houses, broom straw at the broom shop, feed at the pet shop, sconces by shop doors, banners on the town hall, bank and academy, stone benches at the town hall and academy. Nothing within 1.6 m of a door's sides or 2.8 m in front of it, nor in a lane's middle (`SilverKeep`).
+
+**Checks:** hash `c3488513` on server and client (`Tools/map_net.sh`, every server hash in the client's log); OVERLAP 0; reach unchanged (the bridge plot was unreachable before too).
+
+**New spots villagers could use** (nothing changed in NpcLife/OakHillLife/Townsfolk): Oak Hill's four plaza benches (E -7..7, N -6..6 round the well); Silver Point's stone benches at the town hall and academy fronts and the tavern's bench.
+
+**Left:** the church and smithy have no banner now (no flat wall where they hung; a standing banner pole would suit); the academy has one griffin banner (the tower side is too uneven); a street lamp now stands in the view of the bank's door from the road; sled, brazier and fur models for Silver Point wait for the community models from main; the old square's zones were not reviewed.
+
+**Frame cost** (one solo window, 1920x1080, old fill and new fill twice each, GPU ms): Oak Hill plaza, three views: 6.91 before, 6.95 after (run-to-run spread 0.07: no change; draws +30 to +95). Silver Point plaza, four views: 5.07 before, 5.15 after (+0.08 ms; draws +170 to +300, the town had almost no props before). Frame time stays far inside the budget on both.
