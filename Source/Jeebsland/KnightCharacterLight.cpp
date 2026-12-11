@@ -310,6 +310,7 @@ void AKnightCharacter::UpdateLightComps()
 		CarryLight->SetMobility(EComponentMobility::Movable);
 		CarryLight->MaxDrawDistance = 9000.f; CarryLight->MaxDistanceFadeRange = 1500.f;
 		CarryLight->SetSourceRadius(4.f);
+		CarryLight->SetLightingChannels(true, true, false);   // (2026-12-09, owner: "parts of the caves where the light doesn't light up the walls": The Deeps' rock away from the mouths is on channel 1 only, DeepCaves.cpp SunReaches)
 		CarryLight->RegisterComponent();
 	}
 	if (!bTorch && !bGlim && CarryLight) { CarryLight->DestroyComponent(); CarryLight = nullptr; }

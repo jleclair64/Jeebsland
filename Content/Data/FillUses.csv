@@ -43,6 +43,9 @@ Churchyard,CypressPair,corner,2,3
 Churchyard,GraveyardBench,fence,1,1
 Churchyard,Bush1,corner,0,1
 # the graveyard (its graves and cypresses are hand rows)
+Graveyard,Grave,row,10,14
+Graveyard,CypressPair,corner,2,3
+Graveyard,GraveyardBench,fence,1,1
 Graveyard,Bush1,corner,0,1
 # the town allotment: many beds in rows, a scarecrow, tools by the gate
 Allotment,GardenBed,row,6,12

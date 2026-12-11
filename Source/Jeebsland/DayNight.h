@@ -41,6 +41,10 @@ public:
 	static FVector MoonDir;      // unit vector toward the moon (30 degrees up in the south-south-west; the moonlight comes from there)
 	static float FixedPhase;     // >= 0 freezes the clock at that phase (used for test screenshots)
 	static float IndoorBias;     // (2026-11-22) extra exposure in stops while the camera is inside a walk-in house (AHouseInterior; 0 outside)
+	// (2026-12-09, owner: "the wizard houses are wayyy too bright") 0 .. 1: how far the camera is inside a room, written by AHouseInterior every
+	// frame with IndoorShareFrame; there the clock's exposure lifts (low sun, dusk, twilight, night) give way to the room's own exposure, as in caves
+	static float IndoorShare;
+	static uint64 IndoorShareFrame;
 	static float Storm;          // (2026-11-26) 0 .. 1: the mountain-top snowstorm at this machine's camera (fog, grey haze, heavy cloud, falling snow)
 	static constexpr float CloudWindSpeed = 1.f;   // how fast the clouds drift; raise it if they crawl, lower it if they race
 

@@ -155,6 +155,7 @@ private:
 	UPROPERTY() APostProcessVolume* Post = nullptr;
 	FBox RoomLocal = FBox(ForceInit);   // the room inside the walls, in the house's frame
 	float Flicker = 0.f;
+	double LightLogAt = 0.0;   // (JEEBINTLIGHT, non-Shipping)
 	bool bLit = false;
 	float LitAlpha = 0.f;
 };
