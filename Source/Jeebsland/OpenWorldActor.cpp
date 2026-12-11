@@ -709,7 +709,7 @@ void AOpenWorld::Tick(float DeltaSeconds)
 	const FRotator CamRot = PC->PlayerCameraManager->GetCameraRotation();
 	const FQuat Face = FRotationMatrix::MakeFromZX(-CamRot.Vector(), FRotationMatrix(CamRot).GetScaledAxis(EAxis::Y)).ToQuat();
 	const int32 Upto = FMath::Max(Want, Shown);
-	// (2026-12-11, owner: "Why is it snowing in the cave?" Measured with -CaveCheck: the flakes fall in a box from 5 m under the camera to 11 m
+	// (2026-12-11, owner: "Why is it snowing in the cave?" -CaveCheck: under the old inside test 16 of 58 mouth points could show snow. The flakes fall in a box from 5 m under the camera to 11 m
 	// over it, so near or in a cave they fell on through the hill into the passage under it, where nothing hid them. Each flake now knows the
 	// ground's height over it (looked up again every half second or so as it drifts) and is not drawn under it: under the ground is the rock or
 	// a cave, every cave, whatever the camera's own under-rock share is.)
