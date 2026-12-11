@@ -742,7 +742,8 @@ void AOutposts::TestTick(float Dt)
 		const float Want = TZ + BalconyZ * (k + 1.f) / StairSteps;
 		const float Feet = A.IsValid() ? A->GetActorLocation().Z - A->GetSimpleCollisionHalfHeight() : 0.f;
 		Check(A.IsValid() && FMath::Abs(Feet - Want) < 45.f, FString::Printf(TEXT("A stands half way up the stair (feet %.0f cm over the tower's foot, the step is at %.0f)"), Feet - TZ, Want - TZ));
-		const FVector2D L = Dir(ChestAngle - 20.f) * 375.f;
+		const FVector2D L = Dir(ChestAngle - 20.f) * 310.f;   // (was 375: beside the roof post near 68 deg by the railing, where the teleported
+		                                                      //  capsule once ended up perched 24 cm up; 310 is open floor, clear of post, chest and well rail)
 		const FVector2D W = TS.ToWorld(L.X, L.Y);
 		Put(A.Get(), FVector(W.X, W.Y, TZ + BalconyZ + 120.f), TS.Centre);
 		Next(4.f);

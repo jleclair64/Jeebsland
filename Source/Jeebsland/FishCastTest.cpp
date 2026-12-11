@@ -104,7 +104,7 @@ void AKnightCharacter::TickFishCastTest(float Dt)
 	if (Who.IsEmpty() || !IsLocallyControlled() || HasAuthority()) return;
 	FishNetT += Dt;
 	if (FishNetT < (Who == TEXT("A") ? 50.f : 16.f)) return;   // (A waits until B has joined and stands beside him)
-	static float Next = 0.f; static bool bForged = false; static int32 LastSig = -1;
+	static float Next = 0.f; static bool bForged = false, bAskedFar = false; static int32 LastSig = -1;
 	if (FishNetT < Next) return;
 	Next = FishNetT + 2.f;
 	const int32 Frogs = Skills->CountItem(FrogId);
@@ -128,7 +128,29 @@ void AKnightCharacter::TickFishCastTest(float Dt)
 	{
 		FVector Home, Pos;
 		const AFrogs* F = AFrogs::Get(GetWorld());
-		if (F && F->CatchTarget(GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), 7000.f, Home, Pos))
+		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		if (F && !bAskedFar)
+		{
+			// The first ask must be from too far, whatever frogs live by the bank (the animals batch put more frogs by the river, one 4.6 m from
+			// the test spot, inside the server's 9 m allowance, so "the nearest frog" was no longer too far). Look for one at least 15 m off.
+			bool bFar = false;
+			for (int32 Ring = 0; Ring < 3 && !bFar; ++Ring)
+				for (int32 k = 0; k < 12 && !bFar; ++k)
+				{
+					const float R = 2000.f + 1500.f * Ring, Ang = k * PI / 6.f;
+					const float X = Feet.X + R * FMath::Cos(Ang), Y = Feet.Y + R * FMath::Sin(Ang);
+					if (F->CatchTarget(FVector(X, Y, JeebTerrain::HeightAt(X, Y)), 1400.f, Home, Pos) && FVector::Dist2D(Home, GetActorLocation()) > 1500.f) bFar = true;
+				}
+			bAskedFar = true;
+			if (bFar)
+			{
+				UE_LOG(LogTemp, Log, TEXT("JEEBCASTDO A asks for a far frog of %.0f %.0f, %.0f cm away (the server must refuse)"), Home.X, Home.Y, FVector::Dist2D(Home, GetActorLocation()));
+				Inv(EInvOp::CatchFrog, 0, 0, 0, nullptr, Home);
+				return;
+			}
+			UE_LOG(LogTemp, Log, TEXT("JEEBCASTDO A: no frog 15 to 50 m off for the too-far ask"));
+		}
+		if (F && F->CatchTarget(Feet, 7000.f, Home, Pos))
 		{
 			UE_LOG(LogTemp, Log, TEXT("JEEBCASTDO A asks for the frog of %.0f %.0f, now %.0f cm away"), Home.X, Home.Y, FVector::Dist2D(Pos, GetActorLocation()));
 			Inv(EInvOp::CatchFrog, 0, 0, 0, nullptr, Home);
