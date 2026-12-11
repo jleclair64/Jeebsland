@@ -762,3 +762,5 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
 - **Ladders:** all six cliff ladders step you off onto level ground at the top (ladder 3 used to drop you 70 cm).
 - **Check tool:** `-RoadCheck` now also logs `JEEBROADCHECK bench` (tilt across the road's middle 3 m and across 8 m) and `bench tilt` lines. Expected on Silver Point's road: pokes 0, middle 3 m past 10 degrees about 37 m (at the foot).
 - **Switches (test builds):** `-OldRoadSnap` (cut banks snapped like cliff walls), `-OldRoadBench` (old bench order), `-OldLadderFit` (old ladder spots).
+=======
+**Community models (2026-12-11, `Docs/Community.md`):** 25 Meshy community models in `/Game/Community`, not placed yet. To look at them all in game light: Field with `-FillData=<a folder holding only a FillKinds.csv listing them> -FillGallery` floats each 20 m up (the log's `JEEBFILL GALLERY` lines give an eye per strip); or open `/Game/Community/<Name>/SM_<Name>` in the editor. Check: brown wood (not orange), dark steel, no cracks or see-through specks close up.
