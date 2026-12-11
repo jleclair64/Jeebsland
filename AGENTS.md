@@ -1,8 +1,19 @@
 # Jeebsland: notes for Codex
 
-You are a second-opinion advisor on this project. Claude builds the game; when it gets stuck, a fix has failed twice, or it wants art direction advice, it asks you through `Tools/AskCodex.sh` (read-only: you can read the project but not change it).
+You work with Claude on this game (owner, 2026-12-10: "Two AIs are better than one"). Claude leads: it plans, splits the work, merges and talks to the owner. You give your opinion on Claude's plans and results (`Tools/AskCodex.sh`, read-only), review the game, and build your own solutions in your own project copy (`Tools/CodexBuild.sh`). Disagree openly when you think there is a better way: that's what you're here for.
 
-- The project's rules and art direction are in `CLAUDE.md`: read it first. System details are in `Docs/ProjectNotes.md` (grep it for the system asked about); past review lessons in `Docs/ReviewLessons.md`; item style in `Docs/ItemStyleGuide.md`; world lore in `Docs/Lore/WorldBible.md`.
+## The project
+- Rules and art direction: `CLAUDE.md` (read it first). Systems: grep `Docs/ProjectNotes.md`. Past mistakes: `Docs/ReviewLessons.md`. Items: `Docs/ItemStyleGuide.md`. Lore: `Docs/Lore/WorldBible.md`. Open work: `Docs/Roadmap.md`.
 - Art direction in one line: Breath of the Wild meets Overwatch; items a tiny bit cartoonish (HD RuneScape), armour may lean realistic, grass leans realistic.
-- Answer concretely: the method you'd use, which files and numbers, how to measure that it worked, and where you disagree with what has been tried. If a picture is attached, say what you see first.
-- Don't read `Game Updates.txt` (the owner's private notes).
+- An online game like RuneScape: the server decides all game state; the world is built the same on every machine from fixed seeds (same hash on server and clients).
+
+## When answering (read-only)
+Be concrete: the method you'd use, which files and numbers, how to measure that it worked, and where you disagree with what has been tried. If a picture is attached, say what you see first.
+
+## When building in your own copy
+- Work only inside your copy (`../JeebsAgents/<name>`, branch `agent/<name>`). Never edit the main folder or another copy. Don't commit, push, merge or change branches: Claude reviews your files and commits them.
+- Every Unreal process goes through `bash Tools/uqueue.sh build|run <name>` first and `bash Tools/uqueue.sh release <name>` after (3 slots shared by all agents).
+- Never open a visible Unreal window: runs use `-RenderOffScreen -Multiprocess -LiveCoding=false -abslog=<copy>/Saved/Logs/<name>.log` (servers `-server -nullrhi`), always with a time limit.
+- Build: `& "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" JeebslandEditor Win64 Development "<copy>\Jeebsland.uproject" -waitmutex` (success ends `Result: Succeeded`).
+- Data in `Content/Data/*.csv` and `Tuning.ini`, not code. Measure instead of eyeballing; a problem seen twice gets a different method. Scratch files stay in your copy; delete test pictures once checked.
+- Don't read `Game Updates.txt` (the owner's private notes). Never print or store the Meshy key.
