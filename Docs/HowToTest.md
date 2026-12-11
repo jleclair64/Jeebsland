@@ -15,6 +15,8 @@
 - Log lines (client log): `JEEBLOAD step NN Name  ms`, then `JEEBLOAD done: ... s from the start of the build to the first whole frame ..., longest frame ... ms`. `JEEBLOAD plans reused` means the menu's plans were kept for the join.
 - Switches (test runs only): `-JeebLoadAtOnce` builds the old way in one frame (to compare); `-JeebFullMenu` makes `-JeebAutoLogin` build the menu world first (as a real player's start); `-JeebLoadDiag` logs what else is in the world before each step and the fill's blockers; console `jeeb.Load.FrameMs 33` is the time each frame spends building.
 - Check: `bash Tools/map_net.sh` must show the client's hash lines equal to the server's (JEEBFILL, JEEBLIFE and the rest).
+- Numbers (editor, 2026-12-11): staged join 115 steps over 59 frames, 46.5 s, longest frame 9.0 s (one ground patch: the long mountain patch, X 6400..95200); the old one-frame join was 58 s in one frame. The ground is built one 2 m patch per step (`GroundPatch`).
+- Packaged smoke test (Shipping clients): the world server must be on port 7777 (Shipping ignores `-JeebWorldPort`; `-JeebServer=` still works), and each client needs a name never used on that server: `-JeebAutoLogin=Name:Pass:1:new` on an existing name is refused ("That name is taken."), kicked 3 s later and logged as `Result=ConnectionTimeout`. Use date-stamped names (`Saved/worldload_scratch/pkglogin.sh` pattern) and grep the server log for `login refused`; run the server with `-forcelogflush` so a killed server keeps its last lines.
 
 ## Townsfolk walking and talking (2026-12-11, agent `npclife`)
 
