@@ -2,6 +2,7 @@
 namespace JeebRoadSlope { void Report(); }
 namespace JeebOpen { float SilverWallRough(const FVector& Q); }   // (OpenWorld.cpp, 2026-12-08: the wall stone on Silver Point's mountain)
 #include "Terrain.h"
+#include "Misc/ScopeExit.h"
 #include "StoneWeight.h"
 #include "JagScan.h"
 #include "PoseCheck.h"
@@ -231,6 +232,14 @@ void AWorldTerrain::BeginPlay()
 {
 	Super::BeginPlay();
 	BuildLand();
+	if (bBuildInSteps) { BeginFine(); return; }   // (the world's load steps build the rest: BuildFinePatch, FinishSteps)
+	BuildFine();
+	FinishLand();
+	AfterLand();
+}
+
+void AWorldTerrain::AfterLand()
+{
 	if (FParse::Param(FCommandLine::Get(), TEXT("JagScan"))) { JeebJagScan::Run(); FPlatformMisc::RequestExit(false); return; }   // (the ground's creases, then quit: JagScan.cpp)
 	if (FParse::Param(FCommandLine::Get(), TEXT("MountScan"))) { JeebMountScan::Run(); FPlatformMisc::RequestExit(false); return; }   // (the ground's heights for Tools/mount_profile.js, then quit: MountScan.cpp)
 	if (FParse::Param(FCommandLine::Get(), TEXT("PoseCheck"))) { JeebPoseCheck::Run(GetWorld()); FPlatformMisc::RequestExit(false); return; }   // (every pose measured, then quit: PoseCheck.cpp)
@@ -357,22 +366,49 @@ void AWorldTerrain::BuildLand()
 			Chunks.Add(PM);
 		}
 	if (!bServer && Mat) BuildBeyond(Mat);
-	BuildFine();
+	// (then BuildFine and FinishLand: BeginPlay, or the world's load steps on a player's machine)
+}
+
+void AWorldTerrain::FinishLand()
+{
+	const bool bServer = IsNetMode(NM_DedicatedServer);
 	BuildArch();
 	JeebCaves::BuildShells(this, bServer ? nullptr : SharedGround(GetWorld()), bServer);   // (the caves' rock shells, 2026-11-26: Caves.h)
 	JeebRoadSlope::Report();   // (-RoadSlope: the steepest ground on every road, 2026-11-20)
+}
+
+void AWorldTerrain::FinishSteps()
+{
+	EndFine();
+	FinishLand();
+	AfterLand();
 }
 
 // The 2 m patches (JeebTerrain::FinePatches): the same ground, material and collision as the 8 m mesh, in chunks of 60 x 60 cells; each
 // patch's edge points lie on the 8 m mesh's edges (FineVertexZ), so the two meet without a crack
 void AWorldTerrain::BuildFine()
 {
+	BeginFine();
+	for (int32 i = 0; i < JeebTerrain::FinePatches().Num(); ++i) BuildFinePatch(i);
+	EndFine();
+}
+
+void AWorldTerrain::BeginFine()
+{
+	FineMs = 0.0;
+	FineCells = FineWallPoints = FineCaveCut = 0;
+}
+
+void AWorldTerrain::BuildFinePatch(int32 Index)
+{
+	if (!JeebTerrain::FinePatches().IsValidIndex(Index)) return;
 	const double T0 = FPlatformTime::Seconds();
+	ON_SCOPE_EXIT { FineMs += (FPlatformTime::Seconds() - T0) * 1000.0; };
 	UMaterialInterface* Mat = SharedGround(GetWorld());
 	const bool bServer = IsNetMode(NM_DedicatedServer);
 	const float S = JeebTerrain::FineStep;
-	int32 Cells = 0, WallPoints = 0, CaveCut = 0;
-	for (const JeebTerrain::FFinePatch& P : JeebTerrain::FinePatches())
+	int32& Cells = FineCells; int32& WallPoints = FineWallPoints; int32& CaveCut = FineCaveCut;
+	const JeebTerrain::FFinePatch& P = JeebTerrain::FinePatches()[Index];
 	{
 		const int32 NX = FMath::RoundToInt((P.X1 - P.X0) / S), NY = FMath::RoundToInt((P.Y1 - P.Y0) / S);
 		// every grid point once, with a ring beyond for the normals
@@ -866,12 +902,17 @@ void AWorldTerrain::BuildFine()
 				Chunks.Add(PM);
 			}
 	}
+}
+
+void AWorldTerrain::EndFine()
+{
+	const int32 Cells = FineCells, WallPoints = FineWallPoints, CaveCut = FineCaveCut;
 	for (const JeebTerrain::FFinePatch& Fp : JeebTerrain::FinePatches()) UE_LOG(LogTemp, Log, TEXT("JEEBWATER fine patch X %.0f..%.0f Y %.0f..%.0f"), Fp.X0, Fp.X1, Fp.Y0, Fp.Y1);
 	UE_LOG(LogTemp, Log, TEXT("JEEBROCK stone faces: %d, of them %d lone (%d steep triangles, under 10 joined: %s)"), GWallFaces, GWallLoneFaces, GWallLoneTris, GWallAfter.Tris ? TEXT("drawn as grass") : TEXT("drawn as stone, -OldWallFacets"));
 	UE_LOG(LogTemp, Log, TEXT("JEEBROCK stone edge %.0f m, hard (grass side's stone weight under 0.8) %.0f m (%.1f%%); stone triangles within 15 m of a mountain road house %d"), GStoneEdgeM, GStoneHardM, 100.0 * GStoneHardM / FMath::Max(1.0, GStoneEdgeM), GWallNearHouse);
 	UE_LOG(LogTemp, Log, TEXT("JEEBROCK facets as banded: %s"), *JeebWallFacets::Line(GWallBefore));
 	if (GWallAfter.Tris) UE_LOG(LogTemp, Log, TEXT("JEEBROCK facets rounded:  %s"), *JeebWallFacets::Line(GWallAfter));
-	UE_LOG(LogTemp, Log, TEXT("JEEBWATER fine ground: %d patches, %d cells of 2 m (%d points on the sea cliffs' walls), built in %.0f ms; %d cells left out at cave mouths"), JeebTerrain::FinePatches().Num(), Cells, WallPoints, (FPlatformTime::Seconds() - T0) * 1000.0, CaveCut);
+	UE_LOG(LogTemp, Log, TEXT("JEEBWATER fine ground: %d patches, %d cells of 2 m (%d points on the sea cliffs' walls), built in %.0f ms; %d cells left out at cave mouths"), JeebTerrain::FinePatches().Num(), Cells, WallPoints, FineMs, CaveCut);
 	// (2026-11-25, the map rework: where the sea cliffs and Anchorage's bay lie, for placing test views and for comparing machines)
 	{
 		uint32 Hash = 0;

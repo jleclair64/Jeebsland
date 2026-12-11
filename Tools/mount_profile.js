@@ -110,7 +110,7 @@ function pits(A, g, skip, minDepth = 30) {
 
 function silhouette(D, H, eye, opts2 = {}) {
   const [cx, cy] = D.meta.mid, reach = D.meta.reach;
-  const ez = H(eye[0], eye[1]) + 170;
+  const ez = H(eye[0], eye[1]) + (eye[2] ?? 170);
   const dist = Math.hypot(cx - eye[0], cy - eye[1]), az0 = Math.atan2(cy - eye[1], cx - eye[0]);
   const half = Math.asin(Math.min(1, reach / dist)) + 0.02, dA = 0.0008;
   const out = [];
@@ -141,8 +141,15 @@ function silMeasures(S, top) {
     const y0 = bins.get(ks[i - 2]), y1 = bins.get(ks[i]), dx = (ks[i] - ks[i - 2]) * 300;
     if (ks[i] - ks[i - 2] === 2 && y1 > base + 0.8 * (hi - base) && y0 > base + 0.8 * (hi - base) && Math.atan2(Math.abs(y1 - y0), dx) * 180 / Math.PI < 10) { run += 300; best = Math.max(best, run + 300); } else run = 0;
   }
+  // (2026-12-11, agent mountain3) the village's table: the longest skyline stretch under 10 deg within 25 m below to 15 m over the village
+  // (the peak now tops the skyline, so flatRun no longer sees the flat snowy shelf the village stands on, which read as a mesa)
+  let srun = 0, shelf = 0;
+  for (let i = 2; i < ks.length; ++i) {
+    const y0 = bins.get(ks[i - 2]), y1 = bins.get(ks[i]), dx = (ks[i] - ks[i - 2]) * 300, inb = y => y > top - 2500 && y < top + 1500;
+    if (ks[i] - ks[i - 2] === 2 && inb(y0) && inb(y1) && Math.atan2(Math.abs(y1 - y0), dx) * 180 / Math.PI < 10) { srun += 300; shelf = Math.max(shelf, srun + 300); } else srun = 0;
+  }
   const hidden = P.filter(p => p.hid).length / P.length;
-  return { hi: hi / 100, base: base / 100, overVillage: (hi - top) / 100, w90: w90 / 100, w50: w50 / 100, ratio: w50 > 0 ? w90 / w50 : 0, flatRun: best / 100, hidden };
+  return { shelfRun: shelf / 100, hi: hi / 100, base: base / 100, overVillage: (hi - top) / 100, w90: w90 / 100, w50: w50 / 100, ratio: w50 > 0 ? w90 / w50 : 0, flatRun: best / 100, hidden };
 }
 
 // radial profiles: benches between sheer risers
@@ -247,13 +254,16 @@ for (const [nm, a] of [['north', 0], ['east', 90], ['south', 180], ['west', 270]
   while (r > 50000 && Number.isNaN(H(cx + ux * r, cy + uy * r)) || (r > 50000 && (cx + ux * r > w.x0 + (w.nx - 1) * w.step - 3000 || cy + uy * r > w.y0 + (w.ny - 1) * w.step - 3000))) r -= 2000;
   views.push({ name: nm + ' ' + (r / 100).toFixed(0) + ' m', p: [cx + ux * r, cy + uy * r] }); }
 
+// (2026-12-11, agent mountain3) the two Tools/mount_render.js eyes that showed the snowy table as a mesa ('road', 120 m up, and 'far')
+{ const pol = (b, r, up) => [cx + Math.cos(D.meta.wayIn + b) * r, cy + Math.sin(D.meta.wayIn + b) * r, up];
+  views.push({ name: 'render road (120 m up)', p: pol(0.25, 58000, 12000) }, { name: 'render far', p: pol(-0.5, 92000, 2500) }); }
 say('\nSILHOUETTES (metres at the mountain\'s distance; ratio = W90/W50: cone ~0.2, dome ~0.4, mesa 0.6+; flatRun = longest skyline stretch in the top fifth under 10 deg)');
 const sils = [];
 for (const v of views) {
   const S = silhouette(D, H, v.p), M = silMeasures(S, top);
   const SB = B ? silhouette(B, HB, v.p) : null, MB = SB ? silMeasures(SB, B.meta.top) : null;
   sils.push({ v, S, SB });
-  const f = m => m ? `top ${m.hi.toFixed(0)} m (${m.overVillage >= 0 ? '+' : ''}${m.overVillage.toFixed(0)} over village), W90 ${m.w90.toFixed(0)} / W50 ${m.w50.toFixed(0)} = ${m.ratio.toFixed(2)}, flatRun ${m.flatRun.toFixed(0)} m, hidden ${(m.hidden * 100).toFixed(0)}%` : '-';
+  const f = m => m ? `top ${m.hi.toFixed(0)} m (${m.overVillage >= 0 ? '+' : ''}${m.overVillage.toFixed(0)} over village), W90 ${m.w90.toFixed(0)} / W50 ${m.w50.toFixed(0)} = ${m.ratio.toFixed(2)}, flatRun ${m.flatRun.toFixed(0)} m, shelfRun ${m.shelfRun.toFixed(0)} m, hidden ${(m.hidden * 100).toFixed(0)}%` : '-';
   say(`  ${v.name.padEnd(26)} ${(S.dist / 100).toFixed(0).padStart(5)} m  ${f(M)}${MB ? '\n  ' + ' '.repeat(33) + 'before: ' + f(MB) : ''}`);
 }
 // silhouette picture: one strip per view, 2 m a pixel, the middle of the mountain at the strip's middle; black now, red line BEFORE

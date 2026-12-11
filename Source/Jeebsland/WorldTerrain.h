@@ -33,6 +33,13 @@ public:
 	// The one low-sun fill for every ground (the world's and Oak Hill's lawn): jeeb.Ground.SkyFill times ADayNight::Dusk
 	static float LowSunFill();
 
+	// (2026-12-11, agent worldload) Built in pieces on a player's machine, so no one frame holds the whole ground: spawn deferred with
+	// bBuildInSteps, then BeginPlay builds the 8 m land only; the world's load steps call BuildFinePatch for each 2 m patch
+	// (JeebTerrain::FinePatches) in order, then FinishSteps (the arch, the caves' shells, the water). Same pieces in the same order.
+	bool bBuildInSteps = false;
+	void BuildFinePatch(int32 Index);
+	void FinishSteps();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -42,7 +49,13 @@ private:
 	void AddUnderside(const TArray<FVector>& V, const TArray<int32>& Back, const TArray<FVector>& N, const TArray<FVector2D>& UV, const TArray<FVector2D>& UV1, const TArray<FLinearColor>& Col, UMaterialInterface* Mat);
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Under;
 	void BuildLand();
-	void BuildFine();   // (the 2 m patches: Steele Creek, the lake, the split)
+	void BuildFine();   // (the 2 m patches: Steele Creek, the lake, the split): BeginFine, BuildFinePatch for each, EndFine
+	void BeginFine();
+	void EndFine();
+	void FinishLand();   // (after the fine patches: the arch, the caves' shells, the road report)
+	void AfterLand();    // (the scans and the water)
+	double FineMs = 0.0;
+	int32 FineCells = 0, FineWallPoints = 0, FineCaveCut = 0;
 	void BuildArch();   // (the Pale Cove's rock arch, 2026-11-25: MapRework.h)
 	void BuildWater();
 	void BuildBeyond(UMaterialInterface* Mat);   // (the land drawn past the map's north, west and south edges, so nobody looks out into nothing; players only)

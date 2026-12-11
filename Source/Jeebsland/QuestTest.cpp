@@ -299,7 +299,8 @@ struct FQuestRunDriver
 			if (Tries == 1)
 			{
 				int32 Freed = 0;   // (a test pack full of the test kit and loot: make room)
-				for (int32 i = Sk->Slots.Num() - 1; i >= 0 && !Sk->CanAdd(S.ItemId, S.Count) && Freed < 8; --i) if (Sk->Slots[i].Id != 0) { Sk->Slots[i] = FInvSlot(); ++Freed; }
+				const bool bLast = P->Step == Q->Steps.Num() - 1;   // (2026-12-11: a last bring step pays too: room for the reward as well, one slot spare for the items brought)
+				for (int32 i = Sk->Slots.Num() - 1; i >= 0 && (!Sk->CanAdd(S.ItemId, S.Count) || (bLast && (!C->RewardFits(*Q) || Freed < 2))) && Freed < 10; --i) if (Sk->Slots[i].Id != 0) { Sk->Slots[i] = FInvSlot(); ++Freed; }
 				const bool bIn = Sk->AddInvItem(S.ItemId, S.Count);
 				Log(FString::Printf(TEXT("put %d of item %d in the pack: %s (%d slots emptied first)"), S.Count, S.ItemId, bIn ? TEXT("in") : TEXT("NO ROOM"), Freed));
 			}

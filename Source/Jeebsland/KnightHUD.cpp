@@ -1,4 +1,5 @@
 #include "KnightHUD.h"
+#include "KnightGameState.h"
 #include "SkillComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -72,6 +73,9 @@ void AKnightHUD::DrawHUD()
 	bRightWasDown = bRightNow;
 	TipLines.Reset();
 	DrawFps();
+
+	// (agent worldload, 2026-12-11) online, while this machine is still building the world: only the loading screen
+	if (GetNetMode() == NM_Client && AKnightGameState::WorldLoading(this)) { HideTyping(); DrawWorldLoading(false); return; }
 
 	// No knight: the starting screen, or (online) waiting for the server to let us in
 	APawn* Pawn = GetOwningPawn();

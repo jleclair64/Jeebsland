@@ -9,6 +9,7 @@
 #include "OpenWorld.h"      // the open world outside Oak Hill's hills (2026-11-21): the tall northern range, rolling country, the roads between the towns
 #include "BridgeGround.h"   // the stone bridge over the river west of Oak Hill (2026-11-18): its embankments and the roads to it
 #include "GroundSmooth.h"  // the last pass: sharp creases relaxed (2026-12-05)
+#include "MountSculpt.h"   // Silver Point's mountain as sculpted offline, added last (2026-12-11)
 
 // The forest's roads round Oak Hill (OakForest.cpp), made paths below
 namespace JeebOakForest { const TArray<TArray<FVector2D>>& RoadLines(); }
@@ -646,6 +647,7 @@ namespace JeebTerrain
 		if (Hills == 2 && bOpen) H = JeebOpen::SilverMount(X, Y, H);   // Silver Point's mountain, laid over everything (OpenWorld.h, 2026-11-27)
 		if (Hills == 2 && bOpen && bPads) H += JeebSmooth::Delta(X, Y);   // the creases relaxed, last of all (GroundSmooth.h, 2026-12-05)
 		if (Hills == 2 && bOpen && bPads) H = MouthPad(X, Y, H);   // the Deeps' mouths: a level apron eased into each (WorldTerrain.cpp, 2026-12-08)
+		if (Hills == 2 && bOpen && bPads) H += JeebSculpt::Delta(X, Y);   // Silver Point's mountain as sculpted offline (MountSculpt.h, 2026-12-11; zero over the village, road, mouths and ladders)
 		if (Hills == 2 && bPads) H = PitDig(X, Y, H);   // Steele Creek's fighting ring sunk into the ground (WorldTerrain.cpp, 2026-12-08)
 		return JeebTownLab::Active() ? JeebTownLab::Apply(X, Y, H) : H;   // (the TownLab map only: the rebuilt Oak Hill 300 m east, TownLab.h)
 	}

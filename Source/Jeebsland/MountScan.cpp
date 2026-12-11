@@ -9,6 +9,8 @@
 #include "WorldMap.h"
 #include "OpenWorld.h"
 #include "Caves.h"
+#include "DeepCaves.h"
+#include "SilverPoint.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
@@ -77,6 +79,27 @@ void JeebMountScan::Run()
 	for (int32 k = 0; k < Hs.Num(); ++k) J += FString::Printf(TEXT("%s[%.0f,%.0f,%.0f]"), k ? TEXT(",") : TEXT(""), Hs[k].Pos.X, Hs[k].Pos.Y, Hs[k].Radius);
 	J += TEXT("],\n\"caves\":[");
 	for (int32 k = 0; k < JeebCaves::All().Num(); ++k) { const JeebCaves::FCave& Cv = JeebCaves::All()[k]; J += FString::Printf(TEXT("%s{\"name\":\"%s\",\"x\":%.0f,\"y\":%.0f}"), k ? TEXT(",") : TEXT(""), *Cv.Name, Cv.Mouth.X, Cv.Mouth.Y); }
+	// (2026-12-11, agent mountain3) what a sculpt must keep: the village's walls (four corners each), lanes and plaza, the Deeps' mouths, the cliff's ladders
+	J += TEXT("],\n\"plots\":[");
+	for (int32 k = 0; k < JeebSilver::Plots().Num(); ++k)
+	{
+		const JeebSilver::FPlot& P = JeebSilver::Plots()[k];
+		const FVector2D Ax = JeebSilver::Dir(P.Yaw), Ay = JeebSilver::Dir(P.Yaw + 90.f);
+		J += k ? TEXT(",[") : TEXT("[");
+		const FVector2D Cs[4] = { P.WallLo, FVector2D(P.WallHi.X, P.WallLo.Y), P.WallHi, FVector2D(P.WallLo.X, P.WallHi.Y) };
+		for (int32 c = 0; c < 4; ++c) { const FVector2D Wc = P.Centre + Ax * Cs[c].X + Ay * Cs[c].Y; J += FString::Printf(TEXT("%s%.0f,%.0f"), c ? TEXT(",") : TEXT(""), Wc.X, Wc.Y); }
+		J += TEXT("]");
+	}
+	J += FString::Printf(TEXT("],\n\"plazaR\":%.0f,\n\"lanes\":["), JeebSilver::PlazaR);
+	for (int32 k = 0; k < JeebSilver::Lanes().Num(); ++k)
+	{
+		const JeebSilver::FLane& L = JeebSilver::Lanes()[k];
+		J += FString::Printf(TEXT("%s{\"w\":%.0f,\"pts\":%s}"), k ? TEXT(",") : TEXT(""), L.W, *Line(L.Pts, 1.f));
+	}
+	J += TEXT("],\n\"mouths\":[");
+	for (int32 k = 0; k < JeebDeep::Mouths().Num(); ++k) { const JeebDeep::FMouth& Mo = JeebDeep::Mouths()[k]; J += FString::Printf(TEXT("%s[%.0f,%.0f,%.0f,%.3f,%.3f]"), k ? TEXT(",") : TEXT(""), Mo.At.X, Mo.At.Y, Mo.At.Z, Mo.D.X, Mo.D.Y); }
+	J += TEXT("],\n\"ladders\":[");
+	for (int32 k = 0; k < JeebOpen::SilverLadders().Num(); ++k) { const JeebTerrain::FLadder& La = JeebOpen::SilverLadders()[k]; J += FString::Printf(TEXT("%s[%.0f,%.0f,%.3f,%.3f,%.0f,%.0f]"), k ? TEXT(",") : TEXT(""), La.Pos.X, La.Pos.Y, La.Out.X, La.Out.Y, La.Top, La.Bottom); }
 	J += TEXT("]\n}\n");
 	FFileHelper::SaveStringToFile(J, *(Dir / (Tag + TEXT("_meta.json"))));
 	UE_LOG(LogTemp, Display, TEXT("JEEBMOUNTSCAN %s: world %dx%d at 4 m, mountain %dx%d at 2 m, in %.1f s"), *Tag, WNX, WNY, MN, MN, FPlatformTime::Seconds() - T0);

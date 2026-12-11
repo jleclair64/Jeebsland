@@ -1,4 +1,5 @@
 #include "KnightHUD.h"
+#include "KnightGameState.h"
 #include "JeebGameInstance.h"
 #include "JeebAccounts.h"
 #include "KnightPlayerController.h"
@@ -117,7 +118,15 @@ void AKnightHUD::EndPlay(const EEndPlayReason::Type Reason)
 // ---------------------------------------------------------------------------------------------------
 void AKnightHUD::DrawNoKnight()
 {
-	if (UJeebGameInstance::InMenu(this)) { DrawStartScreen(); return; }
+	if (UJeebGameInstance::InMenu(this))
+	{
+		// (agent worldload) the backdrop is built over the first frames behind the starting screen: a dark screen until it is whole
+		const bool bLoading = AKnightGameState::WorldLoading(this);
+		if (bLoading) DrawRect(FLinearColor(0.02f, 0.02f, 0.03f, 1.f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+		DrawStartScreen();
+		if (bLoading) DrawWorldLoading(true);
+		return;
+	}
 	HideTyping();
 	if (GetNetMode() != NM_Client) return;
 	UJeebGameInstance* GI = GetGameInstance<UJeebGameInstance>();
@@ -129,6 +138,33 @@ void AKnightHUD::DrawNoKnight()
 	const float W = TW + 80.f, H = TH + 44.f, X = (Canvas->ClipX - W) * 0.5f, Y = Canvas->ClipY * 0.45f;
 	Panel(X, Y, W, H);
 	HDText(Line, FLinearColor(1.f, 0.9f, 0.65f), X + 40.f, Y + 22.f, Font, 1.6f);
+}
+
+// (agent worldload, 2026-12-11) While this machine builds the world a few steps a frame (AKnightGameState::RunLoadSteps): online, a
+// dark screen with the world's name and a bar; behind the starting screen, one quiet line at the foot of the screen
+void AKnightHUD::DrawWorldLoading(bool bMenu)
+{
+	const AKnightGameState* GS = GetWorld() ? GetWorld()->GetGameState<AKnightGameState>() : nullptr;
+	const float Frac = GS ? GS->LoadProgress() : 0.f;
+	UFont* Font = GEngine->GetMediumFont();
+	if (bMenu)
+	{
+		HDText(FString::Printf(TEXT("Building the world... %d%%"), FMath::RoundToInt(Frac * 100.f)), FLinearColor(0.8f, 0.75f, 0.6f, 0.8f), 24.f, Canvas->ClipY - 40.f, Font, 1.f);
+		return;
+	}
+	DrawRect(FLinearColor(0.02f, 0.02f, 0.03f, 1.f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+	UJeebGameInstance* GI = GetGameInstance<UJeebGameInstance>();
+	const FString Line = FString::Printf(TEXT("Entering %s..."), GI ? *GI->WorldName(GI->ChosenWorld) : TEXT("the world"));
+	float TW = 0.f, TH = 0.f;
+	HDTextSize(Line, TW, TH, Font, 1.6f);
+	const float BarW = FMath::Min(520.f, Canvas->ClipX * 0.6f);
+	const float W = FMath::Max(TW, BarW) + 80.f, H = TH + 90.f, X = (Canvas->ClipX - W) * 0.5f, Y = Canvas->ClipY * 0.42f;
+	Panel(X, Y, W, H);
+	HDText(Line, FLinearColor(1.f, 0.9f, 0.65f), X + (W - TW) * 0.5f, Y + 22.f, Font, 1.6f);
+	const float BX = X + (W - BarW) * 0.5f, BY = Y + TH + 44.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), BX, BY, BarW, 12.f);
+	DrawRect(FLinearColor(0.95f, 0.75f, 0.35f, 1.f), BX + 2.f, BY + 2.f, (BarW - 4.f) * FMath::Clamp(Frac, 0.f, 1.f), 8.f);
+	HDText(TEXT("Building the world"), FLinearColor(0.75f, 0.7f, 0.6f), BX, BY + 18.f, Font, 1.f);
 }
 
 void AKnightHUD::DrawTextField(float X, float Y, float W, const TCHAR* Label, const FString& Value, int32 Field, bool bSecret)

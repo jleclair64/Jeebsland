@@ -36,7 +36,7 @@ class UCapsuleComponent;
 class AKnightCharacter;
 class UAnimSequence;
 
-enum class EQBKind : uint8 { Warden, Construct, Goblin, Num };
+enum class EQBKind : uint8 { Warden, Construct, Goblin, Gnawer, Num };   // (Gnawer 2026-12-11: Grindmaw the Rockgnawer in the Delve under Steele Creek; it fights as the Construct does, in its own rock body)
 enum class EQBState : uint8 { Sleep, Wake, Chase, Wind, Act, Phase, Vent, Stunned, Return, Dead };
 enum class EQBMove : uint8 { None, Lances, Wail, Toll, Blink, Beam, Erupt, Pulse, Bombs, Smoke, Spin, Drink, Num };
 
