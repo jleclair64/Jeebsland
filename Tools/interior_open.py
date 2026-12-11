@@ -30,25 +30,43 @@ def load(path, side):
     ob.data.transform(to)
     return ob, to.inverted()
 
-def cut(ob, f, tag):
+def cut(ob, f, tag, out=0.15):
     DX0, DX1 = f["x"] - f["w"] / 2, f["x"] + f["w"] / 2
     DZ0, DZ1 = f["fl"] - 0.02, f["fl"] + f["h"]
-    Y_IN, Y_OUT = f["y1"] - 0.01, f["face"] + 0.15
+    Y_IN, Y_OUT0, Y_OUT = f["y1"] - 0.01, f["face"] + 0.15, f["face"] + out
+    ZB = f["fl"] + 0.30   # (past the usual 15 cm only from 30 cm over the threshold up: the steps in front stay, so he can climb them)
     bm = bmesh.new(); bm.from_mesh(ob.data)
     def region(fc):
         c = fc.calc_center_median()
         return c.y > Y_IN - 0.3
-    for co, no in (((DX0, 0, 0), (1, 0, 0)), ((DX1, 0, 0), (1, 0, 0)), ((0, 0, DZ1), (0, 0, 1)), ((0, 0, DZ0), (0, 0, 1))):
-        ax = 0 if no[0] else 2
+    planes = [((DX0, 0, 0), (1, 0, 0)), ((DX1, 0, 0), (1, 0, 0)), ((0, 0, DZ1), (0, 0, 1)), ((0, 0, DZ0), (0, 0, 1))]
+    if out > 0.15: planes += [((0, 0, ZB), (0, 0, 1)), ((0, Y_OUT0, 0), (0, 1, 0))]
+    for co, no in planes:
+        ax = 0 if no[0] else (1 if no[1] else 2)
         geom = []
         for fc in bm.faces:
             vs = [v.co[ax] for v in fc.verts]
             if min(vs) < co[ax] < max(vs) and region(fc): geom.append(fc); geom.extend(fc.edges); geom.extend(fc.verts)
         geom = list({id(g): g for g in geom}.values())
         if geom: bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=co, plane_no=no, clear_inner=False, clear_outer=False)
-    gone = [fc for fc in bm.faces if (lambda c: Y_IN < c.y < Y_OUT and DX0 + 1e-4 < c.x < DX1 - 1e-4 and DZ0 + 1e-4 < c.z < DZ1 - 1e-4)(fc.calc_center_median())]
+    gone = [fc for fc in bm.faces if (lambda c: DX0 + 1e-4 < c.x < DX1 - 1e-4 and ((Y_IN < c.y < Y_OUT0 and DZ0 + 1e-4 < c.z < DZ1 - 1e-4) or
+            (Y_OUT0 <= c.y < Y_OUT and ZB + 1e-4 < c.z < DZ1 - 1e-4)))(fc.calc_center_median())]
     print("WALKOPEN", f["model"], tag, "faces cut", len(gone))
     bmesh.ops.delete(bm, geom=gone, context='FACES')
+    # (2026-12-11: the room's own volume, floor to ceiling, is cleared too: a shell's plinth or ground slab standing above the threshold
+    # inside the footprint showed through the room's floor as a white strip along the pet shop's back wall; the fit checks walls, not the floor)
+    RX0, RX1, RY0, RY1, RZ0, RZ1 = f["x0"], f["x1"], f["y0"], f["y1"], f["fl"] + 0.005, f["fl"] + f["rh"]
+    for co, no in (((RX0, 0, 0), (1, 0, 0)), ((RX1, 0, 0), (1, 0, 0)), ((0, RY0, 0), (0, 1, 0)), ((0, 0, RZ0), (0, 0, 1))):
+        ax = 0 if no[0] else (1 if no[1] else 2)
+        geom = []
+        for fc in bm.faces:
+            vs = [v.co[ax] for v in fc.verts]
+            if min(vs) < co[ax] < max(vs) and max(v.co.z for v in fc.verts) > RZ0 and min(v.co.z for v in fc.verts) < RZ1: geom.append(fc); geom.extend(fc.edges); geom.extend(fc.verts)
+        geom = list({id(g): g for g in geom}.values())
+        if geom: bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=co, plane_no=no, clear_inner=False, clear_outer=False)
+    inside = [fc for fc in bm.faces if (lambda c: RX0 < c.x < RX1 and RY0 < c.y < RY1 and RZ0 < c.z < RZ1)(fc.calc_center_median())]
+    print("WALKOPEN", f["model"], tag, "room volume faces cleared", len(inside))
+    bmesh.ops.delete(bm, geom=inside, context='FACES')
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
     return bm
 
@@ -95,6 +113,7 @@ for r in rows:
     if int(r["Clash"]) or int(r["Leak"]): print("WALKOPEN", r["Model"], "skipped: its room does not fit"); continue
     f = dict(model=r["Model"], x=float(r["DoorX"]) / 100, w=float(r["DoorW"]) / 100, h=float(r["DoorH"]) / 100, fl=float(r["Floor"]) / 100,
              face=float(r["FaceY"]) / 100, y1=float(r["Y1"]) / 100 + 0.15)   # (y1: the room's front wall's OUTER face; the room face is Y1, the wall 15 thick)
+    f.update(x0=float(r["X0"]) / 100, x1=float(r["X1"]) / 100, y0=float(r["Y0"]) / 100, rh=float(r["H"]) / 100)
     f["y1"] = float(r["Y1"]) / 100   # (the lining runs right in to the room face, covering the room's wall's cut edge)
     base = os.path.basename(r["Mesh"])
     # --- the drawn shell
@@ -119,7 +138,7 @@ for r in rows:
     print("WALKOPEN", r["Model"], "shell triangles", sum(len(p.vertices) - 2 for p in ob.data.polygons))
     # --- the solid copy
     ob, back = load(os.path.join(src, base + "_Col.fbx"), r["Side"] or "+Y")
-    bm = cut(ob, f, "solid")
+    bm = cut(ob, f, "solid", 1.0)   # (2026-12-11: the solid copy is cut 1 m out: the store's collision model stood 31 cm proud of its drawn door and stopped him)
     fs = lining(bm, f, solid=True)
     finish(ob, bm, back, fs, base + "Open_Col")
     export(ob, os.path.join(out, base + "Open_Col.fbx"), False)

@@ -8,7 +8,7 @@ log = open(sys.argv[1], encoding="utf-8", errors="ignore").read()
 want = sys.argv[2].split("+") if len(sys.argv) > 2 and sys.argv[2] else []
 fits = {r["Model"]: r for r in csv.DictReader(l for l in open(os.path.join(HERE, "..", "Content", "Data", "InteriorFits.csv")) if not l.startswith("#"))}
 rooms = {}
-for m in re.finditer(r"JEEBINT WALK-IN ROOM (\S+) \((\S+), (\S+)\): room at X=(-?[\d.]+) Y=(-?[\d.]+) Z=(-?[\d.]+) yaw (-?[\d.]+)", log):
+for m in re.finditer(r"JEEBINT WALK-IN ROOM (\S+) \((\S+), (\S+)\): room at V?\(?X=(-?[\d.]+), ?Y=(-?[\d.]+), ?Z=(-?[\d.]+)\)? yaw (-?[\d.]+)", log):
     rooms[m.group(1)] = (m.group(2), m.group(3), float(m.group(4)), float(m.group(5)), float(m.group(6)), float(m.group(7)))
 eyes = []
 for rid in sorted(rooms):

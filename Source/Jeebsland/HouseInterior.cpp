@@ -1,4 +1,5 @@
 #include "HouseInterior.h"
+#include "Components/CapsuleComponent.h"
 #include "OakHill.h"
 #include "Terrain.h"
 #include "KnightCharacter.h"
@@ -245,6 +246,19 @@ AHouseInterior* AHouseInterior::SpawnWalkIn(AActor* Owner, const FString& Id, co
 	Room->FinishSpawning(RoomXf);
 	UE_LOG(LogTemp, Log, TEXT("JEEBINT WALK-IN ROOM %s (%s, %s): room at %s yaw %.0f, door %.0f x %.0f, key %s"), *Id, *Use, Model, *RoomXf.GetLocation().ToCompactString(),
 		RoomXf.Rotator().Yaw, Ft->DoorW, Ft->DoorH, *Room->DoorKey().ToCompactString());
+#if !UE_BUILD_SHIPPING
+	{   // (2026-12-11: does the ground come up through the room's floor? the shell's base hides it outside, nothing hides it inside)
+		float Worst = -1.0e9f; FVector2D At(0.f, 0.f);
+		for (int32 i = 0; i <= 6; ++i) for (int32 j = 0; j <= 6; ++j)
+		{
+			const FVector F(FMath::Lerp(Ft->Room.Min.X, Ft->Room.Max.X, i / 6.f), FMath::Lerp(Ft->Room.Min.Y, Ft->Room.Max.Y, j / 6.f), Ft->Floor);
+			const FVector W = MeshXf.GetRotation().RotateVector(Turn.RotateVector(F)) + MeshXf.GetLocation();
+			const float Over = JeebTerrain::HeightAt(W.X, W.Y) - W.Z;
+			if (Over > Worst) { Worst = Over; At = FVector2D(F.X, F.Y); }
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBINT WALK-IN GROUND %s: the ground is %.0f cm %s the floor at its highest (fit frame %.0f, %.0f)"), *Id, FMath::Abs(Worst), Worst > 0.f ? TEXT("ABOVE") : TEXT("under"), At.X, At.Y);
+	}
+#endif
 	return Room;
 }
 
@@ -965,13 +979,52 @@ void AHouseInterior::WalkInTour(UWorld* World, APlayerController* Pc, APawn* Me)
 		Me->SetActorLocation(Xf.TransformPosition(FVector(27.f, Out + 170.f, 110.f)), false, nullptr, ETeleportType::TeleportPhysics);
 		Me->SetActorRotation(In); Pc->SetControlRotation(FRotator(-12.f, In.Yaw, 0.f));
 		UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: outside its door (face %.0f in the room's frame), door open %d"), *R->PlotId, Out, R->bDoorOpen ? 1 : 0);
+		// (2026-12-11: anything not the room's own inside its walls, e.g. the street's props or ground showing through the floor: a 10 x 10
+		// grid of traces down from under the ceiling to just below the planks; each foreign hit over the planks' level is named)
+		int32 Foreign = 0;
+		const FBox B = R->RoomLocal;
+		for (int32 i = 0; i < 10; ++i) for (int32 j = 0; j < 10; ++j)
+		{
+			const float X = FMath::Lerp(B.Min.X + 5.f, B.Max.X - 5.f, i / 9.f), Y = FMath::Lerp(B.Min.Y + 5.f, B.Max.Y - 5.f, j / 9.f);
+			TArray<FHitResult> Hits; FCollisionQueryParams Q(SCENE_QUERY_STAT(TourRoomScan), true, Me);
+			World->LineTraceMultiByChannel(Hits, Xf.TransformPosition(FVector(X, Y, B.Max.Z - 5.f)), Xf.TransformPosition(FVector(X, Y, -15.f)), ECC_Visibility, Q);
+			for (const FHitResult& H : Hits)
+			{
+				if (H.GetActor() == R) continue;
+				const FVector P = Xf.InverseTransformPosition(H.ImpactPoint);
+				if (P.Z < 1.f) continue;
+				if (++Foreign <= 6) UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: FOREIGN %s / %s at (%.0f, %.0f, %.0f) in the room"), *R->PlotId, *GetNameSafe(H.GetActor()), *GetNameSafe(H.GetComponent()), P.X, P.Y, P.Z);
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: room scan, %d foreign hits over the planks"), *R->PlotId, Foreign);
 	}
 	if (T > 1.f && Once(1)) { Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: E at the door from outside; door in reach %d"), *R->PlotId, DoorInReach(Me, true) == R ? 1 : 0); }
-	if (T > 5.f && Once(2)) { const bool bWasOpen = R->bDoorOpen; if (!bWasOpen) Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: inside, door %s%s"), *R->PlotId, bWasOpen ? TEXT("still open") : TEXT("had shut: E from inside"), DoorInReach(Me, false) == R ? TEXT(", in reach") : TEXT(", NOT in reach")); }
+	if (T > 5.f && Once(3)) { const bool bWasOpen = R->bDoorOpen; if (!bWasOpen) Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: inside, door %s%s"), *R->PlotId, bWasOpen ? TEXT("still open") : TEXT("had shut: E from inside"), DoorInReach(Me, false) == R ? TEXT(", in reach") : TEXT(", NOT in reach")); }
 	const FVector L = Xf.InverseTransformPosition(Me->GetActorLocation());
-	if (T > 4.5f && Once(3)) UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: %s (%.0f, %.0f, %.0f)"), *R->PlotId, R->RoomLocal.IsInsideOrOn(FVector(L.X, L.Y, R->RoomLocal.Min.Z + 50.f)) ? TEXT("GOT IN") : TEXT("DID NOT GET IN"), L.X, L.Y, L.Z);
+	if (T > 4.5f && Once(2)) UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: %s (%.0f, %.0f, %.0f)"), *R->PlotId, R->RoomLocal.IsInsideOrOn(FVector(L.X, L.Y, R->RoomLocal.Min.Z + 50.f)) ? TEXT("GOT IN") : TEXT("DID NOT GET IN"), L.X, L.Y, L.Z);
 	if (T > 9.5f && Once(4)) UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: %s (%.0f, %.0f, %.0f)"), *R->PlotId, L.Y > Out ? TEXT("GOT OUT") : TEXT("DID NOT GET OUT"), L.X, L.Y, L.Z);
+	if (((T > 3.2f && T < 4.f) || (T > 7.f && T < 8.f)) && Me->GetVelocity().Size2D() < 20.f)   // (stuck on the way in or out: name what stops him, 2026-12-11)
+	{
+		static int32 Probed = -1;
+		const int32 Key = Idx * 2 + (T > 5.f ? 1 : 0);
+		if (Probed != Key)
+		{
+			Probed = Key;
+			const UCapsuleComponent* Cap = Me->FindComponentByClass<UCapsuleComponent>();
+			FHitResult Hit; FCollisionQueryParams Q(SCENE_QUERY_STAT(TourProbe), true, Me);
+			const FVector A = Me->GetActorLocation(), B = A + Xf.TransformVectorNoScale(FVector(0.f, T > 5.f ? 80.f : -80.f, 0.f));
+			if (Cap && World->SweepSingleByChannel(Hit, A, B, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(Cap->GetScaledCapsuleRadius(), Cap->GetScaledCapsuleHalfHeight()), Q))
+			{
+				const FVector P = Xf.InverseTransformPosition(Hit.ImpactPoint);
+				UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: STUCK on %s / %s at (%.0f, %.0f, %.0f) in the room's frame, normal %s"), *R->PlotId, *GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()),
+					P.X, P.Y, P.Z, *Xf.InverseTransformVectorNoScale(Hit.ImpactNormal).ToCompactString());
+			}
+			else UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: stuck but the sweep hits nothing"), *R->PlotId);
+		}
+	}
 	const bool bInWalk = T > 1.5f && T < 4.f, bOutWalk = T > 5.5f && T < 9.f;
+	static int32 AskedOut = -1;   // (the door shut by itself while he was deep in the room (the store's): E again as he reaches it, as a player would)
+	if (bOutWalk && AskedOut != Idx && !R->bDoorOpen && DoorInReach(Me, false) == R) { AskedOut = Idx; Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: the door had shut, E on the way out"), *R->PlotId); }
 	if (bInWalk || bOutWalk)
 	{
 		const FVector Dir = Xf.TransformVectorNoScale(FVector(0.f, bInWalk ? -1.f : 1.f, 0.f));
