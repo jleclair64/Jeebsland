@@ -20,6 +20,16 @@ FAILED then, fixed since, NOT re-tested: 6 corner houses + PotionShop (narrow do
 SP_TownHall ground 5 cm over floor (Floor=7); TradingPost plinth 3 cm over floor (Floor=137).
 Harmless: STUCK lines on a furniture box at the end of the walk (he walks straight to the back); GreatHall exit brushes a town prop off its porch.
 
+## Restart 2026-12-11 12:00 (fresh agent)
+- Main merged (ba8f3e8e + e4fcb988 notes fix); built OK. NOTE: `python` is not on PATH: use Blender's ("/c/Program Files/Blender Foundation/Blender 5.2/5.2/python/bin/python.exe").
+- Tour 2 (Saved/Logs/r2tour2.log, all 56; summary: `$PY Saved/rooms2_scratch/toursum.py LOG`): 35 in and out. Corner houses + PotionShop now get IN.
+  Failed: all huts (SC_House*, SC*) + SP_Tavern stuck at the threshold: floor raised over the street left the solid copy's sliced sheets
+  under the doorway (bare edges are not walkable). 2 corner houses did not get OUT (tour bot walked into the jamb after furniture turned him). TownHall not reached (800 s too short: use 900).
+- Round 2 fix (running at 12:55 as one background chain; marker Saved/rooms2_scratch/r3.done): interior_open.py solid copy gets a sill box
+  (threshold top, to face+16 cm, 30 cm down); tour steers to the door's middle on the way out; `cut_import.sh ""` (all 21), build.sh, tour r2tour3 (900 s).
+- If round 2 still fails: that is the two-round limit: report with the log lines, change the method (not values).
+- Then: pictures (16 designs, walkin_eyes.py on r2tour3.log), AskCodex --eyes, map_net, cost (Saved/rooms2_scratch/cost.sh: plazas with all fits vs only main's five Silver fits), docs, commit.
+
 ## Next
 1. build.sh, then `bash Saved/rooms2_scratch/r2_run.sh r2tour2 330 -WalkInTour=Church+TownHall+Bank+Smithy+PotionShop+House_CLN1+House_SW1+SP_Bank+SP_Tavern+SP_TownHall+SP_Academy+SC_GreatHall+SC_Bank+SC_Store+SC_GrogHall+SC_Smithy+SC_House1+SC1+SC6+SR2`
    grep JEEBTOUR (GOT IN/OUT, DID NOT, FOREIGN), "WALK-IN GROUND", "an open thatched house" (road thatched houses are open houses, not in the tour: check by picture).

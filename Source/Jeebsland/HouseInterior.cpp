@@ -1047,7 +1047,8 @@ void AHouseInterior::WalkInTour(UWorld* World, APlayerController* Pc, APawn* Me)
 	if (bOutWalk && AskedOut != Idx && !R->bDoorOpen && DoorInReach(Me, false) == R) { AskedOut = Idx; Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: the door had shut, E on the way out"), *R->PlotId); }
 	if (bInWalk || bOutWalk)
 	{
-		const FVector Dir = Xf.TransformVectorNoScale(FVector(0.f, bInWalk ? -1.f : 1.f, 0.f));
+		// (2026-12-11: on the way out he steers back to the door's middle, as a player would: furniture had turned him aside and he walked into the wall beside the door)
+		const FVector Dir = Xf.TransformVectorNoScale(FVector(bInWalk ? 0.f : FMath::Clamp((27.f - L.X) / 60.f, -1.f, 1.f), bInWalk ? -1.f : 1.f, 0.f).GetSafeNormal());
 		Me->AddMovementInput(Dir, 0.5f);
 		Me->SetActorRotation(Dir.Rotation());
 		Pc->SetControlRotation(FMath::RInterpTo(Pc->GetControlRotation(), FRotator(-12.f, Dir.Rotation().Yaw, 0.f), World->GetDeltaSeconds(), 3.f));

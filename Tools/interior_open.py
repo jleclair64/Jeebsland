@@ -92,6 +92,10 @@ def lining(bm, f, uv=None, uvl=None, col=None, solid=False):
     fs += box(bm, DX1, DX1 + JAMB, IN + st, OUT - st, DZ0 - 0.02, DZ1 + (HEAD if solid else 0), uv, uvl, col)
     fs += box(bm, DX0 - JAMB, DX1 + JAMB, IN, OUT, DZ1, DZ1 + HEAD, uv, uvl, col)
     if not solid: fs += box(bm, DX0, DX1, IN, OUT, DZ0 - 0.04, f["fl"], uv, uvl, col)   # (threshold board, its top on the threshold)
+    # (2026-12-11: the solid copy gets a solid sill, the threshold's top out to the end of the full-height cut and 30 cm down. Without it a floor
+    # set above the street left only the shell's sliced sheets under the doorway: their bare top edges are not ground to the character
+    # (a sheet's edge answers with its side's normal), so a 2 to 16 cm rise stopped him at the trolls' huts and Silver Point's tavern)
+    else: fs += box(bm, DX0, DX1, IN, f["face"] + 0.16, f["fl"] - 0.30, f["fl"], uv, uvl, col)
     return fs
 
 def export(ob, path, colours):
