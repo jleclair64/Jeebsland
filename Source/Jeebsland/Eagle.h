@@ -12,7 +12,9 @@ class UStaticMeshComponent;
 class UHealthComponent;
 class UMaterialInstanceDynamic;
 
-enum class EEagleState : uint8 { Circle, Land, Perch, Peck, Leave, Fall, Down };
+enum class EEagleState : uint8 { Circle, Land, Perch, Peck, Leave, Fall, Down };   // (Circle: in the air, flying its moves)
+// (server, 2026-12-09) the move a bird in the air is flying (Eagle.cpp "the flight")
+enum class EEagleFlight : uint8 { Thermal, Glide, Eight, Swoop, Stoop, Contour };
 
 UCLASS()
 class AEagle : public AActor
@@ -50,7 +52,7 @@ private:
 	FVector2D Home = FVector2D::ZeroVector;
 	float Radius = 5000.f, Height = 4500.f, CircleA = 0.f, CircleDir = 1.f;
 	FVector Goal = FVector::ZeroVector, KillAt = FVector::ZeroVector, Vel = FVector::ZeroVector;
-	float StateT = 0.f, StateFor = 0.f, PerchClock = 60.f, SleepClock = 0.f, RespawnT = 0.f, Bank = 0.f, LastYaw = 0.f;
+	float StateT = 0.f, StateFor = 0.f, PerchClock = 60.f, SleepClock = 0.f, RespawnT = 0.f, Bank = 0.f, LastYaw = 0.f, LeanTurn = 0.f;   // (LeanTurn: the smoothed yaw rate the bank follows, 2026-12-11)
 	bool bSleeping = false, bLab = false;
 	UPROPERTY() UMaterialInstanceDynamic* FlapMat = nullptr;   // (looks) the flying body's own copy of its material: Amp is how far the wing tips beat
 	float FlapAmp = 0.f;                                      // 0 gliding .. 1 full beats
@@ -63,6 +65,27 @@ private:
 	void TickServer(float Dt);
 	void TickLook(float Dt);
 	bool Fly(const FVector& To, float Want, float Dt);   // steers toward To; true when there
+	// (server, 2026-12-09) the flight: a chain of moves steered by one rule
+	EEagleFlight Mode = EEagleFlight::Thermal;
+	float ModeT = 0.f, ModeFor = 20.f, OrbitR = 4000.f, OrbitDir = 1.f, Turned = 0.f, TurnRate = 0.f, SpeedNow = 1100.f, Vz = 0.f, WindA = 0.f, ContourT = 0.f;
+	int32 Phase = 0, Lobe = 0, MoveCount = 0;
+	bool bLogMoves = false;
+	FVector2D ColA = FVector2D::ZeroVector, ColB = FVector2D::ZeroVector, Wind = FVector2D::ZeroVector, ContourDir = FVector2D(1.f, 0.f);
+	FVector Aim = FVector::ZeroVector, Aim2 = FVector::ZeroVector;
+	void TickFlight(float Dt);
+	void StartMove(EEagleFlight M);
+	void NextMove();
+	void Steer(const FVector2D& Dir, float WantZ, float WantSpeed, float MaxTurn, float MaxClimb, float MaxSink, float Clear, float Dt);
+	FVector2D OrbitDirAt(const FVector2D& C, float R, float Way) const;
+	FVector2D SpotNear(const FVector2D& From, float Lo, float Hi);
+	// (players' machines) the smoothed copy of the sent velocity it is carried on at, and how old the last sent place is
+	FVector SmVel = FVector::ZeroVector, LastRepLoc = FVector::ZeroVector;
+	float RepAge = 0.f, LookPitch = 0.f;
+	// (test pictures, -EagleStand) the first lab bird flies its moves but is drawn held at one spot, like a bird in a wind tunnel, so a
+	// still camera beside it sees its lean, tilt and wing beat through every move; SimLoc is where it really is
+	bool bStand = false;
+	FVector SimLoc = FVector::ZeroVector, StandAt = FVector::ZeroVector;
+	float PathLogT = 0.f;
 	bool FindPerch(FVector& Out);
 	void OnHurt(AActor* From);
 	void Die(AActor* From);

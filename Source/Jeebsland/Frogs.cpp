@@ -19,7 +19,7 @@
 #include "Misc/CommandLine.h"
 
 extern TAutoConsoleVariable<int32> CVarCritters;   // Fireflies.cpp
-static TAutoConsoleVariable<float> CVarFrogDensity(TEXT("jeeb.Frog.Density"), 1.f, TEXT("Frog groups against the usual spread (0 none, 1 as placed, 2 twice as many; squares are worked out again)"));
+static TAutoConsoleVariable<float> CVarFrogDensity(TEXT("jeeb.Frog.Density"), 1.f, TEXT("Frog groups against the usual spread (0 none, 1 as placed: about a frog every 5 m of bank on every river, lake and pond, 2 twice as many; squares are worked out again)"));
 static TAutoConsoleVariable<float> CVarFrogScare(TEXT("jeeb.Frog.Scare"), 420.f, TEXT("cm: how near the player must come to make a sitting frog hop away (a running player scares from half as far again)"));
 static TAutoConsoleVariable<float> CVarFrogCroak(TEXT("jeeb.Frog.Croak"), 1.f, TEXT("How loud the night croaks are (0 none)"));
 static TAutoConsoleVariable<float> CVarFrogSize(TEXT("jeeb.Frog.Size"), 0.17f, TEXT("A frog's length in metres-ish: the model is 100 cm long, scaled by this (live)"));
@@ -156,8 +156,12 @@ void AFrogs::WorkOutCell(int32 I, int32 J)
 	if (Dens <= 0.f) return;
 	FRandomStream R(int32(HashCombine(GetTypeHash(I * 6151 + 3), GetTypeHash(J * 92821 + 11))) ^ 0xF506);
 	const float X0 = I * CellSize, Y0 = J * CellSize;
-	// a group on the bank: 2 or 3 frogs a step or two apart on dry ground
-	if (R.FRand() < 0.28f * Dens)
+	// groups on the bank: 2 or 3 frogs a step or two apart on dry ground. (2026-12-09, owner: "hundreds of frogs consistently along the
+	// river bed", easy to find for bait) every 25 m square that holds a bank gets up to four groups (it was one square in four, one
+	// group): about a frog every 5 m of bank, on both sides, along every river, lake and pond.
+	const int32 BankGroups = Edge(X0 + 0.5f * CellSize, Y0 + 0.5f * CellSize) < 3200.f + 0.75f * CellSize ? FMath::Clamp(FMath::RoundToInt(4.f * Dens), 1, 12) : 0;
+	for (int32 g = 0; g < BankGroups; ++g)
+	if (R.FRand() < 0.85f)
 	{
 		FVector A;
 		if (BankSpot(R, X0, Y0, A))
@@ -186,7 +190,7 @@ void AFrogs::WorkOutCell(int32 I, int32 J)
 	if (const TArray<int32>* L = PadsByCell.Find(Key))
 		for (int32 PadI : *L)
 		{
-			if (Pads[PadI].bTaken || R.FRand() > 0.07f * Dens) continue;
+			if (Pads[PadI].bTaken || R.FRand() > 0.25f * Dens) continue;   // (2026-12-09: one pad in four starts a group, was one in fourteen)
 			TArray<int32> Mates;
 			for (int32 m = 0; m < Pads.Num() && Mates.Num() < 2; ++m)
 			{
@@ -212,7 +216,7 @@ void AFrogs::Wake(FFrog& F)
 	C->SetCastShadow(false);
 	C->SetupAttachment(GetRootComponent());
 	C->RegisterComponent();
-	F.Comp = C;
+	F.Comp = C; F.Shown = 1.f;
 	if (F.State == EState::Gone) C->SetVisibility(false);
 }
 
@@ -225,7 +229,7 @@ void AFrogs::Sleep(FFrog& F)
 	F.Pad = F.HomePad; F.Pos = F.Home; F.Yaw = F.TurnTo = F.HomeYaw; F.State = EState::Sit; F.Croak = 0.f; F.Away = 0.f;
 }
 
-void AFrogs::StartHop(FFrog& F, const FVector& Pl)
+void AFrogs::StartHop(FFrog& F, const FVector& Pl, bool bIdle)
 {
 	FVector2D Away(F.Pos.X - Pl.X, F.Pos.Y - Pl.Y);
 	if (Away.SizeSquared() < 1.f) Away = FVector2D(FMath::Cos(F.Seed * 6.28f), FMath::Sin(F.Seed * 6.28f));
@@ -237,6 +241,7 @@ void AFrogs::StartHop(FFrog& F, const FVector& Pl)
 		for (int32 m = 0; m < Pads.Num(); ++m)
 		{
 			if (m == F.Pad || Pads[m].bTaken) continue;
+			if (bIdle && FVector::DistSquared2D(Pads[m].Top, F.Home) > FMath::Square(420.f)) continue;
 			const FVector2D D(Pads[m].Top.X - F.Pos.X, Pads[m].Top.Y - F.Pos.Y);
 			const float Len = D.Size();
 			if (Len < 60.f || Len > 360.f) continue;
@@ -247,24 +252,27 @@ void AFrogs::StartHop(FFrog& F, const FVector& Pl)
 		for (int32 k = 0; k < 8; ++k)
 		{
 			const float Ang = FMath::Atan2(Away.Y, Away.X) + FMath::DegreesToRadians(-100.f + 200.f * k / 7.f + R.FRandRange(-12.f, 12.f));
-			const float Len = R.FRandRange(95.f, 170.f);
+			const float Len = bIdle ? R.FRandRange(45.f, 110.f) : R.FRandRange(95.f, 170.f);
 			const float X = F.Pos.X + FMath::Cos(Ang) * Len, Y = F.Pos.Y + FMath::Sin(Ang) * Len;
 			bool bWet;
 			const float Z = GroundZ(X, Y, bWet);
-			if (JeebTerrain::BuildingNearness(X, Y) > 0.f || (!bWet && JeebTerrain::NoGroundCover(X, Y))) continue;
-			if (!bWet && FMath::Abs(Z - F.Pos.Z) > 55.f) continue;
+			// (2026-12-09, owner: frogs hop on land and on the lily pads, never in the water) a landing in or at the water is no landing
+			float Sw;
+			if (bWet || JeebWorld::InWater(X, Y) || (JeebWater::SurfaceAt(X, Y, Sw) && Z < Sw + 6.f)) continue;
+			if (JeebTerrain::BuildingNearness(X, Y) > 0.f || JeebTerrain::NoGroundCover(X, Y) || JeebTerrain::PathClearance(X, Y) < 60.f) continue;
+			if (FMath::Abs(Z - F.Pos.Z) > 55.f) continue;
+			if (bIdle && FVector2D::DistSquared(FVector2D(X, Y), FVector2D(F.Home)) > FMath::Square(260.f)) continue;
 			float Score = FVector2D::DotProduct(FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)), Away);
-			if (bWet) Score += F.Pad >= 0 ? 0.5f : 0.9f;   // toward the water: a frog's way out
 			if (Score > BestScore) { BestScore = Score; Best = FVector(X, Y, Z); bBestWet = bWet; BestPad = -1; }
 		}
-	if (BestScore < -1.0e8f) { Best = F.Pos + FVector(Away.X, Away.Y, 0.f) * 110.f; bool bW; Best.Z = GroundZ(Best.X, Best.Y, bW); bBestWet = bW; }
+	if (BestScore < -1.0e8f) { Best = F.Pos; bBestWet = false; BestPad = F.Pad; }   // (nowhere dry to go: a hop on the spot, turning away)
 	if (F.Pad >= 0) Pads[F.Pad].bTaken = false;
 	if (BestPad >= 0) Pads[BestPad].bTaken = true;
 	F.Pad = BestPad;
 	F.From = F.Pos; F.To = Best; F.bToWet = bBestWet;
 	const float Dist = FVector::Dist2D(F.From, F.To);
 	F.State = EState::Hop; F.T = 0.f; F.Dur = 0.42f + Dist / 700.f;
-	F.TurnTo = FMath::RadiansToDegrees(FMath::Atan2(Best.Y - F.Pos.Y, Best.X - F.Pos.X));
+	F.TurnTo = Dist > 1.f ? FMath::RadiansToDegrees(FMath::Atan2(Best.Y - F.Pos.Y, Best.X - F.Pos.X)) : FMath::RadiansToDegrees(FMath::Atan2(Away.Y, Away.X));
 }
 
 void AFrogs::Place(FFrog& F, const FVector& Pl, float Dt)
@@ -283,6 +291,15 @@ void AFrogs::Place(FFrog& F, const FVector& Pl, float Dt)
 		F.Idle -= Dt;
 		if (F.Idle <= 0.f && CVarFrogTurn.GetValueOnGameThread() != 0) { F.Idle = FMath::FRandRange(3.f, 9.f); F.TurnTo = F.Yaw + FMath::FRandRange(-55.f, 55.f); }
 		F.Yaw = TurnToward(F.Yaw, F.TurnTo, Dt, 2.5f);
+		// (2026-12-09, owner: "hop around on land, on the lily pads") now and then a hop of its own, a step or two, never far from its spot
+		F.Wander -= Dt;
+		if (F.Wander <= 0.f && CVarFrogTurn.GetValueOnGameThread() != 0)
+		{
+			F.Wander = FMath::FRandRange(7.f, 22.f);
+			const float A = FMath::FRandRange(0.f, 2.f * PI);
+			StartHop(F, F.Pos + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * 100.f, true);
+			break;
+		}
 		float Scare = CVarFrogScare.GetValueOnGameThread() * (0.85f + 0.3f * F.Seed);
 		if (APawn* P = UGameplayStatics::GetPlayerPawn(this, 0)) if (P->GetVelocity().SizeSquared2D() > 450.f * 450.f) Scare *= 1.5f;
 		if (Scare > 0.f && DistP < Scare)
@@ -345,8 +362,11 @@ void AFrogs::Place(FFrog& F, const FVector& Pl, float Dt)
 		const float K = FMath::Sin(PI * FMath::Clamp(1.f - F.Croak / 0.7f, 0.f, 1.f));
 		Sx *= 1.f + 0.1f * K; Sy *= 1.f + 0.1f * K; Sz *= 1.f + 0.05f * K;
 	}
-	if (F.Comp)
+	// (2026-12-09, many more frogs) one sitting still more than 25 m off is only moved four times a second (its breathing is not seen from there)
+	F.Shown += Dt;
+	if (F.Comp && (F.State != EState::Sit || DistP < 2500.f || F.Shown > 0.25f))
 	{
+		F.Shown = 0.f;
 		const float Base = CVarFrogSize.GetValueOnGameThread() * (0.85f + 0.3f * F.Seed);
 		F.Comp->SetWorldTransform(FTransform(FRotator(Pitch, F.Yaw + CVarFrogYaw.GetValueOnGameThread(), Roll), F.Pos, FVector(Base * Sx, Base * Sy, Base * Sz)));
 	}

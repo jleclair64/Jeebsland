@@ -39,6 +39,7 @@ namespace JeebHorse
 		float Yaw = 0.f;                          // the yard's open side faces this way (degrees, Unreal yaw)
 		FVector2D Wild = FVector2D::ZeroVector;   // the wild horses' meadow, world cm
 		int32 WildCount = 3;
+		int32 WildHerds = 1;                      // (2026-12-09) how many meadows they are spread over: this one, and the rest found in the open country
 	};
 	const TArray<FStableDef>& Stables();         // Content/Data/Stables.csv
 	const FStableDef* FindStable(FName Key);
@@ -84,6 +85,8 @@ public:
 	bool HasRider() const { return RepRider != nullptr; }
 	AKnightCharacter* GetOwnerKnight() const { return RepOwner; }
 	bool IsWild() const { return bRepWild; }
+	void SetWildHome(const FVector2D& H) { Home = H; }   // (server, AStable: the meadow this wild horse roams)
+	FVector2D WildHome() const { return Home; }
 	bool IsSaddled() const { return bRepSaddled; }
 	bool IsFollowing() const { return bFollow; }
 	bool IsDown() const { return EHorseState(RepState) == EHorseState::Dead; }
@@ -182,6 +185,8 @@ private:
 	JeebHorse::FStableDef Def;
 	float WildClock = 0.f;
 	int32 WildSeed = 0;
+	TArray<FVector2D> Meadows;   // (server, 2026-12-09) the wild herds' meadows: Def.Wild first, then those found in the open country
+	void FindMeadows();
 	void BuildYard();
 	void SpawnWild();
 	friend struct FHorseTestDriver;

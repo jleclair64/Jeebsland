@@ -16,7 +16,11 @@ class ACat : public AActor
 public:
 	ACat();
 	virtual void Tick(float DeltaSeconds) override;
-	void Setup(const FVector2D& InHome, float InRoamRadius, const FLinearColor& InFur, const FLinearColor& InBelly, int32 Seed);
+	// InFloorZ: a cave cat's level floor (it keeps to it, inside its roam circle); left out, it walks the open ground
+	void Setup(const FVector2D& InHome, float InRoamRadius, const FLinearColor& InFur, const FLinearColor& InBelly, int32 Seed, float InFloorZ = -1.0e9f);
+	// (2026-12-09, owner: 30 cats in all the towns and caves) every machine puts the same cats in the same places from fixed seeds
+	// (looks only: never on a dedicated server, nothing the server decides). Logs JEEBCAT.
+	static void SpawnAll(UWorld* World);
 
 protected:
 	virtual void BeginPlay() override;
@@ -43,6 +47,11 @@ private:
 	FVector2D Goal = FVector2D::ZeroVector;
 	float Phase = 0.f, Walking = 0.f, SitAlpha = 0.f;
 
+	float FloorZ = -1.0e9f, SettleT = 2.f;
+	bool bFar = false, bSettled = false;
+	float ZAt(const FVector2D& P) const;
+	bool Free(const FVector2D& P) const;      // nothing solid stands there
+	bool Way(const FVector2D& From, const FVector2D& To) const;   // nothing solid between
 	bool Open(const FVector2D& P) const;
 	void PickGoal();
 };

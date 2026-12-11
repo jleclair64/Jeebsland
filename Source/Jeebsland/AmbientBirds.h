@@ -49,6 +49,9 @@ private:
 		FVector2D Home; float Height = 2500.f, Ground = 0.f, R1 = 6000.f, R2 = 4000.f, W = 0.03f, Phase = 0.f;
 		int32 First = 0, Num = 0; bool bOn = false, bSmall = false, bTown = false;
 		EState State = EState::Fly; float Until = 0.f; FVector Spot = FVector::ZeroVector; FVector Away = FVector::ZeroVector; bool bRoof = false;
+		// (2026-12-09, owner: "more intricate", flocks that wheel and swerve together, not loops) the flock's middle is flown, not drawn on a
+		// fixed loop: a heading that wanders, holds a wheel for a while or swerves hard, and is turned back toward home at its range's edge
+		FVector2D Mid = FVector2D::ZeroVector; float Head = 0.f, TurnRate = 0.f, TurnWant = 0.f, NextTurn = 0.f, Wave = 0.f; bool bMidSet = false;
 		FRandomStream Rs;
 	};
 	bool ChooseSpot(FFlock& F, const FVector& Mid, const FVector& Cam, const FRotator& CamRot, bool bTestSpot);

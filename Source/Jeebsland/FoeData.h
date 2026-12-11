@@ -108,6 +108,10 @@ namespace JeebFoes
 		bool bWild = false;          // spread over the open world: Herds of them
 		int32 Herds = 1;
 		FVector2D Near = FVector2D::ZeroVector;   // world cm (plaza rows)
+		// (2026-12-09, the placement fix) wild rows. Biome: where this kind lives (words joined by +: any, north, south, woods, open, wet, high).
+		// Apart: cm between two herds of the same animal (herds of other animals only keep 60 m off). Range: cm the herd's home drifts from its first spot.
+		FString Biome;
+		float Apart = 25000.f, Range = 0.f;
 	};
 	const TArray<FAnimalDef>& Animals();
 	const TArray<FHerdDef>& Herds();
