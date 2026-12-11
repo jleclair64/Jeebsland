@@ -179,3 +179,29 @@ saturated crowns; the edge trees cost +0.3-0.45 ms on HIGH in thick woods (fewer
   flecks at a wood's edge is still bright (the grass pack's colour, not touched).
 Picture: `forest_round2_after.jpg` (the wilds' floor; the red trees over Oak Hill at noon; the meadow at the low sun; 60 m over the
 valley at the low sun). No frame-cost change expected (colours, light and fewer grass tufts); forest hash unchanged (2789807a).
+
+## River banks and the second waterfall (2026-12-11, agent water)
+Owner: "The river banks are too straight. Please adjust so it looks more like a real river. Please reference the shape of real rivers and
+other rivers in video games" and, at the Frozen North's rock face, "Can we add a waterfall here?"
+
+- **What real rivers (and BotW's Hyrule Ridge / Witcher 3 / RDR2 rivers) do that ours didn't:** width changes all the time, the two banks
+  never run parallel, the outside of a bend is cut steep and the inside is a shallow gravel slope, gravel bars split wider reaches, mouths
+  flare into the lake or sea. Now each bank has its own line (three noise scales, bend bias), a small ragged edge, cut and point-bar
+  profiles, up to two gravel bars per river, flared mouths; the east branch opens into Anchorage's bay instead of ending square on the beach.
+  Banks are drawn on 2 m ground (the pale 8 m sawtooth along them is gone). `water_banks_above_before_after.jpg` (90 m up: the main river,
+  Steele road, the bay mouth; left before, right after), `water_banks_eye_level_before_after.jpg`. Kept as they were: the stone bridge's
+  reach and the first fall's. `-StraightBanks` compares.
+- **Second waterfall** (`water_second_fall.jpg`: from the far bank at noon and low sun, both sides, 6 m): the set piece fitted to the
+  east-bank rock face entering the Frozen North (`Tools/fall_rock.py -- site 1`, dx -3.0 m, height x0.85), solid and climbable, 69986
+  triangles. Checked: close-ups from both sides with no shards, flecks or see-through; smear film (HIGH, 120 fps, moving camera) single and crisp
+  at both falls; banks from 2 m, 40 m and 150 m with no grid or repeated blobs.
+- **First waterfall remade** (`water_first_fall_refit.jpg`): the new banks move the open world's road routes, which moved Silver Point's
+  road and the mountain round the fall (its foot slid 7.6 m to 82835 44837). Both rocks were remade from fresh `-FallSite` dumps; both
+  grounds now within 0 cm. Each set piece is now pinned to its stored frame within 30 m, so small changes no longer slide it.
+- **Online:** `Tools/map_net.sh` all 37 world hashes equal on server and player (JEEBWATER shape a88652e8, was e8b6b7c1); both falls'
+  solids equal (1ecd3755, cd7226d0).
+- **Frame cost** (one solo window, editor -game 1920x1080 HIGH, GPU ms; old banks via `-StraightBanks` / now / falls hidden): river bank at
+  eye level 6.27 / 6.26; second fall 5.58 / 5.45 / 5.27 (the fall about +0.2); first fall 4.94 / 5.00 / 4.77; river from 90 m up
+  4.94 / 5.20 (+0.26, more 2 m ground). Client 2 m ground 250,639 -> 331,535 cells, built in 13.9-18.5 s (was 15.9; noisy, one run each).
+- **Open:** the pale rock band beside the main river (a northern-range rock band, not the bank) still reads pale from above; the first
+  fall's rock is regenerated, so the owner should look at it again; Codex's look was not possible (its usage limit until 11:16).

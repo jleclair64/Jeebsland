@@ -445,23 +445,113 @@ namespace JeebTerrain
 			// (2026-11-26) the mountain caves' mouths (Caves.h): a 48 m square of 2 m ground each, so the cells at the mouth can be left out
 			for (const FBox2D& B : JeebCaves::FineBoxes()) Add(B.Min.X, B.Max.X, B.Min.Y, B.Max.Y);
 			UE_LOG(LogTemp, Log, TEXT("JEEBCAVE the ground's 2 m patches: %d (%d at cave mouths)"), A.Num(), JeebCaves::FineBoxes().Num());
+			// (2026-12-11, owner: "The river banks are too straight") the rivers' banks on 2 m ground: on the 8 m mesh a bank's waterline and
+			// its wet strip stepped from cell to cell (the pale sawtooth along the outer bank in the owner's picture) and the banks' own wandering
+			// lines (WorldMap.h OffL / OffR) could not show. A corridor of 32 m blocks along every river (to its banks' tops and 10 m beyond),
+			// each row's run of blocks one patch; never over another patch, Oak Hill's ground, the TownLab lab or the original square.
+			if (!JeebWorld::StraightBanks())
+			{
+				using namespace JeebWorld;
+				constexpr float Blk = 3200.f;
+				const int32 BI = FMath::CeilToInt((MaxX - MinX) / Blk), BJ = FMath::CeilToInt((MaxY - MinY) / Blk);
+				TArray<uint8> Mark; Mark.SetNumZeroed(BI * BJ);
+				for (const FRiver& Rv : Rivers())
+					for (int32 i = 0; i < Rv.Pts.Num(); ++i)
+					{
+						if (!Rv.Keeps.IsValidIndex(i) || Rv.Keeps[i] <= 0.f) continue;   // (the bridge's reach: Oak Hill's own ground)
+						const FVector2D P = Rv.Pts[i];
+						const float Reach = Rv.Halfs[i] + FMath::Max(Rv.OffL[i], Rv.OffR[i]) + 2800.f;
+						const int32 I0 = FMath::Max(0, FMath::FloorToInt((P.X - Reach - MinX) / Blk)), I1 = FMath::Min(BI - 1, FMath::FloorToInt((P.X + Reach - MinX) / Blk));
+						const int32 J0 = FMath::Max(0, FMath::FloorToInt((P.Y - Reach - MinY) / Blk)), J1 = FMath::Min(BJ - 1, FMath::FloorToInt((P.Y + Reach - MinY) / Blk));
+						for (int32 a = I0; a <= I1; ++a)
+							for (int32 b = J0; b <= J1; ++b)
+							{
+								const float X0 = MinX + a * Blk, Y0 = MinY + b * Blk;
+								const float Dx = FMath::Max3(X0 - float(P.X), 0.f, float(P.X) - (X0 + Blk)), Dy = FMath::Max3(Y0 - float(P.Y), 0.f, float(P.Y) - (Y0 + Blk));
+								if (Dx * Dx + Dy * Dy < Reach * Reach) Mark[a * BJ + b] = 1;
+							}
+					}
+				const int32 Before = A.Num();
+				auto Clash = [&](float X0, float X1, float Y0, float Y1)
+				{
+					auto Hit = [&](float Ax0, float Ax1, float Ay0, float Ay1) { return X0 < Ax1 && X1 > Ax0 && Y0 < Ay1 && Y1 > Ay0; };
+					for (int32 k = 0; k < Before; ++k) if (Hit(A[k].X0, A[k].X1, A[k].Y0, A[k].Y1)) return true;
+					if (FMath::Max(FMath::Abs(0.5f * (X0 + X1) - float(FirstFallAt().X)), FMath::Abs(0.5f * (Y0 + Y1) - float(FirstFallAt().Y))) < 16000.f) return true;   // (the first waterfall's rock was fitted to the 8 m ground there)
+					return Hit(JeebOakHill::BoxX0, JeebOakHill::BoxX1, JeebOakHill::BoxY0, JeebOakHill::BoxY1) || Hit(JeebOakHill::PatchX0, JeebOakHill::PatchX1, JeebOakHill::PatchY0, JeebOakHill::PatchY1)
+						|| Hit(JeebTownLab::PatchX0, JeebTownLab::PatchX1, JeebTownLab::PatchY0, JeebTownLab::PatchY1) || Hit(-16000.f, 16000.f, -16000.f, 16000.f);   // (GroundHalf: the original square)
+				};
+				int32 Blocks = 0;
+				for (int32 a = 0; a < BI; ++a)
+					for (int32 b = 0; b < BJ; )
+					{
+						const float X0 = MinX + a * Blk;
+						if (!Mark[a * BJ + b] || Clash(X0, X0 + Blk, MinY + b * Blk, MinY + (b + 1) * Blk)) { ++b; continue; }
+						int32 e = b + 1;
+						while (e < BJ && Mark[a * BJ + e] && !Clash(X0, X0 + Blk, MinY + e * Blk, MinY + (e + 1) * Blk)) ++e;
+						FFinePatch P; P.X0 = X0; P.X1 = FMath::Min(X0 + Blk, MaxX); P.Y0 = MinY + b * Blk; P.Y1 = FMath::Min(MinY + e * Blk, MaxY);
+						A.Add(P);
+						Blocks += e - b;
+						b = e;
+					}
+				UE_LOG(LogTemp, Log, TEXT("JEEBWATER river banks on 2 m ground: %d blocks of 32 m in %d patches"), Blocks, A.Num() - Before);
+			}
 			return A;
 		}();
 		return All;
 	}
+	// (2026-12-11) which patch (the first in the list, as the old loops found it) covers each 8 m cell of the world, -1 none: every patch's
+	// box lies on the 8 m grid, so a cell is wholly in a patch or wholly out (the rivers' corridor made the list long enough to matter)
+	struct FFineIndex { int32 NI = 0, NJ = 0; TArray<int16> Cell; };
+	inline const FFineIndex& FineIndex()
+	{
+		static const FFineIndex Ix = []()
+		{
+			FFineIndex I;
+			const float S = JeebWorld::WorldStep;
+			I.NI = FMath::RoundToInt((JeebWorld::MaxX - JeebWorld::MinX) / S); I.NJ = FMath::RoundToInt((JeebWorld::MaxY - JeebWorld::MinY) / S);
+			I.Cell.Init(-1, I.NI * I.NJ);
+			const TArray<FFinePatch>& All = FinePatches();
+			for (int32 k = All.Num() - 1; k >= 0; --k)   // (backwards, so the first patch's number is the one left in a cell)
+			{
+				const FFinePatch& P = All[k];
+				const int32 I0 = FMath::Max(0, FMath::RoundToInt((P.X0 - JeebWorld::MinX) / S)), I1 = FMath::Min(I.NI, FMath::RoundToInt((P.X1 - JeebWorld::MinX) / S));
+				const int32 J0 = FMath::Max(0, FMath::RoundToInt((P.Y0 - JeebWorld::MinY) / S)), J1 = FMath::Min(I.NJ, FMath::RoundToInt((P.Y1 - JeebWorld::MinY) / S));
+				for (int32 i = I0; i < I1; ++i) for (int32 j = J0; j < J1; ++j) I.Cell[i * I.NJ + j] = int16(k);
+			}
+			return I;
+		}();
+		return Ix;
+	}
+	inline int32 FineIndexAt(float X, float Y)   // (-2: outside the world's grid)
+	{
+		const FFineIndex& I = FineIndex();
+		const int32 i = FMath::FloorToInt((X - JeebWorld::MinX) / JeebWorld::WorldStep), j = FMath::FloorToInt((Y - JeebWorld::MinY) / JeebWorld::WorldStep);
+		if (i < 0 || j < 0 || i >= I.NI || j >= I.NJ) return -2;
+		return I.Cell[i * I.NJ + j];
+	}
 	inline const FFinePatch* FinePatchAt(float X, float Y)
 	{
+		const int32 k = FineIndexAt(X, Y);
+		if (k >= 0) return &FinePatches()[k];
+		if (k == -1) return nullptr;
 		for (const FFinePatch& P : FinePatches()) if (X >= P.X0 && X < P.X1 && Y >= P.Y0 && Y < P.Y1) return &P;
 		return nullptr;
 	}
 	inline bool InFineCell(float X0, float Y0, float Step)
 	{
+		if (Step == JeebWorld::WorldStep)   // (an 8 m cell: one look)
+		{
+			const int32 k = FineIndexAt(X0 + 0.5f * Step, Y0 + 0.5f * Step);
+			if (k != -2) return k >= 0;
+		}
 		for (const FFinePatch& P : FinePatches()) if (X0 >= P.X0 && X0 + Step <= P.X1 && Y0 >= P.Y0 && Y0 + Step <= P.Y1) return true;
 		return false;
 	}
 	// Is the 2 m cell with its low corner at (X0, Y0) drawn by a fine patch?
 	inline bool FineCovers(float X0, float Y0)
 	{
+		const int32 k = FineIndexAt(X0 + 0.5f * FineStep, Y0 + 0.5f * FineStep);
+		if (k != -2) return k >= 0;
 		for (const FFinePatch& Q : FinePatches()) if (X0 >= Q.X0 - 1.f && X0 + FineStep <= Q.X1 + 1.f && Y0 >= Q.Y0 - 1.f && Y0 + FineStep <= Q.Y1 + 1.f) return true;
 		return false;
 	}
