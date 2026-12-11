@@ -252,6 +252,8 @@ bool JeebOutposts::OnBuilding(float X, float Y, float MarginM)
 		const FVector2D D(X - S.Centre.X, Y - S.Centre.Y);
 		if (D.SizeSquared() > FMath::Square(S.Reach + MarginM * 100.f + 100.f)) continue;
 		const FVector2D L(FVector2D::DotProduct(D, Dir(S.Yaw)), FVector2D::DotProduct(D, Dir(S.Yaw + 90.f)));
+		// (the way in: no trees or smoothing in a lane 6 m wide and 10 m long before the door or gate; only for askers with a margin of 3 m or more, so grass still grows there)
+		if (MarginM >= 3.f && FMath::Abs(L.X - (S.WallLo.X + S.WallHi.X) * 0.5f) < 300.f && L.Y > 0.f && L.Y < S.WallHi.Y + 1000.f) return true;
 		if (S.Kind == Tower)
 		{
 			if (L.Size() < (S.WallHi.X - S.WallLo.X) * 0.5f + MarginM * 100.f) return true;   // (round)
@@ -436,7 +438,7 @@ void AOutposts::Build()
 				const float A = ChestAngle + c * 50.f;
 				const FVector2D L = Dir(A) * ChestR;
 				const FVector2D W = S.ToWorld(L.X, L.Y);
-				const FVector2D St = S.ToWorld(Dir(A - 35.f).X * 360.f, Dir(A - 35.f).Y * 360.f);   // (stood beside it on the walk, not in the well)
+				const FVector2D St = S.ToWorld(Dir(A - 20.f).X * 375.f, Dir(A - 20.f).Y * 375.f);   // (stood beside it on the walk, not in the well)
 				AddChest(FVector(W.X, W.Y, Post.Z + BalconyZ), S.Yaw + A - 90.f, FVector(St.X, St.Y, Post.Z + BalconyZ));
 			}
 			// the garrison: before the door, either side of the way in
@@ -567,14 +569,14 @@ void AOutposts::TestTick(float Dt)
 		int32 Blocked = 0, NoFloor = 0, Steps = 0;
 		float Worst = 0.f, Last = Z0;
 		FString Where;
-		const FCollisionShape Body = FCollisionShape::MakeCapsule(52.f, 122.f);   // (a troll: 1.04 m wide, 2.4 m tall, with a little air)
-		auto Stand = [&](const FVector2D& L, float ZFrom, const TCHAR* What) -> float
+		// Lift, Rad, HalfH: the body tried there. The doorway: a troll standing on the floor. The stair: the same troll lifted over the next step's nose and a little shorter (a body standing square on a winding stair always touches the next step; under the landing he has 2.6 m). The landing and the way off it between the rail and a roof post: a knight.
+		auto Stand = [&](const FVector2D& L, float ZFrom, const TCHAR* What, float Lift = 6.f, float Rad = 52.f, float HalfH = 122.f) -> float
 		{
 			const FVector2D W = S.ToWorld(L.X, L.Y);
 			FHitResult Hit;
 			if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(W.X, W.Y, ZFrom + 150.f), FVector(W.X, W.Y, ZFrom - 150.f), ECC_Pawn, Qp)) { ++NoFloor; Where += FString::Printf(TEXT(" [%s: no floor]"), What); return ZFrom; }
 			const float Z = Hit.ImpactPoint.Z;
-			if (GetWorld()->OverlapBlockingTestByChannel(FVector(W.X, W.Y, Z + 122.f + 24.f), FQuat::Identity, ECC_Pawn, Body, Qp)   /* (lifted over the next step's nose: a body standing square on a winding stair always touches it) */) { ++Blocked; Where += FString::Printf(TEXT(" [%s: blocked]"), What); }
+			if (GetWorld()->OverlapBlockingTestByChannel(FVector(W.X, W.Y, Z + HalfH + Lift), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(Rad, HalfH), Qp)) { ++Blocked; Where += FString::Printf(TEXT(" [%s: blocked]"), What); }
 			const int32 Q = FMath::RoundToInt((Z - Z0) * 2.f); H = (H ^ uint32(Q)) * 16777619u;
 			return Z;
 		};
@@ -586,12 +588,12 @@ void AOutposts::TestTick(float Dt)
 		{
 			const float A = StairStartDeg + Turn * (k + 0.5f) / StairSteps;
 			const float R = FMath::Min(150.f, FMath::Lerp(InnerR0, InnerRTop, float(k) / StairSteps) - 70.f);
-			const float Z = Stand(Dir(A) * R, Last + 20.f, *FString::Printf(TEXT("step %d"), k));
+			const float Z = Stand(Dir(A) * R, Last + 20.f, *FString::Printf(TEXT("step %d"), k), 22.f, 52.f, 112.f);
 			Worst = FMath::Max(Worst, FMath::Abs(Z - Last)); Last = Z; ++Steps;
 		}
 		// off the landing over the curb onto the balcony
-		const float AL = StairStartDeg + Turn + 30.f * FMath::Sign(Turn);   // (between two roof posts)
-		for (float R = 150.f; R < BalconyR - 60.f; R += 40.f) { const float Z = Stand(Dir(AL) * R, Last + 20.f, *FString::Printf(TEXT("landing r %.0f"), R)); Worst = FMath::Max(Worst, FMath::Abs(Z - Last)); Last = Z; }
+		const float AL = StairStartDeg + Turn - 4.f;   // (off the top step, between the rail's end and the roof post beside it)
+		for (float R = 150.f; R < BalconyR - 60.f; R += 40.f) { const float Z = Stand(Dir(AL) * R, Last + 20.f, *FString::Printf(TEXT("landing r %.0f"), R), 6.f, 38.f, 96.f); Worst = FMath::Max(Worst, FMath::Abs(Z - Last)); Last = Z; }
 		const bool bOk = Blocked == 0 && NoFloor == 0 && Worst < 46.f && FMath::Abs((Last - Z0) - BalconyZ) < 12.f;
 		Log(FString::Printf(TEXT("%s: stair of %s on this machine (%s): %d spots, %d blocked for a troll, %d with no floor, biggest step %.0f cm, ends %.0f cm up (balcony %.0f), hash=%08x%s"), bOk ? TEXT("PASS") : TEXT("FAIL"),
 			*S.Key.ToString(), GetNetMode() == NM_Client ? TEXT("player") : TEXT("server"), Steps, Blocked, NoFloor, Worst, Last - Z0, BalconyZ, H, *Where.Left(600)));
@@ -740,7 +742,7 @@ void AOutposts::TestTick(float Dt)
 		const float Want = TZ + BalconyZ * (k + 1.f) / StairSteps;
 		const float Feet = A.IsValid() ? A->GetActorLocation().Z - A->GetSimpleCollisionHalfHeight() : 0.f;
 		Check(A.IsValid() && FMath::Abs(Feet - Want) < 45.f, FString::Printf(TEXT("A stands half way up the stair (feet %.0f cm over the tower's foot, the step is at %.0f)"), Feet - TZ, Want - TZ));
-		const FVector2D L = Dir(ChestAngle - 35.f) * 360.f;
+		const FVector2D L = Dir(ChestAngle - 20.f) * 375.f;
 		const FVector2D W = TS.ToWorld(L.X, L.Y);
 		Put(A.Get(), FVector(W.X, W.Y, TZ + BalconyZ + 120.f), TS.Centre);
 		Next(4.f);

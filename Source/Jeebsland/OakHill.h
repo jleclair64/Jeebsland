@@ -306,7 +306,7 @@ namespace JeebOakHill
 			E(TEXT("Graveyard"), 594.3f, 420.7f, 120.f, 120.f, 0.f, EPlot::EmptyRound, false);   // (the churchyard, round the church's east end, as a village churchyard is)
 			W(TEXT("North Fort"), TEXT("OakHillFort"), -57.f, 205.f, 44.f, 104.f, 10.f);
 			W(TEXT("South Fort"), TEXT("OakHillFort"), -60.f, 615.f, 44.f, 104.f, 0.f);   // (the plan's -93 put its west half on the bank's slope, 3 m from the water: 4.6 m further east)
-			W(TEXT("Watchtower"), TEXT("OakHillWatchtower"), -31.f, 103.f, 40.f, 40.f, 0.f);   // (northwest beyond the north fort, on the bank: the plan's 140,195 was pushed 13 m into the houses by the spacing pass and shoved a house 9 m)
+			W(TEXT("Watchtower"), TEXT("OakHillWatchtower"), -31.f, 103.f, 40.f, 40.f, 90.f);   // (2026-12-09: turned a quarter, now that its door opens: it faced the north fort's end wall 4 m away)   // (northwest beyond the north fort, on the bank: the plan's 140,195 was pushed 13 m into the houses by the spacing pass and shoved a house 9 m)
 			E(TEXT("Bridge"), -191.f, 410.f, 179.f, 42.f, 0.f, EPlot::Empty, false);
 			E(TEXT("Oak Lawn"), 255.f, 410.f, 2.f * LawnR, 2.f * LawnR, 0.f, EPlot::Lawn, false);
 			// The real models are a little bigger than some plan boxes: a building that would stand on a road steps back from it

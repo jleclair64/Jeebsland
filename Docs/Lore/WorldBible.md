@@ -187,6 +187,11 @@ in old Court gold and send polite letters tied with gold ribbon, signed with a d
   tithe, for herself. She has Hobb casting ingots with **no mark** ("unowed gold", which pays no Sleeper), Red Hal digging for the Court's
   old tithe-vault, and she sends Grubnik the Gilded's gang presents. Her counting-house is in Palmer Square. She is not cruel; she truly
   believes the land owes her family. That makes her worse.
+- **The tollmen (2026-12-09, Outposts.cpp; Foes.csv `Tollman`, `TollCaptain`).** Her hired swords in the lawless lands: sellswords in cream
+  surcoats and pale gold helms who hold the old Quarrel-years forts and watchtowers and take a "toll" from anyone passing, at sword's point.
+  They are paid in old serpent coins by letter and have never seen who hires them; ask one and he says "the buyer". They are NOT Collectors and
+  nobody calls them that (do-not-contradict 3: nobody has seen a Collector since the Hollow Night); the Company only borrows the Court's
+  colours. Their hoard chests are the tolls taken so far. How they talk: bored, businesslike. "Toll's whatever you're carrying."
 
 ### 4.7 The Ringfolk (vanished)
 
@@ -273,6 +278,12 @@ they are giving back what they hold, because no one pays in; each waking leaves 
 **The Frozen North** (PvP). Where the Long Winter was pushed back to. Snow, pines, the Frostmere Stones.
 
 **The Southern Wilds** (PvP). Forest and desert in the middle south; Birch Grove inside it.
+
+**The outposts** (PvP lands; Outposts.csv). Round stone watchtowers and log forts thrown up in the Bridge Quarrel years (H 356 to ~405), when
+Oak Hill and Blackrock each watched the far roads for the other's riders; emptied at the Emptying and now held by the Gilt Company's
+**tollmen** (4.6). In the Southern Wilds: **Tollgate Fort**, **Ledger Fort**, **Quarrel Watch**, **Tallyman's Watch**, **Southwatch**. In the Frozen
+North: **Fort Cold Reckoning**, **Frostwatch**, **Rimewatch**. The towers are the same build as Oak Hill's own watchtower, which can now be
+climbed too (a spiral stair to its balcony).
 
 **Anchorage** (not built yet; a site with one house). The fjord at the end of the river's east branch, where the first Jeeb landed in H 1.
 Salt, boats, sea-cliffs. Folk there still bow to strangers off ships "in case".
@@ -633,3 +644,4 @@ Pennyroyal ("The Hollow Night, From Above"), Madame Orla Vey ("Three Shapes"), B
 | Date | Who | What |
 |---|---|---|
 | 2026-12-08 | agent `lore` (copy knockdown) | Bible started: pitch, calendar (Harvests, now H 412), timeline, nine factions with relations, places, quests and bosses reread, six mysteries with secrets, naming guide, do-not-contradict list. 59 ambient lines (Oak Hill 17, Silver Point 23, Steele Creek 11, the Deeps 3, the roads 5; one of them replaces a stale line) and 16 quest, item and deed touches placed in the data, plus two comma fixes (section 10). |
+| 2026-12-09 | agent `outposts` | The tollmen added to 4.6 (hired swords of the Gilt Company, never called Collectors); the outposts and their eight names added to 5 (Quarrel-years forts and watchtowers in the two PvP lands); Oak Hill's watchtower can be climbed. |
