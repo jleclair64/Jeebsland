@@ -723,3 +723,17 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
   `JEEBROCKSNOW check` runs with every world build on clients: 0 rocks whose snow differs from the ground's (PASS expected).
 - **Switches (test builds):** `-OldRoads` routes as before (no side-slope cost), `-RoadSideK=N` tries another strength (40 default),
   `-OldRibbon` leaves the road surface unlifted. Rock materials: `JEEB_WORLD_ONLY=rocks` with `Tools/BuildWorldMaterial.ps1`.
+
+## Silver Point's mountain: the bake-off sculpt and the village's shoulders (2026-12-11, agent mountain3; MountSculpt.cpp)
+
+- **What changed:** the mountain is now the bake-off winner (Codex's broken summit about 66 m over the village, with ribs running into the
+  lower slopes and a lower ridge on the far side), and round the village's level top the round dome edge gives way to rocky shoulders: a
+  crest from the village's edge across the saddle into the summit's ridge, a rocky knob on the far side, a knoll on the rim below the
+  village's side and gullies between ribs. The village, its lanes, the road and its houses, the Deeps' mouths and the cliff's ladders are where they were.
+- **Look:** from Oak Hill's plaza and the north road the summit stands to the right of the village; walk out of the village sideways (away
+  from the road) to the knob and the saddle; the cliff ladders and the five cave mouths work as before.
+- **Shape tools (no build):** edit `Tools/mountain3_shoulder.js` (ribs, gullies) and run `node Tools/mountain3_sculpt.js`; it writes
+  `Content/Data/SilverSculpt.bin` and an offline scan `m3` (`node Tools/mount_profile.js m3 base`, `node Tools/mount_render.js m3 all`).
+  It needs `Saved/MountScan/base_*` from `bash Tools/mount_scan.sh base -NoSculpt` (rescan after any change to the ground under it).
+- **Switch:** `-NoSculpt` (every machine of a test) gives the old mountain. Log `JEEBSCULPT on` (rock over the Deeps before/after, how
+  far the ground moved on the road, at the ladders and mouths, hash; compared by `Tools/map_net.sh`).
