@@ -913,6 +913,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 	FootIK(In, Dt);   // (2026-12-08: boots on slopes and stairs; players' machines only)
 	const int32 N = Parents.Num();
 
+	if (L.bTroll) TrollPose(In, Dt, TrollComp && (TrollComp->WasRecentlyRendered(0.25f) || In.bShotLog));   // (the sums on every machine; into his mesh only when he is seen)
 	// Into the mesh (when it can be seen: the pose above is what the game reads)
 	if (Comp)
 	{
@@ -933,8 +934,6 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 			const bool bInset = !L.bTroll && Inset && Inset->GetInt() != 0;   // (live, see MakeMesh)
 			if (Comp->bCastInsetShadow != bInset) { Comp->SetCastInsetShadow(bInset); Comp->bLightAttachmentsAsGroup = bInset; Comp->MarkRenderStateDirty(); }
 		}
-		if (TrollComp && (TrollComp->WasRecentlyRendered(0.25f) || In.bShotLog)) TrollPose(In, Dt);
-		else { TrollGrip[0].bOk = TrollGrip[1].bOk = false; }   // (nobody sees him: held things fall back to the rig's fist)
 		if (TrollComp && L.bTroll && JeebAnim::TrollLogOn()) TrollLogLine(In);
 		static const bool bHunchLog = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));
 		if (L.bTroll && bHunchLog) TrollHunchLog(In);   // (2026-12-08, test runs: the blows' hunch in numbers, JEEBHUNCH)

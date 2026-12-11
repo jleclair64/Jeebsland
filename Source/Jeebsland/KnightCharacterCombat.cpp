@@ -1359,9 +1359,9 @@ void AKnightCharacter::TickHitboxes(float Dt)
 	else { React.Stun = StunJab1; React.Push = PushJab1; }
 	if ((bSword || bKick) && T >= From && T <= To && (Smash == ESmash::None || Smash == ESmash::Swing))
 	{
-		// (2026-12-09: the troll's drawn club now sits in his drawn fist, up to 40 cm from the rig file's; his hit boxes stay on the rig's grip, which a
-		// server with no drawn troll has too, so every machine's blows reach the same)
-		const FTransform W = bKick ? FTransform::Identity : (bIsTroll && Anim) ? Anim->RightGripRigWorld() : WristR->GetComponentTransform();
+		// (2026-12-10, owner: "the club's hit boxes must follow the drawn club") WristR is the club as drawn, in the pocket of his drawn fingers, on
+		// every machine: the server works his drawn joints out too (FKnightAnimator::MakeTrollRig), so the boxes ride the club players see
+		const FTransform W = bKick ? FTransform::Identity : WristR->GetComponentTransform();
 		for (int32 i = 0; i < NumBoxes; ++i)
 		{
 			const JeebHit::FHitSphere& S = Boxes[i];

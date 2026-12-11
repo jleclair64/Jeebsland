@@ -212,12 +212,21 @@ FClipLib::FClipLib(const FClipLib& K, bool)
 
 // ---------------- The troll's own mesh ----------------
 
-void FKnightAnimator::MakeTrollMesh(AActor* Owner)
+// (2026-12-10, owner: "the club's hit boxes must follow the drawn club ... fix that at the source") His drawn joints sit up to 40 cm from the
+// rig file's, and only machines that draw him knew where: a dedicated server reached, cleared his arms and placed the club's hit boxes on
+// the rig file's joints, so its blows landed 23 to 39 cm from the club players saw. Now the troll mesh's skeleton (bind places, parents, the
+// fit to ours, the fingers) is read here on EVERY machine, with no component: TrollAt, TrollPose's fit and the club's grip are the same
+// sums everywhere, and the hit boxes ride the club as it is drawn. MakeTrollMesh (players' machines) only adds the mesh that shows it.
+void FKnightAnimator::MakeTrollRig()
 {
+	if (TrollPar.Num()) return;
 	USkeletalMesh* Asset = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/People/SK_Troll.SK_Troll"));
-	if (!Asset || !Comp) { UE_LOG(LogTemp, Error, TEXT("JEEBTROLL no troll mesh (/Game/People/SK_Troll)")); return; }
+	if (!Asset) { UE_LOG(LogTemp, Error, TEXT("JEEBTROLL no troll mesh (/Game/People/SK_Troll)")); return; }
 	const FReferenceSkeleton& R = Asset->GetRefSkeleton();
 	const int32 M = R.GetNum();
+	TrollRefP = R.GetRefBonePose();
+	TrollPar.SetNum(M);
+	for (int32 m = 0; m < M; ++m) TrollPar[m] = R.GetParentIndex(m);
 	TArray<FTransform> CS;
 	CS.SetNum(M);
 	for (int32 m = 0; m < M; ++m)
@@ -294,10 +303,20 @@ void FKnightAnimator::MakeTrollMesh(AActor* Owner)
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBTROLL fingers: %d curling bones"), NCurl);
 	}
+	TrollRel = FTransform(Q, T, FVector(S, bTrollMirror ? -S : S, S));
+#if !UE_BUILD_SHIPPING
+	bTrollOldSwing = FParse::Param(FCommandLine::Get(), TEXT("TrollOldSwing"));
+	bTrollKnightSwing = FParse::Param(FCommandLine::Get(), TEXT("TrollKnightSwing"));
+#endif
+}
 
+void FKnightAnimator::MakeTrollMesh(AActor* Owner)
+{
+	MakeTrollRig();
+	USkeletalMesh* Asset = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/People/SK_Troll.SK_Troll"));
+	if (!Asset || !Comp || !TrollPar.Num()) return;
 	TrollComp = NewObject<UPoseableMeshComponent>(Owner);
 	TrollComp->SetupAttachment(Comp);
-	TrollRel = FTransform(Q, T, FVector(S, bTrollMirror ? -S : S, S));
 	TrollComp->SetRelativeTransform(TrollRel);
 	TrollComp->SetSkinnedAssetAndUpdate(Asset);
 	TrollComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -316,10 +335,6 @@ void FKnightAnimator::MakeTrollMesh(AActor* Owner)
 	bOldTick = FParse::Param(FCommandLine::Get(), TEXT("TrollOldTick"));
 #endif
 	if (!bOldTick) Owner->AddTickPrerequisiteComponent(TrollComp);
-#if !UE_BUILD_SHIPPING
-	bTrollOldSwing = FParse::Param(FCommandLine::Get(), TEXT("TrollOldSwing"));
-	bTrollKnightSwing = FParse::Param(FCommandLine::Get(), TEXT("TrollKnightSwing"));
-#endif
 }
 
 // The knight's sword cuts on the troll (2026-11-22): his belly is far bigger than the knight's and the club is 125 cm, so where a cut's
@@ -436,7 +451,7 @@ static TAutoConsoleVariable<int32> CVarTrollGripFit(TEXT("jeeb.Troll.GripFit"), 
 static TAutoConsoleVariable<float> CVarTrollFingerIn(TEXT("jeeb.Troll.FingerIn"), 5.f,
 	TEXT("Troll grip fit: cm from his finger bones' line to the fingers' inner skin (measured in Blender: median 3.6, 75% 5.2, 90% 6.2)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTrollThumbIn(TEXT("jeeb.Troll.ThumbIn"), 3.5f, TEXT("Troll grip fit: cm from his thumb's tip joint to its inner skin."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarTrollGripTurn(TEXT("jeeb.Troll.GripTurn"), 75.f, TEXT("Troll grip fit: the most his hand may turn at the wrist to lie along a handle (degrees; the sack hand is free)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTrollGripTurn(TEXT("jeeb.Troll.GripTurn"), 120.f, TEXT("Troll grip fit: the most his hand may turn at the wrist to lie along a handle (degrees; the sack hand is free)."), ECVF_Default);
 static TAutoConsoleVariable<FString> CVarTrollSackAxis(TEXT("jeeb.Troll.SackAxis"), TEXT("0_0.55_0.83"), TEXT("Troll grip fit: the way the thumb side of his sack fist points (mesh: his left, ahead, up)."), ECVF_Default);
 
 namespace
@@ -452,19 +467,21 @@ namespace
 	}
 }
 
-void FKnightAnimator::TrollPose(const FInput& In, float Dt)
+static TAutoConsoleVariable<FString> CVarTrollPocketOut(TEXT("jeeb.Troll.PocketOut"), TEXT("0_5_0"),
+	TEXT("The troll's held things moved out of the middle of his fingers' pocket straight off his palm: Handle_Ball_Neck (cm)."), ECVF_Default);
+
+void FKnightAnimator::TrollPose(const FInput& In, float Dt, bool bDraw)
 {
-	const USkinnedAsset* Asset = TrollComp->GetSkinnedAsset();
-	if (!Asset) return;
-	const FReferenceSkeleton& R = Asset->GetRefSkeleton();
-	const int32 M = R.GetNum(), N = Parents.Num();
-	TArray<FTransform>& Bones = TrollComp->BoneSpaceTransforms;
-	if (Bones.Num() != M || TrollFrom.Num() != M) return;
+	// (2026-12-10: the sums run on every machine, drawn or not, so the pocket of his fingers, which the club and its hit boxes ride, is the same
+	// on a server with no mesh; only writing the bones into the mesh waits for somebody to see him)
+	const int32 M = TrollPar.Num(), N = Parents.Num();
+	if (!M || TrollFrom.Num() != M) { TrollGrip[0].bOk = TrollGrip[1].bOk = false; return; }
+	TArray<FTransform>* Bones = bDraw && TrollComp && TrollComp->BoneSpaceTransforms.Num() == M ? &TrollComp->BoneSpaceTransforms : nullptr;
 	TArray<FQuat, TInlineAllocator<32>> W;
 	W.SetNum(N);
 	for (int32 b = 0; b < N; ++b) W[b] = Parents[b] >= 0 ? W[Parents[b]] * Final.Rot[b] : Final.Rot[b];
 	// ---- the grip fit: what each hand holds, how thick it is and which way its handle runs (mesh space)
-	const TArray<FTransform>& RefP = R.GetRefBonePose();
+	const TArray<FTransform>& RefP = TrollRefP;
 	const float RelS = FMath::Max(float(FMath::Abs(TrollRel.GetScale3D().X)), 0.01f);
 	uint8 FitType[2] = { 0, 0 }; float FitR[2] = { 0.f, 0.f }; FVector FitAxis[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	if (CVarTrollGripFit.GetValueOnGameThread() != 0 && !bTrollMirror)
@@ -536,8 +553,14 @@ void FKnightAnimator::TrollPose(const FInput& In, float Dt)
 			{
 				FVector T[3];
 				Chain(TrollThumbM[h], Deg, T);
-				const FVector D = T[2] - C;
-				const float Off = FitType[h] == 2 ? float(D.Size()) : float((D - N0 * FVector::DotProduct(D, N0)).Size());
+				// (2026-12-10: the nearest of the thumb's middle joint, tip and the bone between them, not the tip alone: the tip could sit on the
+				// thing while the thumb's middle went through it)
+				float Off = 1e9f;
+				for (const FVector& Pt : { T[1], (T[1] + T[2]) * 0.5f, T[2] })
+				{
+					const FVector D = Pt - C;
+					Off = FMath::Min(Off, FitType[h] == 2 ? float(D.Size()) : float((D - N0 * FVector::DotProduct(D, N0)).Size()));
+				}
 				if (FMath::Abs(Off - WantT) < Best) { Best = FMath::Abs(Off - WantT); TrollFitThumb[h] = Deg; }
 			}
 			UE_LOG(LogTemp, Log, TEXT("JEEBFIST fit %s type %d: thing radius %.1f cm, fingers' circle wanted %.1f got %.1f at curl %.1f deg (sculpted 0), thumb %.1f deg"),
@@ -551,8 +574,8 @@ void FKnightAnimator::TrollPose(const FInput& In, float Dt)
 	CT.SetNum(M);
 	for (int32 m = 0; m < M; ++m)
 	{
-		const int32 p = R.GetParentIndex(m);
-		const FTransform& Ref = R.GetRefBonePose()[m];
+		const int32 p = TrollPar[m];
+		const FTransform& Ref = TrollRefP[m];
 		const int32 b = TrollFrom[m];
 		FQuat Rot = b != INDEX_NONE ? MirIf((QInv * (W[b] * L.RestRot[b].Inverse() * TrollRestK[m])).GetNormalized()) : (p >= 0 ? CT[p].GetRotation() * Ref.GetRotation() : Ref.GetRotation());
 		if (b == INDEX_NONE && TrollCurlHand.IsValidIndex(m) && TrollCurlHand[m] >= 0)   // (a finger or thumb: curled by its hand's fist weight)
@@ -572,14 +595,26 @@ void FKnightAnimator::TrollPose(const FInput& In, float Dt)
 				FQuat::FindBetweenNormals(Now, WantC).ToAxisAndAngle(Ax, Ang);
 				TrollGrip[h].Turn = float(FMath::RadiansToDegrees(Ang));
 				const float Max = TrollFitType[h] == 3 ? 180.f : FMath::Clamp(CVarTrollGripTurn.GetValueOnGameThread(), 0.f, 180.f);
-				Rot = (FQuat(Ax, FMath::Min(float(Ang), FMath::DegreesToRadians(Max)) * FitWs[h]) * Rot).GetNormalized();
+				const FQuat Turn(Ax, FMath::Min(float(Ang), FMath::DegreesToRadians(Max)) * FitWs[h]);
+				// (measured, not eyeballed: how much of that turn is a roll about his forearm, which a wrist does freely, and how much bends the wrist)
+				if (p >= 0)
+				{
+					const FVector Fore = (CT[p].TransformPosition(Ref.GetLocation()) - CT[p].GetLocation()).GetSafeNormal();
+					FQuat Sw, Tw;
+					Turn.ToSwingTwist(Fore, Sw, Tw);
+					TrollGrip[h].Bend = float(FMath::RadiansToDegrees(Sw.GetAngle())); TrollGrip[h].Roll = float(FMath::RadiansToDegrees(Tw.GetAngle()));
+					if (TrollGrip[h].Bend > 180.f) TrollGrip[h].Bend = 360.f - TrollGrip[h].Bend;
+					if (TrollGrip[h].Roll > 180.f) TrollGrip[h].Roll = 360.f - TrollGrip[h].Roll;
+				}
+				Rot = (Turn * Rot).GetNormalized();
 			}
 		const FVector Pos = (b != INDEX_NONE && b == Bone[Hips]) ? Rel.InverseTransformPosition(Final.Hip) : (p >= 0 ? CT[p].TransformPosition(Ref.GetLocation()) : Ref.GetLocation());
 		CT[m] = FTransform(Rot, Pos);
+		if (!Bones) continue;
 		const FTransform Local = p >= 0 ? CT[m].GetRelativeTransform(CT[p]) : CT[m];
-		Bones[m].SetRotation(Local.GetRotation());
-		Bones[m].SetTranslation(Local.GetLocation());
-		Bones[m].SetScale3D(FVector::OneVector);
+		(*Bones)[m].SetRotation(Local.GetRotation());
+		(*Bones)[m].SetTranslation(Local.GetLocation());
+		(*Bones)[m].SetScale3D(FVector::OneVector);
 	}
 	for (int32 h = 0; h < 2; ++h)   // (the fit: where the pocket of his fingers is now, for whatever is put in it)
 	{
@@ -589,6 +624,14 @@ void FKnightAnimator::TrollPose(const FInput& In, float Dt)
 		const float Deg = FMath::Lerp(FMath::Lerp(-CVarTrollFingerOpen.GetValueOnGameThread(), CVarTrollFingerShut.GetValueOnGameThread(), Wf), TrollFitDeg[h], FitWs[h]);
 		Chain(TrollFingM[h], Deg, P);
 		if (!TrollCircle(P[0], P[1], P[2], C, Rc)) continue;
+		{
+			// (the thing sits a little out of the pocket's middle, away from the palm: measured, the heel of his palm and thumb's root were 4 to 6 cm inside it)
+			float Out[3] = { 0.f, 0.f, 0.f }; TArray<FString> Pr;
+			if (CVarTrollPocketOut.GetValueOnGameThread().ParseIntoArray(Pr, TEXT("_")) == 3) for (int32 i = 0; i < 3; ++i) Out[i] = FCString::Atof(*Pr[i]);
+			const FVector Palm = P[0].GetSafeNormal();   // (the palm runs from the wrist, the hand bone's own place, to the knuckles)
+			FVector D = C - Palm * FVector::DotProduct(C, Palm); D -= ThumbSideL[h] * FVector::DotProduct(D, ThumbSideL[h]);
+			C += D.GetSafeNormal() * (Out[FMath::Clamp(int32(FitType[h]) - 1, 0, 2)] / RelS);
+		}
 		const FTransform& H = CT[TrollHandM[h]];
 		FTrollGrip& G = TrollGrip[h];
 		G.bOk = true; G.Type = FitType[h]; G.Curl = Deg; G.R = Rc * RelS;
@@ -596,6 +639,7 @@ void FKnightAnimator::TrollPose(const FInput& In, float Dt)
 		G.Axis = Rel.GetRotation().RotateVector(H.GetRotation().RotateVector(ThumbSideL[h]));
 		G.Wrist = Rel.TransformPosition(H.GetLocation());
 	}
+	if (!Bones) return;
 	TrollComp->MarkRefreshTransformDirty();
 	TrollComp->RefreshBoneTransforms();
 	const bool bInset = CVarTrollInset.GetValueOnGameThread() != 0;
@@ -1333,7 +1377,7 @@ void FKnightAnimator::TrollIdleTall(FPose& B, const FClip& Clip)
 		FPose R0;
 		R0.Rot = RefRot; R0.Hip = RefPos[Bone[Hips]];
 		for (int32 i = 0; i < B_Count; ++i) TrollBind[i] = TrollAt(R0, i);
-		bTrollBind = TrollComp != nullptr;
+		bTrollBind = TrollPar.Num() > 0;
 	}
 	const float FW = FMath::Clamp(FeetW, 0.f, 1.f);
 	if (FW > 0.01f)
@@ -1422,11 +1466,8 @@ void FKnightAnimator::TrollIdleTall(FPose& B, const FClip& Clip)
 // or hand placed by BonePos lands somewhere else on the troll that is seen. The same sums as TrollPose. No troll mesh: BonePos.
 FVector FKnightAnimator::TrollAt(const FPose& P, int32 E) const
 {
-	const USkinnedAsset* Asset = TrollComp ? TrollComp->GetSkinnedAsset() : nullptr;
-	if (!Asset) return BonePos(P, E);
-	const FReferenceSkeleton& R = Asset->GetRefSkeleton();
-	const int32 M = R.GetNum(), N = Parents.Num();
-	if (TrollFrom.Num() != M || P.Rot.Num() != N) return BonePos(P, E);
+	const int32 M = TrollPar.Num(), N = Parents.Num();   // (2026-12-10: his mesh's skeleton, kept on every machine, MakeTrollRig: a server's reach is the drawn troll's too)
+	if (!M || TrollFrom.Num() != M || P.Rot.Num() != N) return BonePos(P, E);
 	TArray<FQuat, TInlineAllocator<96>> W;
 	W.SetNum(N);
 	for (int32 b = 0; b < N; ++b) W[b] = Parents[b] >= 0 ? W[Parents[b]] * P.Rot[b] : P.Rot[b];
@@ -1435,8 +1476,8 @@ FVector FKnightAnimator::TrollAt(const FPose& P, int32 E) const
 	CT.SetNum(M);
 	for (int32 m = 0; m < M; ++m)
 	{
-		const int32 p = R.GetParentIndex(m);
-		const FTransform& Ref = R.GetRefBonePose()[m];
+		const int32 p = TrollPar[m];
+		const FTransform& Ref = TrollRefP[m];
 		const int32 b = TrollFrom[m];
 		FQuat Rot = b != INDEX_NONE ? (QInv * (W[b] * L.RestRot[b].Inverse() * TrollRestK[m])).GetNormalized() : (p >= 0 ? CT[p].GetRotation() * Ref.GetRotation() : Ref.GetRotation());
 		if (b != INDEX_NONE && bTrollMirror) Rot = MirQ(Rot);
