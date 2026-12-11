@@ -53,6 +53,8 @@ namespace
 	TAutoConsoleVariable<float> CVarDeepWet(TEXT("jeeb.Deep.Wet"), 1.f, TEXT("The Deeps: how wet the rock shines by the lake, under drips and down seeps (0 dry)."));
 	TAutoConsoleVariable<float> CVarDeepHaze(TEXT("jeeb.Deep.Haze"), 1.f, TEXT("The Deeps: the soft haze of light round each wall torch's flame (0 none)."));
 	TAutoConsoleVariable<float> CVarDeepCrystalGlow(TEXT("jeeb.Deep.CrystalGlow"), 1.f, TEXT("The Deeps: the crystals' own glow (2.5 until 2026-12-08, when it washed their colour out to pale)."));
+	TAutoConsoleVariable<float> CVarDeepProxyDepth(TEXT("jeeb.Deep.ProxyDepth"), 0.f, TEXT("The Deeps (read at the rock's build, e.g. -dpcvars=jeeb.Deep.ProxyDepth=60): over 0 builds a hidden shadow shell this far (cm) into the rock, for jeeb.Light.CarryShadows 2 (2026-12-11: measured no cheaper than the drawn rock once Nanite left the shadow maps, and it misses the small rock's shadows; 0 none, saves 1.5 s of building)."));
+	TAutoConsoleVariable<int32> CVarDeepProxyGrid(TEXT("jeeb.Deep.ProxyGrid"), 2, TEXT("The Deeps (read at the rock's build): the hidden shadow shell's grid, in rock grid steps (75 cm each)."));
 	TAutoConsoleVariable<int32> CVarDeepDrips(TEXT("jeeb.Deep.Drips"), 1, TEXT("The Deeps: water dripping from the roof near you where there is light (0 none)."));
 	TAutoConsoleVariable<int32> CVarDeepAsync(TEXT("jeeb.Deep.BuildLater"), 1, TEXT("The Deeps (players' machines; read at the world's build): 1 builds the rock on worker threads after joining (it is far from anywhere a player starts; finished at once if this player is near it), 0 builds it before joining as before."));
 
@@ -1735,6 +1737,11 @@ struct FDeepRockBuild
 	int32 Faces = 0, BadBefore = 0, Reset = 0, Split = 0, Flat = 0, BadAfter = 0, MossDown = 0, Twisted = 0;
 	bool bBackground = false;   // (worked out behind play: the worker threads at low priority, so the join's own world build is not slowed)
 	double MsWall = 0.0, MsField = 0.0, MsMesh = 0.0, MsVerts = 0.0, MsBlocks = 0.0, MsMake = 0.0;
+	// (2026-12-11) the hidden shadow shell (players' machines): the rock's surface pushed ProxyDepth into the rock on a coarser grid, per 48 m block
+	struct FProxy { TArray<FVector> V; TArray<int32> T; };
+	TArray<FProxy> Proxy;
+	int32 ProxyTris = 0;
+	double MsProxy = 0.0;
 };
 
 namespace
@@ -1864,6 +1871,121 @@ namespace
 		for (int32 k = 0; k < NT; ++k) Ts.Add(UE::Tasks::Launch(TEXT("DeepRock"), [&Work]() { Work(); }));
 		Work();
 		UE::Tasks::Wait(Ts);
+	}
+
+	// (2026-12-11, agent caves) the hidden shadow shell. The carried light (and any shadowed cave light) lit rock round a bend and in the
+	// next passage through the rock; shadows from the drawn rock cured it but cost about 4 ms. This shell is the same field's surface pushed
+	// ProxyDepth into the rock, on a grid twice as coarse, no hidden ground, one section per 48 m block, drawn only into shadows (hidden,
+	// channel 1): the passage's own walls stay in front of it, rock round a bend lies behind it. Players' machines only; not in the mesh hash.
+	// Measured, it did not pay: the 4 ms was Nanite's cube-map pass, not the rock (Caves.cpp SetNaniteShadowsOff), the drawn rock then costs
+	// the same, and -CaveCheck's shell lines found the shell blocks only 13% of a carried torch's lit-through light (67% of a Glimmer's): most
+	// is hidden by rock shallower than the shell. Off unless jeeb.Deep.ProxyDepth is set at the start, for comparing (CarryShadows 2).
+	void ComputeProxy(FDeepRockBuild& B, const TArray<FIntVector>& Fine)
+	{
+		const double T0 = FPlatformTime::Seconds();
+		constexpr int32 PN = 16;
+		const float PG = VS * FMath::Clamp(CVarDeepProxyGrid.GetValueOnAnyThread(), 1, 4);
+		const float Dp = CVarDeepProxyDepth.GetValueOnAnyThread();
+		const float CS = VS * CN, PCS = PG * PN;
+		TSet<FIntVector> Want;
+		for (const FIntVector& C : Fine)
+		{
+			const FVector Lo = FVector(C) * CS, Hi = Lo + FVector(CS - 1.f);
+			for (int32 x = FMath::FloorToInt(Lo.X / PCS); x <= FMath::FloorToInt(Hi.X / PCS); ++x)
+				for (int32 y = FMath::FloorToInt(Lo.Y / PCS); y <= FMath::FloorToInt(Hi.Y / PCS); ++y)
+					for (int32 z = FMath::FloorToInt(Lo.Z / PCS); z <= FMath::FloorToInt(Hi.Z / PCS); ++z) Want.Add(FIntVector(x, y, z));
+		}
+		TArray<FIntVector> Chunks = Want.Array();
+		Chunks.Sort([](const FIntVector& A, const FIntVector& Bb) { return A.X != Bb.X ? A.X < Bb.X : A.Y != Bb.Y ? A.Y < Bb.Y : A.Z < Bb.Z; });
+		TArray<FDeepRockBuild::FProxy> Outs; Outs.SetNum(Chunks.Num());
+		const int32 Seal0 = GSealed;
+		DeepParallel(Chunks.Num(), [&](int32 ci)
+		{
+			const FIntVector Ck = Chunks[ci];
+			constexpr int32 NP = PN + 3;
+			const FIntVector I0(Ck.X * PN - 1, Ck.Y * PN - 1, Ck.Z * PN - 1);
+			TArray<float> Gz; Gz.SetNumUninitialized(NP * NP);
+			TArray<FSealCol> Sc; Sc.SetNumUninitialized(NP * NP);
+			for (int32 a = 0; a < NP; ++a) for (int32 b = 0; b < NP; ++b)
+			{
+				const float X = (I0.X + a) * PG, Y = (I0.Y + b) * PG;
+				Gz[a * NP + b] = H(X, Y);
+				Sc[a * NP + b] = SealColumn(X, Y, Gz[a * NP + b]);
+			}
+			TArray<float> F; F.SetNumUninitialized(NP * NP * NP);
+			bool bAir = false, bRock = false;
+			auto Ix = [](int32 a, int32 b, int32 c) { return (a * NP + b) * NP + c; };
+			for (int32 a = 0; a < NP; ++a) for (int32 b = 0; b < NP; ++b) for (int32 c = 0; c < NP; ++c)
+			{
+				const float V = Full(FVector((I0.X + a) * PG, (I0.Y + b) * PG, (I0.Z + c) * PG), Gz[a * NP + b], Sc[a * NP + b]) - Dp;
+				F[Ix(a, b, c)] = V; (V < 0.f ? bAir : bRock) = true;
+			}
+			if (!bAir || !bRock) return;
+			FDeepRockBuild::FProxy& O = Outs[ci];
+			constexpr int32 NCl = NP - 1;
+			TArray<int32> CellV; CellV.Init(-1, NCl * NCl * NCl);
+			TArray<bool> Keep;
+			auto Cx = [](int32 a, int32 b, int32 c) { return (a * NCl + b) * NCl + c; };
+			static const int32 E[12][2] = { {0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7} };
+			for (int32 a = 0; a < NCl; ++a) for (int32 b = 0; b < NCl; ++b) for (int32 c = 0; c < NCl; ++c)
+			{
+				float Cv[8]; int32 Mask = 0;
+				for (int32 k = 0; k < 8; ++k) { Cv[k] = F[Ix(a + (k & 1), b + ((k >> 1) & 1), c + ((k >> 2) & 1))]; if (Cv[k] < 0.f) Mask |= 1 << k; }
+				if (Mask == 0 || Mask == 255) continue;
+				FVector Acc = FVector::ZeroVector; int32 Nn = 0;
+				for (int32 e = 0; e < 12; ++e)
+				{
+					const int32 p = E[e][0], q = E[e][1];
+					if ((Cv[p] < 0.f) == (Cv[q] < 0.f)) continue;
+					const float T = Cv[p] / (Cv[p] - Cv[q]);
+					Acc += FMath::Lerp(FVector(p & 1, (p >> 1) & 1, (p >> 2) & 1), FVector(q & 1, (q >> 1) & 1, (q >> 2) & 1), T); ++Nn;
+				}
+				const FVector Lp = Acc / Nn;
+				const FVector W((I0.X + a + Lp.X) * PG, (I0.Y + b + Lp.Y) * PG, (I0.Z + c + Lp.Z) * PG);
+				CellV[Cx(a, b, c)] = O.V.Add(W);
+				Keep.Add(CaveField(W) < 400.f + Dp || HoodIn(W) > -400.f);   // (the hidden ground over the caves is left out, as in the rock)
+			}
+			for (int32 a = 1; a <= PN; ++a) for (int32 b = 1; b <= PN; ++b) for (int32 c = 1; c <= PN; ++c)
+			{
+				const float F0 = F[Ix(a, b, c)];
+				for (int32 Axis = 0; Axis < 3; ++Axis)
+				{
+					const float F1 = F[Ix(a + (Axis == 0), b + (Axis == 1), c + (Axis == 2))];
+					if ((F0 < 0.f) == (F1 < 0.f)) continue;
+					int32 Q[4];
+					if (Axis == 0) { Q[0] = CellV[Cx(a, b - 1, c - 1)]; Q[1] = CellV[Cx(a, b, c - 1)]; Q[2] = CellV[Cx(a, b, c)]; Q[3] = CellV[Cx(a, b - 1, c)]; }
+					else if (Axis == 1) { Q[0] = CellV[Cx(a - 1, b, c - 1)]; Q[1] = CellV[Cx(a - 1, b, c)]; Q[2] = CellV[Cx(a, b, c)]; Q[3] = CellV[Cx(a, b, c - 1)]; }
+					else { Q[0] = CellV[Cx(a - 1, b - 1, c)]; Q[1] = CellV[Cx(a, b - 1, c)]; Q[2] = CellV[Cx(a, b, c)]; Q[3] = CellV[Cx(a - 1, b, c)]; }
+					if (Q[0] < 0 || Q[1] < 0 || Q[2] < 0 || Q[3] < 0) continue;
+					if (!Keep[Q[0]] && !Keep[Q[1]] && !Keep[Q[2]] && !Keep[Q[3]]) continue;
+					O.T.Append({ Q[0], Q[1], Q[2], Q[0], Q[2], Q[3] });   // (drawn two-sided into the shadows: the turn does not matter)
+				}
+			}
+		}, B.bBackground);
+		GSealed = Seal0;   // (the seal's count is the drawn rock's)
+		// one mesh per 48 m block, its unused points dropped
+		TMap<FIntVector, TArray<int32>> Blocks;
+		const float Per = 4800.f / PCS;
+		for (int32 ci = 0; ci < Chunks.Num(); ++ci) if (Outs[ci].T.Num())
+			Blocks.FindOrAdd(FIntVector(FMath::FloorToInt(Chunks[ci].X / Per), FMath::FloorToInt(Chunks[ci].Y / Per), FMath::FloorToInt(Chunks[ci].Z / Per))).Add(ci);
+		TArray<FIntVector> Keys; Blocks.GetKeys(Keys);
+		Keys.Sort([](const FIntVector& A, const FIntVector& Bb) { return A.X != Bb.X ? A.X < Bb.X : A.Y != Bb.Y ? A.Y < Bb.Y : A.Z < Bb.Z; });
+		for (const FIntVector& Key : Keys)
+		{
+			FDeepRockBuild::FProxy& Px = B.Proxy.AddDefaulted_GetRef();
+			for (const int32 ci : Blocks[Key])
+			{
+				const FDeepRockBuild::FProxy& O = Outs[ci];
+				TArray<int32> Map; Map.Init(-1, O.V.Num());
+				for (const int32 v : O.T)
+				{
+					if (Map[v] < 0) Map[v] = Px.V.Add(O.V[v]);
+					Px.T.Add(Map[v]);
+				}
+			}
+			B.ProxyTris += Px.T.Num() / 3;
+		}
+		B.MsProxy = (FPlatformTime::Seconds() - T0) * 1000.0;
 	}
 
 	void ComputeRock(FDeepRockBuild& B, bool bServer)
@@ -2147,6 +2269,7 @@ namespace
 			(void)NV0;
 		}
 		B.MsBlocks = (FPlatformTime::Seconds() - T1) * 1000.0;
+		if (!bServer && CVarDeepProxyDepth.GetValueOnAnyThread() > 0.f) ComputeProxy(B, Chunks);
 		B.MsWall = (FPlatformTime::Seconds() - T0) * 1000.0;
 	}
 
@@ -2358,6 +2481,31 @@ void ADeepCaves::MakeRock(FDeepRockBuild& B, bool bServer)
 		Bk = FDeepRockBuild::FBlock();   // (its arrays are in the mesh now)
 		if (Pending.IsValid() && B.Made + 1 < Last && FPlatformTime::Seconds() - T0 > 0.012 && !bRockAllNow) { ++B.Made; B.MsMake += (FPlatformTime::Seconds() - T0) * 1000.0; return; }
 	}
+	// the hidden shadow shell (ComputeProxy): drawn only into shadows, of lights on channel 1 (the carried light, shadowed cave lights)
+	for (FDeepRockBuild::FProxy& Px : B.Proxy)
+	{
+		if (Px.T.Num() == 0) continue;
+		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this);
+		PM->SetupAttachment(RootComponent);
+		PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PM->SetGenerateOverlapEvents(false);
+		PM->SetCanEverAffectNavigation(false);
+		PM->SetVisibility(false);
+		PM->bCastHiddenShadow = true;
+		PM->bCastShadowAsTwoSided = true;
+		PM->bAffectDynamicIndirectLighting = false;
+		PM->bAffectDistanceFieldLighting = false;
+		PM->CastShadow = true;
+		PM->LightingChannels.bChannel0 = false; PM->LightingChannels.bChannel1 = true; PM->LightingChannels.bChannel2 = false;
+		PM->ComponentTags.Add(FName(TEXT("JeebCaveShadow")));
+		PM->RegisterComponent();
+		PM->CreateMeshSection(0, Px.V, Px.T, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		RockProxy.Add(PM);
+	}
+	if (B.Proxy.Num()) UE_LOG(LogTemp, Log, TEXT("JEEBDEEP shadow shell: %d meshes, %d triangles (%.0f cm into the rock, %.0f cm grid), worked out in %.0f ms"),
+		RockProxy.Num(), B.ProxyTris, CVarDeepProxyDepth.GetValueOnGameThread(), VS * FMath::Clamp(CVarDeepProxyGrid.GetValueOnGameThread(), 1, 4), B.MsProxy);
+	B.Proxy.Empty();
+	CasterMode = -1;   // (Tick sets who casts)
 	B.MsMake += (FPlatformTime::Seconds() - T0) * 1000.0;
 	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP seal: %d grid points of passage air near the ground closed to rock%s"), GSealed, GSealOff ? TEXT(" (OFF: -OldDeepRock)") : TEXT(""));
 	UE_LOG(LogTemp, Log, TEXT("JEEBDEEP mesh: %d chunks of %d, %d meshes, %d triangles, in %.0f ms; hash=%08x; %d speck triangles dropped"), B.ChunksUsed, B.ChunksAll, Rock.Num(), B.AllTris, B.MsWall + B.MsMake, B.MeshHash, B.Specks);
@@ -2747,6 +2895,19 @@ void ADeepCaves::Tick(float Dt)
 		else if (PendingTask.IsReady()) MakeRock(*Pending, false);
 	}
 	TickLooks(Dt);
+	// (2026-12-11) who casts the caves' shadows: the drawn rock, or with jeeb.Light.CarryShadows 2 and a shell built (jeeb.Deep.ProxyDepth) the hidden shell.
+	// The rock at the mouths (lighting channel 0, the sun's) always casts, for the sun.
+	if (RockProxy.Num())
+	{
+		static IConsoleVariable* CarryCv = IConsoleManager::Get().FindConsoleVariable(TEXT("jeeb.Light.CarryShadows"));
+		const int32 Mode = (CarryCv && CarryCv->GetInt() == 2) ? 0 : 1;   // (0 the shell, 1 the drawn rock)
+		if (Mode != CasterMode)
+		{
+			CasterMode = Mode;
+			for (UProceduralMeshComponent* R : Rock) if (R && !R->LightingChannels.bChannel0) R->SetCastShadow(Mode == 1);
+			for (UProceduralMeshComponent* R : RockProxy) if (R) R->SetCastShadow(Mode == 0);
+		}
+	}
 	if (!Pc || !Pc->PlayerCameraManager || Pool.Num() == 0) return;
 	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
 	const float Near = CVarDeepNear.GetValueOnGameThread();

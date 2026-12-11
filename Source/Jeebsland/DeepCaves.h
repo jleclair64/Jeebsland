@@ -100,6 +100,9 @@ private:
 	TArray<FLinearColor> CrystalCols;
 	float Clock = 0.f, PickIn = 0.f;
 	int32 ShadowSlots = -1;   // (how many of the pool's first lights cast shadows now, jeeb.Deep.Shadows)
+	// (2026-12-11) the hidden shadow shell (ComputeProxy), and which casts now: 0 the shell (the deep rock casts none), 1 the drawn rock (jeeb.Light.CarryShadows 1)
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RockProxy;
+	int32 CasterMode = -1;
 	// (2026-12-08, join time) a player's machine builds the rock on worker threads after joining; Pending holds it until it is done
 	TSharedPtr<FDeepRockBuild, ESPMode::ThreadSafe> Pending;
 	TFuture<void> PendingTask;

@@ -212,3 +212,38 @@ cave's rock (205 meshes, 1.25 M triangles), sampled every 3 m along every passag
 - **Still wrong:** the protruding frame's rim edges stay darker than the cliff face; other players' carried lights stay shadowless
   (cost); the Deeps' "Warm" bounce colour is by distance only (no line of sight). Codex's second look on the mouths was not had:
   its plan's usage limit was reached.
+
+## 9. The carried light's shadows for under 0.5 ms (2026-12-11, agent caves, second pass)
+
+Section 8's fix (your own torch or Glimmer casts shadows underground) cost +3.1 ms GPU and +3.4 to 4.1 ms frame. Measured, not guessed
+(editor, solo, 1280x720, your torch, two Deeps passages; frame / GPU ms):
+- **Where the 4 ms went (ProfileGPU):** the torch's cube shadow took 3.02 ms, of which **2.91 ms was "Nanite Cubemap"**: the engine runs
+  Nanite's whole culling and drawing once per cube face (6 x about 0.48 ms) for every shadowed point light, whatever is near it; the cave
+  rock itself took 0.11 ms. There is no switch per light (ShadowDepthRendering.cpp), so shorter reach, lower resolution (0.5: no gain),
+  a spot light (still one Nanite pass, about 0.5 ms) or leaving the knight's own body out (15 draws) could not fix it.
+- **The fix:** while your own carried light casts shadows deep inside a cave, Nanite meshes are left out of the shadow maps
+  (`r.Shadow.Nanite 0`, set by `ACaves::Tick`, put back the moment the light stops, you leave, or the level ends; `JEEBCAVE Nanite shadows
+  off/back` in the log). Nothing Nanite in the caves casts shadows, and "deep inside" (`ACaves::bDeepInside`: under rock and 10 m or more in
+  from a mouth) keeps the open land and the sun's shadows out of sight; carried lights cast shadows only there (before: from 2 m of rock over
+  you). Result, no carried shadows / carried shadows from the drawn rock: passage 1 7.11 / 6.82 frame, 4.93 / 4.67 GPU; passage 2 7.42 / 7.25,
+  5.66 / 4.91. It is cheaper than no shadows at all, because the sun's own Nanite shadow pass (0.3-0.6 ms) stops too; against no shadows
+  with Nanite also out it costs +0.2 to +0.3 ms GPU. At Glimmer's 22 m reach (the torch set to 2200 for a run): 7.46 / 7.45 and 7.35 / 7.42
+  frame, 4.94 / 4.69 and 5.68 / 4.91 GPU.
+- **Tried and dropped: a hidden shadow shell** (the cave field's surface 60 cm into the rock on a 1.5 m grid, 199 meshes, 367k triangles,
+  1.5 s more building, drawn only into shadows). Once Nanite was out it cost the same as the drawn rock, and the check below found it blocks
+  only 13% of a carried torch's lit-through light (67% of a Glimmer's): most of it is hidden by rock shallower than the shell. Kept for
+  comparing: start with `-dpcvars=jeeb.Deep.ProxyDepth=60`, then `jeeb.Light.CarryShadows 2`.
+- **Check tool:** `-CaveCheck` now also logs `JEEBCAVECHECK shell <kind>` lines (with a shell built): carried torches and Glimmers at every
+  8th Deeps passage point, the share of their lit-through light the shell blocks and of their true light it wrongly darkens (0.00%).
+- **Settings:** `jeeb.Light.CarryShadows` 1 (default: from the drawn rock, deep inside), 2 (the shell, if built), 0 off;
+  `jeeb.Cave.NaniteShadowsOff 0` keeps Nanite in (the old 4 ms); `jeeb.Light.CarryShadowRes` (shadow resolution, x).
+- `caves_carry_shadow.jpg`: your torch at the Deeps' worst wall-torch leak, left shadowless, right shadowed by the drawn rock (the
+  shell looked the same). The wall shows no false dark patches; your knight now throws his own shadow on the wall.
+- **Still wrong:** within 10 m of a mouth your light casts no shadow (Nanite would cost the 4 ms there, and the sun's tree shadows outside
+  would vanish); other players' carried lights stay shadowless; wall torches stay shadowless by default (`jeeb.Deep.Shadows N` now cheap
+  only while your own light is shadowed); not yet tried in a package or on a second machine.
+- **Codex (--eyes, both pictures):** the shadowed torch looks plausible (no banding, not too dark) but a still cannot show contact
+  shadows or a bend while moving; it warned that `r.Shadow.Nanite 0` is global (checked: every Nanite mesh in the caves casts no shadow
+  anyway, and the open land is out of sight while it is off). Mouth rims: still darker; it suggests the unlit view again after the UV fix
+  and with `jeeb.Look.AO 0`: if the seam goes only with AO off, cut the frame's overlap with the cliff, else blend the rim normals toward
+  the cliff's. Not done yet.

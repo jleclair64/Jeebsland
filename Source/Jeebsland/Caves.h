@@ -115,8 +115,10 @@ public:
 	ACaves();
 	virtual void Tick(float Dt) override;
 	static float CameraInside;   // 0 .. 1 (eased), this machine's camera
+	static bool bDeepInside;     // (2026-12-11) this machine's camera well inside (under rock and 10 m or more in from a mouth): carried lights cast shadows
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 private:
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Gems;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;

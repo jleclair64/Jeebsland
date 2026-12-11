@@ -16,6 +16,7 @@
 #include "WorldMap.h"
 #include "OpenWorld.h"
 #include "ProceduralMeshComponent.h"
+#include "JeebTuning.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -182,6 +183,27 @@ namespace
 		G.Build();
 		const double T1 = FPlatformTime::Seconds();
 		UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK rock: %d meshes, %d triangles, %d cells, %.1f s"), Comps, G.Tris.Num(), G.Cells.Num(), T1 - T0);
+		// (2026-12-11) the Deeps' hidden shadow shell (DeepCaves.cpp ComputeProxy, tag JeebCaveShadow): the leak check below also asks whether it
+		// blocks each lit-through face (caught) and whether it wrongly blocks a face the light really reaches (a false shadow)
+		FGrid SG;
+		for (TObjectIterator<UProceduralMeshComponent> It; It; ++It)
+		{
+			UProceduralMeshComponent* PM = *It;
+			if (!PM || PM->GetWorld() != World || !PM->ComponentHasTag(FName(TEXT("JeebCaveShadow")))) continue;
+			const FTransform Xf = PM->GetComponentTransform();
+			for (int32 s = 0; s < PM->GetNumSections(); ++s)
+				if (const FProcMeshSection* S = PM->GetProcMeshSection(s))
+					for (int32 t = 0; t + 2 < S->ProcIndexBuffer.Num(); t += 3)
+					{
+						FTri T;
+						T.A = FVector3f(Xf.TransformPosition(S->ProcVertexBuffer[S->ProcIndexBuffer[t]].Position));
+						T.B = FVector3f(Xf.TransformPosition(S->ProcVertexBuffer[S->ProcIndexBuffer[t + 1]].Position));
+						T.C = FVector3f(Xf.TransformPosition(S->ProcVertexBuffer[S->ProcIndexBuffer[t + 2]].Position));
+						T.Nv = FVector3f::CrossProduct(T.B - T.A, T.C - T.A).GetSafeNormal();
+						SG.Tris.Add(T);
+					}
+		}
+		SG.Build();
 
 		// ---- the sample points: along every passage and room, at head height, in the air
 		TArray<FSample> Smp;
@@ -347,7 +369,7 @@ namespace
 
 		// ---- light leaks
 		{
-			struct FL { FVector P; float R; FString Who; };
+			struct FL { FVector P; float R; FString Who; bool bCarried = false; };
 			TArray<FL> Ls;
 			float Reach = 950.f;
 			if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("jeeb.Deep.TorchReach"))) Reach = V->GetFloat();
@@ -357,7 +379,16 @@ namespace
 				TArray<UPointLightComponent*> Pl; It->GetComponents<UPointLightComponent>(Pl);
 				for (const UPointLightComponent* L : Pl) if (L) Ls.Add({ L->GetComponentLocation(), L->AttenuationRadius, TEXT("cave light") });
 			}
-			struct FLR { int32 Leaks = 0, Other = 0, Corner = 0; float Nearest = 1.0e9f, Worst = 0.f, OtherNear = 1.0e9f, OtherWorst = 0.f; FVector At = FVector::ZeroVector; FVector3f N = FVector3f::ZeroVector; FVector OAt = FVector::ZeroVector; FVector3f ON = FVector3f::ZeroVector; };
+			// (2026-12-11) a carried torch (11.5 m) at every 8th Deeps passage point 1.7 m up, a Glimmer (22 m) at every 16th, 10 m or more in
+			// from a mouth (where carried lights cast shadows): only for the shell's lines, not the leak lists above
+			{
+				int32 k = 0;
+				for (const FSample& S : Smp)
+					if (S.Cave == TEXT("Deeps") && S.FromMouth > 1000.f && (k++ % 8) == 0)
+						Ls.Add({ S.P, (k % 16) == 1 ? JeebTune::V().GlimmerRadius : JeebTune::V().TorchRadius, (k % 16) == 1 ? TEXT("carried Glimmer") : TEXT("carried torch"), true });
+			}
+			struct FLR { int32 Leaks = 0, Other = 0, Corner = 0; float Nearest = 1.0e9f, Worst = 0.f, OtherNear = 1.0e9f, OtherWorst = 0.f; FVector At = FVector::ZeroVector; FVector3f N = FVector3f::ZeroVector; FVector OAt = FVector::ZeroVector; FVector3f ON = FVector3f::ZeroVector;
+				int32 Caught = 0, Lit = 0, False = 0; float LeakW = 0.f, CaughtW = 0.f, LitW = 0.f, FalseW = 0.f; };
 			TArray<FLR> LR; LR.SetNum(Ls.Num());
 			ParallelFor(Ls.Num(), [&](int32 li)
 			{
@@ -379,7 +410,16 @@ namespace
 						if (D > L.R || D < 40.f) continue;
 						const float Face = FVector3f::DotProduct(T.Nv, To) / D;
 						if (Face < 0.1f) continue;
-						if (!Blocked(G, Lp, Cc + T.Nv * 3.f, i)) continue;
+						const bool bHidden = Blocked(G, Lp, Cc + T.Nv * 3.f, i);
+						if (SG.Tris.Num())
+						{
+							const float Wt = FMath::Square(FMath::Clamp(1.f - FMath::Pow(D / L.R, 4.f), 0.f, 1.f)) * 40000.f / (D * D) * Face;
+							const bool bShell = Blocked(SG, Lp, Cc + T.Nv * 3.f, -1);
+							FLR& R = LR[li];
+							if (bHidden) { R.LeakW += Wt; if (bShell) { ++R.Caught; R.CaughtW += Wt; } }
+							else { ++R.Lit; R.LitW += Wt; if (bShell) { ++R.False; R.FalseW += Wt; } }
+						}
+						if (!bHidden) continue;
 						FLR& R = LR[li];
 						++R.Leaks;
 						// (how bright: the engine's inverse square with its window at the reach, against the same light at 2 m)
@@ -421,8 +461,18 @@ namespace
 			});
 			int32 Leaky = 0, Tris = 0; int32 Hist[4] = { 0, 0, 0, 0 };
 			TArray<int32> Order;
+			// (the shell, per kind of light: of the lit-through faces' brightness, the share it blocks; of the truly lit faces', the share it darkens)
+			if (SG.Tris.Num())
+				for (const TCHAR* Kind : { TEXT("Deeps torch"), TEXT("Deeps glow"), TEXT("carried torch"), TEXT("carried Glimmer") })
+				{
+					int32 N = 0, Lk = 0, Ca = 0, Li = 0, Fa = 0; float LkW = 0.f, CaW = 0.f, LiW = 0.f, FaW = 0.f;
+					for (int32 i = 0; i < Ls.Num(); ++i)
+						if (Ls[i].Who == Kind) { ++N; Lk += LR[i].Leaks; Ca += LR[i].Caught; Li += LR[i].Lit; Fa += LR[i].False; LkW += LR[i].LeakW; CaW += LR[i].CaughtW; LiW += LR[i].LitW; FaW += LR[i].FalseW; }
+					UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK shell %s: %d lights; lit through rock %d faces (brightness %.1f), the shell blocks %d (%.1f%% of the brightness); truly lit %d faces, the shell darkens %d (%.2f%% of the brightness)"),
+						Kind, N, Lk, LkW, Ca, LkW > 0.f ? 100.f * CaW / LkW : 0.f, Li, Fa, LiW > 0.f ? 100.f * FaW / LiW : 0.f);
+				}
 			for (int32 i = 0; i < Ls.Num(); ++i)
-				if (LR[i].Leaks > 0)
+				if (LR[i].Leaks > 0 && !Ls[i].bCarried)
 				{
 					++Leaky; Tris += LR[i].Leaks; Order.Add(i);
 					Hist[LR[i].Nearest < 300.f ? 0 : LR[i].Nearest < 500.f ? 1 : LR[i].Nearest < 700.f ? 2 : 3]++;
@@ -446,7 +496,7 @@ namespace
 				}
 			}
 			UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK leaks: %d lights, %d shine through rock onto %d faces (nearest lit-through face under 3 m: %d, 3-5 m: %d, 5-7 m: %d, further: %d); brightness sum %.2f (1 = the light itself at 2 m)"),
-				Ls.Num(), Leaky, Tris, Hist[0], Hist[1], Hist[2], Hist[3], Sum);
+				Ls.FilterByPredicate([](const FL& L) { return !L.bCarried; }).Num(), Leaky, Tris, Hist[0], Hist[1], Hist[2], Hist[3], Sum);
 			for (int32 k = 0; k < FMath::Min(12, Order.Num()); ++k)
 			{
 				const FL& L = Ls[Order[k]]; const FLR& R = LR[Order[k]];

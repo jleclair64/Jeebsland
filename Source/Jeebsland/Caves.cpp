@@ -1097,6 +1097,32 @@ float JeebCaves::FireFlicker(double Seconds, float Phase)
 
 // ------------------------------------------------------------------------------------------------ the crystals and their lights
 float ACaves::CameraInside = 0.f;
+bool ACaves::bDeepInside = false;
+
+namespace
+{
+	// (2026-12-11, agent caves: the carried light's shadows for under 0.5 ms) a profile (ProfileGPU, Docs/Polish/Caves.md section 9) showed the
+	// shadowed carried torch's 2.9 of 3.0 ms GPU in "Nanite Cubemap": the engine runs Nanite's whole culling and drawing six times, once per
+	// cube face, for every shadowed point light, whatever is near (the rock itself, not Nanite, took 0.1 ms). There is no switch per light, so
+	// while this machine's own carried light casts shadows (deep in a cave, where the sun's shadows go unseen) Nanite meshes are left out of
+	// the non-virtual shadow maps (r.Shadow.Nanite 0), and put back as soon as it stops. Nothing Nanite inside the caves casts shadows.
+	TAutoConsoleVariable<int32> CVarCaveNaniteOff(TEXT("jeeb.Cave.NaniteShadowsOff"), 1, TEXT("Caves: 1 leaves Nanite meshes out of the shadow maps while your carried light casts shadows deep in a cave (saves about 3 ms; the sun's shadows are unseen there); 0 keeps them."));
+	int32 GNaniteShadowsKept = -1;   // (r.Shadow.Nanite's value before it was turned off, -1 while not)
+	void SetNaniteShadowsOff(bool bOff)
+	{
+		static IConsoleVariable* NV = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Nanite"));
+		if (!NV) return;
+		if (bOff && GNaniteShadowsKept < 0) { GNaniteShadowsKept = NV->GetInt(); NV->Set(0, ECVF_SetByCode); UE_LOG(LogTemp, Log, TEXT("JEEBCAVE Nanite shadows off (carried light)")); }
+		else if (!bOff && GNaniteShadowsKept >= 0) { NV->Set(GNaniteShadowsKept, ECVF_SetByCode); GNaniteShadowsKept = -1; UE_LOG(LogTemp, Log, TEXT("JEEBCAVE Nanite shadows back")); }
+	}
+}
+
+void ACaves::EndPlay(const EEndPlayReason::Type Why)
+{
+	SetNaniteShadowsOff(false);
+	bDeepInside = false;
+	Super::EndPlay(Why);
+}
 
 ACaves::ACaves()
 {
@@ -1248,6 +1274,18 @@ void ACaves::Tick(float Dt)
 	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
 	const float In = JeebCaves::Underground(Cam);   // (2026-12-11: the one under-rock test, Caves.h)
 	CameraInside = FMath::FInterpConstantTo(CameraInside, In, Dt, 1.5f);
+	// (2026-12-11) deep inside: under rock and 10 m or more in from a mouth, so the open land (and the sun's shadows there) is out of sight
+	// or a small bright patch far off; only then do carried lights cast shadows (KnightCharacterLight.cpp) and Nanite leave the shadow maps
+	bDeepInside = CameraInside > 0.3f && JeebCaves::InsideAt(Cam) > 0.9f;
+	{
+		bool bOwnShadowed = false;
+		if (APawn* Me = Pc->GetPawn())
+		{
+			TInlineComponentArray<UPointLightComponent*> Ls(Me);
+			for (const UPointLightComponent* L : Ls) bOwnShadowed |= L && L->CastShadows && L->IsVisible();
+		}
+		SetNaniteShadowsOff(bOwnShadowed && bDeepInside && CVarCaveNaniteOff.GetValueOnGameThread() != 0);
+	}
 #if !UE_BUILD_SHIPPING
 	JeebCaveCheck::Tick(GetWorld());   // (-CaveCheck: the caves' holes, light leaks and under-rock check, CaveCheck.cpp)
 #endif
