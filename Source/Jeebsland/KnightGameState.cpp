@@ -5,6 +5,7 @@
 #include "HouseInterior.h"
 #include "Palette.h"
 #include "GameFramework/HUD.h"
+#include "Physics/Experimental/PhysScene_Chaos.h"
 #include "WaterLook.h"
 #include "GameFramework/GameUserSettings.h"
 #include "KnightCharacter.h"
@@ -22,6 +23,9 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/Material.h"
 #include "Camera/PlayerCameraManager.h"
+#if WITH_EDITOR
+#include "StaticMeshCompiler.h"
+#endif
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -32,6 +36,7 @@
 #include "WarFortLadders.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Character.h"
 #include "Hills.h"
 #include "OakHillTown.h"
 #include "OakHillLife.h"
@@ -129,6 +134,11 @@ namespace JeebPlayTest { void Tick(UWorld* W, float Dt); }
 #endif
 
 
+// (agent worldload) the map whose plans the last BuildWorld worked out with nothing built on them since; empty once anything is built
+static FString GPreparedFor;
+static const FName WorldPieceTag(TEXT("JeebWorldPiece"));
+static TAutoConsoleVariable<float> CVarLoadFrameMs(TEXT("jeeb.Load.FrameMs"), 33.f, TEXT("A player's machine builds its world a few steps a frame until this many ms of the frame are used (at least one step a frame; agent worldload 2026-12-11)"));
+
 AKnightGameState::AKnightGameState()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -146,6 +156,8 @@ void AKnightGameState::BuildWorld()
 {
 	// Nothing on a dedicated server is ever seen: skip the purely visual sky and creatures there
 	const bool bServerOnly = IsNetMode(NM_DedicatedServer);
+	bBuildStarted = true;
+	BuildStartTime = FPlatformTime::Seconds();
 
 	// Always full screen (in a standalone or packaged game; the editor's own Play-in-Editor window keeps its own size)
 	if (!GIsEditor && !bServerOnly)
@@ -160,24 +172,36 @@ void AKnightGameState::BuildWorld()
 
 	JeebTownLab::SetActive(GetWorld()->GetMapName().Contains(TEXT("TownLab")));   // (the TownLab test map: the rebuilt Oak Hill beside the real one, TownLab.h; Field never)
 	UWorld* World = GetWorld();
-	JeebTerrain::ExtraLadders().Reset();   // (MoveLab adds its own below; none in the real world)
-	JeebSculpt::Reset();   // (2026-12-11, agent mountain3) the mountain's sculpt off too until JeebSculpt::Prepare below: every plan is made on the bare ground
-	JeebSmooth::Reset();   // (2026-12-08, agent mouths) the ground's smoothing off too until JeebSmooth::Prepare below: on a player's second build Silver Point's pit search saw the first build's smoothing and found other pits (client 6749cfa4, server d3b170ee), so the whole mountain differed
-	JeebTerrain::SetMouthPads({});   // (2026-12-08, agent mouths) the Deeps' mouth pads off while the plans below are worked out from the bare ground; JeebDeep::Prepare sets them again (a client builds the world twice: the second build saw the first one's pads and its ground differed from the server's)
-	JeebOpen::SilverReset();   // (2026-12-09, agent terrain) Silver Point's wear and pit fill off too: a second build starts from the same bare ground
-	JeebOutposts::Reset();   // (2026-12-09, agent outposts) the outposts' pads off too while the plans below are worked out from the bare ground; JeebOutposts::Prepare puts them back
-	JeebHills::Prepare();    // the forested hills round Oak Hill (Hills.h): worked out once, here on the game thread before anything asks for a height; logs JEEBHILLS
-	JeebOpen::Prepare();     // the open world outside those hills (OpenWorld.h): the tall northern range, rolling country, the roads between the towns; logs JEEBOPEN
-	JeebCaves::Prepare(World);   // (2026-11-27: then Silver Point's mountain road and summit rolls, OpenWorld.h, before any ground is built)
-	JeebOpen::NorthPrepare();   // (2026-11-29: the northern range's ridges, clear of the caves just placed; before any ground is built)
-	JeebOpen::SilverPrepare();
-	JeebDeep::Prepare(World);   // (the Deeps, the cave maze inside Silver Point's mountain, DeepCaves.h: from the finished height, before any ground is built)
-	JeebCaves::PrepareBoss();   // (2026-12-05b: Trollmaw Cave's long winding passage, clear of the Deeps just placed; its mouth was placed with the other caves)
-	JeebOpen::SilverLadderPrepare();   // (2026-11-29: the ladders up the mountain's cliff, clear of the Deeps' mouths; before the ground, whose stone is left smooth behind them)
-	JeebRoad::Prepare();   // (2026-11-28: the roadside houses and their pads, RoadHouses.h; after the mountain, before any ground is built)
-	JeebOutposts::Prepare();   // (2026-12-09: the towers and forts in the PvP lands and their pads, Outposts.h; clear of the roadside houses, before the ground's smoothing and any ground)
-	JeebSmooth::Prepare();   // (2026-12-05: the ground's sharp creases relaxed, GroundSmooth.h; after everything placed from the height, before any ground is built)
-	JeebSculpt::Prepare();   // (2026-12-11, agent mountain3: Silver Point's mountain as sculpted offline, MountSculpt.h; last, over the finished ground the plans above were made on)
+	// (2026-12-11, agent worldload) The plans below (heights, caves, roads, pads, smoothing) are pure data kept between worlds. A test client
+	// with -JeebAutoLogin worked them out twice: behind the starting screen, then again on joining (about 3 s more). When the starting
+	// screen worked them out and nothing was built on them since (GPreparedFor), the joined world reuses them as they are.
+	const double PrepStart = FPlatformTime::Seconds();
+	const FString PrepKey = World->GetMapName() + (JeebTownLab::Active() ? TEXT("+TownLab") : TEXT(""));
+	const bool bPrepReused = GPreparedFor == PrepKey;
+	if (!bPrepReused)
+	{
+		JeebTerrain::ExtraLadders().Reset();   // (MoveLab adds its own below; none in the real world)
+		JeebSculpt::Reset();   // (2026-12-11, agent mountain3) the mountain's sculpt off too until JeebSculpt::Prepare below
+		JeebSmooth::Reset();   // (2026-12-08, agent mouths) the ground's smoothing off too until JeebSmooth::Prepare below: on a player's second build Silver Point's pit search saw the first build's smoothing and found other pits (client 6749cfa4, server d3b170ee), so the whole mountain differed
+		JeebTerrain::SetMouthPads({});   // (2026-12-08, agent mouths) the Deeps' mouth pads off while the plans below are worked out from the bare ground; JeebDeep::Prepare sets them again (a client builds the world twice: the second build saw the first one's pads and its ground differed from the server's)
+		JeebOpen::SilverReset();   // (2026-12-09, agent terrain) Silver Point's wear and pit fill off too: a second build starts from the same bare ground
+		JeebOutposts::Reset();   // (2026-12-09, agent outposts) the outposts' pads off too while the plans below are worked out from the bare ground; JeebOutposts::Prepare puts them back
+		JeebHills::Prepare();    // the forested hills round Oak Hill (Hills.h): worked out once, here on the game thread before anything asks for a height; logs JEEBHILLS
+		JeebOpen::Prepare();     // the open world outside those hills (OpenWorld.h): the tall northern range, rolling country, the roads between the towns; logs JEEBOPEN
+		JeebCaves::Prepare(World);   // (2026-11-27: then Silver Point's mountain road and summit rolls, OpenWorld.h, before any ground is built)
+		JeebOpen::NorthPrepare();   // (2026-11-29: the northern range's ridges, clear of the caves just placed; before any ground is built)
+		JeebOpen::SilverPrepare();
+		JeebDeep::Prepare(World);   // (the Deeps, the cave maze inside Silver Point's mountain, DeepCaves.h: from the finished height, before any ground is built)
+		JeebCaves::PrepareBoss();   // (2026-12-05b: Trollmaw Cave's long winding passage, clear of the Deeps just placed; its mouth was placed with the other caves)
+		JeebOpen::SilverLadderPrepare();   // (2026-11-29: the ladders up the mountain's cliff, clear of the Deeps' mouths; before the ground, whose stone is left smooth behind them)
+		JeebRoad::Prepare();   // (2026-11-28: the roadside houses and their pads, RoadHouses.h; after the mountain, before any ground is built)
+		JeebOutposts::Prepare();   // (2026-12-09: the towers and forts in the PvP lands and their pads, Outposts.h; clear of the roadside houses, before the ground's smoothing and any ground)
+		JeebSmooth::Prepare();   // (2026-12-05: the ground's sharp creases relaxed, GroundSmooth.h; after everything placed from the height, before any ground is built)
+		JeebSculpt::Prepare();   // (2026-12-11, agent mountain3) Silver Point's mountain as sculpted offline; last, over the finished ground
+		GPreparedFor = PrepKey;
+	}
+	LoadPlansNote = FString::Printf(TEXT("%s in %.0f ms"), bPrepReused ? TEXT("reused") : TEXT("worked out"), (FPlatformTime::Seconds() - PrepStart) * 1000.0);
+	UE_LOG(LogTemp, Log, TEXT("JEEBLOAD plans %s%s"), *LoadPlansNote, bPrepReused ? TEXT(" (from the starting screen, nothing built on them since)") : TEXT(""));
 	// the caves in the mountains and the sea cliffs (Caves.h, 2026-11-26): placed from the finished height; before anything asks for the ground's 2 m patches
 #if !UE_BUILD_SHIPPING
 	JeebHills::LogStats();   // (about 30 ms of checks: slopes, heights, the finished ground's hash)
@@ -185,7 +209,8 @@ void AKnightGameState::BuildWorld()
 	// (2026-12-08, agent caves: a test client with -JeebAutoLogin built the whole world twice, first as the starting screen's backdrop, which
 	// it leaves on its first frame, then again on joining. With the switch the backdrop keeps only the plans above, which the joined world
 	// reuses; nothing is spawned. Real players still see the backdrop.)
-	if (UJeebGameInstance::InMenu(this) && FCString::Strifind(FCommandLine::Get(), TEXT("JeebAutoLogin=")))
+	// (-JeebFullMenu keeps the backdrop, to test a real player's path: the auto-login then waits for the backdrop to be whole, agent worldload)
+	if (UJeebGameInstance::InMenu(this) && FCString::Strifind(FCommandLine::Get(), TEXT("JeebAutoLogin=")) && !FParse::Param(FCommandLine::Get(), TEXT("JeebFullMenu")))
 	{
 		UE_LOG(LogTemp, Log, TEXT("JEEBWORLD starting screen skipped by -JeebAutoLogin: its backdrop world is not built"));
 		return;
@@ -225,204 +250,442 @@ void AKnightGameState::BuildWorld()
 	{
 		// (the sun and its light, as in the game, but three times as fast so the light can be judged quickly: owner, 2026-11-06)
 		if (ADayNight* LabSun = World->SpawnActor<ADayNight>(FVector::ZeroVector, FRotator::ZeroRotator)) LabSun->ClockSpeed = 3.f;
+		GPreparedFor.Empty();   // (things are built on the plans now: a later world works them out afresh)
 		BuildMoveLab();
 		JeebGrassLineup(World);   // (test only, -GrassLineup: the Fab grass packs' types in rows, Meadow.cpp)
 		if (GEngine) GEngine->bEnableOnScreenDebugMessages = false;
 		return;
 	}
 
+	// (2026-12-11, agent worldload) The rest of the world is a list of named steps, run in this order on every machine. A world server
+	// (and a standalone test run) runs them all here at once, as before. A player's machine (online, or behind the starting screen)
+	// runs them over its next frames instead (RunLoadSteps from Tick, a few steps per frame), behind a loading screen, so the
+	// connection keeps talking to the server while the world is built (it once froze for 55-68 s in one frame, past the 60 s timeout).
+	// The actors each step spawns are held still until the last step (PauseNewActors), so nothing ticks into a half-built world.
+	GPreparedFor.Empty();   // (things are built on the plans from here on: a later world works them out afresh)
+	LoadSteps.Reset();
+	LoadNext = 0;
+	auto Step = [this](const TCHAR* Name, TFunction<void()>&& Fn) { LoadSteps.Add({ Name, MoveTemp(Fn) }); };
+
 	// The land (hills and grass)
-		World->SpawnActor<AGrassField>(FVector::ZeroVector, FRotator::ZeroRotator);
-	World->SpawnActor<AMeadow>(FVector::ZeroVector, FRotator::ZeroRotator);   // the storybook-grass test plot
-	World->SpawnActor<AWorldEdge>(FVector::ZeroVector, FRotator::ZeroRotator);   // invisible pawn-only walls inside the map edge + server put-back for stray pawns (WorldEdge.h)
-	World->SpawnActor<AWorldTerrain>(FVector::ZeroVector, FRotator::ZeroRotator);   // the whole world round it (WorldMap.h): mountains, rivers, coast, sea
-	World->SpawnActor<ACaves>(FVector::ZeroVector, FRotator::ZeroRotator);
-	World->SpawnActor<ADeepCaves>(FVector::ZeroVector, FRotator::ZeroRotator);   // the Deeps' rock, torches, rooms and chests (DeepCaves.h)   // the caves' crystals and lights, and this machine's camera inside one (Caves.h; the shells are the terrain's)
-	World->SpawnActor<AOakHillTown>(FVector::ZeroVector, FRotator::ZeroRotator);    // Oak Hill's plan checks (JEEBOAK), and the old town itself only with -OldOakHill or in TownLab (OakHill.h)
-	if (JeebTownLab::RealTown())   // Oak Hill (2026-11-14): the rebuilt town at the real plaza (TownLab.h, TownLabTown.cpp)
-		if (ATownLabTown* Town = World->SpawnActorDeferred<ATownLabTown>(ATownLabTown::StaticClass(), FTransform::Identity))
-		{
-			Town->bRealSite = true;
-			Town->FinishSpawning(FTransform::Identity);
-		}
-	if (JeebOakHill::Enabled()) World->SpawnActor<AOakHillLife>(FVector::ZeroVector, FRotator::ZeroRotator);   // chimney smoke, glow at the low sun, shop lamps (visual only; clients)
-	if (JeebTownLab::Active())
+	Step(TEXT("GrassField"), [World] { World->SpawnActor<AGrassField>(FVector::ZeroVector, FRotator::ZeroRotator); });
+	Step(TEXT("Meadow"), [World] { World->SpawnActor<AMeadow>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the storybook-grass test plot
+	Step(TEXT("WorldEdge"), [World] { World->SpawnActor<AWorldEdge>(FVector::ZeroVector, FRotator::ZeroRotator); });   // invisible pawn-only walls inside the map edge + server put-back for stray pawns (WorldEdge.h)
+	// the whole world round it (WorldMap.h): mountains, rivers, coast, sea; in pieces (the 8 m land, each 2 m patch, then the arch, the
+	// caves' shells and the water), the same pieces in the same order on every machine, so a player's machine never holds one long frame
+	TSharedRef<TWeakObjectPtr<AWorldTerrain>> Terrain = MakeShared<TWeakObjectPtr<AWorldTerrain>>();
+	Step(TEXT("WorldTerrain"), [World, Terrain]
 	{
-		World->SpawnActor<ATownLabTown>(FVector::ZeroVector, FRotator::ZeroRotator);   // (TownLab: the rebuilt Oak Hill 300 m east)
-		World->SpawnActor<ATownLab>(FVector::ZeroVector, FRotator::ZeroRotator);       // (its switches and measuring tour)
-	}
+		AWorldTerrain* T = World->SpawnActorDeferred<AWorldTerrain>(AWorldTerrain::StaticClass(), FTransform::Identity);
+		if (!T) return;
+		T->bBuildInSteps = true;
+		T->FinishSpawning(FTransform::Identity);
+		*Terrain = T;
+	});
+	for (int32 i = 0; i < JeebTerrain::FinePatches().Num(); ++i)
+		Step(TEXT("GroundPatch"), [Terrain, i] { if (AWorldTerrain* T = Terrain->Get()) T->BuildFinePatch(i); });
+	Step(TEXT("GroundFinish"), [Terrain] { if (AWorldTerrain* T = Terrain->Get()) T->FinishSteps(); });
+	Step(TEXT("Caves"), [World] { World->SpawnActor<ACaves>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the caves' crystals and lights, and this machine's camera inside one (Caves.h; the shells are the terrain's)
+	Step(TEXT("DeepCaves"), [World] { World->SpawnActor<ADeepCaves>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the Deeps' rock, torches, rooms and chests (DeepCaves.h)
+	Step(TEXT("OakHillTown"), [World]
+	{
+		World->SpawnActor<AOakHillTown>(FVector::ZeroVector, FRotator::ZeroRotator);    // Oak Hill's plan checks (JEEBOAK), and the old town itself only with -OldOakHill or in TownLab (OakHill.h)
+		if (JeebTownLab::RealTown())   // Oak Hill (2026-11-14): the rebuilt town at the real plaza (TownLab.h, TownLabTown.cpp)
+			if (ATownLabTown* Town = World->SpawnActorDeferred<ATownLabTown>(ATownLabTown::StaticClass(), FTransform::Identity))
+			{
+				Town->bRealSite = true;
+				Town->FinishSpawning(FTransform::Identity);
+			}
+	});
+	Step(TEXT("OakHillLife"), [World]
+	{
+		if (JeebOakHill::Enabled()) World->SpawnActor<AOakHillLife>(FVector::ZeroVector, FRotator::ZeroRotator);   // chimney smoke, glow at the low sun, shop lamps (visual only; clients)
+		if (JeebTownLab::Active())
+		{
+			World->SpawnActor<ATownLabTown>(FVector::ZeroVector, FRotator::ZeroRotator);   // (TownLab: the rebuilt Oak Hill 300 m east)
+			World->SpawnActor<ATownLab>(FVector::ZeroVector, FRotator::ZeroRotator);       // (its switches and measuring tour)
+		}
 #if !UE_BUILD_SHIPPING
-	else if (FCString::Strifind(FCommandLine::Get(), TEXT("LabTour")))
-		World->SpawnActor<ATownLab>(FVector::ZeroVector, FRotator::ZeroRotator);   // (-LabTour in Field: the measuring tour of the real town, open land and the old village site)
+		else if (FCString::Strifind(FCommandLine::Get(), TEXT("LabTour")))
+			World->SpawnActor<ATownLab>(FVector::ZeroVector, FRotator::ZeroRotator);   // (-LabTour in Field: the measuring tour of the real town, open land and the old village site)
 #endif
+	});
 
 	// The cottage, with its door facing the starting point
 	const FVector CottageSpot = JeebTerrain::CottagePos();
-	World->SpawnActor<ACottage>(
-		FVector(CottageSpot.X, CottageSpot.Y, JeebTerrain::HeightAt(CottageSpot.X, CottageSpot.Y)),
-		FRotator(0.f, (-CottageSpot).Rotation().Yaw, 0.f));
+	Step(TEXT("Cottage"), [World, CottageSpot]
+	{
+		World->SpawnActor<ACottage>(
+			FVector(CottageSpot.X, CottageSpot.Y, JeebTerrain::HeightAt(CottageSpot.X, CottageSpot.Y)),
+			FRotator(0.f, (-CottageSpot).Rotation().Yaw, 0.f));
+	});
 
-	// Every rock holds one kind of ore for good (2026-10-30, the tier redo). The mix is fixed and shuffled from a fixed seed,
-	// so every machine builds the same world: lots of tin and iron, fewer silver and gold, and only a few gems.
-	TArray<EItemType> OreMix;
+	Step(TEXT("MiningRocks"), [World, CottageSpot]
 	{
-		auto Put = [&](EItemType T, int32 N) { for (int32 i = 0; i < N; ++i) OreMix.Add(T); };
-		Put(EItemType::CopperOre, 12); Put(EItemType::TinOre, 12); Put(EItemType::Coal, 10); Put(EItemType::IronOre, 10);   // (copper and coal, 2026-11-27: bronze is copper + tin, steel iron + coal, silver silver + coal)
-		Put(EItemType::SilverOre, 5); Put(EItemType::GoldOre, 3); Put(EItemType::Emerald, 2); Put(EItemType::Diamond, 1);
-		FRandomStream Shuffle(777);
-		for (int32 i = OreMix.Num() - 1; i > 0; --i) OreMix.Swap(i, Shuffle.RandRange(0, i));
-		// the rare ones first: a few scatter spots get skipped (roads, fences), and those must never be the only gem rocks
-		auto Rare = [](EItemType T) { return T == EItemType::SilverOre || T == EItemType::GoldOre || JeebItems::IsGem(T); };
-		OreMix.StableSort([&](EItemType A, EItemType B) { return Rare(A) && !Rare(B); });
-	}
-	int32 NextOre = 0;
-	auto SpawnRock = [&](float X, float Y, EItemType Ore)
-	{
-		// (its turn from its own spot, so every machine builds the same rock: the global random number differed per machine)
-		const FTransform Xf(FRotator(0.f, FRandomStream(FMath::RoundToInt(X) * 7919 + FMath::RoundToInt(Y) * 104729).FRandRange(0.f, 360.f), 0.f), FVector(X, Y, JeebTerrain::HeightAt(X, Y) - 8.f));
-		if (AMiningRock* Rock = World->SpawnActorDeferred<AMiningRock>(AMiningRock::StaticClass(), Xf))
+		// Every rock holds one kind of ore for good (2026-10-30, the tier redo). The mix is fixed and shuffled from a fixed seed,
+		// so every machine builds the same world: lots of tin and iron, fewer silver and gold, and only a few gems.
+		TArray<EItemType> OreMix;
 		{
-			Rock->SetOre(Ore);
-			Rock->FinishSpawning(Xf);
+			auto Put = [&](EItemType T, int32 N) { for (int32 i = 0; i < N; ++i) OreMix.Add(T); };
+			Put(EItemType::CopperOre, 12); Put(EItemType::TinOre, 12); Put(EItemType::Coal, 10); Put(EItemType::IronOre, 10);   // (copper and coal, 2026-11-27: bronze is copper + tin, steel iron + coal, silver silver + coal)
+			Put(EItemType::SilverOre, 5); Put(EItemType::GoldOre, 3); Put(EItemType::Emerald, 2); Put(EItemType::Diamond, 1);
+			FRandomStream Shuffle(777);
+			for (int32 i = OreMix.Num() - 1; i > 0; --i) OreMix.Swap(i, Shuffle.RandRange(0, i));
+			// the rare ones first: a few scatter spots get skipped (roads, fences), and those must never be the only gem rocks
+			auto Rare = [](EItemType T) { return T == EItemType::SilverOre || T == EItemType::GoldOre || JeebItems::IsGem(T); };
+			OreMix.StableSort([&](EItemType A, EItemType B) { return Rare(A) && !Rare(B); });
 		}
-	};
-
-	// A few tin and copper rocks near the starting point (what the starting kit's level needs)...
-	SpawnRock(650.f, -100.f, EItemType::TinOre);
-	SpawnRock(900.f, -300.f, EItemType::CopperOre);   // (a copper rock among them: bronze bars are copper + tin, 2026-11-27)
-	SpawnRock(1150.f, 100.f, EItemType::TinOre);
-
-	// ...and plenty more scattered around the hills
-	FRandomStream Rand(4242);
-	for (int32 i = 0; i < 50; ++i)   // (50 since 2026-11-27: two more ores share the spots)
-	{
-		const float Angle = Rand.FRandRange(0.f, 2.f * PI);
-		const float Dist = FMath::Lerp(900.f, 8500.f, FMath::Sqrt(Rand.FRand()));
-		const float X = FMath::Cos(Angle) * Dist;
-		const float Y = FMath::Sin(Angle) * Dist;
-		if (FVector2D::Distance(FVector2D(X, Y), FVector2D(CottageSpot.X, CottageSpot.Y)) < 800.f) continue;
-		if (JeebTerrain::TreeBlocked(X, Y)) continue; // no rocks on roads, in the village or on hut plots
-		if (JeebTerrain::PropBlocked(X, Y, 120.f)) continue; // nor against fences
-		SpawnRock(X, Y, OreMix[NextOre++ % OreMix.Num()]);
-	}
-
-	// a rarer ore deep in some of the caves (Caves.h, 2026-11-26): on the chamber's floor, not the hill's height over it
-	for (const JeebCaves::FCave& Cv : JeebCaves::All())
-		if (Cv.Ore >= 0)
+		int32 NextOre = 0;
+		auto SpawnRock = [&](float X, float Y, EItemType Ore)
 		{
-			const FTransform Xf(FRotator(0.f, FRandomStream(FMath::RoundToInt(Cv.RockAt.X) * 7919 + FMath::RoundToInt(Cv.RockAt.Y) * 104729).FRandRange(0.f, 360.f), 0.f), Cv.RockAt);
-			if (AMiningRock* Rock = World->SpawnActorDeferred<AMiningRock>(AMiningRock::StaticClass(), Xf)) { Rock->SetOre(EItemType(Cv.Ore)); Rock->FinishSpawning(Xf); TInlineComponentArray<UPrimitiveComponent*> Parts(Rock); for (UPrimitiveComponent* P : Parts) P->SetLightingChannels(true, true, false); }
+			// (its turn from its own spot, so every machine builds the same rock: the global random number differed per machine)
+			const FTransform Xf(FRotator(0.f, FRandomStream(FMath::RoundToInt(X) * 7919 + FMath::RoundToInt(Y) * 104729).FRandRange(0.f, 360.f), 0.f), FVector(X, Y, JeebTerrain::HeightAt(X, Y) - 8.f));
+			if (AMiningRock* Rock = World->SpawnActorDeferred<AMiningRock>(AMiningRock::StaticClass(), Xf))
+			{
+				Rock->SetOre(Ore);
+				Rock->FinishSpawning(Xf);
+			}
+		};
+
+		// A few tin and copper rocks near the starting point (what the starting kit's level needs)...
+		SpawnRock(650.f, -100.f, EItemType::TinOre);
+		SpawnRock(900.f, -300.f, EItemType::CopperOre);   // (a copper rock among them: bronze bars are copper + tin, 2026-11-27)
+		SpawnRock(1150.f, 100.f, EItemType::TinOre);
+
+		// ...and plenty more scattered around the hills
+		FRandomStream Rand(4242);
+		for (int32 i = 0; i < 50; ++i)   // (50 since 2026-11-27: two more ores share the spots)
+		{
+			const float Angle = Rand.FRandRange(0.f, 2.f * PI);
+			const float Dist = FMath::Lerp(900.f, 8500.f, FMath::Sqrt(Rand.FRand()));
+			const float X = FMath::Cos(Angle) * Dist;
+			const float Y = FMath::Sin(Angle) * Dist;
+			if (FVector2D::Distance(FVector2D(X, Y), FVector2D(CottageSpot.X, CottageSpot.Y)) < 800.f) continue;
+			if (JeebTerrain::TreeBlocked(X, Y)) continue; // no rocks on roads, in the village or on hut plots
+			if (JeebTerrain::PropBlocked(X, Y, 120.f)) continue; // nor against fences
+			SpawnRock(X, Y, OreMix[NextOre++ % OreMix.Num()]);
 		}
+
+		// a rarer ore deep in some of the caves (Caves.h, 2026-11-26): on the chamber's floor, not the hill's height over it
+		for (const JeebCaves::FCave& Cv : JeebCaves::All())
+			if (Cv.Ore >= 0)
+			{
+				const FTransform Xf(FRotator(0.f, FRandomStream(FMath::RoundToInt(Cv.RockAt.X) * 7919 + FMath::RoundToInt(Cv.RockAt.Y) * 104729).FRandRange(0.f, 360.f), 0.f), Cv.RockAt);
+				if (AMiningRock* Rock = World->SpawnActorDeferred<AMiningRock>(AMiningRock::StaticClass(), Xf)) { Rock->SetOre(EItemType(Cv.Ore)); Rock->FinishSpawning(Xf); TInlineComponentArray<UPrimitiveComponent*> Parts(Rock); for (UPrimitiveComponent* P : Parts) P->SetLightingChannels(true, true, false); }
+			}
+	});
 
 	// Dirt roads and the walled village with its huts
-	World->SpawnActor<APaths>(FVector::ZeroVector, FRotator::ZeroRotator);
-	World->SpawnActor<AVillage>(FVector::ZeroVector, FRotator::ZeroRotator);
-	World->SpawnActor<APigPen>(FVector::ZeroVector, FRotator::ZeroRotator);
-	World->SpawnActor<ADayNight>(FVector::ZeroVector, FRotator::ZeroRotator);   // the sun's daily round (drives the lights below)
-	if (!bServerOnly) World->SpawnActor<AMoon>(FVector::ZeroVector, FRotator::ZeroRotator);
-	if (!bServerOnly) World->SpawnActor<ANightSky>(FVector::ZeroVector, FRotator::ZeroRotator);
-	if (!bServerOnly) World->SpawnActor<ABatSwarm>(FVector::ZeroVector, FRotator::ZeroRotator);
-	World->SpawnActor<AFishingPond>(FVector::ZeroVector, FRotator::ZeroRotator);
-	AFishingSpot::SpawnRiverSpots(World);   // (2026-11-26: fishing in the rivers, Pond.cpp)
+	Step(TEXT("Paths"), [World] { World->SpawnActor<APaths>(FVector::ZeroVector, FRotator::ZeroRotator); });
+	Step(TEXT("Village"), [World]
+	{
+		World->SpawnActor<AVillage>(FVector::ZeroVector, FRotator::ZeroRotator);
+		World->SpawnActor<APigPen>(FVector::ZeroVector, FRotator::ZeroRotator);
+	});
+	Step(TEXT("Sky"), [World, bServerOnly]
+	{
+		World->SpawnActor<ADayNight>(FVector::ZeroVector, FRotator::ZeroRotator);   // the sun's daily round (drives the lights below)
+		if (!bServerOnly) World->SpawnActor<AMoon>(FVector::ZeroVector, FRotator::ZeroRotator);
+		if (!bServerOnly) World->SpawnActor<ANightSky>(FVector::ZeroVector, FRotator::ZeroRotator);
+		if (!bServerOnly) World->SpawnActor<ABatSwarm>(FVector::ZeroVector, FRotator::ZeroRotator);
+	});
+	Step(TEXT("Fishing"), [World]
+	{
+		World->SpawnActor<AFishingPond>(FVector::ZeroVector, FRotator::ZeroRotator);
+		AFishingSpot::SpawnRiverSpots(World);   // (2026-11-26: fishing in the rivers, Pond.cpp)
+	});
 
 	// The castle, with its moat, bridge and spire
-	if (ACastle* Keep = World->SpawnActor<ACastle>(FVector::ZeroVector, FRotator::ZeroRotator)) Keep->Build();
+	Step(TEXT("Castle"), [World] { if (ACastle* Keep = World->SpawnActor<ACastle>(FVector::ZeroVector, FRotator::ZeroRotator)) Keep->Build(); });
 
 	// A fort up in the middle redwood of every grove
+	Step(TEXT("Forts"), [World]
 	{
 		const TArray<JeebTerrain::FFort>& Forts = JeebTerrain::Forts();
-		
 		for (int32 i = 0; i < Forts.Num(); ++i)
-		{
 			if (AFort* F = World->SpawnActor<AFort>(FVector::ZeroVector, FRotator::ZeroRotator)) F->Build(Forts[i]);
-		}
-	}
+	});
 
+	Step(TEXT("SmokeCloud"), [World]
 	{
 		const FVector2D HP(650.f, 420.f);
 		// (the old test horse's spot)
 		// A cloud of purple poison smoke a few metres from the horse, to see how a hazard looks and feels
 		World->SpawnActor<ASmokeCloud>(FVector(HP.X + 380.f, HP.Y, JeebTerrain::HeightAt(HP.X + 380.f, HP.Y)), FRotator::ZeroRotator);
-	}
+	});
 
 	// The woods (thousands of trees, a redwood grove) plus a few trees close to the start
-	AForest* Forest = World->SpawnActor<AForest>(FVector::ZeroVector, FRotator::ZeroRotator);
-	if (Forest)
+	Step(TEXT("Forest"), [World]
 	{
-		FRandomStream TreeRand(99);
-		const FVector TreeSpots[] = { FVector(-500, -800, 0), FVector(400, 900, 0), FVector(1400, -600, 0) };
-		for (const FVector& Spot : TreeSpots)
+		AForest* Forest = World->SpawnActor<AForest>(FVector::ZeroVector, FRotator::ZeroRotator);
+		if (Forest)
 		{
-			const float S = TreeRand.FRandRange(0.9f, 1.3f);
-			Forest->AddTree(ETreeKind::Oak, FVector(Spot.X, Spot.Y, JeebTerrain::HeightAt(Spot.X, Spot.Y) - 20.f * S), S, TreeRand);
+			FRandomStream TreeRand(99);
+			const FVector TreeSpots[] = { FVector(-500, -800, 0), FVector(400, 900, 0), FVector(1400, -600, 0) };
+			for (const FVector& Spot : TreeSpots)
+			{
+				const float S = TreeRand.FRandRange(0.9f, 1.3f);
+				Forest->AddTree(ETreeKind::Oak, FVector(Spot.X, Spot.Y, JeebTerrain::HeightAt(Spot.X, Spot.Y) - 20.f * S), S, TreeRand);
+			}
 		}
-	}
-	JeebGroves::Build(World, Forest);   // GROVES (TEMPORARY test setting, 2026-11-15): sample tree groves east of Oak Hill; non-Shipping, `jeeb.Test.Groves 0` leaves them out (TreeGroves.h)
-	World->SpawnActor<AOakForest>(FVector::ZeroVector, FRotator::ZeroRotator);   // Oak Hill's trees and the forest 500 m round it, with its roads, logs, stumps and boulders (OakForest.h; after AForest, which resets the canopy list; on every machine: the server builds the trunks' solids)
-	if (JeebBridge::Enabled()) World->SpawnActor<ABridge>(FVector::ZeroVector, FRotator::ZeroRotator);   // the stone bridge over the river between the old village site and Oak Hill (Bridge.h; on every machine: the server builds its collision)
-	World->SpawnActor<AForestRuins>(FVector::ZeroVector, FRotator::ZeroRotator);   // about ten old stone ruins in that forest (ForestRuins.h; after AOakForest, whose solids they keep off; on every machine: the server builds their collision)
-	World->SpawnActor<ASteeleCreekTown>(FVector::ZeroVector, FRotator::ZeroRotator);   // Steele Creek, the smithing town in the southwest forest: buildings, its ring of trees, the quarry's rocks and its people (SteeleCreek.h; before the fill, which keeps off its solids; on every machine)
+		JeebGroves::Build(World, Forest);   // GROVES (TEMPORARY test setting, 2026-11-15): sample tree groves east of Oak Hill; non-Shipping, `jeeb.Test.Groves 0` leaves them out (TreeGroves.h)
+	});
+	Step(TEXT("OakForest"), [World] { World->SpawnActor<AOakForest>(FVector::ZeroVector, FRotator::ZeroRotator); });   // Oak Hill's trees and the forest 500 m round it, with its roads, logs, stumps and boulders (OakForest.h; after AForest, which resets the canopy list; on every machine: the server builds the trunks' solids)
+	Step(TEXT("Bridge"), [World] { if (JeebBridge::Enabled()) World->SpawnActor<ABridge>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the stone bridge over the river between the old village site and Oak Hill (Bridge.h; on every machine: the server builds its collision)
+	Step(TEXT("ForestRuins"), [World] { World->SpawnActor<AForestRuins>(FVector::ZeroVector, FRotator::ZeroRotator); });   // about ten old stone ruins in that forest (ForestRuins.h; after AOakForest, whose solids they keep off; on every machine: the server builds their collision)
+	Step(TEXT("SteeleCreek"), [World] { World->SpawnActor<ASteeleCreekTown>(FVector::ZeroVector, FRotator::ZeroRotator); });   // Steele Creek, the smithing town in the southwest forest: buildings, its ring of trees, the quarry's rocks and its people (SteeleCreek.h; before the fill, which keeps off its solids; on every machine)
 
 	// Pumpkins, hay, scarecrows, lamps, a graveyard, floating candles and falling leaves
-	World->SpawnActor<AAutumnDecor>(FVector::ZeroVector, FRotator::ZeroRotator);
-	World->SpawnActor<AOpenWorld>(FVector::ZeroVector, FRotator::ZeroRotator);   // the placeholder houses of the towns still to be built (every machine: they are solid) and the snowfall (players only); OpenWorldActor.h
-	World->SpawnActor<APvpSigns>(FVector::ZeroVector, FRotator::ZeroRotator);   // the warning signs along the PvP zones' edges (PvpSigns.h; players only)
-	World->SpawnActor<AStoneCircles>(FVector::ZeroVector, FRotator::ZeroRotator);   // the standing-stone circles and their noon loot event (StoneCircle.h; on every machine: the server builds their solids and lays the loot)
-	World->SpawnActor<AWorldFill>(FVector::ZeroVector, FRotator::ZeroRotator);   // the filler props (Fill.h; after everything they keep clear of, on every machine: the server builds their solids)
-	World->SpawnActor<AQuestPeople>(FVector::ZeroVector, FRotator::ZeroRotator);   // Oak Hill's quest givers (QuestPeople.h; after the props, so they step around them the same way on every machine)
-	World->SpawnActor<ATownLife>(FVector::ZeroVector, FRotator::ZeroRotator);   // the townsfolk's days: keepers at their counters, homes and errands, everyone on the clock (NpcLife.h; last of the towns, after the quest givers; on every machine)
-	JeebGuards::SpawnAll(World);   // Oak Hill's town guards (Guards.h; the server only, replicated; after the town's people)
-	JeebGoblins::SpawnBand(World);   // Steele Creek's goblin pickpockets (Goblins.h; the server only)
-	ASteelePit::Spawn(World);   // Steele Creek's fighting ring, its queue and PvP matches (PitFight.h; the server spawns it, replicated; every machine builds the ring)
-	ATrollBoss::Spawn(World);        // the cave troll in Trollmaw Cave near Oak Hill (TrollBoss.h; the server only)
-	JeebTrollGuards::Spawn(World);   // Steele Creek's troll guards at its gates and on its lanes (TrollGuards.h; the server only)
-	World->SpawnActor<AFoeCamps>(FVector::ZeroVector, FRotator::ZeroRotator);   // the bandits' camps in the forest (FoeCamps.h, FoeCamps.csv / Foes.csv; after the forest and its ruins, which they keep off; on every machine: the server places the bandits)
-	World->SpawnActor<AOutposts>(FVector::ZeroVector, FRotator::ZeroRotator);   // the towers and forts in the PvP lands (Outposts.h, Outposts.csv: every machine builds them, their doors and hoard chests; the server garrisons them)
-	for (const JeebHorse::FStableDef& D : JeebHorse::Stables())   // the stables and their wild horses (Horse.h, Stables.csv; after everything solid, which the yard keeps off; every machine builds the yard, the server keeps the horses)
-		if (AStable* S = World->SpawnActorDeferred<AStable>(AStable::StaticClass(), FTransform::Identity)) { S->SetupStable(D); const FVector2D P = S->GetDef().Pos; S->FinishSpawning(FTransform(FRotator(0.f, S->GetDef().Yaw, 0.f), FVector(P.X, P.Y, JeebFoes::Ground(P.X, P.Y)))); }
+	Step(TEXT("AutumnDecor"), [World] { World->SpawnActor<AAutumnDecor>(FVector::ZeroVector, FRotator::ZeroRotator); });
+	Step(TEXT("OpenWorld"), [World] { World->SpawnActor<AOpenWorld>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the placeholder houses of the towns still to be built (every machine: they are solid) and the snowfall (players only); OpenWorldActor.h
+	Step(TEXT("PvpSigns"), [World] { World->SpawnActor<APvpSigns>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the warning signs along the PvP zones' edges (PvpSigns.h; players only)
+	Step(TEXT("StoneCircles"), [World] { World->SpawnActor<AStoneCircles>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the standing-stone circles and their noon loot event (StoneCircle.h; on every machine: the server builds their solids and lays the loot)
+	Step(TEXT("WorldFill"), [World] { World->SpawnActor<AWorldFill>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the filler props (Fill.h; after everything they keep clear of, on every machine: the server builds their solids)
+	Step(TEXT("QuestPeople"), [World] { World->SpawnActor<AQuestPeople>(FVector::ZeroVector, FRotator::ZeroRotator); });   // Oak Hill's quest givers (QuestPeople.h; after the props, so they step around them the same way on every machine)
+	Step(TEXT("TownLife"), [World] { World->SpawnActor<ATownLife>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the townsfolk's days: keepers at their counters, homes and errands, everyone on the clock (NpcLife.h; last of the towns, after the quest givers; on every machine)
+	Step(TEXT("ServerFolk"), [World]
+	{
+		JeebGuards::SpawnAll(World);   // Oak Hill's town guards (Guards.h; the server only, replicated; after the town's people)
+		JeebGoblins::SpawnBand(World);   // Steele Creek's goblin pickpockets (Goblins.h; the server only)
+		ASteelePit::Spawn(World);   // Steele Creek's fighting ring, its queue and PvP matches (PitFight.h; the server spawns it, replicated; every machine builds the ring)
+		ATrollBoss::Spawn(World);        // the cave troll in Trollmaw Cave near Oak Hill (TrollBoss.h; the server only)
+		JeebTrollGuards::Spawn(World);   // Steele Creek's troll guards at its gates and on its lanes (TrollGuards.h; the server only)
+	});
+	Step(TEXT("FoeCamps"), [World] { World->SpawnActor<AFoeCamps>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the bandits' camps in the forest (FoeCamps.h, FoeCamps.csv / Foes.csv; after the forest and its ruins, which they keep off; on every machine: the server places the bandits)
+	Step(TEXT("Outposts"), [World] { World->SpawnActor<AOutposts>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the towers and forts in the PvP lands (Outposts.h, Outposts.csv: every machine builds them, their doors and hoard chests; the server garrisons them)
+	Step(TEXT("Stables"), [World]
+	{
+		for (const JeebHorse::FStableDef& D : JeebHorse::Stables())   // the stables and their wild horses (Horse.h, Stables.csv; after everything solid, which the yard keeps off; every machine builds the yard, the server keeps the horses)
+			if (AStable* S = World->SpawnActorDeferred<AStable>(AStable::StaticClass(), FTransform::Identity)) { S->SetupStable(D); const FVector2D P = S->GetDef().Pos; S->FinishSpawning(FTransform(FRotator(0.f, S->GetDef().Yaw, 0.f), FVector(P.X, P.Y, JeebFoes::Ground(P.X, P.Y)))); }
 #if !UE_BUILD_SHIPPING
-	AHorse::BuildLab(World);   // (-HorseLab test pictures)
+		AHorse::BuildLab(World);   // (-HorseLab test pictures)
 #endif
-	World->SpawnActor<ADeerHerds>(FVector::ZeroVector, FRotator::ZeroRotator);   // the stags' herds (Deer.h, Animals.csv / AnimalHerds.csv; after the camps and everything solid, which they keep off; the server places the animals, players' machines are sent them)
-	World->SpawnActor<ABushes>(FVector::ZeroVector, FRotator::ZeroRotator);   // the wild bushes at forest edges and on banks (Bushes.h; visual only, after everything solid they keep off; clients)
-	if (!bServerOnly) World->SpawnActor<AForestFloor>(FVector::ZeroVector, FRotator::ZeroRotator);   // ferns in beds under the trees' canopies (ForestFloor.h; visual only, clients; after everything solid they keep off)
-	if (!bServerOnly) World->SpawnActor<AFireflies>(FVector::ZeroVector, FRotator::ZeroRotator);   // swarms that drift in and out
-	if (!bServerOnly) World->SpawnActor<AFrogs>(FVector::ZeroVector, FRotator::ZeroRotator);   // little green frogs on river banks and lily pads (Frogs.h; after the bushes, whose lily pads they sit on; clients)
-	World->SpawnActor<AWaterfalls>(FVector::ZeroVector, FRotator::ZeroRotator);   // the waterfalls where a river runs in under high ground (Waterfalls.h; on every machine since 2026-12-08: the server builds the set piece's rock solid, players draw it too)
-	if (!bServerOnly) World->SpawnActor<AAmbientBirds>(FVector::ZeroVector, FRotator::ZeroRotator);   // small flocks of birds wheeling over the woods and meadows by day (AmbientBirds.h; visual only, clients)
-
-	// (2026-12-09, owner: 30) the cats of the towns and caves (Cat.cpp; looks only, so not on a world server)
-	if (!bServerOnly) ACat::SpawnAll(World);
-
-	// (2026-12-11) the rocks' snow follows the ground's at each rock (RockSnow.h): every boulder and stone now, and every 10 s any made since
-	if (!bServerOnly)
+	});
+	Step(TEXT("DeerHerds"), [World] { World->SpawnActor<ADeerHerds>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the stags' herds (Deer.h, Animals.csv / AnimalHerds.csv; after the camps and everything solid, which they keep off; the server places the animals, players' machines are sent them)
+	Step(TEXT("Bushes"), [World] { World->SpawnActor<ABushes>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the wild bushes at forest edges and on banks (Bushes.h; visual only, after everything solid they keep off; clients)
+	Step(TEXT("ForestFloor"), [World, bServerOnly]
 	{
-		JeebRockSnow::Apply(World, TEXT("built"), true);
-		FTimerHandle RockSnowTimer;
-		World->GetTimerManager().SetTimer(RockSnowTimer, FTimerDelegate::CreateWeakLambda(World, [World]() { JeebRockSnow::Apply(World, TEXT("later"), false); }), 10.f, true);
-	}
-	// (2026-12-11) -RoadCheck: side slopes, ground drawn over the road ribbons, grass on the roads (RoadCheck.h), after -RoadCheckDelay= s
-	// (default 0 on a world server, 25 on a player's machine, so the meadow round him is built); -RoadCheckQuit quits afterwards
-	if (FParse::Param(FCommandLine::Get(), TEXT("RoadCheck")))
+		if (!bServerOnly) World->SpawnActor<AForestFloor>(FVector::ZeroVector, FRotator::ZeroRotator);   // ferns in beds under the trees' canopies (ForestFloor.h; visual only, clients; after everything solid they keep off)
+		if (!bServerOnly) World->SpawnActor<AFireflies>(FVector::ZeroVector, FRotator::ZeroRotator);   // swarms that drift in and out
+		if (!bServerOnly) World->SpawnActor<AFrogs>(FVector::ZeroVector, FRotator::ZeroRotator);   // little green frogs on river banks and lily pads (Frogs.h; after the bushes, whose lily pads they sit on; clients)
+	});
+	Step(TEXT("Waterfalls"), [World] { World->SpawnActor<AWaterfalls>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the waterfalls where a river runs in under high ground (Waterfalls.h; on every machine since 2026-12-08: the server builds the set piece's rock solid, players draw it too)
+	Step(TEXT("Creatures"), [World, bServerOnly]
 	{
-		float Delay = bServerOnly ? 0.1f : 25.f;
-		FParse::Value(FCommandLine::Get(), TEXT("RoadCheckDelay="), Delay);
-		FTimerHandle RoadCheckTimer;
-		World->GetTimerManager().SetTimer(RoadCheckTimer, FTimerDelegate::CreateWeakLambda(World, [World]()
+		if (!bServerOnly) World->SpawnActor<AAmbientBirds>(FVector::ZeroVector, FRotator::ZeroRotator);   // small flocks of birds wheeling over the woods and meadows by day (AmbientBirds.h; visual only, clients)
+		// (2026-12-09, owner: 30) the cats of the towns and caves (Cat.cpp; looks only, so not on a world server)
+		if (!bServerOnly) ACat::SpawnAll(World);
+	});
+
+	Step(TEXT("Finish"), [this, World, bServerOnly]
+	{
+		// (2026-12-11) the rocks' snow follows the ground's at each rock (RockSnow.h): every boulder and stone now, and every 10 s any made since
+		if (!bServerOnly)
 		{
-			JeebRoadCheck::Run(World);
-			JeebRockSnow::Apply(World, TEXT("check"), true);
-			if (FParse::Param(FCommandLine::Get(), TEXT("RoadCheckQuit"))) FPlatformMisc::RequestExit(false);
-		}), FMath::Max(0.1f, Delay), false);
+			JeebRockSnow::Apply(World, TEXT("built"), true);
+			FTimerHandle RockSnowTimer;
+			World->GetTimerManager().SetTimer(RockSnowTimer, FTimerDelegate::CreateWeakLambda(World, [World]() { JeebRockSnow::Apply(World, TEXT("later"), false); }), 10.f, true);
+		}
+		// (2026-12-11) -RoadCheck: side slopes, ground drawn over the road ribbons, grass on the roads (RoadCheck.h), after -RoadCheckDelay= s
+		// (default 0 on a world server, 25 on a player's machine, so the meadow round him is built); -RoadCheckQuit quits afterwards
+		if (FParse::Param(FCommandLine::Get(), TEXT("RoadCheck")))
+		{
+			float Delay = bServerOnly ? 0.1f : 25.f;
+			FParse::Value(FCommandLine::Get(), TEXT("RoadCheckDelay="), Delay);
+			FTimerHandle RoadCheckTimer;
+			World->GetTimerManager().SetTimer(RoadCheckTimer, FTimerDelegate::CreateWeakLambda(World, [World]()
+			{
+				JeebRoadCheck::Run(World);
+				JeebRockSnow::Apply(World, TEXT("check"), true);
+				if (FParse::Param(FCommandLine::Get(), TEXT("RoadCheckQuit"))) FPlatformMisc::RequestExit(false);
+			}), FMath::Max(0.1f, Delay), false);
+		}
+		SetupShotMode();
+		// Game messages are drawn by the HUD; keep the engine's debug text off the screen
+		if (GEngine) GEngine->bEnableOnScreenDebugMessages = false;
+		// Online: the server's rock and tree counts may have arrived before the world was built
+		if (!HasAuthority()) { OnRep_Nodes(); OnRep_Doors(); }
+	});
+
+	// A player's machine builds over its next frames (Tick); everything else builds now, all at once, as before
+	bStagedLoad = (GetNetMode() == NM_Client || UJeebGameInstance::InMenu(this)) && !FParse::Param(FCommandLine::Get(), TEXT("JeebLoadAtOnce"));
+	LoadStartTime = FPlatformTime::Seconds();
+	UE_LOG(LogTemp, Log, TEXT("JEEBLOAD %d steps queued, %s"), LoadSteps.Num(), bStagedLoad ? TEXT("built over the next frames behind the loading screen") : TEXT("built now in one go"));
+	if (bStagedLoad)
+	{
+#if !UE_BUILD_SHIPPING
+		int32 SplitAt = 0;   // (test, -JeebLoadSplitAt=N: the first N steps now, in this frame, as a world server does; the rest over frames)
+		if (FParse::Value(FCommandLine::Get(), TEXT("JeebLoadSplitAt="), SplitAt) && SplitAt > 0) RunLoadSteps(TNumericLimits<double>::Max(), SplitAt);
+#endif
+		BeginStagedLoad();
 	}
+	else RunLoadSteps(TNumericLimits<double>::Max());
+}
 
-	SetupShotMode();
+// ---------------------------------------------------------------------------------------------------
+// (2026-12-11, agent worldload) The world built over several frames on a player's machine
+// ---------------------------------------------------------------------------------------------------
+bool AKnightGameState::WorldLoading(const UObject* WorldContext)
+{
+	const UWorld* W = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!W) return false;
+	if (const AKnightGameState* GS = W->GetGameState<AKnightGameState>()) return GS->IsWorldLoading();
+	return W->GetNetMode() == NM_Client;   // (online, before the server's GameState has arrived: nothing is built here yet)
+}
 
-	// Game messages are drawn by the HUD; keep the engine's debug text off the screen
-	if (GEngine) GEngine->bEnableOnScreenDebugMessages = false;
+bool AKnightGameState::IsWorldPiece(const AActor* A)
+{
+	return A && (A->HasAnyFlags(RF_WasLoaded) || A->Tags.Contains(WorldPieceTag));
+}
 
-	// Online: the server's rock and tree counts may have arrived before the world was built
-	if (!HasAuthority()) { OnRep_Nodes(); OnRep_Doors(); }
+void AKnightGameState::BeginStagedLoad()
+{
+	LoadBeginFrame = GFrameCounter;   // (the steps start on the next frame: this one already carried the plans)
+	LoadLastTick = BuildStartTime;
+	// nothing of the world is drawn until it is whole (the loading screen covers it, and drawing half a world only slows the build)
+	if (UGameViewportClient* VP = GetWorld()->GetGameViewport()) VP->bDisableWorldRendering = true;
+	HoldLocalKnights(true);
+	HoldStillWhileLoading();
+	// No physics frames run either until the world is whole: nothing falls through ground not built yet, and no time goes to it.
+	bLoadPhysicsWas = GetWorld()->bShouldSimulatePhysics;
+	GetWorld()->bShouldSimulatePhysics = false;
+}
+
+// Players' knights on this machine stand still while the ground under them is still being built: their movement does not run, so
+// they neither fall through the missing ground nor send the server moves (the server keeps them where it put them).
+void AKnightGameState::HoldLocalKnights(bool bHold)
+{
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		ACharacter* Ch = PC && PC->IsLocalController() ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+		UCharacterMovementComponent* Cm = Ch ? Ch->GetCharacterMovement() : nullptr;
+		if (!Cm) continue;
+		if (bHold && Cm->IsComponentTickEnabled()) { Cm->SetComponentTickEnabled(false); HeldMovers.Add(Cm); }
+	}
+	if (!bHold)
+	{
+		for (const TWeakObjectPtr<UCharacterMovementComponent>& Cm : HeldMovers) if (Cm.IsValid()) Cm->SetComponentTickEnabled(true);
+		HeldMovers.Reset();
+	}
+}
+
+// (agent worldload) While a player's machine builds its world over frames, nothing in the world ticks: neither what the steps made nor
+// what came meanwhile (players' knights, horses, birds the server sends). With the world built in one frame nothing had ticked before
+// the last builder ran, and some builders read what ticking things leave behind (the first tries: the fill's and the townsfolk's
+// hashes differed from the server's). Only this machine's own controller, camera and screen keep going. Each actor and part is put
+// back to its own tick switch at the end (FinishStagedLoad).
+void AKnightGameState::HoldStillWhileLoading()
+{
+	ULevel* Level = GetWorld() ? GetWorld()->PersistentLevel : nullptr;
+	if (!Level) return;
+	for (int32 i = 0; i < Level->Actors.Num(); ++i)
+	{
+		AActor* A = Level->Actors[i];
+		if (!A || !IsValid(A) || A == this || LoadHeld.Contains(A) || A->IsA<APlayerController>() || A->IsA<APlayerCameraManager>() || A->IsA<AHUD>()) continue;
+		LoadHeld.Add(A);
+		LoadPaused.Add({ A, A->IsActorTickEnabled() });
+		A->SetActorTickEnabled(false);
+		for (UActorComponent* C : A->GetComponents())
+			if (C && C->PrimaryComponentTick.bCanEverTick)
+			{
+				LoadPaused.Add({ C, C->IsComponentTickEnabled() });
+				C->SetComponentTickEnabled(false);
+			}
+	}
+}
+
+void AKnightGameState::RunLoadSteps(double BudgetMs, int32 StopAt)
+{
+	UWorld* World = GetWorld();
+	ULevel* Level = World->PersistentLevel;
+	const double FrameStart = FPlatformTime::Seconds();
+	while (LoadNext < LoadSteps.Num() && LoadNext < StopAt)
+	{
+#if !UE_BUILD_SHIPPING
+		// (test, -JeebLoadDiag: what else is in the world before each step, by class, when it changes; R = sent by the server)
+		static const bool bDiag = FParse::Param(FCommandLine::Get(), TEXT("JeebLoadDiag"));
+		if (bDiag)
+		{
+			TMap<FString, int32> Cls;
+			for (TActorIterator<AActor> It(World); It; ++It) if (!IsWorldPiece(*It)) ++Cls.FindOrAdd(It->GetClass()->GetName() + (It->GetIsReplicated() ? TEXT("(R)") : TEXT("")));
+			Cls.KeySort([](const FString& A, const FString& B) { return A < B; });
+			FString L; for (const TPair<FString, int32>& P : Cls) L += FString::Printf(TEXT(" %s:%d"), *P.Key, P.Value);
+			static FString Last; if (L != Last) { Last = L; UE_LOG(LogTemp, Log, TEXT("JEEBLOADDIAG before %s:%s"), LoadSteps[LoadNext].Key, *L); }
+		}
+#endif
+		const int32 ActorsBefore = Level ? Level->Actors.Num() : 0;
+		const double T0 = FPlatformTime::Seconds();
+#if WITH_EDITOR
+		// From the fill on, the steps test buildings' collision. An editor run (the world servers, test clients) still prepares
+		// meshes in the background for a few frames after they load, and a mesh not ready yet has no collision: the server, building
+		// in one frame, saw almost none of the town's buildings while a client building over frames (or a packaged one, whose meshes
+		// are always ready) saw them all, and their fills differed. Every mesh is finished first, so every machine sees the same.
+		if (FCString::Strcmp(LoadSteps[LoadNext].Key, TEXT("WorldFill")) == 0) bFinishMeshes = true;
+		if (bFinishMeshes && FStaticMeshCompilingManager::Get().GetNumRemainingMeshes() > 0)
+		{
+			const int32 N = FStaticMeshCompilingManager::Get().GetNumRemainingMeshes();
+			const double C0 = FPlatformTime::Seconds();
+			FStaticMeshCompilingManager::Get().FinishAllCompilation();
+			UE_LOG(LogTemp, Log, TEXT("JEEBLOAD %d meshes still being prepared, finished before %s in %.0f ms"), N, LoadSteps[LoadNext].Key, (FPlatformTime::Seconds() - C0) * 1000.0);
+		}
+#endif
+		// (everything the step spawns, however deep, is tagged a piece of the world: IsWorldPiece)
+		const FDelegateHandle Tagger = World->AddOnActorPreSpawnInitialization(FOnActorSpawned::FDelegate::CreateLambda([](AActor* A) { if (A) A->Tags.AddUnique(WorldPieceTag); }));
+		LoadSteps[LoadNext].Value();
+		World->RemoveOnActorPreSpawnInitialization(Tagger);
+		const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
+		LoadStepsMs += Ms;
+		if (Ms > LoadLongestMs) { LoadLongestMs = Ms; LoadLongestStep = LoadSteps[LoadNext].Key; }
+		UE_LOG(LogTemp, Log, TEXT("JEEBLOAD step %2d %-13s %8.1f ms (frame %llu)"), LoadNext, LoadSteps[LoadNext].Key, Ms, (unsigned long long)GFrameCounter);
+		// what the step spawned is held still until the whole world is built (HoldStillWhileLoading), as before, when everything was
+		// built in one frame and ticked after
+		if (bStagedLoad) HoldStillWhileLoading();
+		++LoadNext;
+		if ((FPlatformTime::Seconds() - FrameStart) * 1000.0 >= BudgetMs) break;
+	}
+	if (LoadNext < LoadSteps.Num()) return;
+	if (bStagedLoad) FinishStagedLoad();
+	else
+	{
+		UE_LOG(LogTemp, Log, TEXT("JEEBLOAD done at once: %d steps in %.1f s (plans %s), longest step %s %.0f ms"), LoadSteps.Num(), LoadStepsMs / 1000.0, *LoadPlansNote, LoadLongestStep, LoadLongestMs);
+		LoadSteps.Empty();
+		LoadNext = 0;
+	}
+}
+
+void AKnightGameState::FinishStagedLoad()
+{
+	for (const TPair<TWeakObjectPtr<UObject>, bool>& P : LoadPaused)
+	{
+		if (AActor* A = Cast<AActor>(P.Key.Get())) A->SetActorTickEnabled(P.Value);
+		else if (UActorComponent* C = Cast<UActorComponent>(P.Key.Get())) C->SetComponentTickEnabled(P.Value);
+	}
+	LoadLongestFrameMs = FMath::Max(LoadLongestFrameMs, (FPlatformTime::Seconds() - LoadLastTick) * 1000.0);   // (this last frame so far)
+	const int32 Held = LoadPaused.Num();
+	{
+		// (what came here meanwhile that is not part of the world but stands in it: the builders that look round the world leave it out)
+		FString Foreign; int32 NF = 0;
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (It->GetIsReplicated() || IsWorldPiece(*It)) continue;
+			TInlineComponentArray<UPrimitiveComponent*> Ps(*It);
+			bool bSolid = false;
+			for (const UPrimitiveComponent* P : Ps) if (P->IsCollisionEnabled() && P->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block) bSolid = true;
+			if (!bSolid) continue;
+			if (NF++ < 8) Foreign += FString::Printf(TEXT(" %s@%.0f,%.0f,%.0f"), *It->GetClass()->GetName(), It->GetActorLocation().X, It->GetActorLocation().Y, It->GetActorLocation().Z);
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBLOAD not of the world but solid here: %d%s"), NF, *Foreign);
+	}
+	LoadPaused.Reset();
+	LoadHeld.Reset();
+	HoldLocalKnights(false);
+	if (UGameViewportClient* VP = GetWorld()->GetGameViewport()) VP->bDisableWorldRendering = false;
+	GetWorld()->bShouldSimulatePhysics = bLoadPhysicsWas;
+	UE_LOG(LogTemp, Log, TEXT("JEEBLOAD done: %d steps over %d frames, %.1f s from the start of the build to the first whole frame (steps %.1f s), longest step %s %.0f ms, longest frame %.0f ms (plans %s); %d actors and parts held still meanwhile"),
+		LoadSteps.Num(), LoadFrames, FPlatformTime::Seconds() - BuildStartTime, LoadStepsMs / 1000.0, LoadLongestStep, LoadLongestMs, LoadLongestFrameMs, *LoadPlansNote, Held);
+	LoadSteps.Empty();   // (the steps' captured state goes; IsWorldLoading is false from here on)
+	LoadNext = 0;
 }
 
 // Test-only foliage mask for frame-cost runs (-ShotEyes' 7th field; foliage 2026-11-14): 1 hides the near trees (trunks, branches, leaves,
@@ -1106,6 +1369,17 @@ static void ShotEyesSet(APlayerController* PC, int32 EyeIdx)
 void AKnightGameState::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// (agent worldload) a player's machine still building its world: a few more steps this frame, and nothing else here until it is whole
+	if (bStagedLoad && LoadNext < LoadSteps.Num())
+	{
+		const double Now = FPlatformTime::Seconds();
+		LoadLongestFrameMs = FMath::Max(LoadLongestFrameMs, (Now - LoadLastTick) * 1000.0);
+		LoadLastTick = Now;
+		++LoadFrames;
+		HoldStillWhileLoading();   // (anything the server sent since the last frame)
+		if (GFrameCounter > LoadBeginFrame) { HoldLocalKnights(true); RunLoadSteps(CVarLoadFrameMs.GetValueOnGameThread()); }
+		if (IsWorldLoading()) return;
+	}
 #if !UE_BUILD_SHIPPING
 	JeebPlayTest::Tick(GetWorld(), DeltaSeconds);   // (-PlayTest=TrollQuest: the bot playtest, PlayTest.cpp)
 #endif

@@ -41,6 +41,7 @@ public:
 private:
 	// The starting screen (KnightHUDMenu.cpp): name and password, the worlds and their player counts, and the server address
 	void DrawNoKnight();
+	void DrawWorldLoading(bool bMenu);   // (agent worldload) the loading screen while this machine builds the world (KnightHUDMenu.cpp)
 	void DrawStartScreen();
 	void DrawTextField(float X, float Y, float W, const TCHAR* Label, const FString& Value, int32 Field, bool bSecret);
 	void TryPlay();
