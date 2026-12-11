@@ -30,6 +30,12 @@ Harmless: STUCK lines on a furniture box at the end of the walk (he walks straig
 - If round 2 still fails: that is the two-round limit: report with the log lines, change the method (not values).
 - Then: pictures (16 designs, walkin_eyes.py on r2tour3.log), AskCodex --eyes, map_net, cost (Saved/rooms2_scratch/cost.sh: plazas with all fits vs only main's five Silver fits), docs, commit.
 
+## 14:10 state: nearly done (commits 45f051f8 doorstep fix, 0f6abb5b props/sawteeth/docs)
+- Tour 3: 56 of 56 in and out. map_net: 24 hash lines equal, 56 rooms both sides. Pictures in Docs/Polish/rooms2_*.jpg. Codex --eyes: its limit was used up (retry after 17:10; question in main Saved/Codex/20261211_131253_eyes.md.log).
+- Frame cost (1080p HIGH, frame ms): plazas Oak Hill 14.4 vs 14.6 before, Steele 13.5 vs 13.3 (no change). My Silver "plaza" eye stood inside the bank (not valid).
+  4.5 m outside six doors, rooms loaded vs no fits: +0.0 to +0.6 ms (town hall worst). Inside-room run r2cost_in (Saved/rooms2_scratch/cost3.txt) was queued at 14:10.
+- Inside rooms: store 16.2, SP bank 16.1, Great Hall 15.9, OH bank 22.7, tavern 22.0, OH town hall 30.9 ms (about +6 ms per shadowed light). Written in Rooms.md, committed. Task reported; nothing left but the open items in Rooms.md.
+
 ## Next
 1. build.sh, then `bash Saved/rooms2_scratch/r2_run.sh r2tour2 330 -WalkInTour=Church+TownHall+Bank+Smithy+PotionShop+House_CLN1+House_SW1+SP_Bank+SP_Tavern+SP_TownHall+SP_Academy+SC_GreatHall+SC_Bank+SC_Store+SC_GrogHall+SC_Smithy+SC_House1+SC1+SC6+SR2`
    grep JEEBTOUR (GOT IN/OUT, DID NOT, FOREIGN), "WALK-IN GROUND", "an open thatched house" (road thatched houses are open houses, not in the tour: check by picture).
