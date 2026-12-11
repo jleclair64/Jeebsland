@@ -108,7 +108,7 @@ namespace JeebTestKit
 		{
 			FPage& W = P.AddDefaulted_GetRef(); W.Name = TEXT("Weapons"); W.bVaulted = true; W.Heads = Heads(Old);
 			for (int32 K = 0; K < K_Count; ++K)
-				if (IsWeaponKind(K))
+				if (IsWeaponKind(K) && !IsRetiredKind(K))   // (2026-12-09, owner: "Remove the katanas from the game": not even in the vaulted page)
 				{
 					const bool bKindGone = IsRetiredKind(K) || KindRow(K).bVaulted;
 					AddRow(W, bKindGone ? FString::Printf(TEXT("%s (every rank)"), KindName(K)) : FString(KindName(K)), Of(bKindGone ? AllTiers : Old, [&](int32 T) { return GearId(K, T); }, true));

@@ -243,13 +243,15 @@ FVector ADayNight::SunDir = FVector::UpVector;
 FVector ADayNight::MoonDir = FRotator(30.f, 205.f, 0.f).Vector();   // (15 degrees up until 2026-11-17; higher now it lights the night)
 float ADayNight::FixedPhase = -1.f;
 float ADayNight::IndoorBias = 0.f;
+float ADayNight::IndoorShare = 0.f;
+uint64 ADayNight::IndoorShareFrame = 0;
 float ADayNight::Storm = 0.f;
 float ADayNight::ValleyMist = 0.f;
 
 // (2026-12-08, agent lights; the owner's nature list: "valley morning mist" and "light shafts through the forest canopy at low sun")
 namespace JeebNature
 {
-	static TAutoConsoleVariable<float> CanopyShafts(TEXT("jeeb.Look.CanopyShafts"), 1.f, TEXT("Shafts of sunlight through the forest canopy at the low sun (looking toward the sun from under the trees): 0 none, 1 as set, 2 twice as strong. Live."));
+	static TAutoConsoleVariable<float> CanopyShafts(TEXT("jeeb.Look.CanopyShafts"), 0.5f, TEXT("(2026-12-09, owner: glare reduced by 50%, was 1) Shafts of sunlight through the forest canopy at the low sun (looking toward the sun from under the trees): 0 none, 1 as set, 2 twice as strong. Live."));
 	static TAutoConsoleVariable<float> ValleyMistHeld(TEXT("jeeb.Mist.Valley"), -1.f, TEXT("Morning mist in the valleys: negative by the clock (it gathers before dawn, is thickest round sunrise and burns off as the sun climbs past about 15 degrees), 0 never, 0..1 held at that much. Live."));
 	static TAutoConsoleVariable<float> MistDensity(TEXT("jeeb.Mist.Density"), 0.12f, TEXT("The valley mist's thickness at its height (the height fog's second layer; the day's haze is about 0.01-0.03). Live."));
 	static TAutoConsoleVariable<float> MistHeight(TEXT("jeeb.Mist.Height"), 4.f, TEXT("Metres over the rivers' surface where the valley mist has its full thickness (thicker below, thinning above). Live."));
@@ -710,7 +712,11 @@ void ADayNight::TickLook(float High)
 		// (2026-12-06 polish: the sky's lifts (low sun, night, twilight, the dusk lift, the storm) followed the clock underground too, up to
 		// about 4 stops at dusk, so a cave's torches blew out bright whenever evening came round, e.g. after a long boss fight. Inside a
 		// cave only the cave's own lift applies.)
-		const float SkyShare = 1.f - FMath::Clamp(ACaves::CameraInside, 0.f, 1.f);
+		// (2026-12-09, agent lights: the same inside a room. Measured in a Silver Point wizard home: these lifts added about 2 stops all night
+		// and up to about 4 round dusk, so the candle-lit rooms blew out to pastel whenever the sun was low; the room's own exposure,
+		// jeeb.Interior.Exposure, applies there instead. IndoorShare counts only while a room still writes it, so nothing is left stale.)
+		const float InRoom = GFrameCounter <= IndoorShareFrame + 2 ? FMath::Clamp(IndoorShare, 0.f, 1.f) : 0.f;
+		const float SkyShare = 1.f - FMath::Max(FMath::Clamp(ACaves::CameraInside, 0.f, 1.f), InRoom);
 		S.AutoExposureBias = Exposure.GetValueOnGameThread() + SkyShare * (LowLift.GetValueOnGameThread() * (1.f - High) + JeebNight::Exposure.GetValueOnGameThread() * Night
 			+ JeebNight::Twilight.GetValueOnGameThread() * (1.f - FMath::SmoothStep(0.f, 7.f, FMath::Abs(SunElevation)))
 			+ FMath::Max(0.f, JeebNight::DuskLift.GetValueOnGameThread()) * JeebNight::DuskShapeAt(SunElevation) - 0.3f * Storm
