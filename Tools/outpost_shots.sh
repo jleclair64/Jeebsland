@@ -13,6 +13,6 @@ E="$E+-42000_70000_250_180_-2_0+-43300_69000_900_150_-25_0+-45000_69370_170_90_-
 E="$E+-1150_13722_300_0_12_0+1353_16200_300_-90_12_0+3850_13722_300_180_12_0+1353_11200_300_90_12_0+250_13722_170_0_2_0"
 E="$E+46600_11468_350_0_12_0"
 bash Tools/uqueue.sh run outposts >/dev/null
-powershell -NoProfile -ExecutionPolicy Bypass -File Tools/deer_run.ps1 -Name "shots_$N" -ArgLine "/Game/Field -game -JeebShot -RenderOffScreen -ResX=1280 -ResY=720 -ShotNoHud -ShotName=$N -ShotEyes=$E -ShotEyesStart=12 -ShotEyesGap=3 $*" -Seconds 330
+MSYS_NO_PATHCONV=1 powershell -NoProfile -ExecutionPolicy Bypass -File Tools/deer_run.ps1 -Name "shots_$N" -ArgLine "/Game/Field -game -JeebShot -RenderOffScreen -ResX=1280 -ResY=720 -ShotNoHud -ShotName=$N -ShotEyes=$E -ShotEyesStart=12 -ShotEyesGap=3 $*" -Seconds 330
 bash Tools/uqueue.sh release outposts >/dev/null
 ls Saved/Shots | grep "$N" | head -40

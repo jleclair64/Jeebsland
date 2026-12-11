@@ -8,7 +8,7 @@ V1="-42000_70000_250_180_-2_0"; V2="-39600_84161_170_0_2_0"
 bash Tools/uqueue.sh solo outpcost
 for R in high:"" highoff:"-NoOutposts" low:"-ShotLow" lowoff:"-ShotLow -NoOutposts"; do
   N=outpcost_${R%%:*}; X=${R#*:}
-  powershell -NoProfile -ExecutionPolicy Bypass -File Tools/deer_run.ps1 -Name $N -ArgLine "/Game/Field -game -JeebShot -RenderOffScreen -ShotName=$N -ShotEyes=$V1+$V2+$V1+$V2 -ShotEyesStart=12 -ShotEyesGap=9 -ShotEyesNoPics -ResX=1920 -ResY=1080 $X" -Seconds 240 >/dev/null
+  MSYS_NO_PATHCONV=1 powershell -NoProfile -ExecutionPolicy Bypass -File Tools/deer_run.ps1 -Name $N -ArgLine "/Game/Field -game -JeebShot -RenderOffScreen -ShotName=$N -ShotEyes=$V1+$V2+$V1+$V2 -ShotEyesStart=12 -ShotEyesGap=9 -ShotEyesNoPics -ResX=1920 -ResY=1080 $X" -Seconds 240 >/dev/null
 done
 bash Tools/uqueue.sh release outpcost
 for N in high highoff low lowoff; do echo "== $N"; grep -E "JEEBEYE " Saved/Logs/outpcost_$N.log | cut -c30-240 | head -8; done
