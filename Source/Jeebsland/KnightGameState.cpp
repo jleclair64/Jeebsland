@@ -269,7 +269,20 @@ void AKnightGameState::BuildWorld()
 	Step(TEXT("GrassField"), [World] { World->SpawnActor<AGrassField>(FVector::ZeroVector, FRotator::ZeroRotator); });
 	Step(TEXT("Meadow"), [World] { World->SpawnActor<AMeadow>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the storybook-grass test plot
 	Step(TEXT("WorldEdge"), [World] { World->SpawnActor<AWorldEdge>(FVector::ZeroVector, FRotator::ZeroRotator); });   // invisible pawn-only walls inside the map edge + server put-back for stray pawns (WorldEdge.h)
-	Step(TEXT("WorldTerrain"), [World] { World->SpawnActor<AWorldTerrain>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the whole world round it (WorldMap.h): mountains, rivers, coast, sea
+	// the whole world round it (WorldMap.h): mountains, rivers, coast, sea; in pieces (the 8 m land, each 2 m patch, then the arch, the
+	// caves' shells and the water), the same pieces in the same order on every machine, so a player's machine never holds one long frame
+	TSharedRef<TWeakObjectPtr<AWorldTerrain>> Terrain = MakeShared<TWeakObjectPtr<AWorldTerrain>>();
+	Step(TEXT("WorldTerrain"), [World, Terrain]
+	{
+		AWorldTerrain* T = World->SpawnActorDeferred<AWorldTerrain>(AWorldTerrain::StaticClass(), FTransform::Identity);
+		if (!T) return;
+		T->bBuildInSteps = true;
+		T->FinishSpawning(FTransform::Identity);
+		*Terrain = T;
+	});
+	for (int32 i = 0; i < JeebTerrain::FinePatches().Num(); ++i)
+		Step(TEXT("GroundPatch"), [Terrain, i] { if (AWorldTerrain* T = Terrain->Get()) T->BuildFinePatch(i); });
+	Step(TEXT("GroundFinish"), [Terrain] { if (AWorldTerrain* T = Terrain->Get()) T->FinishSteps(); });
 	Step(TEXT("Caves"), [World] { World->SpawnActor<ACaves>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the caves' crystals and lights, and this machine's camera inside one (Caves.h; the shells are the terrain's)
 	Step(TEXT("DeepCaves"), [World] { World->SpawnActor<ADeepCaves>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the Deeps' rock, torches, rooms and chests (DeepCaves.h)
 	Step(TEXT("OakHillTown"), [World]
