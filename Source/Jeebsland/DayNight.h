@@ -64,6 +64,13 @@ private:
 	int32 SunShadowNow = -1, MoonShadowNow = -1;          // shadows last set on the sun and the moon (only re-sent when they change)
 	int32 SunShownNow = -1;                                // the sun light's visibility last set (hidden in deep night: no light pass)
 	void TickMoon(float MoonW);
+	// (2026-12-11, agent look) the land's shadow in the moonlight at every distance: the moon never moves, so where the hills hide it is
+	// worked out once (a top-down map) and the moon's light function M_MoonShade multiplies its light by it (DayNight.cpp BakeMoonShade)
+	void BakeMoonShade();
+	UPROPERTY() class UTexture2D* MoonShadeTex = nullptr;
+	UPROPERTY() UMaterialInstanceDynamic* MoonShadeMat = nullptr;
+	float MoonShadeNearSent = -1.f;
+	int32 MoonShadeOnSent = -1;
 	TWeakObjectPtr<ADirectionalLight> Sun;
 	TWeakObjectPtr<ASkyLight> Sky;
 	TWeakObjectPtr<AExponentialHeightFog> Fog;
@@ -90,7 +97,18 @@ private:
 	float CanopyShaftNow = 0.f;     // 0 .. 1: how strong the canopy shafts are now (eased)
 	float CanopyShaftSent = -1.f;   // the strength last sent to the sun's light
 	float ValleyMistSent = -1.f;    // the valley mist's density last sent to the height fog
+	// (2026-12-11, agent look) the sun's glare: a soft warm veil toward the sun that stays while the sun is just off the screen and
+	// fades with the view's angle from it and over a few seconds (M_SunGlare, a post-process material; DayNight.cpp TickGlare)
+	void TickGlare(float Dt);
+	UPROPERTY() UMaterialInstanceDynamic* GlareMat = nullptr;
+	bool bGlareTried = false;
+	float GlareNow = 0.f;        // 0 .. 1: the glare now (eased: up fast, down slowly)
+	float GlareSeen = 1.f;       // 0 .. 1: how much of the sun the camera sees past hills, buildings and caves (eased)
+	float GlareTraceT = 0.f;     // time since the last look toward the sun
+	float GlareSeenWant = 1.f;   // the last look's answer
+	float GlareWeightSent = -1.f;
 public:
+	static float Glare;             // 0 .. 1: the glare now (for logs and tests)
 	static float ValleyMist;        // 0 .. 1: the morning valley mist now (for logs and tests)
 private:
 

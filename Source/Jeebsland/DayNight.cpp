@@ -13,6 +13,10 @@
 #include "Engine/PostProcessVolume.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Engine/HitResult.h"
+#include "CollisionQueryParams.h"
+#include "GameFramework/Pawn.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -26,6 +30,9 @@
 #include "Canopy.h"
 #include "HAL/PlatformTime.h"
 #include "WorldMap.h"
+#include "Terrain.h"
+#include "Engine/Texture2D.h"
+#include "Async/ParallelFor.h"
 
 // The LOW graphics setting's black sky (2026-11-28, owner: "a RuneScape-style black sky"): an opaque black dome round the camera
 // hides the sky atmosphere, sun disc, moon and stars in the view, but the sky light's real-time capture only gathers the sky
@@ -195,6 +202,7 @@ namespace JeebNight
 	static TAutoConsoleVariable<float> SunLow(TEXT("jeeb.Sun.Low"), -7.5882f, TEXT("The sun's height at midnight, degrees (negative: below the horizon). Noon stays 41; the loop grows, it is not shifted (11 until 2026-11-17: it never set)"));
 	static TAutoConsoleVariable<float> Moon(TEXT("jeeb.Night.Moon"), 0.5f, TEXT("The moonlight's strength at full night (the sun is 6.2 at noon). It also lights the night sky and clouds"));
 	static TAutoConsoleVariable<FString> MoonColor(TEXT("jeeb.Night.MoonColor"), TEXT("0.75 0.84 1"), TEXT("The moonlight's colour, \"r g b\" (a cool silver-blue; 0.5924 0.72 1 until 2026-12-08, which with the blue grade and sky light turned the meadow cyan)"));
+	static TAutoConsoleVariable<int32> MoonShade(TEXT("jeeb.Night.MoonShade"), 1, TEXT("1: the hills and the mountain shade the moonlight at every distance (M_MoonShade, a map worked out at load), so trees on a slope turned from the moon are as dark as the slope; 0: only within the shadow maps' reach (120 m on HIGH, none on LOW). Live."));
 	static TAutoConsoleVariable<int32> MoonShadows(TEXT("jeeb.Night.MoonShadows"), 1, TEXT("1: the moonlight casts shadows (it takes over the sun's, never both at once); 0 none"));
 	static TAutoConsoleVariable<float> Ambient(TEXT("jeeb.Night.Ambient"), 1.9664f, TEXT("The sky light (the soft fill in the shade) times this at full night: lifts the night's floor so nothing goes black"));
 	static TAutoConsoleVariable<float> Exposure(TEXT("jeeb.Night.Exposure"), 0.479f, TEXT("Extra exposure at full night, in stops, on top of jeeb.Look.Exposure and LowLift (the eye adapting to the dark)"));
@@ -247,10 +255,18 @@ float ADayNight::IndoorShare = 0.f;
 uint64 ADayNight::IndoorShareFrame = 0;
 float ADayNight::Storm = 0.f;
 float ADayNight::ValleyMist = 0.f;
+float ADayNight::Glare = 0.f;
 
 // (2026-12-08, agent lights; the owner's nature list: "valley morning mist" and "light shafts through the forest canopy at low sun")
 namespace JeebNature
 {
+	// (2026-12-11, agent look; owner: the glare "only appears if the sun is actually on the screen ... when a player turns, I want it to
+	// gradually wear off, not all at once") the sun's glare, M_SunGlare (TickGlare)
+	static TAutoConsoleVariable<float> Glare(TEXT("jeeb.Look.Glare"), 1.f, TEXT("The sun's glare: a soft warm veil toward the sun that stays while the sun is just off the screen and fades with the view's angle and over a few seconds; strongest at a low sun, none at night, in caves, rooms or the mountain's storm. 0 off, 1 as set, 2 twice. Live."));
+	static TAutoConsoleVariable<float> GlareStrength(TEXT("jeeb.Look.GlareStrength"), 0.2f, TEXT("The glare round the sun at full strength (a screen blend: 0.2 lifts the picture right by the sun by about a fifth toward the glare's colour). Live."));
+	static TAutoConsoleVariable<float> GlareWidth(TEXT("jeeb.Look.GlareWidth"), 0.1f, TEXT("How far the glare spreads from the sun (in 1 - cos of the angle: 0.1 is down to a third at about 25 degrees, plus a fainter wide part four times as wide). Live."));
+	static TAutoConsoleVariable<float> GlareVeil(TEXT("jeeb.Look.GlareVeil"), 0.03f, TEXT("The faint even veil over the whole picture while looking toward the sun. Live."));
+	static TAutoConsoleVariable<float> GlareFade(TEXT("jeeb.Look.GlareFade"), 2.5f, TEXT("Seconds the glare takes to wear off after turning away from the sun (it comes back in about a quarter of a second). Live."));
 	static TAutoConsoleVariable<float> CanopyShafts(TEXT("jeeb.Look.CanopyShafts"), 0.5f, TEXT("(2026-12-09, owner: glare reduced by 50%, was 1) Shafts of sunlight through the forest canopy at the low sun (looking toward the sun from under the trees): 0 none, 1 as set, 2 twice as strong. Live."));
 	static TAutoConsoleVariable<float> ValleyMistHeld(TEXT("jeeb.Mist.Valley"), -1.f, TEXT("Morning mist in the valleys: negative by the clock (it gathers before dawn, is thickest round sunrise and burns off as the sun climbs past about 15 degrees), 0 never, 0..1 held at that much. Live."));
 	static TAutoConsoleVariable<float> MistDensity(TEXT("jeeb.Mist.Density"), 0.12f, TEXT("The valley mist's thickness at its height (the height fog's second layer; the day's haze is about 0.01-0.03). Live."));
@@ -557,6 +573,7 @@ void ADayNight::Tick(float DeltaSeconds)
 
 	TickLook(High);
 	TickCanopyShafts(DeltaSeconds);
+	TickGlare(DeltaSeconds);
 	TickValleyMist(DeltaSeconds);
 	ApplyCloudLook();
 	TickLowClouds(High);
@@ -773,6 +790,7 @@ void ADayNight::TickMoon(float MoonW)
 		Moonlight->SetCastShadows(false);
 		Moonlight->SetWorldRotation((-MoonDir).Rotation());
 		Moonlight->RegisterComponent();
+		BakeMoonShade();
 		UE_LOG(LogTemp, Log, TEXT("JEEBNIGHT moonlight made: shadow distance %.0f m, %d cascades"), Moonlight->DynamicShadowDistanceMovableLight / 100.f, Moonlight->DynamicShadowCascades);
 	}
 	if (!Moonlight) return;
@@ -782,6 +800,96 @@ void ADayNight::TickMoon(float MoonW)
 	Moonlight->SetLightColor(JeebNight::Rgb(JeebNight::MoonColor.GetValueOnGameThread(), FLinearColor(0.75f, 0.84f, 1.f)));
 	const int32 Sh = JeebNight::MoonShadows.GetValueOnGameThread() != 0 ? 1 : 0;
 	if (Sh != MoonShadowNow) { MoonShadowNow = Sh; Moonlight->SetCastShadows(Sh != 0); }
+	if (MoonShadeMat)
+	{
+		// the map gives way to the moon's own shadow maps near the camera (from 60% to 85% of their reach: 200 m times
+		// r.Shadow.DistanceScale, 0.6 on HIGH); with no shadow maps (LOW, or jeeb.Night.MoonShadows 0) the map is used everywhere
+		const int32 On = JeebNight::MoonShade.GetValueOnGameThread() != 0 ? 1 : 0;
+		if (On != MoonShadeOnSent) { MoonShadeOnSent = On; Moonlight->SetLightFunctionMaterial(On ? MoonShadeMat : nullptr); }
+		static IConsoleVariable* DS = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.DistanceScale"));
+		static IConsoleVariable* SQ = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ShadowQuality"));
+		const bool bMaps = Sh != 0 && (!SQ || SQ->GetInt() > 0);
+		const float Reach = bMaps ? Moonlight->DynamicShadowDistanceMovableLight * (DS ? FMath::Max(0.f, DS->GetFloat()) : 1.f) : 0.f;
+		if (Reach != MoonShadeNearSent)
+		{
+			MoonShadeNearSent = Reach;
+			MoonShadeMat->SetScalarParameterValue(TEXT("NearStart"), Reach * 0.6f);
+			MoonShadeMat->SetScalarParameterValue(TEXT("NearEnd"), Reach * 0.85f);
+		}
+	}
+}
+
+// The land's shadow in the moonlight at every distance (2026-12-11, agent look; owner, picture of Silver Point's cliff at night: "Why are
+// these trees in the shade so bright? Please fix them to gradually change to darker when it's night time"). Measured (Docs/Polish/Light.md "Moon shade"):
+// the bright trees were moonlit, not sky-lit (sky light off: still bright; moon off: dark), and only past the moon's shadow maps' reach
+// (120 m on HIGH, 100 on MEDIUM, none on LOW): there the cliff, turned from the moon, was dark by its own angle, while the trees on it,
+// whose needles face every way, took the full moonlight through the mountain. The moon never moves (MoonDir), so this works out once,
+// at load, where the land hides it: a top-down map of the world in 8 m cells, each cell's look toward the moon over the land's heights
+// (from 3 m over the ground, about a tree's middle, out to 1.5 km), softened with distance like a real penumbra. The moon's light
+// function (M_MoonShade, Tools/moonshade_material.py) multiplies the moonlight by it, so the cliff's shadow falls on its trees at any
+// distance and on LOW too; near the camera the real shadow maps take over. Looks only, this machine's; no server.
+void ADayNight::BakeMoonShade()
+{
+	if (!Moonlight || MoonShadeMat || MoonDir.Z <= 0.05f) return;
+	UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Effects/M_MoonShade.M_MoonShade"));
+	if (!M) { UE_LOG(LogTemp, Warning, TEXT("JEEBMOONSHADE /Game/Effects/M_MoonShade missing (Tools/GlareMaterial.ps1): no far moon shadows")); return; }
+	const double T0 = FPlatformTime::Seconds();
+	constexpr float Cell = 800.f;
+	const float X0 = JeebWorld::MinX, Y0 = JeebWorld::MinY;
+	const int32 NX = FMath::CeilToInt((JeebWorld::MaxX - X0) / Cell) + 1, NY = FMath::CeilToInt((JeebWorld::MaxY - Y0) / Cell) + 1;
+	TArray<float> H; H.SetNumUninitialized(NX * NY);
+	for (int32 j = 0; j < NY; ++j)
+		for (int32 i = 0; i < NX; ++i)
+			H[j * NX + i] = FMath::Max(JeebTerrain::HeightAt(X0 + i * Cell, Y0 + j * Cell), JeebWorld::SeaLevel);
+	const double T1 = FPlatformTime::Seconds();
+	auto HAt = [&](float X, float Y)
+	{
+		const float Fx = FMath::Clamp((X - X0) / Cell, 0.f, float(NX - 1) - 0.001f), Fy = FMath::Clamp((Y - Y0) / Cell, 0.f, float(NY - 1) - 0.001f);
+		const int32 i = int32(Fx), j = int32(Fy);
+		const float A = Fx - i, B = Fy - j;
+		const float* R0 = &H[j * NX + i];
+		const float* R1 = R0 + NX;
+		return FMath::Lerp(FMath::Lerp(R0[0], R0[1], A), FMath::Lerp(R1[0], R1[1], A), B);
+	};
+	const FVector2D D2 = FVector2D(MoonDir.X, MoonDir.Y).GetSafeNormal();
+	const float Rise = MoonDir.Z / FMath::Max(0.05f, FVector2D(MoonDir.X, MoonDir.Y).Size());   // (height gained per cm toward the moon)
+	TArray<FColor> Px; Px.SetNumUninitialized(NX * NY);
+	int32 Dark = 0;
+	ParallelFor(NY, [&](int32 j)
+	{
+		for (int32 i = 0; i < NX; ++i)
+		{
+			const float X = X0 + i * Cell, Y = Y0 + j * Cell, Z = H[j * NX + i] + 300.f;
+			float V = 1.f;
+			for (float T = 400.f; T < 150000.f && V > 0.f; T += 400.f + T * 0.02f)
+			{
+				const float Over = Z + T * Rise - HAt(X + D2.X * T, Y + D2.Y * T);   // (the ray's height over the land there)
+				V = FMath::Min(V, FMath::Clamp(0.5f + Over / (300.f + 0.05f * T), 0.f, 1.f));   // (a soft edge, wider further from what casts it)
+			}
+			const uint8 B = uint8(FMath::RoundToInt(V * 255.f));
+			Px[j * NX + i] = FColor(B, B, B, 255);
+		}
+	});
+	for (const FColor& C : Px) Dark += C.R < 128 ? 1 : 0;
+	UTexture2D* Tx = UTexture2D::CreateTransient(NX, NY, PF_B8G8R8A8, TEXT("MoonShade"));
+	if (!Tx) return;
+	Tx->SRGB = false;
+	Tx->Filter = TF_Bilinear;
+	Tx->AddressX = Tx->AddressY = TA_Clamp;
+	Tx->NeverStream = true;
+	void* Data = Tx->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+	FMemory::Memcpy(Data, Px.GetData(), Px.Num() * sizeof(FColor));
+	Tx->GetPlatformData()->Mips[0].BulkData.Unlock();
+	Tx->UpdateResource();
+	MoonShadeTex = Tx;
+	MoonShadeMat = UMaterialInstanceDynamic::Create(M, this);
+	MoonShadeMat->SetTextureParameterValue(TEXT("Shade"), Tx);
+	MoonShadeMat->SetVectorParameterValue(TEXT("Box"), FLinearColor(X0 - Cell * 0.5f, Y0 - Cell * 0.5f, 1.f / (NX * Cell), 1.f / (NY * Cell)));
+	Moonlight->SetLightFunctionFadeDistance(1.0e7f);   // (the engine fades a light function out by 1 km: never here)
+	Moonlight->SetLightFunctionDisabledBrightness(1.f);
+	MoonShadeOnSent = -1; MoonShadeNearSent = -1.f;
+	UE_LOG(LogTemp, Log, TEXT("JEEBMOONSHADE %dx%d cells of 8 m, %.1f%% of the world in the land's moon shadow; heights %.0f ms, looks %.0f ms"),
+		NX, NY, 100.f * Dark / FMath::Max(1, Px.Num()), (T1 - T0) * 1000.0, (FPlatformTime::Seconds() - T1) * 1000.0);
 }
 
 // Gentle light shafts round the sun (TownLab's new look, 2026-11-14): bloom shafts only; the occlusion pass is left off, it costs and darkens
@@ -839,6 +947,85 @@ void ADayNight::TickCanopyShafts(float Dt)
 	L->BloomMaxBrightness = FMath::Lerp(4.f, 12.f, FMath::Min(Q, 1.f));
 	L->MarkRenderStateDirty();
 	UE_LOG(LogTemp, Log, TEXT("JEEBSHAFT canopy shafts %.2f (canopy over the camera %.2f, sun %.1f degrees up)"), Q, Cover, SunElevation);
+}
+
+// The sun's glare (2026-12-11, agent look; owner: "I also need it to exist when a player is looking somewhat in the direction of the sun
+// but the sun isn't on the screen ... when a player turns, I want it to gradually wear off, not all at once"). The engine's light shafts
+// are drawn round the sun's point on the screen, so they go when the sun leaves it. M_SunGlare (Tools/glare_material.py) adds a soft warm
+// veil toward the sun, strongest round it and fading with each pixel's angle from it (so it still shows at the edge nearest an off-screen
+// sun), plus a faint even veil, screen-blended after the tonemapper: one tiny full-screen pass, skipped when the glare is 0.
+// Its strength: the view's angle from the sun (full within 30 degrees, none past 80), the sun's height (full from 2 to 20 degrees up,
+// 45% at noon, none below the horizon), how much of the sun the camera sees (a look toward it every 0.1 s past hills, buildings and
+// cave roofs, eased), none in a cave, a room, the mountain's storm or white fog. It rises in about a quarter of a second and wears off
+// over jeeb.Look.GlareFade (2.5 s). This machine's view only.
+void ADayNight::TickGlare(float Dt)
+{
+	if (IsNetMode(NM_DedicatedServer) || !Post) return;
+	ADirectionalLight* SL = Sun.Get();
+	ULightComponent* L = SL ? SL->GetLightComponent() : nullptr;
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();   // (this machine's camera; looks only)
+	if (!L || !PC || !PC->PlayerCameraManager) return;
+	if (!bGlareTried)
+	{
+		bGlareTried = true;
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Effects/M_SunGlare.M_SunGlare")))
+		{
+			GlareMat = UMaterialInstanceDynamic::Create(M, this);
+			Post->Settings.WeightedBlendables.Array.Add(FWeightedBlendable(0.f, GlareMat));
+			GlareWeightSent = 0.f;
+		}
+		else UE_LOG(LogTemp, Warning, TEXT("JEEBGLARE /Game/Effects/M_SunGlare missing (Tools/GlareMaterial.ps1): no glare"));
+	}
+	if (!GlareMat) return;
+	using namespace JeebNature;
+	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+	const FVector Fwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
+	const FVector Away = L->GetDirection();   // (the way the sunlight travels)
+	const FVector ToSun = -Away;
+	// how much of the sun the camera sees: a look toward it every 0.1 s (hills, buildings, cave roofs; leaves have no collision, so the
+	// glare stays under the canopy, as the owner liked it), eased over about half a second so a passing trunk only dims it a little
+	GlareTraceT += Dt;
+	if (GlareTraceT > 0.1f && SunElevation > -1.f)
+	{
+		GlareTraceT = 0.f;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(JeebGlare), false);
+		if (const APawn* Me = PC->GetPawn()) Q.AddIgnoredActor(Me);
+		FHitResult Hit;
+		GlareSeenWant = GetWorld()->LineTraceSingleByChannel(Hit, Cam, Cam + ToSun * 1.0e6f, ECC_Visibility, Q) ? 0.f : 1.f;
+	}
+	GlareSeen = FMath::FInterpTo(GlareSeen, GlareSeenWant, Dt, 2.f);
+	const float Ang = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Fwd, ToSun), -1.f, 1.f)));
+	const float View = 1.f - FMath::SmoothStep(30.f, 80.f, Ang);
+	const float Day = FMath::SmoothStep(-0.5f, 2.f, SunElevation) * FMath::Lerp(1.f, 0.45f, FMath::SmoothStep(20.f, 34.f, SunElevation));
+	const float InRoom = GFrameCounter <= IndoorShareFrame + 2 ? FMath::Clamp(IndoorShare, 0.f, 1.f) : 0.f;
+	const float Env = (1.f - Storm) * (1.f - WhiteNow) * (1.f - FMath::Clamp(ACaves::CameraInside, 0.f, 1.f)) * (1.f - InRoom) * (JeebLook::Old() ? 0.f : 1.f);
+	const float Want = FMath::Clamp(JeebNature::Glare.GetValueOnGameThread(), 0.f, 3.f) * View * Day * GlareSeen * Env;
+	// up in about a quarter of a second, down over jeeb.Look.GlareFade
+	GlareNow = Want > GlareNow ? FMath::FInterpTo(GlareNow, Want, Dt, 8.f) : FMath::FInterpTo(GlareNow, Want, Dt, 2.5f / FMath::Max(0.2f, GlareFade.GetValueOnGameThread()));
+	if (GlareNow < 0.002f && Want <= 0.f) GlareNow = 0.f;
+	if (JeebNature::Glare.GetValueOnGameThread() <= 0.f) GlareNow = 0.f;   // (switched off: at once)
+	Glare = GlareNow;
+	const float W = GlareNow > 0.f ? 1.f : 0.f;
+	if (W != GlareWeightSent)
+	{
+		GlareWeightSent = W;
+		for (FWeightedBlendable& B : Post->Settings.WeightedBlendables.Array) if (B.Object == GlareMat) B.Weight = W;
+	}
+	if (W <= 0.f) return;
+	// the glare's colour: the sun's own (the sky atmosphere reddens a low sun), a warm gold at the low sun, paler toward noon
+	const FLinearColor Sc = L->GetLightColor();
+	const FLinearColor Warm = FMath::Lerp(FLinearColor(1.f, 0.80f, 0.56f), FLinearColor(1.f, 0.93f, 0.82f), FMath::SmoothStep(8.f, 30.f, SunElevation));
+	FLinearColor T = Warm * FLinearColor(FMath::Lerp(1.f, Sc.R, 0.5f), FMath::Lerp(1.f, Sc.G, 0.5f), FMath::Lerp(1.f, Sc.B, 0.5f));
+	const float Mx = FMath::Max3(T.R, T.G, T.B);
+	if (Mx > 0.01f) { T /= Mx; T.A = 1.f; }
+	GlareMat->SetVectorParameterValue(TEXT("SunAway"), FLinearColor(Away.X, Away.Y, Away.Z, 0.f));
+	GlareMat->SetVectorParameterValue(TEXT("Tint"), T);
+	GlareMat->SetScalarParameterValue(TEXT("Strength"), GlareNow * FMath::Max(0.f, GlareStrength.GetValueOnGameThread()));
+	GlareMat->SetScalarParameterValue(TEXT("Width"), FMath::Max(0.005f, GlareWidth.GetValueOnGameThread()));
+	GlareMat->SetScalarParameterValue(TEXT("Veil"), GlareNow * FMath::Max(0.f, GlareVeil.GetValueOnGameThread()));
+	static float LoggedAt = -1.f;   // (JEEBGLARE in tenths, for test runs)
+	const float Tenth = FMath::RoundToFloat(GlareNow * 10.f) / 10.f;
+	if (Tenth != LoggedAt) { LoggedAt = Tenth; UE_LOG(LogTemp, Log, TEXT("JEEBGLARE %.1f (view %.0f degrees from the sun, sun %.1f up, seen %.2f)"), Tenth, Ang, SunElevation, GlareSeen); }
 }
 
 // The morning mist in the valleys (2026-12-08, agent lights). The height fog's second layer (the first is the day's haze): thick at
