@@ -1,4 +1,5 @@
 #include "NpcLife.h"
+#include "KnightGameState.h"
 #include "Fill.h"
 #include "Npc.h"
 #include "Terrain.h"
@@ -911,6 +912,9 @@ void ATownLife::Build()
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
+	// (agent worldload, 2026-12-11) a player's machine building its world over frames: wait until it is whole and its physics has run
+	// again, as a world server's has half a second after its one-frame build (the routes need every solid of the world)
+	if (AKnightGameState::WorldLoading(this)) { FTimerHandle H; GetWorldTimerManager().SetTimer(H, this, &ATownLife::Build, 0.5f, false); return; }
 	const double T0 = FPlatformTime::Seconds();
 	FWalkMap Map; Map.W = W;
 #if !UE_BUILD_SHIPPING

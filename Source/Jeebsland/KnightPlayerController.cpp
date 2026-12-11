@@ -1,4 +1,5 @@
 #include "KnightPlayerController.h"
+#include "KnightGameState.h"
 #include "KnightGameMode.h"
 #include "JeebGameInstance.h"
 #include "JeebSave.h"
@@ -223,7 +224,7 @@ void AKnightPlayerController::PlayerTick(float DeltaTime)
 	// is written into this machine's log)
 	static bool bAutoTried = false;
 	FString Auto;
-	if (MenuCam && !bAutoTried && FParse::Value(FCommandLine::Get(), TEXT("JeebAutoLogin="), Auto, false))
+	if (MenuCam && !bAutoTried && !(FParse::Param(FCommandLine::Get(), TEXT("JeebFullMenu")) && AKnightGameState::WorldLoading(this)) && FParse::Value(FCommandLine::Get(), TEXT("JeebAutoLogin="), Auto, false))
 	{
 		bAutoTried = true;
 		TArray<FString> P;

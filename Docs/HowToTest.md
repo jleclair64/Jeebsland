@@ -9,6 +9,13 @@
 | The full game: starting screen, accounts, both worlds | Close the editor. `Tools\HostWorlds.bat`, wait for "Jeebsland world up", then `Tools\RunClient.bat` (twice for 2 players). Address `127.0.0.1`. Account names use only letters, numbers and spaces. |
 | See exactly what friends get | Same as above, but open `Packaged\Windows\Jeebsland.exe` instead of RunClient (only right after repackaging). |
 
+## Joining a world: the loading screen (2026-12-11, agent `worldload`)
+
+- Join a world (RunClient or a packaged client): after logging in, a dark screen with "Entering World N..." and a gold bar fills while your machine builds the world in pieces, a few each frame, so the connection never goes quiet. Then the world appears and you can move. The starting screen shows "Building the world... N%" the same way. The server still builds everything at once, as before.
+- Log lines (client log): `JEEBLOAD step NN Name  ms`, then `JEEBLOAD done: ... s from the start of the build to the first whole frame ..., longest frame ... ms`. `JEEBLOAD plans reused` means the menu's plans were kept for the join.
+- Switches (test runs only): `-JeebLoadAtOnce` builds the old way in one frame (to compare); `-JeebFullMenu` makes `-JeebAutoLogin` build the menu world first (as a real player's start); `-JeebLoadDiag` logs what else is in the world before each step and the fill's blockers; console `jeeb.Load.FrameMs 33` is the time each frame spends building.
+- Check: `bash Tools/map_net.sh` must show the client's hash lines equal to the server's (JEEBFILL, JEEBLIFE and the rest).
+
 ## Townsfolk walking and talking (2026-12-11, agent `npclife`)
 
 - Play and stand in Oak Hill, Silver Point or Steele Creek: people walk errands and stop to talk in pairs or threes (speech bubbles over their heads). Console `jeeb.Life.Lively 0` brings back the old rounds to compare (`1` again for the new); `jeeb.Life.Chat 30` makes conversations far more frequent (seconds; `-1` back to Tuning.ini `[Life] ChatEvery`). `jeeb.Life.ClockTo S` jumps the townsfolk's 480 s day to S.

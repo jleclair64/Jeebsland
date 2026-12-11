@@ -59,12 +59,45 @@ public:
 	UFUNCTION(NetMulticast, Unreliable) void MulticastNumber(FVector_NetQuantize Loc, int32 Amount, uint8 Type);
 	static void ApplyStore(UWorld* World);   // a player's machine: puts the server's counts into its own store list
 	static inline float FogScale = 1.f;   // (TownLab's new look thickens the haze; 1 everywhere else)
+	// (2026-12-11, agent worldload) A player's machine builds the world over several frames behind a loading screen (BuildWorld's steps):
+	// true until the last step has run. A world server and standalone tests build at once and are never loading after BeginPlay.
+	bool IsWorldLoading() const { return (!bBuildStarted && GetNetMode() == NM_Client) || (bStagedLoad && LoadNext < LoadSteps.Num()); }
+	float LoadProgress() const { return LoadSteps.Num() ? float(LoadNext) / float(LoadSteps.Num()) : 1.f; }
+	const TCHAR* LoadStepName() const { return LoadSteps.IsValidIndex(LoadNext) ? LoadSteps[LoadNext].Key : TEXT(""); }
+	// whether this world is still being built here (a player's machine before its world's GameState arrives counts as loading too)
+	static bool WorldLoading(const UObject* WorldContext);
+	// whether an actor is part of the world itself: placed in the map, or made by one of BuildWorld's steps (tagged as it is spawned).
+	// Builders that look round the world (the fill's scan of solids) count only these: a player's machine builds its world over frames
+	// and meanwhile gets other things (players' gear, things the server sends), which the server never saw when it built the same world.
+	static bool IsWorldPiece(const AActor* A);
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
 	void BuildWorld();
+	// the world's build steps, in order (BuildWorld), and how far this machine has got
+	TArray<TPair<const TCHAR*, TFunction<void()>>> LoadSteps;
+	int32 LoadNext = 0;
+	bool bStagedLoad = false;
+	double LoadStartTime = 0.0, LoadStepsMs = 0.0, LoadLongestMs = 0.0, LoadLongestFrameMs = 0.0;
+	const TCHAR* LoadLongestStep = TEXT("");
+	int32 LoadFrames = 0;
+	bool bFinishMeshes = false;
+	bool bBuildStarted = false;
+	bool bLoadPhysicsWas = true;
+	uint64 LoadBeginFrame = 0;
+	double BuildStartTime = 0.0, LoadLastTick = 0.0;
+	FString LoadPlansNote;
+	TArray<TWeakObjectPtr<class UCharacterMovementComponent>> HeldMovers;
+	TArray<TPair<TWeakObjectPtr<UObject>, bool>> LoadPaused;   // (actors and components the steps made, held still while loading, with their own tick switch)
+	void BeginStagedLoad();
+	void RunLoadSteps(double BudgetMs, int32 StopAt = MAX_int32);
+	void FinishStagedLoad();
+	void HoldStillWhileLoading();
+	TSet<TWeakObjectPtr<AActor>> LoadHeld;
+	void HoldLocalKnights(bool bHold);
+
 	void BuildMoveLab();     // the MoveLab map: a small flat test area for working on moves
 	void SetupShotMode();    // -JeebShot test pictures
 
