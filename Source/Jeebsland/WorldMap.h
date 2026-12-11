@@ -113,7 +113,13 @@ namespace JeebWorld
 	// bridge, Oak Hill's river front or Steele Creek (those reaches are exactly as they were). The lake is a shoreline polygon with an
 	// island, measured as a signed distance (FLake). Everything is worked out once, from fixed numbers: the same on every machine.
 	// HalfWidth is the river's usual half width (the tests read it); RiverDistance gives the half width where the point is nearest.
-	struct FRiver { TArray<FVector2D> Pts; float HalfWidth; FBox2D Bounds; TArray<float> Halfs; TArray<float> Bends; };
+	// (2026-12-11, owner: "The river banks are too straight ... look more like a real river") each bank now has its own line: OffL / OffR,
+	// cm past Halfs on the river's left / right (+ wider), from noise at three sizes along the river (55, 21 and 8 m), the bends (the
+	// outside bank cut back, the inside one pulled in over a point bar) and the mouths (flared where a river meets the lake or the sea);
+	// Keeps (0 .. 1) how much the banks may wander at each point (none at the stone bridge or the first waterfall); Arc cm from the start.
+	// Bars: gravel bars standing just out of the water in a few wide reaches (cm along the river from, to; across offset; half width).
+	struct FBar { float S0, S1, U, W; };
+	struct FRiver { TArray<FVector2D> Pts; float HalfWidth; FBox2D Bounds; TArray<float> Halfs; TArray<float> Bends; TArray<float> OffL, OffR, Keeps, Arc; TArray<FBar> Bars; ; };
 	inline TArray<FVector2D> Smooth(const TArray<FVector2D>& C, float Step)
 	{
 		TArray<FVector2D> Out;
@@ -151,6 +157,19 @@ namespace JeebWorld
 	constexpr float WaterReach = 25000.f;
 
 	inline float Smooth01(float A, float B, float X) { const float T = FMath::Clamp((X - A) / ((B - A) == 0.f ? 1.f : (B - A)), 0.f, 1.f); return T * T * (3.f - 2.f * T); }
+	// (2026-12-11) the first waterfall's foot (Content/Data/FallPiece0.csv's frame): the banks keep their old line round it
+	inline FVector2D FirstFallAt() { return FVector2D(82081.f, 44974.f); }
+	// -StraightBanks (test builds): the rivers' banks as they were before 2026-12-11 (parallel, square mouths), for comparisons
+	inline bool StraightBanks()
+	{
+#if UE_BUILD_SHIPPING
+		return false;
+#else
+		static const bool b = FParse::Param(FCommandLine::Get(), TEXT("StraightBanks"));
+		return b;
+#endif
+	}
+	inline float LakeSD(float X, float Y);
 
 	inline const TArray<FRiver>& Rivers()
 	{
@@ -196,8 +215,10 @@ namespace JeebWorld
 				// (2026-11-25, the map rework) the east branch ends where it runs into Anchorage's bay (it used to carry on 120 m out over what
 				// is now the bay); every point before that is exactly where it was
 				if (Kind == 1 && JeebRework::On())
-					for (int32 i = 0; i < N; ++i)
-						if (Rv.Pts[i].Y - CoastY(Rv.Pts[i].X) > 600.f) { Rv.Pts.SetNum(i + 1); Rv.Halfs.SetNum(i + 1); break; }
+					{
+						for (int32 i = 0; i < N; ++i)
+							if (Rv.Pts[i].Y - CoastY(Rv.Pts[i].X) > (StraightBanks() ? 600.f : 4000.f)) { Rv.Pts.SetNum(i + 1); Rv.Halfs.SetNum(i + 1); break; }   // (2026-12-11: 40 m out, so its channel cuts right through the beach into the bay)
+					}
 				A.Add(Rv);
 			};
 			// the main river, from its spring in the mountains to the fork south of the old village site and Oak Hill
@@ -238,6 +259,73 @@ namespace JeebWorld
 				Rv.Bends.SetNumZeroed(N);
 				for (int32 i = 0; i < N; ++i) { float Sum = 0.f; int32 C = 0; for (int32 k = FMath::Max(0, i - 4); k <= FMath::Min(N - 1, i + 4); ++k) { Sum += K[k]; ++C; } Rv.Bends[i] = Sum / C; }
 				Rv.Bounds = FBox2D(Rv.Pts).ExpandBy(7000.f);
+			}
+			// (2026-12-11, owner: "The river banks are too straight. Please adjust so it looks more like a real river") Each bank its own
+			// line (FRiver OffL / OffR): real rivers are never the same width for long and their two banks never run parallel. Per bank, noise
+			// along the river at 55, 21 and 8 m (its own phases, so the banks wander apart and together: 0.5 to 1.5 times the width); on a
+			// bend the outside bank is cut back (and drawn steeper: NearWater's BankK) and the inside one pulled in over a sandy point bar
+			// (gentler); where a river meets the lake or the sea its banks flare out into a mouth (no square corner); in a few wide calm
+			// reaches a gravel bar splits the channel, which widens round it. Keeps: none of it at the stone bridge (its piers and abutments
+			// were fitted to that reach) or within 150 m of the first waterfall (its set piece was fitted to the ground there); half on the
+			// split. -StraightBanks (test builds): the old banks, for comparisons (give every machine of a test the same switch).
+			for (int32 r = 0; r < A.Num(); ++r)
+			{
+				FRiver& Rv = A[r];
+				const int32 N = Rv.Pts.Num();
+				Rv.Arc.SetNumZeroed(N);
+				for (int32 i = 1; i < N; ++i) Rv.Arc[i] = Rv.Arc[i - 1] + FVector2D::Distance(Rv.Pts[i], Rv.Pts[i - 1]);
+				Rv.OffL.SetNumZeroed(N); Rv.OffR.SetNumZeroed(N); Rv.Keeps.SetNumZeroed(N);
+				if (StraightBanks()) continue;
+				const float Seed = 37.1f * r;
+				TArray<float> BL, BR, Flare; BL.SetNumZeroed(N); BR.SetNumZeroed(N); Flare.SetNumZeroed(N);
+				for (int32 i = 0; i < N; ++i)
+				{
+					const FVector2D P = Rv.Pts[i];
+					float K = Smooth01(3500.f, 9000.f, FVector2D::Distance(P, BridgeAt()));
+					K = FMath::Min(K, Smooth01(15000.f, 22000.f, FVector2D::Distance(P, FirstFallAt())));
+					if (r == 3) K *= 0.5f;
+					Rv.Keeps[i] = K;
+					const float S = Rv.Arc[i];
+					auto Wander = [&](float Ph) { return 1.6f * (0.55f * FMath::PerlinNoise1D(S / 5500.f + Ph) + 0.30f * FMath::PerlinNoise1D(S / 2100.f + Ph * 1.7f + 11.3f) + 0.15f * FMath::PerlinNoise1D(S / 800.f + Ph * 2.3f + 5.9f)); };
+					float Lw = 0.80f * Wander(Seed + 3.3f), Rw = 0.80f * Wander(Seed + 71.9f);
+					const float Bd = Rv.Bends[i];   // (+ turning left: its inside on the left)
+					if (Bd > 0.f) { Lw -= 0.32f * Bd; Rw += 0.22f * Bd; } else { Rw += 0.32f * Bd; Lw -= 0.22f * Bd; }
+					if (r == 2) Rw = FMath::Min(Rw, 0.1f);   // (Steele Creek's road runs along the south branch's right bank: that bank only comes in)
+					BL[i] = Lw * K; BR[i] = Rw * K;
+					float F = 0.f;
+					const float Ld = LakeSD(P.X, P.Y);
+					if (Ld < 1.0e8f) F = Smooth01(6000.f, 0.f, Ld);
+					if (JeebRework::On() && r != 3) F = FMath::Max(F, Smooth01(-9000.f, -300.f, P.Y - CoastY(P.X)));
+					Flare[i] = F;
+				}
+				// the gravel bars: at most two a river, 300 m apart, where the reach is wide (the Halfs wave over 12% up), straight and kept
+				if (r <= 2)
+				{
+					float Last = -1.0e9f;
+					for (int32 i = 20; i + 20 < N && Rv.Bars.Num() < 2; ++i)
+					{
+						if (Rv.Arc[i] - Last < 30000.f || Rv.Halfs[i] < 1.12f * Rv.HalfWidth || Rv.Keeps[i] < 0.99f || FMath::Abs(Rv.Bends[i]) > 0.25f || Flare[i] > 0.f) continue;
+						const uint32 Hh = uint32(i) * 2654435761u ^ uint32(r + 1) * 40503u;
+						const float Fa = float(Hh % 1000u) / 1000.f, Fb = float((Hh / 1000u) % 1000u) / 1000.f;
+						const float Len = 1500.f + 1100.f * Fa, Hw = Rv.Halfs[i];
+						Rv.Bars.Add({ Rv.Arc[i] - Len * 0.5f, Rv.Arc[i] + Len * 0.5f, (Fb - 0.5f) * 0.25f * Hw, 0.24f * Hw });
+						Last = Rv.Arc[i];
+					}
+				}
+				for (int32 i = 0; i < N; ++i)
+				{
+					const float B = Rv.Halfs[i];
+					float Wb = 0.f;   // (round a bar the channel widens, so each side of it still carries the river)
+					for (const FBar& Br : Rv.Bars) Wb = FMath::Max(Wb, Smooth01(Br.S0 - 1500.f, Br.S0 + 300.f, Rv.Arc[i]) * Smooth01(Br.S1 + 1500.f, Br.S1 - 300.f, Rv.Arc[i]));
+					const float Widen = B * (0.85f * Flare[i] + 0.35f * Wb), WidenR = r == 2 ? B * (0.35f * Flare[i] + 0.35f * Wb) : Widen;   // (Steele Creek's road: the south branch's right bank flares less)
+					// never narrower than 45% of the usual, nor wider than the 13.8 m past which the bed starts to deepen (BankSpan, WideDepth:
+					// both banks' beds must meet in the middle at the same depth)
+					const float Lo = FMath::Max(0.45f * B, 250.f), Hi = FMath::Max(1380.f, B);
+					const float Ol = FMath::Clamp(B * (1.f + BL[i]) + Widen, Lo, Hi) - B, Or = FMath::Clamp(B * (1.f + BR[i]) + WidenR, Lo, Hi) - B;
+					// (the last 30 m at either end the same both sides: past a line's end its two sides meet behind it)
+					const float E = Smooth01(0.f, 3000.f, FMath::Min(Rv.Arc[i], Rv.Arc.Last() - Rv.Arc[i]));
+					Rv.OffL[i] = FMath::Lerp(0.5f * (Ol + Or), Ol, E); Rv.OffR[i] = FMath::Lerp(0.5f * (Ol + Or), Or, E);
+				}
 			}
 			return A;
 		}();
@@ -360,7 +448,10 @@ namespace JeebWorld
 	}
 	// One body of water's nearest point: Dr the distance from its middle line (cm), Half its half width there (the water's edge line is
 	// Dr = Half; the waterline itself is 1 m further out), Shoal 0..1 on the inside of a tight bend, Flow its downstream direction
-	struct FWaterNear { float Dr = 1.0e9f; float Half = 600.f; float Shoal = 0.f; FVector2D Flow = FVector2D::ZeroVector; };
+	// (2026-12-11) Half is that bank's own half width (FRiver OffL / OffR, and a little ragged noise); Base the river's usual half width there
+	// (Halfs: the rapids read it); BankK how far the bank above the water runs (1 as before, under 1 a steeper cut bank on a bend's
+	// outside, over 1 a gentle point bar on its inside); Bar 0..1 how far onto a gravel bar the point is
+	struct FWaterNear { float Dr = 1.0e9f; float Half = 600.f; float Shoal = 0.f; FVector2D Flow = FVector2D::ZeroVector; float Base = 600.f; float BankK = 1.f; float Bar = 0.f; };
 	constexpr int32 LakeBody = MaxRivers;   // (the lake is the last body)
 	// Every body's nearest point (rivers 0..3, then the lake), cached per thread for the last point asked (HeightAt asks several times)
 	inline const FWaterNear* NearWater(float X, float Y)
@@ -393,12 +484,32 @@ namespace JeebWorld
 				const int32 s = BestS[r]; const float T = BestT[r];
 				FWaterNear& N = C.N[r];
 				N.Dr = FMath::Sqrt(Best[r]);
-				N.Half = FMath::Lerp(Rv.Halfs[s], Rv.Halfs[s + 1], T);
+				N.Half = N.Base = FMath::Lerp(Rv.Halfs[s], Rv.Halfs[s + 1], T);
 				const FVector2D AB = Rv.Pts[s + 1] - Rv.Pts[s];
 				N.Flow = AB.GetSafeNormal();
 				const float Bend = FMath::Lerp(Rv.Bends[s], Rv.Bends[s + 1], T);
 				const float SideOf = AB.X * (Y - Rv.Pts[s].Y) - AB.Y * (X - Rv.Pts[s].X);   // > 0 on its left
 				N.Shoal = (Bend * SideOf > 0.f) ? FMath::Abs(Bend) : 0.f;
+				const float Kp = Rv.Keeps.Num() ? FMath::Lerp(Rv.Keeps[s], Rv.Keeps[s + 1], T) : 0.f;
+				if (Kp > 0.f)
+				{
+					// (2026-12-11) this bank's own line, a little ragged (9 and 3.6 m noise, about +-22%), its profile and the bars
+					N.Half += SideOf > 0.f ? FMath::Lerp(Rv.OffL[s], Rv.OffL[s + 1], T) : FMath::Lerp(Rv.OffR[s], Rv.OffR[s + 1], T);
+					N.Half += Kp * N.Base * (0.22f * FMath::PerlinNoise2D(P / 900.f + FVector2D(13.1f * r + 0.37f, 4.71f)) + 0.08f * FMath::PerlinNoise2D(P / 360.f + FVector2D(2.29f, 9.13f * r + 0.61f)));
+					N.Half = FMath::Clamp(N.Half, 200.f, FMath::Max(1395.f, N.Base));
+					const float Cut = (Bend * SideOf < 0.f) ? FMath::Abs(Bend) : 0.f;
+					N.BankK = 1.f + Kp * (1.0f * N.Shoal - 0.45f * Cut);
+					if (Rv.Bars.Num())
+					{
+						const float Along = FMath::Lerp(Rv.Arc[s], Rv.Arc[s + 1], T), Across = SideOf > 0.f ? N.Dr : -N.Dr;
+						for (const FBar& Br : Rv.Bars)
+						{
+							const float Hl = 0.5f * (Br.S1 - Br.S0);
+							const float E = FMath::Sqrt(FMath::Square((Along - 0.5f * (Br.S0 + Br.S1)) / Hl) + FMath::Square((Across - Br.U) / Br.W));
+							N.Bar = FMath::Max(N.Bar, Smooth01(1.35f, 0.5f, E + 0.12f * FMath::PerlinNoise2D(P / 420.f + FVector2D(5.3f, 1.9f))));
+						}
+					}
+				}
 			}
 		}
 		const float Sd = LakeSD(X, Y);
@@ -448,7 +559,7 @@ namespace JeebWorld
 		for (int32 r = 1; r < MaxRivers; ++r) if (N[r].Dr - N[r].Half < N[B].Dr - N[B].Half) B = r;
 		if (B > 2 || N[B].Dr >= 1.0e8f || Rivers().Num() <= B) return 0.f;
 		const FRiver& Rv = Rivers()[B];
-		const float Narrow = 1.f - N[B].Half / FMath::Max(Rv.HalfWidth, 1.f);   // (0.22 at the narrowest)
+		const float Narrow = 1.f - N[B].Base / FMath::Max(Rv.HalfWidth, 1.f);   // (0.22 at the narrowest; the usual width there, not the banks' own: 2026-12-11)
 		float R = Smooth01(0.11f, 0.19f, Narrow);
 		if (B == 0 && Rv.Pts.Num() > 0) R = FMath::Max(R, Smooth01(16000.f, 7000.f, FVector2D::Distance(FVector2D(X, Y), Rv.Pts[0])));
 		R *= 1.f - Smooth01(0.5f, 0.8f, N[B].Dr / FMath::Max(N[B].Half, 1.f));
@@ -576,14 +687,16 @@ namespace JeebWorld
 	inline float BankSpan(float Half) { return FMath::Min((Half + 100.f) / BankWater, 2500.f); }
 	inline float WideDepth(float Half) { return RiverDepth + 180.f * Smooth01(1400.f, 3000.f, Half); }
 	// Where a river's bank meets the valley floor (cm from its middle): the water's edge (Half + 100) is BankWater of the way along the bank
-	inline float BankTop(float Half) { return Half + 100.f + (1.f - BankWater) * BankSpan(Half); }
+	// (2026-12-11) K: how far the part over the water runs, as a share of the usual (NearWater's BankK: a cut bank under 1, a point bar over)
+	inline float BankTop(float Half, float K = 1.f) { return Half + 100.f + K * (1.f - BankWater) * BankSpan(Half); }
 	// The ground of the channel and its bank at Dr from a river's middle (Dr < BankTop): RiverLevel - RiverDepth in the middle,
 	// RiverLevel at the water's edge, RiverLevel + RiverFloorUp at the top, level at both ends (a smoothstep: steepest 1.5 x rise / run).
 	// Shoal (0 .. 1, the inside of a tight bend): the bed there rises to a sandy bar 35 cm under the water, between 20% and 60% of the
 	// half width from the middle and out to the waterline (never in the middle, so it meets the other side's bed smoothly)
-	inline float BankHeight(float Dr, float Half, float Shoal = 0.f)
+	inline float BankHeight(float Dr, float Half, float Shoal = 0.f, float K = 1.f)
 	{
 		const float S = BankSpan(Half), D0 = Half + 100.f - BankWater * S;
+		if (K != 1.f && Dr > Half + 100.f) Dr = Half + 100.f + (Dr - Half - 100.f) / FMath::Max(K, 0.2f);   // (2026-12-11: only the part over the water)
 		const float T = FMath::Clamp((Dr - D0) / S, 0.f, 1.f);
 		float Rel = -RiverDepth + (RiverDepth + RiverFloorUp) * T * T * (3.f - 2.f * T);
 		if (Rel < 0.f)
@@ -595,10 +708,10 @@ namespace JeebWorld
 	}
 	// The highest the land may stand at Dr from a river's middle: the bank itself, then rising gently past its top (the slope eases in
 	// over the first 3 m), then ever faster after BankCapReach, so that further out it never touches the land
-	inline float BankCapAt(float Dr, float Half)
+	inline float BankCapAt(float Dr, float Half, float K = 1.f)
 	{
-		const float Top = BankTop(Half);
-		if (Dr <= Top) return BankHeight(Dr, Half);
+		const float Top = BankTop(Half, K);
+		if (Dr <= Top) return BankHeight(Dr, Half, 0.f, K);
 		const float X = Dr - Top;
 		const float Rise = X < 300.f ? BankCapSlope * X * X / 600.f : BankCapSlope * (X - 150.f);
 		const float Past = FMath::Max(0.f, X - BankCapReach);
@@ -609,7 +722,7 @@ namespace JeebWorld
 	{
 		const FWaterNear* N = NearWater(X, Y);
 		float Cap = 1.0e9f;
-		for (int32 b = 0; b <= MaxRivers; ++b) if (N[b].Dr < 1.0e8f) Cap = FMath::Min(Cap, BankCapAt(N[b].Dr, N[b].Half));
+		for (int32 b = 0; b <= MaxRivers; ++b) if (N[b].Dr < 1.0e8f) Cap = FMath::Min(Cap, BankCapAt(N[b].Dr, N[b].Half, N[b].BankK));
 		return Cap;
 	}
 	// The land kept under the cap, with a soft corner (50 cm) where the two meet, so the cut never shows as a crease. Applied last,
@@ -768,15 +881,22 @@ namespace JeebWorld
 		// so where two meet (the fork, the split's ends, the lake's inlet and outlet) the ground has no seam
 		const FWaterNear* N = NearWater(X, Y);
 		float Valley = 0.f, Bank = 1.0e9f;
+		// (2026-12-11) where a river runs into the sea its sheet eases down to the sea's level over its last 25 m (BuildWater): its banks
+		// and bed come down with it, so the water keeps its width to the shore instead of shrinking into a channel of wet bank
+		const float SeaDrop = (JeebRework::On() && !StraightBanks()) ? (SeaLevel + 2.f - RiverLevel) * Smooth(-2500.f, 300.f, D) : 0.f;
 		for (int32 b = 0; b <= MaxRivers; ++b)
 		{
 			if (N[b].Dr >= 1.0e8f) continue;
-			const float Top = BankTop(N[b].Half);
+			const float Top = BankTop(N[b].Half, N[b].BankK);
 			Valley = FMath::Max(Valley, Smooth(Top + 4667.f, Top, N[b].Dr));
-			if (N[b].Dr < Top) Bank = FMath::Min(Bank, BankHeight(N[b].Dr, N[b].Half, N[b].Shoal));
+			if (N[b].Dr < Top) Bank = FMath::Min(Bank, BankHeight(N[b].Dr, N[b].Half, N[b].Shoal, N[b].BankK) + (b < MaxRivers ? SeaDrop : 0.f));
 		}
 		H = FMath::Lerp(H, FMath::Min(H, Floor), Valley);
-		return FMath::Min(H, Bank);
+		H = FMath::Min(H, Bank);
+		// (2026-12-11) a gravel bar: a long low lens out of the river's bed, its crest about 25 cm over the water
+		for (int32 b = 0; b < MaxRivers; ++b)
+			if (N[b].Bar > 0.f && N[b].Dr < N[b].Half) H = FMath::Max(H, RiverLevel - RiverDepth + (RiverDepth + 25.f) * N[b].Bar + 10.f * N[b].Bar * Noise(P + FVector2D(510.f, 230.f), 330.f));
+		return H;
 	}
 	// Within Margin cm of a river's edge line (its half width from the middle). Always use this (or measure first, then compare):
 	// "RiverDistance(X, Y, Half) < Half + M" in one expression may read Half before RiverDistance has set it, since C++ leaves the
