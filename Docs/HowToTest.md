@@ -16,7 +16,7 @@
 - Switches (test runs only): `-JeebLoadAtOnce` builds the old way in one frame (to compare); `-JeebFullMenu` makes `-JeebAutoLogin` build the menu world first (as a real player's start); `-JeebLoadDiag` logs what else is in the world before each step and the fill's blockers; console `jeeb.Load.FrameMs 33` is the time each frame spends building.
 - Check: `bash Tools/map_net.sh` must show the client's hash lines equal to the server's (JEEBFILL, JEEBLIFE and the rest).
 - Numbers (editor, 2026-12-11): staged join 115 steps over 59 frames, 46.5 s, longest frame 9.0 s (one ground patch: the long mountain patch, X 6400..95200); the old one-frame join was 58 s in one frame. The ground is built one 2 m patch per step (`GroundPatch`).
-- Packaged smoke test (Shipping clients): the world server must be on port 7777 (Shipping ignores `-JeebWorldPort`; `-JeebServer=` still works), and each client needs a name never used on that server: `-JeebAutoLogin=Name:Pass:1:new` on an existing name is refused ("That name is taken."), kicked 3 s later and logged as `Result=ConnectionTimeout`. Use date-stamped names (`Saved/worldload_scratch/pkglogin.sh` pattern) and grep the server log for `login refused`; run the server with `-forcelogflush` so a killed server keeps its last lines.
+- Packaged smoke test (Shipping clients): the world server must be on port 7777 (Shipping ignores `-JeebWorldPort`; `-JeebServer=` still works but takes the bare address, e.g. `-JeebServer=127.0.0.1`: the game adds the port itself, and `127.0.0.1:7777` never joins), and each client needs a name never used on that server: `-JeebAutoLogin=Name:Pass:1:new` on an existing name is refused ("That name is taken."), kicked 3 s later and logged as `Result=ConnectionTimeout`. Use date-stamped names (`Saved/worldload_scratch/pkglogin.sh` pattern) and grep the server log for `login refused`; run the server with `-forcelogflush` so a killed server keeps its last lines.
 
 ## Townsfolk walking and talking (2026-12-11, agent `npclife`)
 
@@ -732,6 +732,14 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
   `JEEBROCKSNOW check` runs with every world build on clients: 0 rocks whose snow differs from the ground's (PASS expected).
 - **Switches (test builds):** `-OldRoads` routes as before (no side-slope cost), `-RoadSideK=N` tries another strength (40 default),
   `-OldRibbon` leaves the road surface unlifted. Rock materials: `JEEB_WORLD_ONLY=rocks` with `Tools/BuildWorldMaterial.ps1`.
+
+## The Delve: the mine under Steele Creek (2026-12-11, agent delve; SteeleDeep*.cpp, Docs/SteeleDeepPlan.md, pictures Docs/Polish/delve_*.jpg)
+- **Find it:** leave Steele Creek by the mine-track gate (towards the quarry); the **Mine Head** (a timbered portal in a rock mound) stands about 35 m outside it, with Bruga Seamsplitter beside it. Walk in: the way in goes down about 37 m to the first level.
+- **Levels:** 1 (-10 m) and 2 (-24 m) are the trolls' worked galleries: timber sets every 3.5 m, rails, wall torches, the Shaft Bottom, the Gallery, the Ore Hall (seams, Tibbs the tally goblin) and the miners' camp (Dorga, resting trolls). 3 (-38 m) and 4 (-52 m) are dark burrows: carry a torch or Glimmer. The Warren has green goblin lanterns; the Underground River, the silver grotto, the Old Hearth and Grindmaw's Den are dark. Spiral ramps join the levels.
+- **Miners:** troll miners swing pickaxes at the seams (all players see the same swing); mine the seams yourself (iron, coal, silver).
+- **Quests:** The Deep Shift (Bruga, Mining 10), Short Carts (Pennick at Steele Creek's bank), The Old Hearth (Mother Ashra at the smithy; after The Deep Shift), What Gnaws Below (Bruga; ends with Grindmaw the Rockgnawer in the Den, a rock-slab boss that fights like the Shardheart Construct).
+- **Switches:** `-NoDelve` (no Delve, every machine of a test the same). Console: `jeeb.Delve.Torch`, `jeeb.Delve.TorchReach`, `jeeb.Delve.Lights`, `jeeb.Delve.MinerSwing`. Logs: `JEEBDELVE` (layout, spots, mesh hash, eyes for `-ShotEyes`).
+- **Tests:** `bash Tools/delve_run.sh NAME SECONDS [switches]`; `bash Tools/quest_run.sh DeepShift+ShortCarts+OldHearth+Rockgnawer`; `bash Tools/qboss_net.sh Gnawer`; `bash Tools/map_net.sh` (JEEBDELVE all/mesh hashes must match).
 
 ## Silver Point's mountain: the bake-off sculpt and the village's shoulders (2026-12-11, agent mountain3; MountSculpt.cpp)
 

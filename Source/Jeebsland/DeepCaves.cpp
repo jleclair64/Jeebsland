@@ -1,4 +1,5 @@
 #include "DeepCaves.h"
+#include "SteeleDeep.h"
 #include "Caves.h"
 #include "Terrain.h"
 #include "WorldMap.h"
@@ -1637,10 +1638,11 @@ void JeebDeep::Prepare(UWorld* World)
 	}
 }
 
-float JeebDeep::Field(const FVector& P) { return GOk ? CaveField(P) : 1.0e9f; }
+float JeebDeep::Field(const FVector& P) { return FMath::Min(GOk ? CaveField(P) : 1.0e9f, JeebDelve::Field(P)); }   // (2026-12-11: and the Delve under Steele Creek, SteeleDeep.h)
 
 bool JeebDeep::CutsTri(const FVector& A, const FVector& B, const FVector& C)
 {
+	if (JeebDelve::CutsTri(A, B, C)) return true;   // (2026-12-11: the Delve's mouths, SteeleDeep.h)
 	if (!GOk) return false;
 	for (const FMouth& M : GMouths)
 	{
@@ -1665,6 +1667,7 @@ bool JeebDeep::CutsTri(const FVector& A, const FVector& B, const FVector& C)
 
 bool JeebDeep::Covered(float X, float Y)
 {
+	if (JeebDelve::Covered(X, Y)) return true;   // (2026-12-11: the Delve's mounds, SteeleDeep.h)
 	for (int32 m = 0; m < GMouths.Num(); ++m)
 	{
 		const FMouth& M = GMouths[m];
@@ -1679,6 +1682,7 @@ bool JeebDeep::Covered(float X, float Y)
 
 float JeebDeep::InsideAt(const FVector& P)
 {
+	if (const float Dv = JeebDelve::InsideAt(P); Dv > 0.f) return Dv;   // (2026-12-11: inside the Delve, SteeleDeep.h)
 	if (!GOk || !GAll.IsInside(P)) return 0.f;
 	if (CaveField(P) > 120.f) return 0.f;
 	float Near = 1.0e9f;
@@ -3036,6 +3040,7 @@ void ADeepCaves::TickLooks(float Dt)
 // (2026-12-08, agent mouths: a tree stood 10 m in front of the Foot Mouth, blocking it) trees, bushes and stones keep off every mouth's apron
 bool JeebDeep::Apron(float X, float Y)
 {
+	if (JeebDelve::Apron(X, Y)) return true;   // (2026-12-11: the Delve's mounds, SteeleDeep.h)
 	for (int32 m = 0; m < GMouths.Num(); ++m)
 	{
 		const FMouth& M = GMouths[m];

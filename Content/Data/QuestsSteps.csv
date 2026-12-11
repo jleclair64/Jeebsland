@@ -51,3 +51,20 @@ GoblinGrab,talk,Wenzel,,,,,"The last goblin dropped a greasy scrap of map: a min
 GoblinGrab,kill,,GoblinKing,1,,deep:Lair:boss,Beat Grubnik the Gilded in his lair.,,,
 GoblinGrab,find,,deep:Lair:item,,3,,Take the Tusk Crown back from Grubnik's hoard in the lair.,"On top of a heap of stolen spoons, buckles and one boot: the Tusk Crown, two great tusks bound in bronze. Under it, a goblin ledger, every page marked 'Owed'.",,/Game/Props/SM_TuskCrown.SM_TuskCrown
 GoblinGrab,talk,Hruna,,,,,Bring the Tusk Crown back to Mother Hruna in Steele Creek.,"You have it. Hrm. Give, give.",,
+# (2026-12-11) The Delve under Steele Creek: places are deep:Delve<Room>:<kind> (SteeleDeep.cpp spots: DelveMineHead, DelveShaftBottom, DelveGallery, DelveCamp, DelveOreHall, DelveRiver, DelveWarren, DelveSilver, DelveHearth, DelveDen, DelveOldAdit).
+DeepShift,talk,Dorga,,,,,Go down the Mine Head and find Dorga Pickfist at the miners' camp in the Delve.,"Bruga sent you? Hrm. Good.|The Ore Hall seam is fat with iron, and my diggers are short. Six lumps, small one. Then we look for the night shift.",
+DeepShift,bring,Dorga,IronOre,6,,deep:DelveOreHall:quest,Mine 6 iron ore in the Delve's Ore Hall and bring it to Dorga.,"Good lumps. Hrm. Now listen.|Night shift went to the old adit end. A fall closed it. Go and look. Shout loud.","Six lumps. The seams in the Ore Hall. Swing harder."
+DeepShift,visit,,deep:DelveOldAdit:quest,,5,,Find the night shift behind the fall of rock at the Old Adit.,"Voices behind the rubble: the night shift, hungry and cross, but whole. |The rubble is not broken. It is gnawed: great curved grooves, smooth as river stones.",
+DeepShift,talk,Bruga,,,,,Tell Bruga at the Mine Head that the night shift is safe.,"Safe? All of them? Hrm! Hrm.|Gnawed, you say. Gnawed.",
+ShortCarts,talk,Tibbs,,,,,Ask Tibbs Notchtally at the Ore Hall in the Delve about the short carts.,"Short! Yes! Seven carts, seven notches, six sacks' worth of ore. Every time.|There are chalk marks on the rails. Little feet. Little goblin feet. They go down. Toward the warren.",
+ShortCarts,find,,deep:DelveWarren:item,,3,,Find out who is taking the ore: search the goblin warren in the Delve.,"Under a cart: a goblin ledger, and a letter in pale gold wax, sealed with a drawn smile.|'One old gold coin a cart. With the warmest regards.'",,/Game/Props/SM_OpenBook.SM_OpenBook
+ShortCarts,find,,deep:DelveWarren:item2,,3,,Look at the crates the goblins have stacked in the warren.,"Bars of iron with no marks at all: not the trolls', not the Counting-House's. Metal that is owed to nobody.",
+ShortCarts,talk,Pennick,,,,,Bring the ledger and the letter to Pennick Tallyclaw at Steele Creek's bank.,"A smile for a seal. Unmarked bars. Old gold.|Hmm. Hmm hm.",
+OldHearth,visit,,deep:DelveHearth:quest,,6,,Find the Old Hearth at the bottom of the Delve.,"A low cave, black with old soot. Paintings on the walls in red hide-paint: trolls at a fire, and under them, under everything, a great warm shape asleep.",
+OldHearth,find,,deep:DelveHearth:item,,3,,Take the hearthstone from the Old Hearth.,"The hearthstone: black, ringed with old soot, warm as a hand.",
+OldHearth,bring,Ashra,Coal,5,,,Mine 5 coal and bring it with the hearthstone to Mother Ashra at the smithy.,"Coal from our own deep. Good.","The coal seams are in the Delve. Five lumps."
+Rockgnawer,talk,Dorga,,,,,Talk to Dorga at the Delve's camp about the gnawing.,"Plan: logs. Shore the den's mouth so the roof stays roof.|Six logs. Oak, pine, whatever burns slow.",
+Rockgnawer,bring,Dorga,Logs,6,,,Bring Dorga 6 logs to shore the den's mouth.,"Good timber. Hrm. Now. River cave, low down. Something left its skin there. Find it, so we know what we fight.","Six logs. The trees outside will give them."
+Rockgnawer,find,,deep:DelveRiver:item,,4,,Search the underground river for what the gnawer left behind.,"A shed scale, as big as a door, grey as river stone, ground smooth on one edge.",
+Rockgnawer,kill,,Rockgnawer,1,,deep:DelveDen:boss,Kill Grindmaw the Rockgnawer in its den at the bottom of the Delve.,,,
+Rockgnawer,talk,Bruga,,,,,Tell Bruga at the Mine Head that Grindmaw is dead.,"Dead? Hrm. HRM!",

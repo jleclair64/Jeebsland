@@ -48,6 +48,14 @@ WORLD["ArcaneFountain"] = dict(file="Originals/ArcaneFountain_Original.glb", axe
                         # image-to-3d meshy-6-lite at 12k triangles, 15 credits; concept Art/WorldProps/Concepts/ArcaneFountain_concept.png): a rune-ringed
                         # basin on two round steps, a carved column and silver arms holding a pale crystal; 5.2 m across. Kept at 12k, re-UVed and baked.
                         hulls=(60.0, 20.0))
+# The Delve's two mouths under Steele Creek (2026-12-11, agent delve; Meshy community, CC0; links in Art/Community/Sources.md). Their collision is the
+# cave rock's hidden frame (SteeleDeep.cpp HoodIn), so no hulls. Cuts in the model's own frame (Blender units, z from -0.455 / -0.905 at the foot):
+#   MineHead ("Mine entrance" by jefasmiranda): the rock filling the timbered portal's recess, so the way in opens into the Delve's passage.
+#   RockAdit ("Rock mine entrance" by sheikh28): the back wall of its own short tunnel, where the Delve's passage begins.
+WORLD["MineHead"] = dict(file="Originals/MineHead_Original.glb", axes=("Y", "-X", "Z"), height=1100.0, reduce=45000, recalc=False,
+                         cut=lambda p, c, n: -0.13 < p[0] < 0.30 and -0.30 < p[1] < 0.10 and p[2] < -0.105)
+WORLD["RockAdit"] = dict(file="Originals/RockAdit_Original.glb", axes=("Y", "-X", "Z"), height=1500.0, reduce=35000, recalc=False,
+                         cut=lambda p, c, n: -0.16 < p[0] < 0.29 and 0.12 < p[1] < 0.34 and p[2] < -0.40 and n[1] < -0.2)
 names = a[2:] or list(WORLD)
 IDX = {"X": 0, "Y": 1, "Z": 2}
 

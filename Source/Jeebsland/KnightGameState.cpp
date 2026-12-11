@@ -128,6 +128,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Caves.h"
 #include "DeepCaves.h"
+#include "SteeleDeep.h"
 #include "JeebGameInstance.h"
 #if !UE_BUILD_SHIPPING
 namespace JeebPlayTest { void Tick(UWorld* W, float Dt); }
@@ -198,6 +199,7 @@ void AKnightGameState::BuildWorld()
 		JeebOutposts::Prepare();   // (2026-12-09: the towers and forts in the PvP lands and their pads, Outposts.h; clear of the roadside houses, before the ground's smoothing and any ground)
 		JeebSmooth::Prepare();   // (2026-12-05: the ground's sharp creases relaxed, GroundSmooth.h; after everything placed from the height, before any ground is built)
 		JeebSculpt::Prepare();   // (2026-12-11, agent mountain3) Silver Point's mountain as sculpted offline; last, over the finished ground
+		JeebDelve::Prepare(World);   // (2026-12-11, agent delve: the Delve under Steele Creek, SteeleDeep.h: from the finished height, before any ground is built)
 		GPreparedFor = PrepKey;
 	}
 	LoadPlansNote = FString::Printf(TEXT("%s in %.0f ms"), bPrepReused ? TEXT("reused") : TEXT("worked out"), (FPlatformTime::Seconds() - PrepStart) * 1000.0);
@@ -286,6 +288,7 @@ void AKnightGameState::BuildWorld()
 		Step(TEXT("GroundPatch"), [Terrain, i] { if (AWorldTerrain* T = Terrain->Get()) T->BuildFinePatch(i); });
 	Step(TEXT("GroundFinish"), [Terrain] { if (AWorldTerrain* T = Terrain->Get()) T->FinishSteps(); });
 	Step(TEXT("Caves"), [World] { World->SpawnActor<ACaves>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the caves' crystals and lights, and this machine's camera inside one (Caves.h; the shells are the terrain's)
+	Step(TEXT("SteeleDeep"), [World] { World->SpawnActor<ASteeleDeep>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the Delve under Steele Creek: its rock, mounds, torches, seams and miners (SteeleDeep.h)
 	Step(TEXT("DeepCaves"), [World] { World->SpawnActor<ADeepCaves>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the Deeps' rock, torches, rooms and chests (DeepCaves.h)
 	Step(TEXT("OakHillTown"), [World]
 	{
