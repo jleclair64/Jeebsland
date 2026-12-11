@@ -1,0 +1,86 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# SP_W_TownHall: Silver Point's town hall: the council chamber. Written by Tools/interior_walkin.py (edit there and run it again; no build needed). AHouseInterior::SpawnWalkIn, Docs/Interiors/WalkIn.md.
+# The walk-in room inside SilverTownHall's shell (Content/Data/InteriorFits.csv). Standard frame: door middle X 27, front wall's room face Y 230, +Y out; Z from the floor.
+# Room X -698..552, Y -285..230, 400 high; door 160 x 250.
+ROOM,-698,-285,0,,,,552,230,400
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-698,230,-7,0,0,0,1.25,0.515,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-698,-285,410,0,0,180,1.25,0.515,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+# --- walls: front (the doorway 174 wide with its 7 cm jambs; the lintel over it), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-698,242.5,0,0,0,0,0.7975,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-538.5,242.5,0,0,0,0,0.7975,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-379,242.5,0,0,0,0,0.7975,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-219.5,242.5,0,0,0,0,0.7975,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,114,242.5,0,0,0,0,0.73,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,260,242.5,0,0,0,0,0.73,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,406,242.5,0,0,0,0,0.73,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-64,241.5,256,0,0,0,0.91,0.5,0.48,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-519.429,-297.5,0,180,0,0,0.8929,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-340.857,-297.5,0,180,0,0,0.8929,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-162.286,-297.5,0,180,0,0,0.8929,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,16.2857,-297.5,0,180,0,0,0.8929,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,194.857,-297.5,0,180,0,0,0.8929,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,373.429,-297.5,0,180,0,0,0.8929,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,552,-297.5,0,180,0,0,0.8929,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-710.5,-285,0,90,0,0,0.8583,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-710.5,-113.333,0,90,0,0,0.8583,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-710.5,58.3333,0,90,0,0,0.8583,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,564.5,-113.333,0,-90,0,0,0.8583,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,564.5,58.3333,0,-90,0,0,0.8583,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,564.5,230,0,-90,0,0,0.8583,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Sky|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+# --- beams across the ceiling, corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-573,-285,388,90,-90,0,1,1,2.575,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-323,-285,388,90,-90,0,1,1,2.575,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-73,-285,388,90,-90,0,1,1,2.575,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,177,-285,388,90,-90,0,1,1,2.575,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,427,-285,388,90,-90,0,1,1,2.575,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-688,-275,0,0,0,0,1,1,1.333,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,542,-275,0,0,0,0,1,1,1.333,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-688,220,0,0,0,0,1,1,1.333,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,542,220,0,0,0,0,1,1,1.333,0,0
+# --- the hearth on the west wall: stone back, timber jambs and mantle, logs and fire
+/Game/TownDecor/SM_WallStone,-679,-47.5,0,90,0,0,1,0.5,1.05,1,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-628,-127.5,0,0,0,0,3.5,2,0.42,1,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-628,32.5,0,0,0,0,3.5,2,0.42,1,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-593,-147.5,126,90,-90,0,1.3,1.3,1,0,0
+/Game/TownDecor/SM_Firewood,-628,-47.5,0,90,0,0,0.7,0.7,0.7,0,0
+/Game/TownDecor/SM_TorchBlazingFlame,-628,-47.5,-22,0,0,0,1,1,1,0,0
+FIRE,-543,-47.5,88,,,,,,,0,0,320,800
+# --- the council table and chairs under the chandeliers, a rug beneath
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_002,-33,-85,3.3,0,0,0,1.375,0.62,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug2_Navy
+/Game/Medieval_Tavern/Meshes/Props/SM_Table_001,-33,-84.8,3,0,0,0,1.1,0.9,1,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-185.3,-186,3,0,0,0,1,1,1,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-185.3,16,3,-180,0,0,1,1,1,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-83.8,-186,3,0,0,0,1,1,1,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,-83.8,16,3,-180,0,0,1,1,1,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,17.8,-186,3,0,0,0,1,1,1,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,17.8,16,3,-180,0,0,1,1,1,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,119.3,-186,3,0,0,0,1,1,1,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,119.3,16,3,-180,0,0,1,1,1,1,0
+/Game/Interior/Candelabra/SM_Int_Candelabra,-134.6,-85,95.6,0,0,0,1,1,1,0,0,150,340
+/Game/Interior/Candelabra/SM_Int_Candelabra,68.6,-85,95.6,0,0,0,1,1,1,0,0,150,340
+/Game/Interior/BookStack/SM_Int_BookStack,-23,-97,95.6,0,0,0,1,1,1,0,0
+/Game/Interior/Scroll/SM_Int_Scroll,-68,-71,95.3,0,0,0,1,1,1,0,0
+# --- the chair of office at the table's head, banners on the back wall, shelves of records
+/Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,262.2,-85,3,90,0,0,1.2,1.2,1.2,1,0
+/Game/TownDecor/SM_BannerLion,-183.7,-278.3,388.6,0,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerGriffin,117,-279.2,383,0,0,0,1,1,1,0,0
+/Game/Interior/Bookshelf/SM_Int_Bookshelf,-633.1,-252.9,3,0,0,0,1,1,1,1,0
+/Game/Interior/Bookshelf/SM_Int_Bookshelf,487.1,-252.9,3,0,0,0,1,1,1,1,0
+/Game/Interior/Bookshelf/SM_Int_Bookshelf,519.9,165.1,3,90,0,0,1,1,1,1,0
+/Game/Interior/Chest/SM_Int_Chest,-499.3,-249.4,3,0,0,0,0.9,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chest_001,519.7,-49.5,3,90,0,0,0.8,0.8,0.8,1,0
+/Game/Interior/WallMap/SM_Int_WallMap,545.6,130.8,132.7,90,0,0,1,1,1,0,0
+/Game/Interior/Tapestry/SM_Int_Tapestry,-564.3,-276.1,103,0,0,0,1,1,1,0,0
+# --- benches along the front for the townsfolk, flowers
+/Game/TownDecor/SM_BenchCarved,-548.6,197.8,3.3,180,0,0,0.85,0.85,0.85,1,0
+/Game/TownDecor/SM_BenchCarved,-166.8,197.8,3.3,180,0,0,0.85,0.85,0.85,1,0
+/Game/Interior/FlowerPot/SM_Int_FlowerPot,-678.1,212.8,3,180,0,0,1,1,1,0,0
+/Game/Interior/FlowerPot/SM_Int_FlowerPot,534.8,-152.6,3,90,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerSwords,543.6,63,383.1,90,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerSwordShield,538,120.4,383,90,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,-489.7,-27.5,395,0,0,0,0.45,0.45,0.45,0,0,240,650
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,-73,-27.5,395,0,0,0,0.45,0.45,0.45,0,0,240,650
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,343.7,-27.5,395,0,0,0,0.45,0.45,0.45,0,0,240,650
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,-108,230,191.6,180,0,0,1,1,1,0,0,110,300
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,162,230,191.6,180,0,0,1,1,1,0,0,110,300

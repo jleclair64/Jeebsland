@@ -310,6 +310,18 @@ void ATownLabTown::BuildBuildings()
 		const bool bOpenHouse = bRealSite && !bNoOpen && bSwap && P.Id && AHouseInterior::HasRoom(P.Id) && Path.EndsWith(TEXT("SM_TL_House"))
 			&& LoadMesh(Path + TEXT("Open")) && LoadMesh(Path + TEXT("Open_Col"));
 		if (bOpenHouse) { Path += TEXT("Open"); ColPath = Path + TEXT("_Col"); }
+		// (2026-12-11, agent rooms2: the church, town hall, bank, smithy, potion shop and corner houses get a real inside behind their own
+		// door, as Silver Point's (Docs/Interiors/WalkIn.md): a design with a room fitted in its shell at the scale it is drawn at
+		// (InteriorFits.csv) and a walk-in room list (OH_W_<Id>; the corner houses share the pool OHCornerW_A..) is drawn cut open.
+		// The rest keep their step-through room; -PortalRooms or -NoOpenHouse: all of them)
+		const bool bCorner = FCString::Strcmp(P.Model, TEXT("OakHillCornerHouse")) == 0;
+		const FString WalkFile = bCorner ? FString(TEXT("OHCornerW_*")) : FString(TEXT("OH_W_")) + (P.Id ? P.Id : TEXT(""));
+		bool bWalkIn = false;
+		if (bRealSite && !bNoOpen && bSwap && P.Id && !bOpenHouse && FMath::IsNearlyEqual(Scale, ScaleZ, 0.001f))
+		{
+			const FString Open = AHouseInterior::WalkInMesh(P.Model, Scale);
+			if (Open == Path + TEXT("Open") && AHouseInterior::HasRoom(bCorner ? TEXT("OHCornerW_A") : *WalkFile) && LoadMesh(Open + TEXT("_Col"))) { Path = Open; ColPath = Open + TEXT("_Col"); bWalkIn = true; }
+		}
 		UE_LOG(LogTemp, Log, TEXT("%s PLOT %d %s (%s) -> %s at %.0f %.0f %.0f yaw %.0f id %s door %.0f"), Tag(), PlotIndex, P.Name, P.Model, *FPaths::GetBaseFilename(Path), At.X, At.Y, At.Z, Yaw,
 			P.Id ? P.Id : TEXT("-"), P.DoorDir);
 		const FTransform Xf(FRotator(0.f, Yaw, 0.f), At, FVector(Scale, Scale, ScaleZ));
@@ -464,8 +476,14 @@ void ATownLabTown::BuildBuildings()
 		if (FCString::Strcmp(P.Model, TEXT("OakHillWatchtower")) == 0 && Path.EndsWith(TEXT("SM_TL_WatchtowerOpen")))
 			if (JeebOutposts::SpawnTowerDoor(this, TEXT("OakHillWatchtower"), FTransform(FRotator(0.f, Yaw, 0.f), At)))
 				UE_LOG(LogTemp, Log, TEXT("%s WATCHTOWER door hung at %.0f %.0f %.0f yaw %.0f"), Tag(), At.X, At.Y, At.Z, Yaw);
+		if (bWalkIn)
+			if (AHouseInterior* Room = AHouseInterior::SpawnWalkIn(this, P.Id, WalkFile, P.Model, Xf))
+			{
+				HashIn(Hash, float(Room->Hash % 100000u));
+				UE_LOG(LogTemp, Log, TEXT("%s WALK-IN %s: a room behind its own door"), Tag(), P.Id);
+			}
 		float DoorX = 0.f;
-		if (!bOpenHouse && bRealSite && !bNoOpen && P.Id && Mdl && JeebOakHill::PaintedDoorX(P.Model, DoorX) && AHouseInterior::HasRoom(P.Id))
+		if (!bWalkIn && !bOpenHouse && bRealSite && !bNoOpen && P.Id && Mdl && JeebOakHill::PaintedDoorX(P.Model, DoorX) && AHouseInterior::HasRoom(P.Id))
 		{
 			const FTransform RoomXf(FRotator(0.f, Yaw, 0.f), At + FVector(0.f, 0.f, AHouseInterior::PortalLift));
 			if (AHouseInterior* Room = GetWorld()->SpawnActorDeferred<AHouseInterior>(AHouseInterior::StaticClass(), RoomXf, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))

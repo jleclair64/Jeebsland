@@ -404,13 +404,24 @@ void ASteeleCreekTown::BuildBuildings()
 		const TCHAR* MeshPath = RebuiltMesh(P.Def.Model);
 		if (FCString::Strcmp(P.Def.Name, TEXT("FightPit")) == 0) continue;   // (2026-11-29: the plot keeps its level pad; the ring on it is ASteelePit's, PitFight.h)
 		if (!MeshPath) { UE_LOG(LogTemp, Warning, TEXT("JEEBSTEELE %s: no rebuilt model for %s"), P.Def.Name, P.Def.Model); continue; }
-		const FString Path(MeshPath), ColPath = Path + TEXT("_Col");
+		FString Path(MeshPath), ColPath = Path + TEXT("_Col");
+		// (2026-12-11, agent rooms2: every troll building gets a real inside behind its own door, as Silver Point's: a design with a room fitted
+		// in its shell at this plot's scale (InteriorFits.csv, Tools/BuildWalkIn.ps1) and a room list is drawn cut open; Docs/Interiors/WalkIn.md)
+		const bool bHut = FCString::Strcmp(P.Def.Model, TEXT("TrollHut")) == 0;
+		const FString WalkFile = bHut ? FString(TEXT("TrollHutW_*")) : FString(TEXT("SC_W_")) + P.Def.Name;
+		bool bWalkIn = false;
+		if (!P.Def.bNoPad && (P.ScaleX <= 0.f || FMath::IsNearlyEqual(P.ScaleX, P.Scale, 0.001f)) && FMath::IsNearlyEqual(P.ScaleZ, P.Scale, 0.001f))
+		{
+			const FString Open = AHouseInterior::WalkInMesh(P.Def.Model, P.Scale);
+			if (!Open.IsEmpty() && AHouseInterior::HasRoom(bHut ? TEXT("TrollHutW_A") : *WalkFile) && LoadMesh(Open + TEXT("_Col"))) { Path = Open; ColPath = Open + TEXT("_Col"); bWalkIn = true; }
+		}
 		// (a palisade piece, 2026-11-28: no pad; it stands on the lower ground of its two ends and middle, its stone footing sunk 40 cm)
 		const FVector At(P.Centre.X, P.Centre.Y, P.Def.bNoPad ? FMath::Min3(JeebTerrain::HeightAt(P.EndA.X, P.EndA.Y), JeebTerrain::HeightAt(P.EndB.X, P.EndB.Y), JeebTerrain::HeightAt(P.Centre.X, P.Centre.Y)) - 40.f : P.Level + P.Def.Lift);
 		const FTransform Xf(FRotator(0.f, P.Yaw, 0.f), At, FVector(P.ScaleX > 0.f ? P.ScaleX : P.Scale, P.Scale, P.ScaleZ));
 		UE_LOG(LogTemp, Log, TEXT("JEEBSTEELE PLOT %s (%s) at %.0f %.0f %.0f yaw %.0f scale %.2f; ground there %.0f"), P.Def.Name, *FPaths::GetBaseFilename(Path), At.X, At.Y, At.Z, P.Yaw, P.Scale, JeebTerrain::HeightAt(At.X, At.Y));
 		// (2026-12-06, step-through rooms: Docs/InteriorsPlan.md phase 4) the huts by their design pool, the brew hut its own with its keeper inside
-		if (FCString::Strcmp(P.Def.Model, TEXT("TrollHut")) == 0) AHouseInterior::SpawnPortal(this, FString(TEXT("SC_")) + P.Def.Name, TEXT("TrollHut_*"), P.Def.Model, P.Centre, P.Yaw, P.Scale);
+		if (bWalkIn) AHouseInterior::SpawnWalkIn(this, FString(TEXT("SC_")) + P.Def.Name, WalkFile, P.Def.Model, Xf);
+		else if (FCString::Strcmp(P.Def.Model, TEXT("TrollHut")) == 0) AHouseInterior::SpawnPortal(this, FString(TEXT("SC_")) + P.Def.Name, TEXT("TrollHut_*"), P.Def.Model, P.Centre, P.Yaw, P.Scale);
 		else if (FCString::Strcmp(P.Def.Model, TEXT("TrollBrewHut")) == 0) AHouseInterior::SpawnPortal(this, FString(TEXT("SC_")) + P.Def.Name, TEXT("SC_BrewHut"), P.Def.Model, P.Centre, P.Yaw, P.Scale);
 		if (!bServer)
 			if (UStaticMesh* Mesh = LoadMesh(Path))
@@ -444,7 +455,8 @@ void ASteeleCreekTown::BuildBuildings()
 				++DrawSets;
 				// the model's own decor (TownLabDecor.h: ivy, moss, stones, lanterns), one instanced set per kind
 				const FString MeshName = FPaths::GetBaseFilename(Path);
-				const FString Kind = MeshName.StartsWith(TEXT("SM_TL_")) ? MeshName.Mid(3) : FString();
+				FString Kind = MeshName.StartsWith(TEXT("SM_TL_")) ? MeshName.Mid(3) : FString();
+				Kind.RemoveFromEnd(TEXT("Open"));   // (a cut-open shell keeps its design's own decor)
 				if (const JeebTownLabDecor::FBuildingDecor* D = Kind.IsEmpty() ? nullptr : JeebTownLabDecor::For(*Kind))
 					for (int32 i = 0; i < D->Num; ++i)
 					{

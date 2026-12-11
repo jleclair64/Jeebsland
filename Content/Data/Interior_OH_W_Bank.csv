@@ -1,0 +1,52 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# OH_W_Bank: Oak Hill's bank: the counter, strongboxes and ledgers. Written by Tools/interior_walkin.py (edit there and run it again; no build needed). AHouseInterior::SpawnWalkIn, Docs/Interiors/WalkIn.md.
+# The walk-in room inside OakHillBank's shell (Content/Data/InteriorFits.csv). Standard frame: door middle X 27, front wall's room face Y 230, +Y out; Z from the floor.
+# Room X -193..247, Y -435..230, 350 high; door 130 x 200.
+ROOM,-193,-435,0,,,,247,230,350
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-193,230,-7,0,0,0,0.44,0.665,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-193,-435,360,0,0,180,0.44,0.665,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+# --- walls: front (the doorway 144 wide with its 7 cm jambs; the lintel over it), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-193,242.5,0,0,0,0,0.74,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,99,242.5,0,0,0,0,0.74,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-49,241.5,206,0,0,0,0.76,0.5,0.48,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-46.3333,-447.5,0,180,0,0,0.7333,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,100.333,-447.5,0,180,0,0,0.7333,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,247,-447.5,0,180,0,0,0.7333,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-205.5,-435,0,90,0,0,0.8313,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-205.5,-268.75,0,90,0,0,0.8313,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-205.5,-102.5,0,90,0,0,0.8313,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-205.5,63.75,0,90,0,0,0.8313,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,259.5,-268.75,0,-90,0,0,0.8313,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,259.5,-102.5,0,-90,0,0,0.8313,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,259.5,63.75,0,-90,0,0,0.8313,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,259.5,230,0,-90,0,0,0.8313,0.5,1.167,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+# --- beams across the ceiling, corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-83,-435,338,90,-90,0,1,1,3.325,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,137,-435,338,90,-90,0,1,1,3.325,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-183,-425,0,0,0,0,1,1,1.167,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,237,-425,0,0,0,0,1,1,1.167,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-183,220,0,0,0,0,1,1,1.167,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,237,220,0,0,0,0,1,1,1.167,0,0
+# --- the counter and the banker behind it, strongboxes and ledgers
+/Game/Medieval_Tavern/Meshes/Modular/SM_Bar_001,-93,-257,3,0,0,0,1,1,0.92,1,0
+KEEPER,7,-401,3,90
+/Game/Interior/BookStack/SM_Int_BookStack,-68,-259,96.2,-9.1,0,0,1,1,1,0,0
+/Game/Interior/Candlesticks/SM_Int_Candlesticks,7,-259,96.2,20.1,0,0,1,1,1,0,0
+/Game/Interior/Scroll/SM_Int_Scroll,82,-259,95.9,6.5,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chest_001,-133.8,-400.8,3,0,0,0,0.85,0.85,0.85,1,0
+/Game/Interior/Chest/SM_Int_Chest,203.2,-399.4,3,0,0,0,0.9,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chest_001,-160.7,174.2,3,-90,0,0,0.8,0.8,0.8,1,0
+/Game/Interior/Bookshelf/SM_Int_Bookshelf,218,171.5,3,90,0,0,0.9,0.9,0.9,1,0
+/Game/Interior/Chest/SM_Int_Chest,-159.4,-180.9,3,-90,0,0,0.85,0.85,0.85,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Box_001,214.1,-100.7,3,90,0,0,0.6,0.6,0.6,1,0
+/Game/TownDecor/SM_BenchCarved,-162.6,5.5,3.3,-90,0,0,0.8,0.8,0.8,1,0
+/Game/Interior/FlowerPot/SM_Int_FlowerPot,229.8,-5.4,3,90,0,0,1,1,1,0,0
+/Game/Interior/WallMap/SM_Int_WallMap,-186.6,-348.4,132.7,-90,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerLion,240.3,-207.5,338.6,90,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerLion,26.3,-428.3,338.6,0,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_001,85.4,-29.2,3.3,0,0,0,0.6,0.6,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug1_Forest
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,27,-268.8,345,0,0,0,0.45,0.45,0.45,0,0,240,650
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,27,63.7,345,0,0,0,0.45,0.45,0.45,0,0,240,650
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,-93,230,191.6,180,0,0,1,1,1,0,0,110,300
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,147,230,191.6,180,0,0,1,1,1,0,0,110,300

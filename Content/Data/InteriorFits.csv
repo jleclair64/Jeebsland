@@ -1,8 +1,24 @@
 # Walk-in rooms fitted inside building shells (Tools/interior_fit.py; Docs/Interiors/WalkIn.md). cm, in the model's door frame (the door's wall turned to +Y).
-# Side: the door's wall in the model frame. DoorX along it, FaceY its outer face, Floor the threshold. X0..Y1: the room's inside, H its height. Clash/Leak: the check (0 = fits).
-Model,Mesh,Side,DoorX,FaceY,Floor,DoorW,DoorH,X0,X1,Y0,Y1,H,Clash,Leak
-SilverCrystalShop,/Game/TownLab/Silver/SM_TL_SPCrystalShop,+Y,190,197,11,130,220,-125,280,-107,153,300,0,0
-SilverHome,/Game/TownLab/Silver/SM_TL_SPHome,+Y,0,109,89,135,205,-140,140,-260,85,300,0,0
-SilverPetShop,/Game/TownLab/Silver/SM_TL_SPPetShop,+Y,5,144,9,160,225,-370,300,-315,110,270,0,0
-SilverPotionShop,/Game/TownLab/Silver/SM_TL_SPPotionShop,+Y,5,247,53,160,240,-190,220,-222,218,300,0,0
-SilverStore,/Game/TownLab/Silver/SM_TL_SPStore,+Y,-5,291,6,160,210,-165,165,-343,237,300,0,0
+# Side: the door's wall in the model frame. DoorX along it, FaceY its outer face, Floor the threshold. X0..Y1: the room's inside, H its height. Clash/Leak: the check (0 = fits). Scale: the scale the building is drawn at; every number here is in drawn cm (empty: 1).
+Model,Mesh,Side,DoorX,FaceY,Floor,DoorW,DoorH,X0,X1,Y0,Y1,H,Clash,Leak,Scale
+OakHillBank,/Game/TownLab/Buildings/SM_TL_Bank,+Y,0,260,55,130,200,-220,220,-429,236,350,0,0,0.75
+OakHillChurch,/Game/TownLab/Buildings/SM_TL_Church,+Y,8,508,57,125,225,-217,143,-536,469,400,0,0,0.85
+OakHillCornerHouse,/Game/TownLab/Buildings/SM_TL_CornerHouse,+Y,-132,318,22,105,200,-357,113,-361,284,270,0,0,1
+OakHillPotionShop,/Game/TownLab/Buildings/SM_TL_PotionShop,+Y,-50,228,44,105,195,-330,380,-251,199,300,0,0,0.82
+OakHillSmith,/Game/TownLab/Buildings/SM_TL_Smith,+Y,230,149,2,115,195,45,410,-295,120,280,0,0,0.65
+OakHillTownHall,/Game/TownLab/Buildings/SM_TL_TownHall,+Y,13,219,65,150,215,-687,713,-405,195,400,0,0,0.85
+SilverAcademy,/Game/TownLab/Silver/SM_TL_SPAcademy,+Y,398,251,21,160,260,-542,858,-563,227,400,0,0,1
+SilverBank,/Game/TownLab/Silver/SM_TL_SPBank,+Y,32,263,12,140,250,-173,242,-236,209,350,0,0,1
+SilverCrystalShop,/Game/TownLab/Silver/SM_TL_SPCrystalShop,+Y,190,197,11,130,220,-125,280,-107,153,300,0,0,
+SilverHome,/Game/TownLab/Silver/SM_TL_SPHome,+Y,0,109,89,135,205,-140,140,-260,85,300,0,0,
+SilverPetShop,/Game/TownLab/Silver/SM_TL_SPPetShop,+Y,5,144,9,160,225,-370,300,-315,110,270,0,0,
+SilverPotionShop,/Game/TownLab/Silver/SM_TL_SPPotionShop,+Y,5,247,53,160,240,-190,220,-222,218,300,0,0,
+SilverStore,/Game/TownLab/Silver/SM_TL_SPStore,+Y,-5,291,6,160,210,-165,165,-343,237,300,0,0,
+SilverTavern,/Game/TownLab/Silver/SM_TL_SPTavern,+Y,157,154,15,140,205,-103,502,-275,105,300,0,0,1
+SilverTownHall,/Game/TownLab/Silver/SM_TL_SPTownHall,+Y,95,268,7,160,250,-630,620,-276,239,400,0,0,1
+TrollGrogHall,/Game/TownLab/Troll/SM_TL_TRGrogHall,+Y,12,545,1,170,280,-208,212,-499,356,450,0,0,0.85
+TrollHall,/Game/TownLab/Troll/SM_TL_TRHall,+Y,0,521,113,180,300,-435,435,-58,487,500,0,0,1.35
+TrollHut,/Game/TownLab/Troll/SM_TL_TRHut,+Y,0,305,16,170,280,-110,205,-419,241,350,0,0,0.85
+TrollTradingPost,/Game/TownLab/Troll/SM_TL_TRTradingPost,+Y,128,448,137,112,260,-257,308,-601,374,350,0,0,0.85
+TrollVault,/Game/TownLab/Troll/SM_TL_TRVault,+Y,0,275,2,170,300,-360,360,-414,241,450,0,0,1
+TrollWarForge,/Game/TownLab/Troll/SM_TL_TRWarForge,+Y,0,-115,2,180,260,-345,465,-499,-149,270,0,0,1.1

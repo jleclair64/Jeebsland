@@ -156,7 +156,7 @@ AHouseInterior* AHouseInterior::SpawnPortal(AActor* Owner, const FString& Id, co
 }
 
 // (2026-12-09, agent banker) Walk-in rooms in any building: Docs/Interiors/WalkIn.md.
-const AHouseInterior::FFit* AHouseInterior::FindFit(const TCHAR* Model)
+const AHouseInterior::FFit* AHouseInterior::FindFit(const TCHAR* Model, float Scale)
 {
 	static TArray<FFit> Fits;
 	static bool bRead = false;
@@ -180,12 +180,13 @@ const AHouseInterior::FFit* AHouseInterior::FindFit(const TCHAR* Model)
 			Ft.SideYaw = Side == TEXT("+X") ? 90.f : Side == TEXT("-Y") ? 180.f : Side == TEXT("-X") ? -90.f : 0.f;
 			Ft.DoorX = Num(TEXT("DoorX")); Ft.FaceY = Num(TEXT("FaceY")); Ft.Floor = Num(TEXT("Floor"));
 			Ft.DoorW = Num(TEXT("DoorW")); Ft.DoorH = Num(TEXT("DoorH"));
+			Ft.Scale = Num(TEXT("Scale")) > 0.f ? Num(TEXT("Scale")) : 1.f;
 			Ft.Room = FBox(FVector(Num(TEXT("X0")), Num(TEXT("Y0")), 0.f), FVector(Num(TEXT("X1")), Num(TEXT("Y1")), Num(TEXT("H"))));
 			if (!Ft.Model.IsEmpty() && Ft.DoorW > 60.f && Ft.DoorH > 150.f) Fits.Add(Ft);
 		}
 	}
 	if (!Model) return nullptr;
-	for (const FFit& Ft : Fits) if (Ft.Model.Equals(Model, ESearchCase::IgnoreCase)) return &Ft;
+	for (const FFit& Ft : Fits) if (Ft.Model.Equals(Model, ESearchCase::IgnoreCase) && (Scale <= 0.f || FMath::Abs(Ft.Scale - Scale) < 0.011f)) return &Ft;
 	return nullptr;
 }
 
@@ -199,9 +200,9 @@ bool AHouseInterior::UseWalkIn()
 #endif
 }
 
-FString AHouseInterior::WalkInMesh(const TCHAR* Model)
+FString AHouseInterior::WalkInMesh(const TCHAR* Model, float Scale)
 {
-	const FFit* Ft = UseWalkIn() ? FindFit(Model) : nullptr;
+	const FFit* Ft = UseWalkIn() ? FindFit(Model, Scale) : nullptr;
 	return Ft ? Ft->Mesh + TEXT("Open") : FString();
 }
 
@@ -217,7 +218,7 @@ void AHouseInterior::SetDoorSize(float W, float H)
 AHouseInterior* AHouseInterior::SpawnWalkIn(AActor* Owner, const FString& Id, const FString& File, const TCHAR* Model, const FTransform& MeshXf)
 {
 	UWorld* World = Owner ? Owner->GetWorld() : nullptr;
-	const FFit* Ft = FindFit(Model);
+	const FFit* Ft = FindFit(Model, MeshXf.GetScale3D().X);
 	if (!World || !Ft) return nullptr;
 	FString Use = File;
 	if (Use.EndsWith(TEXT("*")))
@@ -508,6 +509,9 @@ void AHouseInterior::TickDoor(float Dt)
 			const bool bShut = DoorAngle < 25.f, bOpenWide = DoorAngle > DoorOpenYaw - 6.f;
 			DoorSolid->SetCollisionEnabled(bShut || bOpenWide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 			DoorSolid->SetCollisionResponseToChannel(ECC_Camera, bOpenWide ? ECR_Block : ECR_Ignore);
+			// (2026-12-11: a walk-in doorway under 1.25 m wide is a lined passage, and the open leaf's 20 cm along its side left a knight
+			// no way through, Oak Hill's corner houses and potion shop: there the open leaf stops the camera only)
+			DoorSolid->SetCollisionResponseToChannel(ECC_Pawn, bWalkIn && DoorW < 125.f && bOpenWide ? ECR_Ignore : ECR_Block);
 		}
 	}
 }
@@ -1312,13 +1316,13 @@ void AHouseInterior::BuildWindowView()
 		const FVector In(RoomLocal.Min.X + 30.f, RoomLocal.Min.Y + 30.f, 0.f), Ax(RoomLocal.Max.X - 30.f, RoomLocal.Max.Y - 30.f, 0.f);
 		return FVector(FMath::Lerp(In.X, Ax.X, (V.X - Ref.Min.X) / (Ref.Max.X - Ref.Min.X)), FMath::Lerp(In.Y, Ax.Y, (V.Y - Ref.Min.Y) / (Ref.Max.Y - Ref.Min.Y)), FMath::Min(V.Z, CeilZ - 35.f));
 	};
-	LightScale = bWalkIn ? FMath::Clamp((RoomLocal.Max.X - RoomLocal.Min.X) * (RoomLocal.Max.Y - RoomLocal.Min.Y) / ((Ref.Max.X - Ref.Min.X) * (Ref.Max.Y - Ref.Min.Y)), 0.35f, 1.f) : 1.f;
+	LightScale = bWalkIn ? FMath::Clamp((RoomLocal.Max.X - RoomLocal.Min.X) * (RoomLocal.Max.Y - RoomLocal.Min.Y) / ((Ref.Max.X - Ref.Min.X) * (Ref.Max.Y - Ref.Min.Y)), 0.35f, 1.8f) : 1.f;   // (up to 1.8: the halls, 2026-12-11)
 	// the soft fill: three shadowless warm lights along the ceiling, so no corner is black and the plaster reads its colour
 	const FVector Fills[] = { FVector(-200.f, -30.f, 205.f), FVector(130.f, -40.f, 205.f), FVector(360.f, -50.f, 205.f) };
 	for (const FVector& F3 : Fills) { FillLights.Add(AddLight(Fit(F3), 800.f, 750.f, FLinearColor(1.f, 0.84f, 0.66f))); FillBase.Add(800.f * LightScale); }
 	// (2026-12-06 polish: the wizard and troll rooms have dark plasters, deep blue, plum, brown stone, and their corners went black: four
 	// soft corner fills more there, shadowless, warm for the trolls' firelit huts and a cooler candle white for the wizards)
-	const bool bTroll = RoomFile.Contains(TEXT("TrollHut")) || RoomFile.Contains(TEXT("BrewHut"));
+	const bool bTroll = RoomFile.Contains(TEXT("TrollHut")) || RoomFile.Contains(TEXT("BrewHut")) || RoomFile.StartsWith(TEXT("SC_W_"));   // (SC_W_: Steele Creek's halls and shops, 2026-12-11)
 	if (bTroll || RoomFile.Contains(TEXT("WizHome")) || RoomFile.StartsWith(TEXT("SP_")))
 	{
 		const FVector Corners[] = { FVector(-380.f, -250.f, 200.f), FVector(420.f, -250.f, 200.f), FVector(-380.f, 160.f, 200.f), FVector(420.f, 160.f, 200.f) };

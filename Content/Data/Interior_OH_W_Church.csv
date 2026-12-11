@@ -1,0 +1,66 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# OH_W_Church: Oak Hill's church: the aisle, pews, the altar under its tapestry. Written by Tools/interior_walkin.py (edit there and run it again; no build needed). AHouseInterior::SpawnWalkIn, Docs/Interiors/WalkIn.md.
+# The walk-in room inside OakHillChurch's shell (Content/Data/InteriorFits.csv). Standard frame: door middle X 27, front wall's room face Y 230, +Y out; Z from the floor.
+# Room X -198..162, Y -775..230, 400 high; door 125 x 225.
+ROOM,-198,-775,0,,,,162,230,400
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-198,230,-7,0,0,0,0.36,1.005,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-198,-775,410,0,0,180,0.36,1.005,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Birch
+# --- walls: front (the doorway 139 wide with its 7 cm jambs; the lintel over it), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-198,242.5,0,0,0,0,0.7775,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,96.5,242.5,0,0,0,0,0.3275,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-46.5,241.5,231,0,0,0,0.735,0.5,0.5633,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-18,-787.5,0,180,0,0,0.9,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,162,-787.5,0,180,0,0,0.9,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-210.5,-775,0,90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-210.5,-607.5,0,90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-210.5,-440,0,90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-210.5,-272.5,0,90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-210.5,-105,0,90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-210.5,62.5,0,90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,174.5,-607.5,0,-90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,174.5,-440,0,-90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,174.5,-272.5,0,-90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,174.5,-105,0,-90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,174.5,62.5,0,-90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,174.5,230,0,-90,0,0,0.8375,0.5,1.333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Cream|1=/Game/Interior/Mats/MI_Int_Wood_Birch
+# --- beams across the ceiling, corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-18,-775,388,90,-90,0,1,1,5.025,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-188,-765,0,0,0,0,1,1,1.333,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,152,-765,0,0,0,0,1,1,1.333,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-188,220,0,0,0,0,1,1,1.333,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,152,220,0,0,0,0,1,1,1.333,0,0
+# --- the aisle's runner from the door to the altar; the altar at the back wall, a tapestry over it, tall candles either side
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-18,-498.8,3.3,0,0,0,0.3,0.945,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_Wine
+/Game/Medieval_Tavern/Meshes/Props/SM_Carpet_003,-18,-26.2,3.3,0,0,0,0.3,0.945,1,0,0,,,/Game/Interior/Mats/MI_Int_Rug3_Wine
+/Game/Interior/Trestle/SM_Int_Trestle,-18,-691.4,3,0,0,0,1,1,1,1,0
+/Game/Interior/Candelabra/SM_Int_Candelabra,-73,-691.4,80.4,0,0,0,1,1,1,0,0,170,380
+/Game/Interior/Candelabra/SM_Int_Candelabra,37,-691.4,80.4,0,0,0,1,1,1,0,0,170,380
+/Game/Props/SM_SpellBook,-16.8,-691.6,92.4,0,0,0,1,1,1,0,0
+/Game/Interior/Tapestry/SM_Int_Tapestry,-18,-766.1,113,0,0,0,1,1,1,0,0
+/Game/TownDecor/SM_CandleCageTall,-133.1,-700,3.1,0,0,0,1,1,1,0,0,120,320
+/Game/TownDecor/SM_CandleCageTall,96.9,-700,3.1,0,0,0,1,1,1,0,0,120,320
+# --- the pews: a block either side of the aisle, all facing the altar
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,-123,-485,3,180,0,0,0.3023,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,87,-485,3,180,0,0,0.3023,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,-123,-370,3,180,0,0,0.3023,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,87,-370,3,180,0,0,0.3023,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,-123,-255,3,180,0,0,0.3023,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,87,-255,3,180,0,0,0.3023,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,-123,-140,3,180,0,0,0.3023,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,87,-140,3,180,0,0,0.3023,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,-123,-25,3,180,0,0,0.3023,0.9,0.9,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Bench_001,87,-25,3,180,0,0,0.3023,0.9,0.9,1,0
+# --- banners and lamps on the side walls, a carved bench by the door
+/Game/TownDecor/SM_BannerSwords,153.6,-78.5,383.1,90,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerKnot,159.4,-310,395.5,90,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerSwordShield,-184,-67,383,-90,0,0,1,1,1,0,0
+/Game/TownDecor/SM_BannerLion,-191.3,-60.9,388.6,-90,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,-198,-478.8,201.6,-90,0,0,1,1,1,0,0,100,320
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,-198,-66.2,201.6,-90,0,0,1,1,1,0,0,100,320
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,162,-478.8,201.6,90,0,0,1,1,1,0,0,100,320
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,162,-66.2,201.6,90,0,0,1,1,1,0,0,100,320
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,-18,-523.8,395,0,0,0,0.45,0.45,0.45,0,0,230,650
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,-18,-21.3,395,0,0,0,0.45,0.45,0.45,0,0,230,650
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,-90.5,230,191.6,180,0,0,1,1,1,0,0,110,300
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,144.5,230,191.6,180,0,0,1,1,1,0,0,110,300

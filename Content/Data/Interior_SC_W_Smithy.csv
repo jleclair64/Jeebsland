@@ -1,0 +1,44 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# SC_W_Smithy: the War-forge's store room behind the forge. Written by Tools/interior_walkin.py (edit there and run it again; no build needed). AHouseInterior::SpawnWalkIn, Docs/Interiors/WalkIn.md.
+# The walk-in room inside TrollWarForge's shell (Content/Data/InteriorFits.csv). Standard frame: door middle X 27, front wall's room face Y 230, +Y out; Z from the floor.
+# Room X -318..492, Y -120..230, 270 high; door 180 x 260.
+ROOM,-318,-120,0,,,,492,230,270
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-318,230,-7,0,0,0,0.81,0.35,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-318,-120,280,0,0,180,0.81,0.35,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+# --- walls: front (the doorway 194 wide with its 7 cm jambs; the lintel over it), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-318,242.5,0,0,0,0,0.62,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-194,242.5,0,0,0,0,0.62,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,124,242.5,0,0,0,0,0.92,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,308,242.5,0,0,0,0,0.92,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-74,241.5,266,0,0,0,1.01,0.5,0.01333,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-156,-132.5,0,180,0,0,0.81,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,6,-132.5,0,180,0,0,0.81,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,168,-132.5,0,180,0,0,0.81,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,330,-132.5,0,180,0,0,0.81,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,492,-132.5,0,180,0,0,0.81,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-330.5,-120,0,90,0,0,0.875,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-330.5,55,0,90,0,0,0.875,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,504.5,55,0,-90,0,0,0.875,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,504.5,230,0,-90,0,0,0.875,0.5,0.9,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+# --- beams across the ceiling, corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-183,-120,258,90,-90,0,1,1,1.75,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,87,-120,258,90,-90,0,1,1,1.75,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,357,-120,258,90,-90,0,1,1,1.75,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-308,-110,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,482,-110,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-308,220,0,0,0,0,1,1,0.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,482,220,0,0,0,0,1,1,0.9,0,0
+# --- Smithy: the counter with the keeper behind it, the goods along the walls
+/Game/Medieval_Tavern/Meshes/Modular/SM_Bar_001,162.5,117,3,0,0,0,1.1,1.2,1.196,1,0
+KEEPER,272.5,-68,3,90
+/Game/Props/SM_TrollClub,192.8,114.2,229.2,-26.6,0,0,1,1,1,0,0
+/Game/Props/SM_Axe,280.8,118.3,195.2,32.6,0,0,1,1,1,0,0
+/Game/Props/SM_Sword,352.5,113,206.1,2.6,0,0,1,1,1,0,0
+/Game/TownDecor/SM_LogStackSmall,-246.3,-54.3,4.2,0,0,0,1.17,1.17,1.17,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Barrel_003,435.8,-62.4,3,0,0,0,1.43,1.43,1.43,1,0
+/Game/TownDecor/SM_ChoppingBlock,47.3,-67.3,3.2,0,0,0,1.04,1.04,1.04,1,0
+/Game/Interior/BoneRack/SM_Int_BoneRack,-186.7,160.1,3,180,0,0,1.3,1.3,1.3,1,0
+/Game/TownDecor/SM_Crate,439.9,142.5,2.9,90,0,0,1.17,1.17,1.17,1,0
+/Game/Props/SM_ShieldRound,-279.3,46.6,191.2,-90,0,0,1.82,1.82,1.82,0,0
+/Game/Props/SM_Axe,341,-88.3,245.3,90,0,0,1.3,1.3,1.3,0,0

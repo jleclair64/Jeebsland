@@ -20,13 +20,13 @@ os.makedirs(out, exist_ok=True)
 JAMB, HEAD, SET = 0.07, 0.10, 0.006
 SIDE_YAW = {"+Y": 0.0, "+X": 90.0, "-Y": 180.0, "-X": -90.0}   # (as interior_fit.py: the turn taking that wall to +Y)
 
-def load(path, side):
+def load(path, side, scale=1.0):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=path)
     ob = [o for o in bpy.data.objects if o.type == 'MESH'][0]
     bpy.context.view_layer.objects.active = ob; ob.select_set(True)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    to = Matrix.Rotation(math.radians(SIDE_YAW[side]), 4, 'Z') @ Matrix.Scale(-1, 4, Vector((0, 1, 0)))   # (Blender's frame to the door frame)
+    to = Matrix.Scale(scale, 4) @ Matrix.Rotation(math.radians(SIDE_YAW[side]), 4, 'Z') @ Matrix.Scale(-1, 4, Vector((0, 1, 0)))   # (Blender's frame to the door frame)
     ob.data.transform(to)
     return ob, to.inverted()
 
@@ -117,7 +117,8 @@ for r in rows:
     f["y1"] = float(r["Y1"]) / 100   # (the lining runs right in to the room face, covering the room's wall's cut edge)
     base = os.path.basename(r["Mesh"])
     # --- the drawn shell
-    ob, back = load(os.path.join(src, base + ".fbx"), r["Side"] or "+Y")
+    scale = float(r.get("Scale") or 1)   # (the fit is in drawn cm: the mesh is cut at its drawn size and written back at its own)
+    ob, back = load(os.path.join(src, base + ".fbx"), r["Side"] or "+Y", scale)
     bm0 = bmesh.new(); bm0.from_mesh(ob.data); uvl0 = bm0.loops.layers.uv.active
     us = []   # (the door frame's colour: faces just beside the cut at waist height, on the door's face)
     DX0, DX1 = f["x"] - f["w"] / 2, f["x"] + f["w"] / 2
@@ -137,7 +138,7 @@ for r in rows:
     export(ob, os.path.join(out, base + "Open.fbx"), True)
     print("WALKOPEN", r["Model"], "shell triangles", sum(len(p.vertices) - 2 for p in ob.data.polygons))
     # --- the solid copy
-    ob, back = load(os.path.join(src, base + "_Col.fbx"), r["Side"] or "+Y")
+    ob, back = load(os.path.join(src, base + "_Col.fbx"), r["Side"] or "+Y", scale)
     bm = cut(ob, f, "solid", 1.0)   # (2026-12-11: the solid copy is cut 1 m out: the store's collision model stood 31 cm proud of its drawn door and stopped him)
     fs = lining(bm, f, solid=True)
     finish(ob, bm, back, fs, base + "Open_Col")

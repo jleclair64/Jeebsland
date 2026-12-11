@@ -2,7 +2,10 @@
 # Model: JeebOakHill::Models() name. Mesh: the drawn mesh (its _Col beside it). Side: the door's wall in the model frame (+Y, +X, -Y, -X).
 # DoorX: the painted door's middle along that wall (cm; turned with the wall: for +Y it is the model's X; Tools/door_front.py).
 # DoorW, DoorH: the doorway to cut (cm; at least 95 wide for a knight). Optional: FaceY, Floor (else measured), X0,X1,Y0,Y1,H (a given room box, else grown).
-Model,Mesh,Side,DoorX,DoorW,DoorH,FaceY,Floor,X0,X1,Y0,Y1,H
+# Pass: the longest passage from the door's face to the room, cm (default 160).
+# Open: 1 when the shell's doorway is already an open hole into a hollow shell (give FaceY, the wall's plane, and Floor). MaxH: the highest ceiling to try.
+# Scale: the scale the building is drawn at (default 1). DoorX, DoorW, DoorH and the room are in drawn cm (the mesh times Scale).
+Model,Mesh,Side,DoorX,DoorW,DoorH,FaceY,Floor,X0,X1,Y0,Y1,H,Scale,MaxH,Open,Pass
 SilverHome,/Game/TownLab/Silver/SM_TL_SPHome,+Y,0,135,205,,,,,,,
 SilverPetShop,/Game/TownLab/Silver/SM_TL_SPPetShop,+Y,5,160,225,,,,,,,
 SilverCrystalShop,/Game/TownLab/Silver/SM_TL_SPCrystalShop,+Y,190,130,220,,,,,,,
@@ -10,3 +13,26 @@ SilverWandShop,/Game/TownLab/Silver/SM_TL_SPWandShop,+Y,-85,95,220,,,,,,,
 SilverStore,/Game/TownLab/Silver/SM_TL_SPStore,+Y,-5,160,210,,,,,,,
 SilverPotionShop,/Game/TownLab/Silver/SM_TL_SPPotionShop,+Y,5,160,240,,,,,,,
 SilverSmith,/Game/TownLab/Silver/SM_TL_SPSmith,+Y,40,138,216,,,,,,,
+SilverBank,/Game/TownLab/Silver/SM_TL_SPBank,+Y,32,140,250,,,,,,,,1,350
+SilverTavern,/Game/TownLab/Silver/SM_TL_SPTavern,+Y,157,140,205,,15,,,,,,1,300,,
+SilverTownHall,/Game/TownLab/Silver/SM_TL_SPTownHall,+Y,95,160,250,,7,,,,,,1,400,,
+SilverAcademy,/Game/TownLab/Silver/SM_TL_SPAcademy,+Y,398,160,260,,,,,,,,1,400
+SilverBroomShop,/Game/TownLab/Silver/SM_TL_SPBroomShop,+Y,-134,160,195,,,,,,,,1,300
+OakHillCornerHouse,/Game/TownLab/Buildings/SM_TL_CornerHouse,+Y,-132,105,200,,22,,,,,,1,300,,
+OakHillSmith,/Game/TownLab/Buildings/SM_TL_Smith,+Y,230,115,195,,,,,,,,0.65,300
+OakHillBank,/Game/TownLab/Buildings/SM_TL_Bank,+Y,0,130,200,,,,,,,,0.75,350
+OakHillStore,/Game/TownLab/Buildings/SM_TL_Store,+Y,0,130,210,,,,,,,,0.75
+OakHillPotionShop,/Game/TownLab/Buildings/SM_TL_PotionShop,+Y,-50,105,195,,,,,,,,0.82,300
+OakHillTownHall,/Game/TownLab/Buildings/SM_TL_TownHall,+Y,13,150,215,,,,,,,,0.85,400
+OakHillChurch,/Game/TownLab/Buildings/SM_TL_Church,+Y,8,125,225,,,,,,,,0.85,500
+TrollHall,/Game/TownLab/Troll/SM_TL_TRHall,+Y,0,180,300,,,,,,,,1.35,500
+TrollBoneCarver,/Game/TownLab/Troll/SM_TL_TRBoneCarver,+Y,59,190,250,540,2,,,,,,0.85,400,1
+TrollTanner,/Game/TownLab/Troll/SM_TL_TRTanner,+Y,45,115,255,450,106,,,,,,0.8,400,1,260
+TrollGrogHall,/Game/TownLab/Troll/SM_TL_TRGrogHall,+Y,12,170,280,545,1,,,,,,0.85,450,1,200
+TrollTradingPost,/Game/TownLab/Troll/SM_TL_TRTradingPost,+Y,128,112,260,448,137,,,,,,0.85,400,1,
+TrollWarForge,/Game/TownLab/Troll/SM_TL_TRWarForge,+Y,0,180,300,,,,,,,,1.1,450
+TrollWatchtower,/Game/TownLab/Troll/SM_TL_TRWatchtower,+Y,-45,170,300,,,,,,,,1.12,450
+TrollCaves,/Game/TownLab/Troll/SM_TL_TRCaves,+Y,-238,112,270,620,68,,,,,,1.3,400,1,260
+TrollVault,/Game/TownLab/Troll/SM_TL_TRVault,+Y,0,170,300,,,,,,,,1,450
+TrollHut,/Game/TownLab/Troll/SM_TL_TRHut,+Y,0,170,280,,16,,,,,,0.85,400,,
+TrollBrewHut,/Game/TownLab/Troll/SM_TL_TRBrewHut,+Y,0,130,210,,,,,,,,1.2

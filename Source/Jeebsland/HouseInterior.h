@@ -70,10 +70,12 @@ public:
 	// make solid instead of the closed one (empty: none, or -PortalRooms); SpawnWalkIn puts the room behind the door of the building drawn at
 	// MeshXf (its door, keeper and solid boxes on every machine). The room list is written in the standard frame (door middle X 27, the front
 	// wall's room face Y 230, the planks' top Z 3: Tools/interior_walkin.py), so the door code is shared with Oak Hill's house.
-	struct FFit { FString Model, Mesh; float SideYaw = 0.f, DoorX = 0.f, FaceY = 0.f, Floor = 0.f, DoorW = 138.f, DoorH = 216.f; FBox Room = FBox(ForceInit); };
-	static const FFit* FindFit(const TCHAR* Model);
+	struct FFit { FString Model, Mesh; float SideYaw = 0.f, DoorX = 0.f, FaceY = 0.f, Floor = 0.f, DoorW = 138.f, DoorH = 216.f, Scale = 1.f; FBox Room = FBox(ForceInit); };
+	// (2026-12-11, agent rooms2: a fit is measured at the scale its building is drawn at, the row's Scale; a building drawn at another
+	// scale has no fit and keeps its step-through room. Scale 0: any)
+	static const FFit* FindFit(const TCHAR* Model, float Scale = 0.f);
 	static bool UseWalkIn();
-	static FString WalkInMesh(const TCHAR* Model);
+	static FString WalkInMesh(const TCHAR* Model, float Scale = 0.f);
 	static AHouseInterior* SpawnWalkIn(AActor* Owner, const FString& Id, const FString& File, const TCHAR* Model, const FTransform& MeshXf);
 	void SetDoorSize(float W, float H);   // (before FinishSpawning; default Oak Hill's 138 x 216)
 	// (2026-12-06, interiors plan proof, Docs/InteriorsPlan.md option b) a RuneScape-style room: the house in town stays a closed shell,

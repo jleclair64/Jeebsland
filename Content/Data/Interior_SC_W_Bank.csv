@@ -1,0 +1,56 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# SC_W_Bank: the Vault: the trolls' bank. Written by Tools/interior_walkin.py (edit there and run it again; no build needed). AHouseInterior::SpawnWalkIn, Docs/Interiors/WalkIn.md.
+# The walk-in room inside TrollVault's shell (Content/Data/InteriorFits.csv). Standard frame: door middle X 27, front wall's room face Y 230, +Y out; Z from the floor.
+# Room X -333..387, Y -425..230, 450 high; door 170 x 300.
+ROOM,-333,-425,0,,,,387,230,450
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-333,230,-7,0,0,0,0.72,0.655,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-333,-425,460,0,0,180,0.72,0.655,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Floor_Walnut
+# --- walls: front (the doorway 184 wide with its 7 cm jambs; the lintel over it), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-333,242.5,0,0,0,0,0.67,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-199,242.5,0,0,0,0,0.67,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,119,242.5,0,0,0,0,0.67,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,253,242.5,0,0,0,0,0.67,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-69,241.5,306,0,0,0,0.96,0.5,0.48,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-153,-437.5,0,180,0,0,0.9,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,27,-437.5,0,180,0,0,0.9,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,207,-437.5,0,180,0,0,0.9,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,387,-437.5,0,180,0,0,0.9,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-345.5,-425,0,90,0,0,0.8187,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-345.5,-261.25,0,90,0,0,0.8187,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-345.5,-97.5,0,90,0,0,0.8187,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-345.5,66.25,0,90,0,0,0.8187,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,399.5,-261.25,0,-90,0,0,0.8187,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,399.5,-97.5,0,-90,0,0,0.8187,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,399.5,66.25,0,-90,0,0,0.8187,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,399.5,230,0,-90,0,0,0.8187,0.5,1.5,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Stone|1=/Game/Interior/Mats/MI_Int_Wood_Walnut
+# --- beams across the ceiling, corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,-213,-425,438,90,-90,0,1,1,3.275,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,27,-425,438,90,-90,0,1,1,3.275,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,267,-425,438,90,-90,0,1,1,3.275,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-323,-415,0,0,0,0,1,1,1.5,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,377,-415,0,0,0,0,1,1,1.5,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-323,220,0,0,0,0,1,1,1.5,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,377,220,0,0,0,0,1,1,1.5,0,0
+# --- Vault: the counter with the keeper behind it, the goods along the walls
+/Game/Medieval_Tavern/Meshes/Modular/SM_Bar_001,-103,-188,3,0,0,0,1.3,1.2,1.196,1,0
+KEEPER,27,-373,3,90
+/Game/Medieval_Tavern/Meshes/Props/SM_Box_002,-73,-192,124.7,-28.8,0,0,1,1,1,0,0
+/Game/Interior/Candlesticks/SM_Int_Candlesticks,27,-192,124.2,14.5,0,0,1.3,1.3,1.3,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Box_002,127,-192,124.7,18.3,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chest_001,335.2,-110,3,90,0,0,1.3,1.3,1.3,1,0
+/Game/Interior/Chest/SM_Int_Chest,-264.1,-369.1,3,0,0,0,1.43,1.43,1.43,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Chest_001,305.9,-378.3,3,0,0,0,1.17,1.17,1.17,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Box_001,-276.7,173.7,3,-90,0,0,1.04,1.04,1.04,1,0
+/Game/Interior/Chest/SM_Int_Chest,-282.1,-133.6,3,-90,0,0,1.3,1.3,1.3,1,0
+/Game/Interior/BoneRack/SM_Int_BoneRack,317.1,138.6,3,90,0,0,1.3,1.3,1.3,1,0
+/Game/TownDecor/SM_Barrel,-158.7,171.1,4.2,180,0,0,1.04,1.04,1.04,1,0
+/Game/TownDecor/SM_Stump,191.3,-80.8,0.4,291.2,0,0,0.91,0.91,1.95,1,0
+/Game/TownDecor/SM_Stump,191.2,56.2,-0.4,270,0,0,0.546,0.546,0.806,1,0
+/Game/TownDecor/SM_Stump,191.1,-217.7,-0.4,810,0,0,0.546,0.546,0.806,1,0
+/Game/Interior/Tankard/SM_Int_Tankard,221.2,-60.8,104.9,40,0,0,1.3,1.3,1.3,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_011,156.2,-95.8,104.9,0,0,0,1.3,1.3,1.3,0,0
+/Game/TownDecor/SM_ClayJug,201.8,-41.9,104.9,0,0,0,1.17,1.17,1.17,0,0
+/Game/TownDecor/SM_TorchWall,-191.8,230,168.1,180,0,0,1.3,1.3,1.3,0,0,170,520
+/Game/TownDecor/SM_TorchWall,387,134.7,168.1,90,0,0,1.3,1.3,1.3,0,0,170,520
+/Game/TownDecor/SM_TorchWall,224,230,168.1,180,0,0,1.3,1.3,1.3,0,0,170,520
