@@ -449,6 +449,7 @@ void AWorldTerrain::BuildFinePatch(int32 Index)
 							if (Score > Best) { Best = Score; Dir = Dd; BestDh = Dh; }
 						}
 						if (Dir == 0) continue;
+						if (JeebOpen::SilverRoadUnsnapped(X0, Y0)) continue;   // (2026-12-11: the mountain road's cut and fill banks are slopes, not walls: OpenWorld.h)
 						const float X1 = X0 + (Axis == 0 ? Dir * S : 0.f), Y1 = Y0 + (Axis == 1 ? Dir * S : 0.f), MidH = H0 + 0.5f * BestDh;
 						float Lo = 0.f, Hi = 1.f;
 						for (int32 k = 0; k < 7; ++k)
