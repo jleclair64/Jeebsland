@@ -19,7 +19,14 @@ Plan and measurements: `Docs/OutpostsPlan.md`. Test steps: `Docs/HowToTest.md` "
 - **Frame cost:** see below.
 
 ## Frame cost (editor, solo, 1920x1080; `Tools/outpost_cost.sh`; ms per frame, with outposts / `-NoOutposts`)
-COSTS
+Two views: 30 m before Tollgate Fort's gate (garrison in view), 10 m before Quarrel Watch's door. Only runs in the same solo window are
+compared (the same baseline moved 6.0 -> 6.9 ms between windows on a busy PC).
+- **Buildings alone** (`-dpcvars=jeeb.Outposts.Foes=0` vs `-NoOutposts`, LOW, same window): fort 6.03 vs 5.97 (+0.06); tower 6.17 vs 6.67
+  (-0.5: the tower hides the land behind it, 3.1 M triangles instead of 6.2 M). HIGH (GPU): fort 6.64 vs 6.79, tower 6.25 vs 6.96: no cost.
+- **The garrison** (all vs `Foes=0`, LOW, same window): fort 7.5 vs 6.96 (+0.5 ms; +170 draws, +1.0 M triangles for five full knight bodies
+  in view), tower 7.65 vs 6.85 (+0.8, game thread). The same order as the bandit camps (ProjectNotes: awake foes 0.25 to 0.5 ms near a camp).
+  The garrisons were asleep in these runs (nearest player 800 m+); asleep, a foe thinks and poses once a second.
+- If it matters later: the foes' bodies are the player's full knight (procedural parts); NPC-style LODs and 30 m shadows would cut both.
 
 ## Still open
 - The fort's gate leaves read as flat orange slabs (the existing `SM_TL_Fort` model; likely the same cause as the troll tower's door:
