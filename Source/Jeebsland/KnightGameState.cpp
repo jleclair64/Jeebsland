@@ -54,6 +54,8 @@
 #include "QuestPeople.h"
 #include "NpcLife.h"
 #include "Paths.h"
+#include "RockSnow.h"
+#include "RoadCheck.h"
 #include "Village.h"
 #include "PigPen.h"
 #include "Moon.h"
@@ -389,6 +391,28 @@ void AKnightGameState::BuildWorld()
 
 	// (2026-12-09, owner: 30) the cats of the towns and caves (Cat.cpp; looks only, so not on a world server)
 	if (!bServerOnly) ACat::SpawnAll(World);
+
+	// (2026-12-11) the rocks' snow follows the ground's at each rock (RockSnow.h): every boulder and stone now, and every 10 s any made since
+	if (!bServerOnly)
+	{
+		JeebRockSnow::Apply(World, TEXT("built"), true);
+		FTimerHandle RockSnowTimer;
+		World->GetTimerManager().SetTimer(RockSnowTimer, FTimerDelegate::CreateWeakLambda(World, [World]() { JeebRockSnow::Apply(World, TEXT("later"), false); }), 10.f, true);
+	}
+	// (2026-12-11) -RoadCheck: side slopes, ground drawn over the road ribbons, grass on the roads (RoadCheck.h), after -RoadCheckDelay= s
+	// (default 0 on a world server, 25 on a player's machine, so the meadow round him is built); -RoadCheckQuit quits afterwards
+	if (FParse::Param(FCommandLine::Get(), TEXT("RoadCheck")))
+	{
+		float Delay = bServerOnly ? 0.1f : 25.f;
+		FParse::Value(FCommandLine::Get(), TEXT("RoadCheckDelay="), Delay);
+		FTimerHandle RoadCheckTimer;
+		World->GetTimerManager().SetTimer(RoadCheckTimer, FTimerDelegate::CreateWeakLambda(World, [World]()
+		{
+			JeebRoadCheck::Run(World);
+			JeebRockSnow::Apply(World, TEXT("check"), true);
+			if (FParse::Param(FCommandLine::Get(), TEXT("RoadCheckQuit"))) FPlatformMisc::RequestExit(false);
+		}), FMath::Max(0.1f, Delay), false);
+	}
 
 	SetupShotMode();
 

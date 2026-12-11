@@ -22,6 +22,10 @@ namespace JeebOpen
 {
 	constexpr float PeakTop = 10000.f;     // cm: about the height of the tallest summit (the height rules for trees and snow are shares of it)
 	constexpr float SnowFrom = 4500.f, SnowTo = 7500.f;   // cm: where snow starts to lie in patches, and where it is solid (M_Ground: Tools/world_material.py)
+	// (2026-12-11) how strongly the roads between the towns (and the forest roads round Oak Hill: OakForest.cpp) shun a hillside's side slope
+	// when they are routed: a step costs RoadSideK x the slope across it squared (tan) on top of its length and climb. -OldRoads: 0 (the
+	// routes before); -RoadSideK=N tries another weight (test runs only: every machine must use the same, or the worlds differ).
+	float RoadSideK();
 	constexpr float Treeline = 0.64f;      // of PeakTop: no trees above (ragged by noise)
 
 	// cm added to the land at a point (from the grid, laid flat across the world mesh's triangles so it adds nothing the 8 m ground can't draw)

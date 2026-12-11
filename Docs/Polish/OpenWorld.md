@@ -107,3 +107,31 @@ stretch keeps its own columns (+55 m at 50050 69850, in front of ladder 6); the 
 Frame cost (one solo window, 8 views, 1280x720, before = main's shape data and `-OldRockSnow`): GPU 5.54 ms before, 5.44 after;
 frame 6.49 before, 6.69 after (two late views read 0.7 ms more game-thread time with the GPU no higher; triangles drawn fell 12%).
 World build: the wear stage adds about 0.9 s. Server and client: `Tools/map_net.sh`, all 34 server hashes found on the client.
+
+## Snowy rocks on green grass; roads on steep hillsides (2026-12-11, agent `terrain`)
+
+**Snowy rocks.** M_Boulder and M_Stone painted snow by height (38-48 m) past X 290 m, so high green land east of Oak Hill had white
+rocks. Fixed at the source: each rock now carries the ground's own snow at its foot (`JeebOpen::SnowOnGround`, 0 inside caves) in
+per-instance custom data 0 (single meshes: custom primitive data 0), set by `JeebRockSnow::Apply` (RockSnow.cpp) after the world is
+built and every 10 s for pieces built later. The materials turn it into connected snow caps on up-facing faces with steep sides mostly bare (Codex: the first try,
+with a strong fine noise, read as mottled camouflage), broken by one large noise; moss fades
+under snow. Measured over 11 900 rocks: the old rule painted about 350 white on bare ground, none bare in deep snow; now 0 rocks whose
+snow differs from the ground's (`JEEBROCKSNOW check`, runs with every world build: PASS). About 80 rocks are snowy, 50 in deep snow.
+Pictures: `terrain_rocks.jpg` (left before, right after).
+
+**Roads on steep hillsides.** The open-road router (OpenWorld.cpp FRouter) and the forest road walker (OakForest.cpp RoadLines) only
+weighed climb, so roads ran along a hill's flank, cut in with a high bank. Both now pay for side slope squared (`RoadSideK`, 40).
+The Silver Point roads keep their old routes (the mountain is shaped from the line its road comes in on; JEEBMOUNT hashes unchanged).
+The road from Birch Grove north to the east branch tries turned headings until its far bank is reachable (the reroute had lost it).
+The road ribbon's cell middles are lifted where the ground bulged above them (Paths.cpp), and forest litter keeps a full vertex step
+off road edges (ForestFloor.cpp; its fade reached 60 cm onto the road).
+
+Measured by `-RoadCheck` (RoadCheck.cpp), other roads (6.1 km), before -> after: side slope past 15 degrees 931 -> 357 m, past 20
+286 -> 70 m (all on the kept Silver Point forest road, 25.5 degrees), steepest 25.5 (the same spot); ribbon points with something drawn
+over them 824 -> 0 (GrassField folds 105 -> 0, litter 719 -> 0); meadow tufts more than 40 cm inside a road's edge 0 -> 0.
+Pictures: `terrain_roads.jpg`.
+
+**Open (Silver Point bake-off, not touched here):** its road and mountain (3.4 km) has 3100 m past 20 degrees across, steepest 46, and
+1670 ribbon points with something drawn over them (1100 by more than 5 cm, worst 147 cm at 43988 30013 on road leg 2: the 8 m world
+mesh drawn over a stretch where `DrawnHeight` expects a fine patch). The forest road to Silver Point (X 280-340 m, Y 190 m) still runs
+along a 25 degree flank; it can move only with the mountain.

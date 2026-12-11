@@ -706,3 +706,18 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
 - **Switches:** `jeeb.Outposts.Foes 0` (server, before the world is built) no garrisons; `-NoOutposts` none at all (test builds).
 - **Tests:** `bash Tools/outpost_net.sh` (server + two players, JEEBOUTPOSTTEST PASS lines), `bash Tools/map_net.sh` (JEEBOUTPOST hashes),
   `bash Tools/outpost_shots.sh` (pictures), `bash Tools/outpost_cost.sh` (frame cost). The tower model: `Tools/BuildOutposts.ps1`.
+
+## Snowy rocks follow the ground's snow; roads off steep hillsides (2026-12-11, agent terrain; RockSnow.cpp, RoadCheck.cpp, Docs/Polish/OpenWorld.md)
+
+- **What changed:** a boulder or stone is snowy only where the ground under it is snowy (no more white rocks on green grass high up
+  east of Oak Hill), and bare rocks standing in deep snow get some. Forest and open roads avoid running along steep hillsides; a road's
+  surface is lifted where the ground bulged through it; forest litter keeps clear of road edges.
+- **Look:** the rocks along Oak Hill's north road (around 35000 27000, 33000 36000) are grey with moss, not white; rocks above Silver
+  Point's snow line are white. Walk the forest roads west of Oak Hill (around -14000 33000 to -16000 55000) and the open roads round
+  Steele Creek and Birch Grove: the road lies on gentle ground, with no grass or litter poking through it.
+- **Check tool:** `-RoadCheck` (with `-RoadCheckQuit`, `-RoadCheckDelay=30` seconds on a client) logs `JEEBROADCHECK side total` (metres of
+  road whose ground across it slopes past 15/20/25 degrees), `pokes total` (ribbon points with any other mesh drawn over them, from the
+  real meshes) and `grass` (meadow tufts inside a road's edge), split into "other roads" and "Silver Point's road and mountain".
+  `JEEBROCKSNOW check` runs with every world build on clients: 0 rocks whose snow differs from the ground's (PASS expected).
+- **Switches (test builds):** `-OldRoads` routes as before (no side-slope cost), `-RoadSideK=N` tries another strength (40 default),
+  `-OldRibbon` leaves the road surface unlifted. Rock materials: `JEEB_WORLD_ONLY=rocks` with `Tools/BuildWorldMaterial.ps1`.
