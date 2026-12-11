@@ -1,4 +1,5 @@
 #include "Fill.h"
+#include "KnightGameState.h"
 #include "Caves.h"
 #include "SightCover.h"
 #include "JeebTuning.h"
@@ -843,6 +844,7 @@ struct FFillBuilder
 		{
 			AActor* A = *It;
 			if (A == Owner || A->GetIsReplicated() || A->IsA<APawn>() || A->IsA<ANpc>()) continue;
+			if (!AKnightGameState::IsWorldPiece(A)) continue;   // (only the map's and the world build's own things: a player's machine builds over frames and meanwhile gets players' things the server never saw here; agent worldload 2026-12-11)
 			TArray<UPrimitiveComponent*> Comps;
 			A->GetComponents(Comps);
 			for (UPrimitiveComponent* C : Comps)
@@ -2059,7 +2061,19 @@ struct FFillBuilder
 			for (float t = 0.f; t <= Len; t += 20.f)
 			{
 				const FVector2D Q = A + (B - A) * (t / FMath::Max(Len, 1.f));
-				if ((BitsNear(Q, 40.f, Pl) & LineMask) || (BitsNear(Q, 60.f, Pl) & F_ROAD) || PieceNear(Q, 45.f)) { Bad = Q; Why = FString::Printf(TEXT("edge %d"), e); return false; }
+				if ((BitsNear(Q, 40.f, Pl) & LineMask) || (BitsNear(Q, 60.f, Pl) & F_ROAD) || PieceNear(Q, 45.f))
+				{
+					Bad = Q; Why = FString::Printf(TEXT("edge %d"), e);
+#if !UE_BUILD_SHIPPING
+					static const bool bDiag = FParse::Param(FCommandLine::Get(), TEXT("JeebLoadDiag"));   // (agent worldload: what stops a plot's edge)
+					if (bDiag)
+					{
+						FString Who; for (const FNamedShape& Sh : Grid.Shapes) if (Sh.S.Bounds(80.f).IsInside(Q)) Who += FString::Printf(TEXT(" [%s bit %d]"), *Sh.Name, int32(Sh.Bit));
+						UE_LOG(LogTemp, Log, TEXT("JEEBFILLDIAG %s %s at %.0f %.0f: bits40 %d road60 %d piece %d;%s"), *Pl.Name, *Why, Q.X, Q.Y, int32(BitsNear(Q, 40.f, Pl)), int32(BitsNear(Q, 60.f, Pl) & F_ROAD), PieceNear(Q, 45.f) ? 1 : 0, *Who);
+					}
+#endif
+					return false;
+				}
 			}
 		}
 		FBox2D Bx(ForceInit); for (const FVector2D& Q : Pl.Poly) Bx += Q;
@@ -3233,6 +3247,14 @@ struct FFillBuilder
 		NodeAndDecorKeeps();
 		TreeKeeps();
 		const double TS1 = FPlatformTime::Seconds();
+#if !UE_BUILD_SHIPPING
+		if (FParse::Param(FCommandLine::Get(), TEXT("JeebLoadDiag")))   // (agent worldload: the blockers by name, to compare machines)
+		{
+			TMap<FString, int32> ByName; for (const FNamedShape& Sh : Grid.Shapes) ++ByName.FindOrAdd(Sh.Name);
+			ByName.KeySort([](const FString& A, const FString& B) { return A < B; });
+			for (const TPair<FString, int32>& P : ByName) UE_LOG(LogTemp, Log, TEXT("JEEBFILLDIAG blockers %s %d"), *P.Key, P.Value);
+		}
+#endif
 		UE_LOG(LogTemp, Log, TEXT("JEEBFILL blockers: %d shapes (%d scanned solids, %d samples of big solids), %d targets, %.0f ms"), Grid.Shapes.Num(), ScanCount, SampleCount, Targets.Num(), (TS1 - TS) * 1000.0);
 		const bool bDump = TestSwitch(TEXT("FillDump"));
 		const TArray<FArea> As = Areas();
