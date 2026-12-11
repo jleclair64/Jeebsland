@@ -19,6 +19,9 @@ from interior_wizard_troll import starrug, float_candles, BALL, SPELLBOOK, OPENB
 HERE = os.path.dirname(os.path.abspath(__file__))
 MATS = "/Game/Interior/Mats/"
 def have(mesh): return mesh in BOUNDS
+# (2026-12-11: these two models are shattered in the game, most of their triangles missing (close-ups in Docs/Polish/Rooms.md): left out of
+# every walk-in list until the models are remade; take a name out of here once its model is whole)
+BROKEN = (I("Scroll"), I("Tapestry"))
 
 def fits():
     out = {}
@@ -69,7 +72,9 @@ class WRoom(Room):
                "# %s: %s. Written by Tools/interior_walkin.py (edit there and run it again; no build needed). AHouseInterior::SpawnWalkIn, Docs/Interiors/WalkIn.md." % (s.plot, s.title),
                "# The walk-in room inside %s's shell (Content/Data/InteriorFits.csv). Standard frame: door middle X 27, front wall's room face Y 230, +Y out; Z from the floor." % s.fit["Model"],
                "# Room X %g..%g, Y %g..230, %g high; door %g x %g." % (s.X0, s.X1, s.Y0, s.H, s.W, s.DH)]
-        for l in s.lines: out.append(l.row() if isinstance(l, Piece) else l)
+        for l in s.lines:
+            if isinstance(l, Piece) and l.mesh in BROKEN: continue
+            out.append(l.row() if isinstance(l, Piece) else l)
         open(os.path.join(folder, "Interior_%s.csv" % s.plot), "w", newline="\n").write("\n".join(out) + "\n")
 
 # ------------------------------------------------------------------------------------------------ the shell: floor, ceiling, walls, beams

@@ -37,7 +37,6 @@ KEEPER,-168,4,3,90
 /Game/Interior/Chest/SM_Int_Chest,-77.8,-0.2,3,0,0,0,0.75,0.75,0.75,1,0
 /Game/Interior/FlowerPot/SM_Int_FlowerPot,102.2,22,3,90,0,0,0.85,0.85,0.85,0,0
 /Game/Interior/PotionCrate/SM_Int_PotionCrate,-264.1,184,3,-90,0,0,0.85,0.85,0.85,1,0
-/Game/Interior/Tapestry/SM_Int_Tapestry,-279.1,145.4,123,-90,0,0,1,1,1,0,0
 /Game/Interior/WallMap/SM_Int_WallMap,-53,-23.6,122.7,0,0,0,1,1,1,0,0
 /Game/Interior/StarRug/SM_Int_StarRug,-177.5,112.7,3.3,0,0,0,0.6,0.6,1,0,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,-85.5,80,295,0,0,0,0.45,0.45,0.45,0,0,250,650

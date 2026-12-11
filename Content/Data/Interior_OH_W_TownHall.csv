@@ -62,7 +62,6 @@ FIRE,-518,-90,88,,,,,,,0,0,320,800
 /Game/Interior/Candelabra/SM_Int_Candelabra,-34.6,-112,95.6,0,0,0,1,1,1,0,0,150,340
 /Game/Interior/Candelabra/SM_Int_Candelabra,168.6,-112,95.6,0,0,0,1,1,1,0,0,150,340
 /Game/Interior/BookStack/SM_Int_BookStack,77,-124,95.6,0,0,0,1,1,1,0,0
-/Game/Interior/Scroll/SM_Int_Scroll,32,-98,95.3,0,0,0,1,1,1,0,0
 # --- the chair of office at the table's head, banners on the back wall, shelves of records
 /Game/Medieval_Tavern/Meshes/Props/SM_Chair_001,362.2,-112,3,90,0,0,1.2,1.2,1.2,1,0
 /Game/TownDecor/SM_BannerLion,-83.7,-363.3,388.6,0,0,0,1,1,1,0,0
@@ -73,7 +72,6 @@ FIRE,-518,-90,88,,,,,,,0,0,320,800
 /Game/Interior/Chest/SM_Int_Chest,325.5,-334.4,3,0,0,0,0.9,0.9,0.9,1,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Chest_001,694.7,-44,3,90,0,0,0.8,0.8,0.8,1,0
 /Game/Interior/WallMap/SM_Int_WallMap,720.6,-175.9,132.7,90,0,0,1,1,1,0,0
-/Game/Interior/Tapestry/SM_Int_Tapestry,718.1,-284,103,90,0,0,1,1,1,0,0
 # --- benches along the front for the townsfolk, flowers
 /Game/TownDecor/SM_BenchCarved,407.9,197.8,3.3,180,0,0,0.85,0.85,0.85,1,0
 /Game/TownDecor/SM_BenchCarved,228.3,197.8,3.3,180,0,0,0.85,0.85,0.85,1,0

@@ -40,7 +40,10 @@ def cut(ob, f, tag, out=0.15):
         c = fc.calc_center_median()
         return c.y > Y_IN - 0.3
     planes = [((DX0, 0, 0), (1, 0, 0)), ((DX1, 0, 0), (1, 0, 0)), ((0, 0, DZ1), (0, 0, 1)), ((0, 0, DZ0), (0, 0, 1))]
-    if out > 0.15: planes += [((0, 0, ZB), (0, 0, 1)), ((0, Y_OUT0, 0), (0, 1, 0))]
+    # (2026-12-11: the cut's outer end is always sliced too: faces lying across it went or stayed whole by their middles, which left a row of
+    # sawteeth up the potion shop's stone arch)
+    planes += [((0, Y_OUT0, 0), (0, 1, 0))]
+    if out > 0.15: planes += [((0, 0, ZB), (0, 0, 1))]
     for co, no in planes:
         ax = 0 if no[0] else (1 if no[1] else 2)
         geom = []

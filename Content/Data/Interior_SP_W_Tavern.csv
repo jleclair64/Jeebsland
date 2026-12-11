@@ -59,7 +59,6 @@ KEEPER,33,-116,3,90
 /Game/Interior/Barstool/SM_Int_Barstool,158.3,-41.3,3,0,0,0,0.72,0.72,0.72,0,0
 # --- a settle by the fire, sacks and a crate, a tapestry
 /Game/TownDecor/SM_Crate,182.6,198.4,2.9,180,0,0,0.7,0.7,0.7,1,0
-/Game/Interior/Tapestry/SM_Int_Tapestry,-86.4,-141.1,113,0,0,0,1,1,1,0,0
 /Game/TownDecor/SM_BannerLion,365.3,-70.3,288.6,90,0,0,1,1,1,0,0
 /Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,69.5,40,295,0,0,0,0.45,0.45,0.45,0,0,250,650
 /Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,-98,230,191.6,180,0,0,1,1,1,0,0,110,300

@@ -37,7 +37,6 @@ ROOM,-198,-775,0,,,,162,230,400
 /Game/Interior/Candelabra/SM_Int_Candelabra,-73,-691.4,80.4,0,0,0,1,1,1,0,0,170,380
 /Game/Interior/Candelabra/SM_Int_Candelabra,37,-691.4,80.4,0,0,0,1,1,1,0,0,170,380
 /Game/Props/SM_SpellBook,-16.8,-691.6,92.4,0,0,0,1,1,1,0,0
-/Game/Interior/Tapestry/SM_Int_Tapestry,-18,-766.1,113,0,0,0,1,1,1,0,0
 /Game/TownDecor/SM_CandleCageTall,-133.1,-700,3.1,0,0,0,1,1,1,0,0,120,320
 /Game/TownDecor/SM_CandleCageTall,96.9,-700,3.1,0,0,0,1,1,1,0,0,120,320
 # --- the pews: a block either side of the aisle, all facing the altar

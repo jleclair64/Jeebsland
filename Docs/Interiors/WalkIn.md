@@ -29,9 +29,12 @@ Run everything with `Tools/BuildWalkIn.ps1 [-Export] [-Only A,B] [-NoFit] [-NoIm
    - The room's own box, floor to ceiling, is cleared of shell faces too (none of the five Silver designs had any).
    - It lines the passage with jambs, a head and a threshold board, coloured from the door frame's own texture patch and marked "not glass" in the vertex colour.
    - The solid copy gets solid jambs and a solid head.
+   - The solid copy also gets a **solid doorstep** (2026-12-11): the threshold's top from the room's front wall out to 16 cm past the face, 30 cm deep. A floor set above the street otherwise leaves only the shell's sliced sheets under the doorway, and a sheet's bare top edge is not ground to the character: a 2 to 16 cm rise stopped him at the trolls' huts and Silver Point's tavern.
+   - The outer end of the cut (15 cm past the face) is always sliced, so no face lies across it (the potion shop's arch had a row of sawteeth there).
+   - `interior_doors.csv` columns added by the all-buildings pass: `Scale` (the scale the building is drawn at; the row and its fit are then in drawn cm), `MaxH` (highest ceiling to try), `Open` (the doorway is already a hole: give `FaceY` and `Floor`), `Pass` (a passage longer than 1.6 m).
    - Output is `<Mesh>Open.fbx` and `<Mesh>Open_Col.fbx`.
 5. **Import: `Tools/walkin_import.py`** imports them as `<Mesh>Open` and `<Mesh>Open_Col` beside the closed meshes. The shell keeps the closed mesh's material and its Nanite setting. The solid copy uses complex-as-simple collision. The closed meshes stay for `-PortalRooms` and the roadside houses.
-6. **Rooms: `Tools/interior_walkin.py`** writes `Content/Data/Interior_<Id>.csv`. It needs no build: the game reads the lists at start.
+6. **Rooms: `Tools/interior_walkin.py`** writes `Content/Data/Interior_<Id>.csv`. It needs no build: the game reads the lists at start. Programs: `church`, `hall`, `library`, `tavern`, `bank`, `cottage`, `forge`, `troll_hall`, `troll_home`, `troll_shop`, `troll_den` (plus the Silver shops'); each places a piece only where the room's check passes, so it adapts to any fitted box. Models named in its `BROKEN` list are left out of every list (2026-12-11: `SM_Int_Scroll`, `SM_Int_Tapestry`, both shattered in the game).
    - **`ROOMS` list:** each entry is (room list id, fit Model, program, title, options). Ids ending A..H form a pool, and `"WizHomeW_*"` picks one per building by its id.
    - **Frame:** the standard one AHouseInterior's door code uses, the same as Oak Hill's house. The door's middle is at X 27, the front wall's room face at Y 230 (+Y out), and the planks' top at Z 3. The fit box is moved there.
    - **`shell()`:** builds the floor, the ceiling, walls tiled to any length, and the doorway (DoorW + 14 wide with a lintel over it). It adds a beam every 2.2 m and corner posts, and optionally a hearth on the west wall.
@@ -56,6 +59,10 @@ Run everything with `Tools/BuildWalkIn.ps1 [-Export] [-Only A,B] [-NoFit] [-NoIm
 - `room scan, N foreign hits`: traces down a 10 x 10 grid in each room and names anything that isn't the room's own (the keeper shows here, nothing else should).
 - E again on the way out if the door shut by itself while he was deep inside (the store's 5.8 m room).
 - `JEEBINT WALK-IN GROUND` (at spawn): how far the ground lies under each room's floor.
+- On the way out he steers back to the door's middle, as a player would (2026-12-11). All rooms take 12 s each: give the run 900 s for the 56.
+- A short summary of a tour log (in and out per room, foreign hits, ground near a floor): `python Tools/walkin_toursum.py <log>`.
+
+All buildings (2026-12-11, `Docs/Polish/Rooms.md`): 56 of 56 walk-in rooms pass the tour, the road home SPM6 included.
 
 For pictures, add the output of `python Tools/walkin_eyes.py <an earlier run's log> [Id+Id]` (any Python 3, e.g. Blender's). During the tour the eyes only watch; they no longer move him. Without eyes, `-JeebShot` would quit at 11 s; the tour keeps it running.
 
