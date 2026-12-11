@@ -33,6 +33,9 @@
 #include "Terrain.h"
 #include "Engine/Texture2D.h"
 #include "Async/ParallelFor.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 // The LOW graphics setting's black sky (2026-11-28, owner: "a RuneScape-style black sky"): an opaque black dome round the camera
 // hides the sky atmosphere, sun disc, moon and stars in the view, but the sky light's real-time capture only gathers the sky
@@ -202,7 +205,7 @@ namespace JeebNight
 	static TAutoConsoleVariable<float> SunLow(TEXT("jeeb.Sun.Low"), -7.5882f, TEXT("The sun's height at midnight, degrees (negative: below the horizon). Noon stays 41; the loop grows, it is not shifted (11 until 2026-11-17: it never set)"));
 	static TAutoConsoleVariable<float> Moon(TEXT("jeeb.Night.Moon"), 0.5f, TEXT("The moonlight's strength at full night (the sun is 6.2 at noon). It also lights the night sky and clouds"));
 	static TAutoConsoleVariable<FString> MoonColor(TEXT("jeeb.Night.MoonColor"), TEXT("0.75 0.84 1"), TEXT("The moonlight's colour, \"r g b\" (a cool silver-blue; 0.5924 0.72 1 until 2026-12-08, which with the blue grade and sky light turned the meadow cyan)"));
-	static TAutoConsoleVariable<int32> MoonShade(TEXT("jeeb.Night.MoonShade"), 1, TEXT("1: the hills and the mountain shade the moonlight at every distance (M_MoonShade, a map worked out at load), so trees on a slope turned from the moon are as dark as the slope; 0: only within the shadow maps' reach (120 m on HIGH, none on LOW). Live."));
+	static TAutoConsoleVariable<int32> MoonShade(TEXT("jeeb.Night.MoonShade"), 1, TEXT("1: the hills and the mountain shade the moonlight at every distance (M_MoonShade, a map worked out at load), so trees on a slope turned from the moon are as dark as the slope; 0: only within the shadow maps' reach (120 m on HIGH, none on LOW); 2 (test runs): the moonlight at a quarter everywhere, to see the light function work. Live."));
 	static TAutoConsoleVariable<int32> MoonShadows(TEXT("jeeb.Night.MoonShadows"), 1, TEXT("1: the moonlight casts shadows (it takes over the sun's, never both at once); 0 none"));
 	static TAutoConsoleVariable<float> Ambient(TEXT("jeeb.Night.Ambient"), 1.9664f, TEXT("The sky light (the soft fill in the shade) times this at full night: lifts the night's floor so nothing goes black"));
 	static TAutoConsoleVariable<float> Exposure(TEXT("jeeb.Night.Exposure"), 0.479f, TEXT("Extra exposure at full night, in stops, on top of jeeb.Look.Exposure and LowLift (the eye adapting to the dark)"));
@@ -760,6 +763,7 @@ void ADayNight::TickLook(float High)
 void ADayNight::TickMoon(float MoonW)
 {
 	const bool bOn = MoonW > 0.f && !JeebLook::Old() && GetWorld()->GetNetMode() != NM_DedicatedServer;
+	if (!bMoonShadeTried && GetWorld()->GetNetMode() != NM_DedicatedServer) BakeMoonShade();   // (once, on the first frame: at load, not at dusk)
 	if (!Moonlight && bOn)
 	{
 		Moonlight = NewObject<UDirectionalLightComponent>(this, TEXT("Moonlight"));
@@ -790,7 +794,8 @@ void ADayNight::TickMoon(float MoonW)
 		Moonlight->SetCastShadows(false);
 		Moonlight->SetWorldRotation((-MoonDir).Rotation());
 		Moonlight->RegisterComponent();
-		BakeMoonShade();
+		Moonlight->SetLightFunctionFadeDistance(1.0e7f);   // (the engine fades a light function out by 1 km: never here)
+		Moonlight->SetLightFunctionDisabledBrightness(1.f);
 		UE_LOG(LogTemp, Log, TEXT("JEEBNIGHT moonlight made: shadow distance %.0f m, %d cascades"), Moonlight->DynamicShadowDistanceMovableLight / 100.f, Moonlight->DynamicShadowCascades);
 	}
 	if (!Moonlight) return;
@@ -804,8 +809,8 @@ void ADayNight::TickMoon(float MoonW)
 	{
 		// the map gives way to the moon's own shadow maps near the camera (from 60% to 85% of their reach: 200 m times
 		// r.Shadow.DistanceScale, 0.6 on HIGH); with no shadow maps (LOW, or jeeb.Night.MoonShadows 0) the map is used everywhere
-		const int32 On = JeebNight::MoonShade.GetValueOnGameThread() != 0 ? 1 : 0;
-		if (On != MoonShadeOnSent) { MoonShadeOnSent = On; Moonlight->SetLightFunctionMaterial(On ? MoonShadeMat : nullptr); }
+		const int32 On = FMath::Clamp(JeebNight::MoonShade.GetValueOnGameThread(), 0, 2);
+		if (On != MoonShadeOnSent) { MoonShadeOnSent = On; Moonlight->SetLightFunctionMaterial(On == 2 && MoonShadeTestMat ? MoonShadeTestMat : On ? MoonShadeMat : nullptr); UE_LOG(LogTemp, Log, TEXT("JEEBMOONSHADE light function %d"), On); }
 		static IConsoleVariable* DS = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.DistanceScale"));
 		static IConsoleVariable* SQ = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ShadowQuality"));
 		const bool bMaps = Sh != 0 && (!SQ || SQ->GetInt() > 0);
@@ -830,7 +835,8 @@ void ADayNight::TickMoon(float MoonW)
 // distance and on LOW too; near the camera the real shadow maps take over. Looks only, this machine's; no server.
 void ADayNight::BakeMoonShade()
 {
-	if (!Moonlight || MoonShadeMat || MoonDir.Z <= 0.05f) return;
+	bMoonShadeTried = true;
+	if (MoonShadeMat || MoonDir.Z <= 0.05f) return;
 	UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Effects/M_MoonShade.M_MoonShade"));
 	if (!M) { UE_LOG(LogTemp, Warning, TEXT("JEEBMOONSHADE /Game/Effects/M_MoonShade missing (Tools/GlareMaterial.ps1): no far moon shadows")); return; }
 	const double T0 = FPlatformTime::Seconds();
@@ -885,8 +891,34 @@ void ADayNight::BakeMoonShade()
 	MoonShadeMat = UMaterialInstanceDynamic::Create(M, this);
 	MoonShadeMat->SetTextureParameterValue(TEXT("Shade"), Tx);
 	MoonShadeMat->SetVectorParameterValue(TEXT("Box"), FLinearColor(X0 - Cell * 0.5f, Y0 - Cell * 0.5f, 1.f / (NX * Cell), 1.f / (NY * Cell)));
-	Moonlight->SetLightFunctionFadeDistance(1.0e7f);   // (the engine fades a light function out by 1 km: never here)
-	Moonlight->SetLightFunctionDisabledBrightness(1.f);
+#if !UE_BUILD_SHIPPING
+	if (UTexture2D* TestTx = UTexture2D::CreateTransient(1, 1, PF_B8G8R8A8, TEXT("MoonShadeTest")))
+	{
+		TestTx->SRGB = false;
+		*static_cast<FColor*>(TestTx->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE)) = FColor(64, 64, 64, 255);
+		TestTx->GetPlatformData()->Mips[0].BulkData.Unlock();
+		TestTx->UpdateResource();
+		MoonShadeTestMat = UMaterialInstanceDynamic::Create(M, this);
+		MoonShadeTestMat->SetTextureParameterValue(TEXT("Shade"), TestTx);
+		MoonShadeTestMat->SetVectorParameterValue(TEXT("Box"), FLinearColor(-1.0e9f, -1.0e9f, 1.0e-10f, 1.0e-10f));
+		MoonShadeTestMat->SetScalarParameterValue(TEXT("NearEnd"), 0.f);
+	}
+	{   // (test runs: the map's values on a line north from Silver Point's middle, over its cliff, and -MoonShadeDump writes the map)
+		FString Line;
+		for (int32 k = 0; k <= 30; ++k)
+		{
+			const int32 i = FMath::RoundToInt((51050.f - X0) / Cell), j = FMath::RoundToInt((56250.f + k * 1000.f - Y0) / Cell);
+			if (i >= 0 && i < NX && j >= 0 && j < NY) Line += FString::Printf(TEXT(" %d:%d"), k * 10, int32(Px[j * NX + i].R));
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBMOONSHADE north of Silver Point (m:value 0-255):%s"), *Line);
+		if (FParse::Param(FCommandLine::Get(), TEXT("MoonShadeDump")))
+		{
+			TArray64<uint8> Png;
+			FImageUtils::PNGCompressImageArray(NX, NY, TArrayView64<const FColor>(Px.GetData(), Px.Num()), Png);
+			FFileHelper::SaveArrayToFile(Png, *(FPaths::ProjectSavedDir() / TEXT("MoonShade.png")));
+		}
+	}
+#endif
 	MoonShadeOnSent = -1; MoonShadeNearSent = -1.f;
 	UE_LOG(LogTemp, Log, TEXT("JEEBMOONSHADE %dx%d cells of 8 m, %.1f%% of the world in the land's moon shadow; heights %.0f ms, looks %.0f ms"),
 		NX, NY, 100.f * Dark / FMath::Max(1, Px.Num()), (T1 - T0) * 1000.0, (FPlatformTime::Seconds() - T1) * 1000.0);
@@ -1014,7 +1046,7 @@ void ADayNight::TickGlare(float Dt)
 	if (W <= 0.f) return;
 	// the glare's colour: the sun's own (the sky atmosphere reddens a low sun), a warm gold at the low sun, paler toward noon
 	const FLinearColor Sc = L->GetLightColor();
-	const FLinearColor Warm = FMath::Lerp(FLinearColor(1.f, 0.80f, 0.56f), FLinearColor(1.f, 0.93f, 0.82f), FMath::SmoothStep(8.f, 30.f, SunElevation));
+	const FLinearColor Warm = FMath::Lerp(FLinearColor(1.f, 0.74f, 0.46f), FLinearColor(1.f, 0.9f, 0.76f), FMath::SmoothStep(8.f, 30.f, SunElevation));
 	FLinearColor T = Warm * FLinearColor(FMath::Lerp(1.f, Sc.R, 0.5f), FMath::Lerp(1.f, Sc.G, 0.5f), FMath::Lerp(1.f, Sc.B, 0.5f));
 	const float Mx = FMath::Max3(T.R, T.G, T.B);
 	if (Mx > 0.01f) { T /= Mx; T.A = 1.f; }

@@ -69,7 +69,9 @@ private:
 	void BakeMoonShade();
 	UPROPERTY() class UTexture2D* MoonShadeTex = nullptr;
 	UPROPERTY() UMaterialInstanceDynamic* MoonShadeMat = nullptr;
+	UPROPERTY() UMaterialInstanceDynamic* MoonShadeTestMat = nullptr;   // (jeeb.Night.MoonShade 2: the moonlight at a quarter everywhere, to see the light function work)
 	float MoonShadeNearSent = -1.f;
+	bool bMoonShadeTried = false;
 	int32 MoonShadeOnSent = -1;
 	TWeakObjectPtr<ADirectionalLight> Sun;
 	TWeakObjectPtr<ASkyLight> Sky;

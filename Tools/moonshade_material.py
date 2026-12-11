@@ -53,10 +53,11 @@ box = node(m, unreal.MaterialExpressionVectorParameter, -1100, 250, parameter_na
 ns = node(m, unreal.MaterialExpressionScalarParameter, -1100, 400, parameter_name="NearStart", default_value=8000.0)
 ne = node(m, unreal.MaterialExpressionScalarParameter, -1100, 470, parameter_name="NearEnd", default_value=11000.0)
 
-uv = custom(m, -750, 250, ["WP", "Box"], unreal.CustomMaterialOutputType.CMOT_FLOAT2,
-            "return (WP.xy - Box.xy) * Box.zw;")
+uv = custom(m, -750, 250, ["WP", "Box", "BoxW"], unreal.CustomMaterialOutputType.CMOT_FLOAT2,
+            "return (WP.xy - Box.xy) * float2(Box.z, BoxW);")   # (a vector parameter's main output is only its RGB: alpha comes separately)
 link(wp, "", uv, "WP")
 link(box, "", uv, "Box")
+link(box, "A", uv, "BoxW")
 white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
 tex = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -500, 250, parameter_name="Shade", sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
 if white:
