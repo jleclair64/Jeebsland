@@ -1233,6 +1233,8 @@ struct FFillBuilder
 		}
 		return Best;
 	}
+	float HungLostSpread = -1.f;   // (-1: no wall at all; else how uneven the best spot was, cm)
+	int32 HungNoFlat = 0;
 	bool bHungLost = false;     // (Snug: the set has hung pieces and no wall was found behind them)
 	int32 HungNoWall = 0, HungSnapped = 0, HungUneven = 0, HungSlid = 0;
 	// A set with hung pieces: moved along its own front-back line until the back of the hung piece nearest the wall is 1 cm off the
@@ -1282,7 +1284,9 @@ struct FFillBuilder
 		const float Rad = FMath::DegreesToRadians(Yaw);
 		const FVector2D Fwd(-FMath::Sin(Rad), FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
 		FVector2D Best = At; float BestScore = 1.0e9f, BestSpread = 0.f; int32 BestStep = 0;
-		for (int32 i = 0; i <= 14; ++i)
+		// (a wall up to 40 cm uneven is taken as it is: stone courses, a timber frame. Past that the set looks 60 cm either way for a flat
+		// stretch; further and it lands on doors and windows (seen 2026-12-10: the church's banner slid 2.1 m onto its door))
+		for (int32 i = 0; i <= 4; ++i)
 		{
 			const int32 Step = (i == 0) ? 0 : ((i & 1) ? (i + 1) / 2 : -(i / 2));   // (0, +1, -1, +2, -2 ... x 30 cm)
 			FVector2D Spot = At + Side * (30.f * Step);
@@ -1290,9 +1294,10 @@ struct FFillBuilder
 			const float Score = HungSpot(S, Spot, Fwd, Side, Spread);
 			if (Score < 0.f) continue;
 			if (Score < BestScore - 0.01f) { BestScore = Score; Best = Spot; BestSpread = Spread; BestStep = Step; }
-			if (Score <= 15.f) break;
+			if (Score <= 40.f) break;
 		}
-		if (BestScore > 1.0e8f) { bHungLost = true; return false; }
+		if (BestScore > 1.0e8f) { bHungLost = true; HungLostSpread = -1.f; return false; }
+		if (BestScore > 40.f) { bHungLost = true; HungLostSpread = BestSpread; return false; }   // (no flat wall near: left out, never hung in the air beside a post or a corner)
 		if (BestStep != 0 && HungSlid++ < 12) UE_LOG(LogTemp, Log, TEXT("JEEBFILL HUNG slid %s %d cm along its wall to a flat stretch, now at %.0f %.0f (E %.1f N %.1f)"), *S.Name, 30 * BestStep, Best.X, Best.Y, JeebOakHill::EastM(Best.Y), JeebOakHill::NorthM(Best.X));
 		At = Best;
 		if (BestScore > 15.f && HungUneven++ < 12) UE_LOG(LogTemp, Log, TEXT("JEEBFILL HUNG uneven wall behind %s at %.0f %.0f (E %.1f N %.1f): its faces are %.0f cm apart%s, the piece is on the nearest"), *S.Name, At.X, At.Y, JeebOakHill::EastM(At.Y), JeebOakHill::NorthM(At.X), BestSpread, BestScore > BestSpread + 50.f ? TEXT(" and part of it is past the wall's end") : TEXT(""));
@@ -1481,8 +1486,16 @@ struct FFillBuilder
 		{
 			// (a banner, sconce or awning with no wall behind it is never left hanging in the air)
 			St.Skipped.FindOrAdd(TEXT("nowall"))++;
-			UE_LOG(LogTemp, Warning, TEXT("JEEBFILL HUNG FAIL %s at %.0f %.0f (E %.1f N %.1f): no wall behind it within 4 m, left out"), *S->Name, At.X, At.Y, JeebOakHill::EastM(At.Y), JeebOakHill::NorthM(At.X));
-			++HungNoWall;
+			if (HungLostSpread < 0.f)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("JEEBFILL HUNG FAIL %s at %.0f %.0f (E %.1f N %.1f): no wall behind it within 4 m, left out"), *S->Name, At.X, At.Y, JeebOakHill::EastM(At.Y), JeebOakHill::NorthM(At.X));
+				++HungNoWall;
+			}
+			else
+			{
+				UE_LOG(LogTemp, Warning, TEXT("JEEBFILL HUNG NOFLAT %s at %.0f %.0f (E %.1f N %.1f): the wall behind it is %.0f cm uneven and no flat stretch lies within 60 cm, left out (move the row)"), *S->Name, At.X, At.Y, JeebOakHill::EastM(At.Y), JeebOakHill::NorthM(At.X), HungLostSpread);
+				++HungNoFlat;
+			}
 			if (OutWhy) *OutWhy = TEXT("no wall behind a hung piece");
 			return 0;
 		}
@@ -2819,7 +2832,7 @@ struct FFillBuilder
 					Gap > 1.0e8f ? TEXT("no wall behind it") : *FString::Printf(TEXT("%.0f cm off the wall"), Gap));
 			}
 		}
-		UE_LOG(LogTemp, Log, TEXT("JEEBFILL HUNG %d hung pieces in every town, FAIL %d (over 3 cm off a wall, or none behind); %d sets put on the real wall, the worst pass %.1f cm"), Count, Fail, HungSnapped, Worst);
+		UE_LOG(LogTemp, Log, TEXT("JEEBFILL HUNG %d hung pieces in every town, FAIL %d (over 3 cm off a wall, or none behind); %d sets put on the real wall, the worst pass %.1f cm; %d sets left out for want of a flat wall"), Count, Fail, HungSnapped, Worst, HungNoFlat);
 	}
 	void OverlapCheck()
 	{

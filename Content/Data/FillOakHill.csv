@@ -45,8 +45,6 @@ WallBannerLionNarrow,-1.27,4.95,0.0,38,0,7,banner on the town hall front between
 WallBannerLionNarrow,1.82,4.95,0.0,39,0,7,banner on the town hall front between the door arch and the timber post (owner 2026-11-16),Plot
 WallBannerSwordShield,-3.00,5.09,0.0,40,0,1,banner hung on the bank front (check it sits on the wall),Plot
 WallBannerSwordShield,3.00,5.09,0.0,41,0,1,banner hung on the bank front (check it sits on the wall),Plot
-WallBannerSwords,-2.60,3.52,0.0,42,0,2,banner hung on the smith front (check it sits on the wall),Plot
-WallBannerKnot,2.61,6.05,0.0,43,0,8,banner hung on the church front (check it sits on the wall),Plot
 BarrelRow,-4.20,-2.30,90.0,44,1,0,barrel row by bank stall 0,Plot
 BarrelRow,-1.14,-6.10,-180.0,48,1,1,barrel row by bank 1,Plot
 AmphoraRow,4.75,2.52,-90.0,52,1,3,amphora row by potion stall 3,Plot
@@ -253,7 +251,6 @@ PlanterGilded,-5.2,0.7,0,8152,0,15,silver academy: planter under the left window
 PlanterGilded,5.2,0.7,0,8153,0,15,silver academy: planter under the right windows,SilverF
 BenchStone,-8.2,0.45,0,8154,0,15,silver academy: stone bench for students (left),SilverF
 BenchStone,8.2,0.45,0,8155,0,15,silver academy: stone bench for students (right),SilverF
-WallBannerGriffin,-3.8,0.3,0,8156,0,15,silver academy: griffin banner left of the door,SilverF
 WallBannerGriffin,3.8,0.3,0,8157,0,15,silver academy: griffin banner right of the door,SilverF
 LampPostStone,3.0,19.0,180,8158,0,-1,silver high street: lamp post at the lane's edge,Silver
 LampPostStone,-3.2,37.3,0,8159,0,-1,silver high street: lamp post at the lane's edge,Silver

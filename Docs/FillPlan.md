@@ -329,3 +329,10 @@ Three agents in their own copies (`Tools/AgentCopy.sh new <name>`), each owning 
 4. **The "Skill Issue" sign:** one by the boxing ring, or leave it out?
 5. **Bushes walk-through** (no collision) like Breath of the Wild, and crates and hay climbable?
 6. **Package** about 200-300 MB bigger (all kinds at capped textures). Fine?
+
+## As built 2026-12-10 (agent `terrain`): whole sets, Silver Point wall rows, hung pieces on the real wall
+- **Whole or nothing:** a hand row, and a plot's open/row set, places all of its set or none (its first ground piece must stand and at least two thirds of the rest). `JEEBFILL OAKROW line n ...` names every row with pieces left out and the reason; `JEEBFILL <zone> rows n, k with pieces left out` sums them.
+- **Silver Point rows:** `Site` = `SilverF`, `SilverB`, `SilverL`, `SilverR` with `Plot` = the building's index in `JeebSilver::Plots()`. F: E from the door along the front wall, B/L/R: E from the wall's middle, to the right as you face the wall from outside; N out from the wall; yaw 0 faces out. `JEEBFILL SILVERPLOT` logs each building's usable wall lengths. Doors and lane middles are kept clear (`SilverKeep`).
+- **Hung pieces** (kinds flagged `hang`): placed by rays against the buildings' collision triangles (`GatherWallMeshes`, `WallRay`, `HungSpot`, `SnugHung`), checked by `HungCheck` (`JEEBFILL HUNG ... FAIL k`, 0 expected; `HUNG NOFLAT` = set left out, move the row). Never flag a ground piece's alternate as a hung kind (a window box as the alt of a doorstep box hung 1.1 m off a wall).
+- **Lamp rows** stand off the road by their own half-width + the road margin.
+- **Test switches:** `-FillOldSets` (the old behaviour, for before pictures), `-FillData=<folder>` (another data folder; no spaces in the path), `-FillDump` (Saved/Fill: every piece and the grids).
