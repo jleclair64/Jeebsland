@@ -600,10 +600,10 @@ namespace JeebTerrain
 		const float A = FineVertexZ(P, X0, Y0), B = FineVertexZ(P, X0 + FineStep, Y0), C = FineVertexZ(P, X0, Y0 + FineStep);
 		// (second pass on the sea cliffs: a cell a wall runs through is drawn with its points moved onto the wall's true line
 		// (AWorldTerrain::BuildFine), so there the drawn ground is the true height, a level top right to the lip)
-		if (P.bWalls && FMath::Max3(A, B, C) - FMath::Min3(A, B, C) > 250.f) return HeightAt(X, Y);
+		if (P.bWalls && FMath::Max3(A, B, C) - FMath::Min3(A, B, C) > 250.f && !JeebOpen::SilverRoadUnsnapped(X0, Y0)) return HeightAt(X, Y);   // (2026-12-11: by the mountain road the points stay on the grid)
 		if (Fx + Fy <= 1.f) return A + (B - A) * Fx + (C - A) * Fy;
 		const float D = FineVertexZ(P, X0 + FineStep, Y0 + FineStep);
-		if (P.bWalls && FMath::Abs(D - A) > 250.f) return HeightAt(X, Y);
+		if (P.bWalls && FMath::Abs(D - A) > 250.f && !JeebOpen::SilverRoadUnsnapped(X0, Y0)) return HeightAt(X, Y);
 		return D + (C - D) * (1.f - Fx) + (B - D) * (1.f - Fy);
 	}
 

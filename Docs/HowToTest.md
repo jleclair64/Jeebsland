@@ -754,3 +754,11 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
   It needs `Saved/MountScan/base_*` from `bash Tools/mount_scan.sh base -NoSculpt` (rescan after any change to the ground under it).
 - **Switch:** `-NoSculpt` (every machine of a test) gives the old mountain. Log `JEEBSCULPT on` (rock over the Deeps before/after, how
   far the ground moved on the road, at the ladders and mouths, hash; compared by `Tools/map_net.sh`).
+
+## Silver Point's road: a level bench cut into the mountain (2026-12-11, agent silverroad; OpenWorld.cpp SM::RoadBanks, WorldTerrain.cpp, RoadCheck.cpp)
+
+- **Look:** follow Oak Hill's north road up the mountain (or fast travel to Silver Point and walk down). The road should be level across all the way, with a cut bank on the uphill side and a built-up shoulder on the downhill side; no grass or ground poking through it (the last 40 m into the foot, where the forest road joins, still leans a little).
+- **Ride it:** on a horse or on foot it should feel like a flat track; the old tilted stretches on the lowest legs are gone.
+- **Ladders:** all six cliff ladders step you off onto level ground at the top (ladder 3 used to drop you 70 cm).
+- **Check tool:** `-RoadCheck` now also logs `JEEBROADCHECK bench` (tilt across the road's middle 3 m and across 8 m) and `bench tilt` lines. Expected on Silver Point's road: pokes 0, middle 3 m past 10 degrees about 37 m (at the foot).
+- **Switches (test builds):** `-OldRoadSnap` (cut banks snapped like cliff walls), `-OldRoadBench` (old bench order), `-OldLadderFit` (old ladder spots).

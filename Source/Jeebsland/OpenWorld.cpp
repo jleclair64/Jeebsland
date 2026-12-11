@@ -1179,9 +1179,24 @@ namespace
 		float RoadBanks(const FVector2D& P, float H)
 		{
 			const FMountRoad& M = Road();
+			// (2026-12-11, agent silverroad: -RoadCheck's new bench measure found 767 m of the road tilted past 10 degrees across its middle
+			// 3 m, up to 50: the height itself, not the mesh. Each piece of road clamps the ground to its own banks in turn, so where the legs
+			// are stacked on the steep face the next leg up, worked later, laid its fill bank over the leg below and tipped its bench with
+			// the hill. Now the nearest piece's bench and banks are laid again last: the road is level across its middle, and the leg above's
+			// fill meets it as a cut bank. -OldRoadBench: as before)
+			static const bool bOldBench = FParse::Param(FCommandLine::Get(), TEXT("OldRoadBench"));
+			float NearE = 1.0e9f, NearZ = 0.f;
 			for (const FChunk& Ch : M.Chunks)
 			{
 				const float Db = FMath::Sqrt(Ch.Box.ComputeSquaredDistanceToPoint(P));
+				if (!bOldBench && Db < Bench + 400.f)
+					for (int32 i = Ch.A; i < Ch.B; ++i)
+					{
+						const FVector2D A = M.Q[i], AB = M.Q[i + 1] - A;
+						const float T = FMath::Clamp(FVector2D::DotProduct(P - A, AB) / FMath::Max(AB.SizeSquared(), 1.f), 0.f, 1.f);
+						const float E = FVector2D::Distance(P, A + AB * T) - Bench;
+						if (E < NearE) { NearE = E; NearZ = FMath::Lerp(M.Z[i], M.Z[i + 1], T); }
+					}
 				if (Db > Bench + BankFar) continue;
 				const float Reach = 1.1f * FMath::Max(Db - Bench - 1000.f, 0.f);   // (RBank below; the slack covers the rounding)
 				if (H >= Ch.Lo - Reach && H <= Ch.Hi + Reach) continue;   // (no bank of this piece reaches here, nor its rounding)
@@ -1201,6 +1216,13 @@ namespace
 				// the bank, a cut ran 40 m up to the next leg as one flat pale sheet, and two legs' banks met in creases up to 79 degrees. A
 				// bank now reaches 9 m at full strength and has given the hill back by 26 m, and it rounds into the hill where it takes hold)
 				H = FMath::Lerp(H, SoftClamp(H, Zr - RBank * Ms, Zr + RBank * Ms, FMath::Min(500.f, 1.2f * RBank * Ms)), 1.f - Smooth(BankNear, BankFar, E));
+			}
+			if (NearE < 400.f)
+			{
+				constexpr float RBank = 1.1f;
+				const float E = NearE, Ms = E < -100.f ? 0.f : (E > 300.f ? E - 100.f : FMath::Square(E + 100.f) / 800.f);
+				const float Hbench = SoftClamp(H, NearZ - RBank * Ms, NearZ + RBank * Ms, FMath::Min(500.f, 1.2f * RBank * Ms));
+				H = FMath::Lerp(Hbench, H, Smooth(-100.f, 400.f, E));
 			}
 			return H;
 		}
@@ -1354,6 +1376,30 @@ bool JeebOpen::SilverWallsAt(float X, float Y)
 	return false;
 }
 const TArray<FVector2D>& JeebOpen::SilverRoadLine() { return SM::Road().Line; }
+// (2026-12-11, agent silverroad: -RoadCheck found 849 points on the road with ground drawn up to 1.5 m over it, all from the mountain's own
+// walled 2 m patch. The road's cut banks are 52 degrees, a rise of more than 2.5 m between two grid points, and the walled patch moved
+// every such point sideways onto the "drop" (AWorldTerrain::BuildFine, meant for the cliff's sheer walls), so the bank's top points were
+// pulled out over the bench and its triangles drawn over the road. A cut bank is a slope, not a wall: within 14 m of the road the points
+// stay on their grid. -OldRoadSnap: as before)
+bool JeebOpen::SilverRoadUnsnapped(float X, float Y)
+{
+	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("OldRoadSnap"));
+	const FVector2D P(X, Y);
+	if (bOld || SM::tBuilding || FVector2D::DistSquared(P, SM::Mid()) > FMath::Square(SilverReach) || SM::Entry().Road < 0) return false;
+	const SM::FMountRoad& M = SM::Road();
+	constexpr float R = SM::Bench + 1100.f;
+	for (const SM::FChunk& Ch : M.Chunks)
+	{
+		if (Ch.Box.ComputeSquaredDistanceToPoint(P) > R * R) continue;
+		for (int32 i = Ch.A; i < Ch.B; ++i)
+		{
+			const FVector2D A = M.Q[i], AB = M.Q[i + 1] - A;
+			const float T = FMath::Clamp(FVector2D::DotProduct(P - A, AB) / FMath::Max(AB.SizeSquared(), 1.f), 0.f, 1.f);
+			if (FVector2D::DistSquared(P, A + AB * T) < R * R) return true;
+		}
+	}
+	return false;
+}
 
 void JeebOpen::SilverReset()
 {
@@ -2200,7 +2246,10 @@ void JeebOpen::SilverLadderPrepare()
 		Cands.Sort([](const FCand& A, const FCand& B) { return A.Score < B.Score; });
 		bool bPut = false;
 		// (round 5: a second pass with a looser fit, for a wall with no really square stretch: a ladder a little askew beats a ledge with no way on)
-		for (int32 Fit = 0; Fit < 2 && !bPut; ++Fit)
+		// (2026-12-11, agent silverroad: ladder 3 left the feet 70 cm under its top, its ledge falling away behind the lip: the first two
+		// passes now also want the ground where he steps off within 40 cm of the lip; the third takes any. -OldLadderFit: as before)
+		static const bool bOldFit = FParse::Param(FCommandLine::Get(), TEXT("OldLadderFit"));
+		for (int32 Fit = 0; Fit < (bOldFit ? 2 : 3) && !bPut; ++Fit)
 		for (const FCand& Cd : Cands)
 		{
 			const float Phi = PhiC + FMath::DegreesToRadians(Cd.Off);
@@ -2221,6 +2270,7 @@ void JeebOpen::SilverLadderPrepare()
 			L.Bottom = JeebTerrain::DrawnHeight(L.Pos.X, L.Pos.Y);
 			const FVector2D Land = C + D * (Rf[1] + 15.f - 215.f);   // (where he steps off: 2 m in from the lip)
 			L.Top = FMath::Max(Zt[1], JeebTerrain::DrawnHeight(Land.X, Land.Y));
+			if (!bOldFit && Fit < 2 && Zt[1] - JeebTerrain::DrawnHeight(Land.X, Land.Y) > 40.f) continue;
 			L.bAbsolute = true;
 			bool bMouth = false;   // (never at a mouth of the Deeps, nor anywhere in its frame's box: the ground's triangles are cut away there)
 			for (const JeebDeep::FMouth& Mo : JeebDeep::Mouths())

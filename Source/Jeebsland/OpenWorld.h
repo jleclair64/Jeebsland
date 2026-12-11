@@ -72,6 +72,7 @@ namespace JeebOpen
 	float SilverMountW(float X, float Y);           // 0 .. 1: how much of the ground there is the mountain's
 	bool SilverOnLedge(float X, float Y);           // on one of the cliff's ledges, 1.5 m or more from both edges (pines grow there)
 	bool SilverWallsAt(float X, float Y);           // the fine ground may draw stone walls here (off the mountain, or on its cliff side)
+	bool SilverRoadUnsnapped(float X, float Y);     // (2026-12-11) within 14 m of the mountain road: the fine ground's points stay on their grid there (no drop snapping), so the bench, its cut and fill are drawn as the height says
 	const TArray<FVector2D>& SilverRoadLine();      // the mountain road's centre line (60 cm), foot to the village; empty if none
 	struct FSilverHouse { FVector2D Pos; float FaceYaw = 0.f, Radius = 0.f; bool bWizard = false; };
 	void SilverRoadHouses(TArray<FSilverHouse>& Out);   // the houses along the mountain road (2026-11-28)

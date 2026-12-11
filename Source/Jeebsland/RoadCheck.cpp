@@ -39,6 +39,10 @@ namespace
 		TArray<FBad> All;
 		double Metres[2] = { 0.0, 0.0 }, Over15[2] = { 0.0, 0.0 }, Over20[2] = { 0.0, 0.0 }, Over25[2] = { 0.0, 0.0 }, Grade8[2] = { 0.0, 0.0 };
 		float MaxSide[2] = { 0.f, 0.f }, MaxGrade[2] = { 0.f, 0.f };
+		// (2026-12-11, agent silverroad) the road's own bench: the drawn ground across its middle 3 m and across 8 m (the road and its
+		// shoulders). The 30 m side slope above is the hillside's; a road benched into a mountain is level across these instead
+		struct FTilt { float Own; FVector2D P, Nr; int32 Def; }; TArray<FTilt> Tilted;
+		double Own5[2] = { 0.0, 0.0 }, Own10[2] = { 0.0, 0.0 }, Wide15[2] = { 0.0, 0.0 }; float MaxOwn[2] = { 0.f, 0.f }, MaxWide[2] = { 0.f, 0.f }; FVector2D OwnAt[2] = { FVector2D::ZeroVector, FVector2D::ZeroVector };
 		auto Deg = [](float Rise, float Run) { return FMath::RadiansToDegrees(FMath::Atan(FMath::Abs(Rise) / Run)); };
 		for (int32 d = 0; d < Defs.Num(); ++d)
 		{
@@ -67,6 +71,13 @@ namespace
 					if (Side > 20.f) { Over20[Ar] += W; D20 += W; }
 					if (Side > 25.f) Over25[Ar] += W;
 					if (Grade > 8.f) Grade8[Ar] += W;
+					const float Own = Deg(H(P + Nr * 150.f) - H(P - Nr * 150.f), 300.f), Wide = Deg(H(P + Nr * 400.f) - H(P - Nr * 400.f), 800.f);
+					if (Own > 5.f) Own5[Ar] += W;
+					if (Own > 10.f) Own10[Ar] += W;
+					if (Wide > 15.f) Wide15[Ar] += W;
+					if (Own > MaxOwn[Ar]) { MaxOwn[Ar] = Own; OwnAt[Ar] = P; }
+					if (Ar == 1 && Own > 10.f) Tilted.Add({ Own, P, Nr, d });
+					MaxWide[Ar] = FMath::Max(MaxWide[Ar], Wide);
 					MaxSide[Ar] = FMath::Max(MaxSide[Ar], Side); MaxGrade[Ar] = FMath::Max(MaxGrade[Ar], Grade); DMax = FMath::Max(DMax, Side);
 					if (Side > 15.f) All.Add({ Side, Grade, Bank, P, d, Ar });
 				}
@@ -90,6 +101,26 @@ namespace
 		for (int32 a = 0; a < 2; ++a)
 			UE_LOG(LogTemp, Display, TEXT("JEEBROADCHECK side total, %s: %.0f m of road, side slope past 15 degrees %.0f m, past 20 %.0f m, past 25 %.0f m, steepest %.1f; grade past 8 degrees %.0f m, steepest %.1f"),
 				AreaName[a], Metres[a], Over15[a], Over20[a], Over25[a], MaxSide[a], Grade8[a], MaxGrade[a]);
+		for (int32 a = 0; a < 2; ++a)
+			UE_LOG(LogTemp, Display, TEXT("JEEBROADCHECK bench, %s: across its middle 3 m past 5 degrees %.0f m, past 10 %.0f m, steepest %.1f (at %.0f %.0f); across 8 m past 15 degrees %.0f m, steepest %.1f"),
+				AreaName[a], Own5[a], Own10[a], MaxOwn[a], OwnAt[a].X, OwnAt[a].Y, Wide15[a], MaxWide[a]);
+		// (where the mountain road tilts across its middle: the height function's and the drawn ground's heights 1.5 m either side, so a
+		// tilt in the shape tells from one in the mesh)
+		Tilted.Sort([](const FTilt& A, const FTilt& B) { return A.Own > B.Own; });
+		TArray<FTilt> Shown;
+		for (const FTilt& T : Tilted)
+		{
+			bool bNear = false; for (const FTilt& S : Shown) bNear |= FVector2D::DistSquared(S.P, T.P) < FMath::Square(4000.f);
+			if (bNear) continue;
+			Shown.Add(T);
+			const FVector2D L = T.P - T.Nr * 150.f, R = T.P + T.Nr * 150.f;
+			float Dm = 1.0e9f; for (const FVector2D& Q : JeebOpen::SilverRoadLine()) Dm = FMath::Min(Dm, float(FVector2D::Distance(Q, T.P)));
+			UE_LOG(LogTemp, Display, TEXT("JEEBROADCHECK bench tilt %d is on road %d, %.0f cm from the mountain road's line, mountain share %.2f"), Shown.Num(), T.Def, Dm, JeebOpen::SilverMountW(T.P.X, T.P.Y));
+			UE_LOG(LogTemp, Display, TEXT("JEEBROADCHECK bench tilt %d: %.1f degrees at %.0f %.0f: height %.0f / %.0f / %.0f, drawn %.0f / %.0f / %.0f, 4 m out %.0f / %.0f"), Shown.Num(), T.Own, T.P.X, T.P.Y,
+				JeebTerrain::HeightAt(L.X, L.Y), JeebTerrain::HeightAt(T.P.X, T.P.Y), JeebTerrain::HeightAt(R.X, R.Y), JeebTerrain::DrawnHeight(L.X, L.Y), JeebTerrain::DrawnHeight(T.P.X, T.P.Y), JeebTerrain::DrawnHeight(R.X, R.Y),
+				JeebTerrain::HeightAt(T.P.X - T.Nr.X * 400.f, T.P.Y - T.Nr.Y * 400.f), JeebTerrain::HeightAt(T.P.X + T.Nr.X * 400.f, T.P.Y + T.Nr.Y * 400.f));
+			if (Shown.Num() >= 12) break;
+		}
 	}
 
 	struct FTri { FVector A, B, C; int32 Comp; FVector RA; };   // (RA: the vertices' red, for the litter, whose red 0 draws nothing)
