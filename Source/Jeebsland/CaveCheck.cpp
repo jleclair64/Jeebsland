@@ -467,6 +467,41 @@ namespace
 			const FVector2D E2 = FVector2D(M.At.X, M.At.Y) - M.D * 1500.f;
 			const FVector E(E2.X, E2.Y, FMath::Max(JeebTerrain::HeightAt(E2.X, E2.Y) + 250.f, M.At.Z + 200.f));
 			UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK mouth Deeps %s (kind %d): eye %s"), *M.Name, M.Kind, *Eye(E, M.At + FVector(0.f, 0.f, 200.f)));
+			// (the mouth's colour: what the world's ground material is given, the frame's points against the hillside's round it)
+			struct FAcc { int32 N = 0; FVector4 C = FVector4(0, 0, 0, 0); FVector2D U1 = FVector2D::ZeroVector, U2 = FVector2D::ZeroVector; double Nz = 0.0, Steep = 0.0; };
+			FAcc Fr, Gd;
+			const FBox Near = M.Box.ExpandBy(1200.f);
+			for (TObjectIterator<UProceduralMeshComponent> It; It; ++It)
+			{
+				UProceduralMeshComponent* PM = *It;
+				if (PM->GetWorld() != World || !PM->IsVisible() || !PM->Bounds.GetBox().Intersect(Near) || !PM->GetMaterial(0) || !PM->GetMaterial(0)->GetName().Contains(TEXT("Ground"))) continue;
+				const bool bFrame = PM->GetOwner() && PM->GetOwner()->GetClass()->GetName().Contains(TEXT("DeepCaves"));
+				const FTransform Xf = PM->GetComponentTransform();
+				for (int32 s = 0; s < PM->GetNumSections(); ++s)
+				{
+					if (s > 0 && bFrame) break;   // (section 0 only: the world's ground material)
+					const FProcMeshSection* Sec = PM->GetProcMeshSection(s);
+					if (!Sec) continue;
+					for (const FProcMeshVertex& Vx : Sec->ProcVertexBuffer)
+					{
+						const FVector P = Xf.TransformPosition(Vx.Position);
+						if (!Near.IsInside(P)) continue;
+						const bool bIn = M.Box.ExpandBy(100.f).IsInside(P);
+						if (bFrame != bIn && bFrame) continue;   // (the frame: inside its box only)
+						if (!bFrame && bIn) continue;            // (the hillside: round the box)
+						FAcc& A = bFrame ? Fr : Gd;
+						++A.N; A.C += FVector4(Vx.Color.R / 255.0, Vx.Color.G / 255.0, Vx.Color.B / 255.0, Vx.Color.A / 255.0); A.U1 += Vx.UV1; A.U2 += Vx.UV2;
+						A.Nz += Vx.Normal.Z; A.Steep += FMath::Abs(Vx.Normal.Z) < 0.6f ? 1.0 : 0.0;
+					}
+				}
+			}
+			for (int32 w = 0; w < 2; ++w)
+			{
+				const FAcc& A = w ? Gd : Fr;
+				const double D = FMath::Max(1, A.N);
+				UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK mouth-look %s %s: %d points, colour (bytes/255) %.2f %.2f %.2f %.2f, UV1 %.2f %.2f, UV2 %.2f, normal z %.2f, steep %.0f%%"),
+					*M.Name, w ? TEXT("hillside") : TEXT("frame"), A.N, A.C.X / D, A.C.Y / D, A.C.Z / D, A.C.W / D, A.U1.X / D, A.U1.Y / D, A.U2.X / D, A.Nz / D, 100.0 * A.Steep / D);
+			}
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBCAVECHECK done in %.1f s"), FPlatformTime::Seconds() - T0);
 	}

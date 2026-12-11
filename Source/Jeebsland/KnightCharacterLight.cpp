@@ -34,7 +34,9 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Deeds.h"
+#include "Caves.h"
 
+static TAutoConsoleVariable<int32> CVarCarryShadows(TEXT("jeeb.Light.CarryShadows"), 1, TEXT("Your own torch or Glimmer light casts shadows while you are underground (2026-12-11: without, it lit rock up to 22 m away through the rock, the next passage or round a bend). 0 off."), ECVF_Default);
 static TAutoConsoleVariable<FString> CVarTorchHold(TEXT("jeeb.Torch.Hold"), TEXT("0,0,0,0,0,-12,1"),
 	TEXT("The torch in the closed left fist (2026-11-28): x,y,z (cm, from the fist's hole; z along the hole's line, up; x forward) of the torch's grip (the leather wrap, the model's origin), pitch,yaw,roll (degrees; pitch < 0 leans the head forward), scale."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTorchFlameUp(TEXT("jeeb.Torch.FlameUp"), 38.f, TEXT("How far above the grip, along the torch, the flame's foot sits (cm; the head's top is about 48)."), ECVF_Default);
@@ -331,6 +333,14 @@ void AKnightCharacter::PlaceLights()
 	if (WizardBookHeld && WizardBookHeld->IsVisible() == bHeld) WizardBookHeld->SetVisibility(!bHeld);   // (the wizard's book, ball or pipe away while he holds a torch)
 	if (WizardPipeSmoke && WizardPipeSmoke->IsVisible() == bHeld) WizardPipeSmoke->SetVisibility(!bHeld);
 	if (CarryLight) CarryLight->SetVisibility(!bInvisible);
+	// (2026-12-11, owner: "Where is this light coming from in the cave?", a sharp crescent of light on the rock ahead: the carried light cast
+	// no shadow, so the Glimmer's 22 m and the torch's 11.5 m lit any rock facing them through the rock. Your own light casts shadows while
+	// you are underground (one shadowed light; other players' stay shadowless). Its shadows change only while it is off, for that frame.)
+	if (CarryLight)
+	{
+		const bool bSh = IsLocallyControlled() && CVarCarryShadows.GetValueOnGameThread() != 0 && ACaves::CameraInside > 0.3f;
+		if (CarryLight->CastShadows != bSh) { CarryLight->SetVisibility(false); CarryLight->SetCastShadows(bSh); }
+	}
 	if (GlimmerOrb) { GlimmerOrb->SetVisibility(!bInvisible); if (GlimmerCore) GlimmerCore->SetVisibility(!bInvisible); }
 	const float T = GetWorld()->GetTimeSeconds() + LightPhase;
 	const auto& TW = JeebTune::V();
@@ -537,4 +547,18 @@ void AKnightCharacter::TickLightTest(float Dt)
 		if (LightTestStep == 3) { static bool bDone = false; if (!bDone) { bDone = true; UE_LOG(LogTemp, Log, TEXT("JEEBLIGHTTEST done")); } }
 	}
 }
+#endif
+
+#if !UE_BUILD_SHIPPING
+// (2026-12-11, agent caves: pictures of the carried light's shadows underground) jeeb.Test.Glimmer: the first player's Glimmer on or off, in a
+// standalone test run (-ShotEyesSet "N:exec=jeeb.Test.Glimmer")
+static FAutoConsoleCommandWithWorld GTestGlimmerCmd(TEXT("jeeb.Test.Glimmer"), TEXT("Test builds: the first player's Glimmer on or off (standalone runs only)."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* W)
+	{
+		APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;   // (a test tool, not gameplay)
+		AKnightCharacter* K = PC ? Cast<AKnightCharacter>(PC->GetPawn()) : nullptr;
+		if (!K || !K->HasAuthority()) return;
+		K->Magic = K->MagicCap();
+		K->ToggleGlimmer();
+	}));
 #endif
