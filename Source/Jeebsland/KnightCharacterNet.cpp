@@ -523,6 +523,7 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 		for (TActorIterator<AResourceNode> It(GetWorld()); It; ++It)
 		{
 			if (FVector::Dist2D(It->GetActorLocation(), At) >= 5.f) continue;
+			if (It->IsA<AFishingSpot>()) break;   // (2026-12-09: a fishing spot is cast at, EInvOp::FishCast)
 			if (FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) <= It->ReachRadius() + 150.f) It->StartGathering(this);
 			break;
 		}
@@ -532,6 +533,12 @@ void AKnightCharacter::DoInv(EInvOp Op, int32 A, int32 B, int32 C, AActor* Targe
 	case EInvOp::Reel:
 		if (AFishingSpot* Spot = Cast<AFishingSpot>(ActiveNode.Get())) Spot->Reel(this);
 		break;
+
+	// ---- (2026-12-09) the cast and frog bait: KnightCharacterFish.cpp ----
+	case EInvOp::FishWind: DoFishWind(); break;
+	case EInvOp::FishCancel: if (Fish == 1) SetFish(0); break;
+	case EInvOp::FishCast: DoFishCast(At, FMath::Clamp(A, 0, 1000) / 1000.f); break;
+	case EInvOp::CatchFrog: DoCatchFrog(At); break;
 
 	// ---- a fragment of lore, heard from a villager ----
 	case EInvOp::Lore:
@@ -741,7 +748,7 @@ void AKnightCharacter::ClientFishBite_Implementation(FVector_NetQuantize At)
 {
 	if (AFishingSpot* S = SpotAt(GetWorld(), At)) S->ShowBite();
 #if !UE_BUILD_SHIPPING
-	if (FParse::Param(FCommandLine::Get(), TEXT("FishSizeDo"))) Inv(EInvOp::Reel);   // (the fish-size test clicks the moment the float goes under)
+	if (FParse::Param(FCommandLine::Get(), TEXT("FishSizeDo")) || FCString::Strifind(FCommandLine::Get(), TEXT("FishCastDo=A"))) Inv(EInvOp::Reel);   // (the fish-size test clicks the moment the float goes under)
 #endif
 }
 

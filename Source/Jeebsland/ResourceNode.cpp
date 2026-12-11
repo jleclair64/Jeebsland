@@ -118,7 +118,7 @@ void AResourceNode::FinishGathering()
 	AActor* Gatherer = CurrentGatherer.Get();
 	AKnightCharacter* Knight = Cast<AKnightCharacter>(Gatherer);
 	WorkLeft -= EffectiveSeconds;
-	if (!Gatherer || FVector::Dist2D(Gatherer->GetActorLocation(), GetActorLocation()) > ReachRadius() + 150.f)
+	if (!Gatherer || !StillInReach(Gatherer))
 	{
 		UE_LOG(LogTemp, Log, TEXT("JEEBGATHER wandered off: %.0f cm away, reach %.0f"), Gatherer ? FVector::Dist2D(Gatherer->GetActorLocation(), GetActorLocation()) : -1.f, ReachRadius() + 150.f);
 		if (Knight) Knight->EndGathering();

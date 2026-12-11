@@ -33,3 +33,38 @@ The Escape screen's new **RECORDS** tab (third, after QUESTS): your largest trou
 - Fish models (done 2026-11-26): the five fish are free Meshy community models (`Art/Fish/Sources.md`, `Tools/BuildFish.ps1`, `/Game/Fish`), used swimming, on the line, dropped and on the shop wall. The pack icons are still drawn in code (new colours).
 - Other players don't see the fish on someone else's line (only the fishing pose).
 - Moose antlers aren't counted (only stags).
+
+# Casting, charge and aim, frog bait (2026-12-09, agent fishing)
+
+The owner: "The fishing rod is swung like a sword. Can you fix this so it instead does a casting motion? Also take care to make it so the player can hold down longer to cast further, and aim where they are casting, similar to how the bow works. Please reference the game how to fish for all things fishing here. Also, I want frogs to be used as bait. Please make it so that frogs can be caught with "E" and put in inventory. I want the frogs to show up next to the fishing rod icon (on the right) on the bottom. I want a frog to last 3-5 fish before it gets used up."
+
+## What "How to Fish" does (Dazed Games, Steam, 2026), and what we take
+Found on public guides (allthings.how, nerdschalk, keengamer, dexerto; the store page and the long reviews would not load, and no source describes its float, bite cue or line):
+- **Cast:** rod in hand, face open water, HOLD left click ("Pull Back Rod (Hold)"), let go to throw the line. You aim by looking. No meter or marker is described. **We take:** hold left click to pull the rod back, let go to cast, aim by looking. **We add** (the owner asked for the bow's feel): the hold sets the distance, a charge ring like the bow's, and a marker on the water where the float will land.
+- **Bite and reel:** wait for a bite, then "Reel In (Hold/Spam)" until the fish is on land; no timing window. **We keep our own** 0.5 s click when the float goes under (the 2026-11-26 redo, which the owner asked for then), not a button mash.
+- **After landing** the fish is a flopping physics object you club or shoot. Not taken: ours goes into the pack (sizes, boards).
+- **Bait** there is a gate: each island's fish need that island's lure. **Not taken** (decision below).
+- One site (gamingpromax, doubtful) says hold time plus look angle set the distance. We use hold time only, so the marker is easy to place.
+
+## How it plays now
+- **No more sword swing.** With a fishing pole in hand, left click never swings: it always casts. (The pole is out of the sword moves.)
+- **Hold to cast further:** hold left click and he draws the pole back over his shoulder (the wind-up of the FishCast clip, scrubbed by the charge). The charge fills in `FishChargeTime` (1.2 s) and stays full. Distance = `FishCastMin` (3 m) to `FishCastMax` (14 m; a better pole adds `FishCastPerTier` 1 m a tier).
+- **Aim like the bow:** he turns with the camera while he holds; a ring on the water shows where the float will land: gold with a fish mark when fish are near (within `FishNear`, 7 m, of a fishing spot's ripples), pale when it is water with no fish, red on dry ground. The bow's ring in the middle of the screen closes as the charge fills.
+- **Let go:** the whip forward plays, the float flies in an arc to the marker with the line behind it, and lands with rings. On dry ground or in empty water it is reeled straight back with a message. Right click (or putting the pole away, rolling, being hit) cancels a wind-up.
+- **Bites (server):** as before, times the nearness of the float to the ripples (`FishAimBonus`: 25% sooner dead on, nothing at the edge of `FishNear`), times the bait.
+- **The reel, the catch, sizes, boards:** unchanged. The float now sits where it landed, and the catch comes up from there.
+- **Everyone sees it:** the wind-up, the cast, the float and the line of every player near you (replicated `RepFish`, `RepFishFloat`).
+
+## Frogs as bait
+- **Catch:** near a frog (within `FrogReach`, 2.6 m) the prompt says "Press E to catch the frog". The server decides: you must be within reach of where that frog lives, it must be a place frogs can be (near water), not caught in the last `FrogBackAfter` (180 s), at most one catch every 0.6 s, and the pack must have room. Then a **Frog** goes into the pack (stacks to 20) and everyone near sees that frog gone until it is back.
+- Frogs are drawn only on players' machines (AFrogs), so the server cannot see the frog itself. It checks the place and the pace instead. The worst a cheat can do is collect frogs faster beside water, 100 a minute at most; a frog is worth 1 ingot.
+- **Use:** casting with no frog on the hook takes one Frog from the pack and hooks it ("You hook a frog"). It lasts a random 3 to 5 fish (server), one use per fish landed, then "Your frog is used up". Uses left stay on the hook between casts (not saved: logging out loses a part-used frog).
+- **Decision (the owner did not say): fishing still works without bait.** With a frog on the hook, bites come sooner (`FrogBiteMul` 0.6 of the wait) and the better fish bite more (`FrogRareMul` 1.3 x the chance of salmon, trout and golden carp: at Fishing 15+ on the river about 32% salmon, 46% trout, 22% bass, from 25 / 35 / 40). Sizes are untouched, so the trophy boards' odds stay as the owner set them.
+- **HUD:** a small frog chip on the right of the fishing pole's slot in the bottom bar: the frog and how many are in the pack, and little pips for the fish left on the hooked frog. Hidden when you have none.
+
+## Server rules
+- The client sends: wind-up started, cancelled, and the release with the float's point and its own charge. The server keeps its own clock from the wind-up and never grants more charge than it has seen (+0.15), recomputes the distance from the charge and the pole, takes only the direction from the client, measures from its own copy of the knight, checks water there (JeebWater + terrain, the same on every machine) and picks the spot. Bait and bites are all server.
+- Animator inputs are replicated state plus each machine's own timers, as the rules in KnightAnimator.h ask.
+
+## Animation
+- The old FishCast clip turned out to be a weak cast (a baseline frame sheet showed the pole stirred low, then lifted), so a real cast no longer plays it. The trunk and pole arm play Mixamo's overhand **Throw** (already in the game for the troll's rocks, `TrollThrow`), laid over whatever the rest of him does (`FKnightAnimator::FishCastOver`, KnightAnimatorFish.cpp): the wind-up holds the clip's furthest-back frame, deeper with more charge; the release frame lands 0.12 s after he lets go, when the float leaves the pole; then FishIdle holds the pole out while he waits. Where the pole points is then set by measurement (back over the shoulder, up and out ahead at the release, a little lower while he waits): live `jeeb.Fish.BackUp`, `CastUp`, `RestUp`, `HoldUp`. A purpose-made clip would be better still: Mixamo "Fishing Cast", "Fishing Idle", "Reeling" (the main session fetches; ON Y BOT, FBX Binary, Without Skin, 30 fps).

@@ -29,6 +29,8 @@ namespace JeebHouseLoot
 		EBoxKind Kind = EBoxKind::Chest;
 		int32 Lock = 0;                    // Lockpicking level needed; 0 = not locked
 		int32 Tier = 0;                    // loot tier (HouseLoot.csv)
+		float RefillSecs = 0.f;            // (2026-12-09, outposts) its own refill time; 0: [Loot] LootRefillSeconds
+		bool bSpoils = false;              // (outposts) a garrison's hoard, not a townsman's things: taking it is no theft (no guard takes it back)
 		// (server)
 		double RefillAt = -1.0;            // world time it is full again; before then it is empty
 		TMap<TWeakObjectPtr<AKnightCharacter>, double> BarredUntil;
@@ -37,7 +39,7 @@ namespace JeebHouseLoot
 	// Whether a room-list mesh is a container, and which kind
 	bool IsContainerMesh(const FString& Mesh, EBoxKind& OutKind);
 	// AHouseInterior::Build: one container (Nth of its house), its world transform, and the room's middle in the world
-	void AddBox(AActor* House, const FString& PlotId, int32 N, EBoxKind Kind, const FTransform& Xf, const FVector& RoomMid, float FloorWorldZ, int32 LockOverride = -1);   // (LockOverride >= 0: that lock, 0 open, instead of the hash's)
+	void AddBox(AActor* House, const FString& PlotId, int32 N, EBoxKind Kind, const FTransform& Xf, const FVector& RoomMid, float FloorWorldZ, int32 LockOverride = -1, int32 TierOverride = -1, float RefillSecs = 0.f);   // (LockOverride >= 0: that lock, 0 open, instead of the hash's; TierOverride >= 0: that loot tier whatever the lock, with its own refill time: an outpost's hoard, Outposts.h)
 	void RemoveHouse(const AActor* House);
 	// The container this knight can use now (nearest in reach, roughly in front of him), or null
 	FLootBox* InReach(const AActor* Knight);

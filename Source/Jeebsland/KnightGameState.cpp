@@ -1,6 +1,7 @@
 #include "KnightGameState.h"
 #include "PitFight.h"
 #include "RoadHouses.h"
+#include "Outposts.h"
 #include "HouseInterior.h"
 #include "Palette.h"
 #include "GameFramework/HUD.h"
@@ -161,6 +162,7 @@ void AKnightGameState::BuildWorld()
 	JeebSmooth::Reset();   // (2026-12-08, agent mouths) the ground's smoothing off too until JeebSmooth::Prepare below: on a player's second build Silver Point's pit search saw the first build's smoothing and found other pits (client 6749cfa4, server d3b170ee), so the whole mountain differed
 	JeebTerrain::SetMouthPads({});   // (2026-12-08, agent mouths) the Deeps' mouth pads off while the plans below are worked out from the bare ground; JeebDeep::Prepare sets them again (a client builds the world twice: the second build saw the first one's pads and its ground differed from the server's)
 	JeebOpen::SilverReset();   // (2026-12-09, agent terrain) Silver Point's wear and pit fill off too: a second build starts from the same bare ground
+	JeebOutposts::Reset();   // (2026-12-09, agent outposts) the outposts' pads off too while the plans below are worked out from the bare ground; JeebOutposts::Prepare puts them back
 	JeebHills::Prepare();    // the forested hills round Oak Hill (Hills.h): worked out once, here on the game thread before anything asks for a height; logs JEEBHILLS
 	JeebOpen::Prepare();     // the open world outside those hills (OpenWorld.h): the tall northern range, rolling country, the roads between the towns; logs JEEBOPEN
 	JeebCaves::Prepare(World);   // (2026-11-27: then Silver Point's mountain road and summit rolls, OpenWorld.h, before any ground is built)
@@ -170,6 +172,7 @@ void AKnightGameState::BuildWorld()
 	JeebCaves::PrepareBoss();   // (2026-12-05b: Trollmaw Cave's long winding passage, clear of the Deeps just placed; its mouth was placed with the other caves)
 	JeebOpen::SilverLadderPrepare();   // (2026-11-29: the ladders up the mountain's cliff, clear of the Deeps' mouths; before the ground, whose stone is left smooth behind them)
 	JeebRoad::Prepare();   // (2026-11-28: the roadside houses and their pads, RoadHouses.h; after the mountain, before any ground is built)
+	JeebOutposts::Prepare();   // (2026-12-09: the towers and forts in the PvP lands and their pads, Outposts.h; clear of the roadside houses, before the ground's smoothing and any ground)
 	JeebSmooth::Prepare();   // (2026-12-05: the ground's sharp creases relaxed, GroundSmooth.h; after everything placed from the height, before any ground is built)
 	// the caves in the mountains and the sea cliffs (Caves.h, 2026-11-26): placed from the finished height; before anything asks for the ground's 2 m patches
 #if !UE_BUILD_SHIPPING
@@ -370,6 +373,7 @@ void AKnightGameState::BuildWorld()
 	ATrollBoss::Spawn(World);        // the cave troll in Trollmaw Cave near Oak Hill (TrollBoss.h; the server only)
 	JeebTrollGuards::Spawn(World);   // Steele Creek's troll guards at its gates and on its lanes (TrollGuards.h; the server only)
 	World->SpawnActor<AFoeCamps>(FVector::ZeroVector, FRotator::ZeroRotator);   // the bandits' camps in the forest (FoeCamps.h, FoeCamps.csv / Foes.csv; after the forest and its ruins, which they keep off; on every machine: the server places the bandits)
+	World->SpawnActor<AOutposts>(FVector::ZeroVector, FRotator::ZeroRotator);   // the towers and forts in the PvP lands (Outposts.h, Outposts.csv: every machine builds them, their doors and hoard chests; the server garrisons them)
 	for (const JeebHorse::FStableDef& D : JeebHorse::Stables())   // the stables and their wild horses (Horse.h, Stables.csv; after everything solid, which the yard keeps off; every machine builds the yard, the server keeps the horses)
 		if (AStable* S = World->SpawnActorDeferred<AStable>(AStable::StaticClass(), FTransform::Identity)) { S->SetupStable(D); const FVector2D P = S->GetDef().Pos; S->FinishSpawning(FTransform(FRotator(0.f, S->GetDef().Yaw, 0.f), FVector(P.X, P.Y, JeebFoes::Ground(P.X, P.Y)))); }
 #if !UE_BUILD_SHIPPING
@@ -383,21 +387,8 @@ void AKnightGameState::BuildWorld()
 	World->SpawnActor<AWaterfalls>(FVector::ZeroVector, FRotator::ZeroRotator);   // the waterfalls where a river runs in under high ground (Waterfalls.h; on every machine since 2026-12-08: the server builds the set piece's rock solid, players draw it too)
 	if (!bServerOnly) World->SpawnActor<AAmbientBirds>(FVector::ZeroVector, FRotator::ZeroRotator);   // small flocks of birds wheeling over the woods and meadows by day (AmbientBirds.h; visual only, clients)
 
-	// Three cats that roam near the town: an orange tabby, a black cat and a grey-and-white one
-	{
-		const FVector2D VC = JeebTerrain::VillageCenter();
-		struct FCatDef { FVector2D Off; FLinearColor Fur, Belly; };
-		const FCatDef Cats[3] = {
-			{ FVector2D(2400.f, 500.f),   FLinearColor(0.72f, 0.36f, 0.10f), FLinearColor(0.95f, 0.85f, 0.7f) },
-			{ FVector2D(-600.f, 2500.f),  FLinearColor(0.04f, 0.04f, 0.05f), FLinearColor(0.08f, 0.08f, 0.09f) },
-			{ FVector2D(-1200.f, -2500.f), FLinearColor(0.45f, 0.45f, 0.48f), FLinearColor(0.93f, 0.93f, 0.93f) },
-		};
-		for (int32 i = 0; i < 3; ++i)
-		{
-			const FVector2D H = VC + Cats[i].Off;
-			if (ACat* C = World->SpawnActor<ACat>(FVector(H.X, H.Y, JeebTerrain::HeightAt(H.X, H.Y)), FRotator(0.f, 120.f * i, 0.f))) C->Setup(H, 900.f, Cats[i].Fur, Cats[i].Belly, 77 + i * 31);
-		}
-	}
+	// (2026-12-09, owner: 30) the cats of the towns and caves (Cat.cpp; looks only, so not on a world server)
+	if (!bServerOnly) ACat::SpawnAll(World);
 
 	SetupShotMode();
 
@@ -1493,7 +1484,8 @@ void AKnightGameState::Tick(float DeltaSeconds)
 					FVector L(Ex, Ey, FCString::Atof(*P[2]) + (GetWorld()->GetMapName().Contains(TEXT("MoveLab")) ? JeebTerrain::HeightAt(0.f, 0.f) : JeebTerrain::HeightAt(Ex, Ey)));
 					if (P[2].StartsWith(TEXT("A"))) L.Z = FCString::Atof(*P[2].Mid(1));   // (2026-11-26: A<z> is an absolute height, for eyes inside a cave under the hill)
 					const FRotator R(FCString::Atof(*P[4]), FCString::Atof(*P[3]), 0.f);
-					if (APawn* Me = PC->GetPawn())   // (he stands under the eye, hidden, so the grass grows round the view as round a player there)
+					static const bool bKeepPawn = FCString::Strifind(FCommandLine::Get(), TEXT("WalkInTour")) != nullptr;   // (-WalkInTour walks him itself: the eyes only watch, 2026-12-11)
+					if (APawn* Me = bKeepPawn ? nullptr : PC->GetPawn())   // (he stands under the eye, hidden, so the grass grows round the view as round a player there)
 					{
 						// (mask 1024, 2026-11-15: he stands in view instead, 3.5 m ahead of the eye with his back to it, for a third-person look)
 						const bool bShow = P.Num() >= 7 && (FCString::Atoi(*P[6]) & 1024);
@@ -1545,7 +1537,7 @@ void AKnightGameState::Tick(float DeltaSeconds)
 			bShotTaken = true;
 			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (ShotName + TEXT(".png")), true, false);
 		}
-		if (ShotMove.IsEmpty() && ShotClock > 11.f && PC && !bEyes && !FParse::Param(FCommandLine::Get(), TEXT("BridgeWalkTest")) && !FCString::Strifind(FCommandLine::Get(), TEXT("BroomShot=tilt")) && !FParse::Param(FCommandLine::Get(), TEXT("JeebStealthTest")) && !FParse::Param(FCommandLine::Get(), TEXT("OpenHouseWalk")) && !FParse::Param(FCommandLine::Get(), TEXT("LootShot")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotUI")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotQuestHUD")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotProgress")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotDeeds")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotLevelFx")) && !FCString::Strifind(FCommandLine::Get(), TEXT("LabTour")) && !FCString::Strifind(FCommandLine::Get(), TEXT("DeepWalk=")) && !FCString::Strifind(FCommandLine::Get(), TEXT("MapWalk=")) && !FParse::Param(FCommandLine::Get(), TEXT("SilverRoadWalk")))   // (TownLab's tour quits by itself)   // (a film quits by its own clock, above, so a long -ShotSeconds is not cut off)
+		if (ShotMove.IsEmpty() && ShotClock > 11.f && PC && !bEyes && !FCString::Strifind(FCommandLine::Get(), TEXT("WalkInTour")) && !FParse::Param(FCommandLine::Get(), TEXT("BridgeWalkTest")) && !FCString::Strifind(FCommandLine::Get(), TEXT("BroomShot=tilt")) && !FParse::Param(FCommandLine::Get(), TEXT("JeebStealthTest")) && !FParse::Param(FCommandLine::Get(), TEXT("OpenHouseWalk")) && !FParse::Param(FCommandLine::Get(), TEXT("LootShot")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotUI")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotQuestHUD")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotProgress")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotDeeds")) && !FParse::Param(FCommandLine::Get(), TEXT("ShotLevelFx")) && !FCString::Strifind(FCommandLine::Get(), TEXT("LabTour")) && !FCString::Strifind(FCommandLine::Get(), TEXT("DeepWalk=")) && !FCString::Strifind(FCommandLine::Get(), TEXT("MapWalk=")) && !FParse::Param(FCommandLine::Get(), TEXT("SilverRoadWalk")))   // (TownLab's tour quits by itself)   // (a film quits by its own clock, above, so a long -ShotSeconds is not cut off)
 		{
 			UE_LOG(LogTemp, Log, TEXT("JEEBSUN phase %.3f after %.1f s"), ADayNight::Phase, ShotClock);   // (how far the sun went: phase 1 is a whole loop)
 			if (const APawn* Me = PC->GetPawn()) UE_LOG(LogTemp, Log, TEXT("JEEBSHOT knight at %.1f %.1f %.1f"), Me->GetActorLocation().X, Me->GetActorLocation().Y, Me->GetActorLocation().Z);   // (where -ShotAt left him, e.g. how close walls let him stand)

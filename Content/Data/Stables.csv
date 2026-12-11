@@ -1,7 +1,9 @@
-Key,Name,North,East,Yaw,WildNorth,WildEast,WildCount
+Key,Name,North,East,Yaw,WildNorth,WildEast,WildCount,WildHerds
 # Stables (2026-11-22, Horse.cpp). Owned horses wait at the stable last used; wild horses roam its meadow.
 # North, East: metres from Oak Hill's plaza (the big oak), as QuestsPeople.csv. Yaw: the way the yard's gate faces (0 north, 90 east, 180 south, 270 west).
 # If the yard would land on a wall, in water or on a slope it moves to the nearest open level ground (the log says where: JEEBHORSE stable ... moved).
-# WildNorth, WildEast: the middle of the wild horses' meadow (metres from the plaza); WildCount: how many roam there (0 to 8).
+# WildNorth, WildEast: the middle of the wild horses' meadow (metres from the plaza); WildCount: how many wild horses in all (0 to 16).
+# WildHerds (2026-12-09, owner: 10 wild horses in a few herds): how many meadows they are spread over (1 to 6): the one above, and the rest found by the game in open, level
+#   country 300 m or more apart, outside the PvP zones (log JEEBHORSE wild meadow).
 # Keys are saved with characters: never change one.
-OakHill,Oak Hill Stable,15.9,99.8,270,16,165,3
+OakHill,Oak Hill Stable,15.9,99.8,270,16,165,10,3

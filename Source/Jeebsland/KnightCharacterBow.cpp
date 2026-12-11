@@ -178,6 +178,7 @@ float AKnightCharacter::BowWalkShare() const
 void AKnightCharacter::RightDown()
 {
 	if (IsUIOpen() || bPanelCursor) return;   // (owner 2026-11-06: with the cursor out, a click on the HUD never aims, draws or blocks)
+	if (Fish == 1) { FishCancel(); return; }   // (2026-12-09: the right button lets a fishing wind-up down without a cast)
 	bAimHeld = true;
 	if (InRockMode()) { RockPress(); return; }   // (the troll's rocks in hand: the right button winds up too, KnightCharacterRock.cpp)
 	StartBlock();

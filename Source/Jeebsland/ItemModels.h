@@ -127,6 +127,19 @@ namespace JeebItemModel
 				Ellipsoid(C, 2.8, 2.4, 2.2, 0.8, 0.8, 7, 5, Xf(V3(-4.5, 4.0, -0.8), V3(5, -20, 70)), true);
 				break;
 			}
+			case EItemType::Frog:
+			{
+				// (2026-12-09, bait) a small green frog, sitting: body, head, two eye bumps, the folded back legs (a dropped stack; the live ones are Frogs.cpp's model)
+				FMD& G = NewPart(Out, FLinearColor(0.26f, 0.50f, 0.14f)).Mesh;
+				Ellipsoid(G, 4.2, 3.0, 2.2, 0.9, 0.9, 9, 6, Xf(V3(0, 0, 0), V3(0, -10, 0)));
+				Ellipsoid(G, 2.4, 2.4, 1.7, 0.9, 0.9, 8, 5, Xf(V3(3.8, 0, 1.0)));
+				Ellipsoid(G, 2.6, 1.2, 1.3, 0.9, 0.9, 7, 5, Xf(V3(-2.6, 2.9, -0.9), V3(0, 0, 25)));
+				Ellipsoid(G, 2.6, 1.2, 1.3, 0.9, 0.9, 7, 5, Xf(V3(-2.6, -2.9, -0.9), V3(0, 0, -25)));
+				FMD& E = NewPart(Out, FLinearColor(0.90f, 0.78f, 0.25f)).Mesh;
+				Ellipsoid(E, 0.8, 0.8, 0.8, 1.0, 1.0, 6, 4, Xf(V3(4.4, 1.3, 2.3)));
+				Ellipsoid(E, 0.8, 0.8, 0.8, 1.0, 1.0, 6, 4, Xf(V3(4.4, -1.3, 2.3)));
+				break;
+			}
 			case EItemType::BronzeBar:
 			case EItemType::SteelBar:
 			case EItemType::SilverBar:

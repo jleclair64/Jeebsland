@@ -112,3 +112,43 @@ the sky) and `light_dusk_night_before_after.jpg` (sun 5 degrees up, the river at
   is at the horizon and in the clouds, as in nature. If the owner misses the orange evening sky, `jeeb.Light.SunTemp 0` shows the old.
 - Not judged live by the owner yet. Frame cost: unchanged by design (colours, exposure and one transmittance query when the sun
   has moved a quarter of a degree), not measured.
+
+## Sun glare off the screen, and the moon shade (2026-12-11, agent `look`)
+
+**Sun glare.** Owner: the glare (already halved, `jeeb.Look.CanopyShafts` 0.5) "only appears if the sun is actually on the screen
+... when a player turns, I want it to gradually wear off". The engine's light shafts are drawn round the sun's point on the screen,
+so they vanish when it leaves. New: `M_SunGlare` (Tools/glare_material.py, a post-process material after the tonemapper, driven by
+`ADayNight::TickGlare`): a soft warm veil toward the sun, strongest round it and fading with each pixel's angle from it (so the edge
+nearest an off-screen sun still glows), plus a faint even veil; screen-blended, so it lifts the darks and never clips. Strength: the
+view's angle from the sun (full within 30 degrees, none past 80), the sun's height (full 2-20 degrees up, 45% at noon, none below
+the horizon), a look toward the sun every 0.1 s (hills, buildings and cave roofs hide it; leaves do not), none in caves, rooms, the
+storm or the white fog. It rises in about a quarter of a second and wears off over 2.5 s (`jeeb.Look.GlareFade`). Measured, sun 40
+degrees off the screen's middle (left third of the picture): dark foliage 0.040 -> 0.075 linear, right third 0.044 -> 0.055. Film of a
+30 deg/s turn away from the sun: the veil stays at the sun-side edge after the sun leaves and fades over about 3 s; it is drawn after
+TSR, so it cannot smear. Pictures: `look_glare_before_after.jpg` (left before, right after: 40 and 45 degrees off, sun on screen).
+Console: `jeeb.Look.Glare` (0 off, 1, 2), `GlareStrength` 0.2, `GlareWidth` 0.1, `GlareVeil` 0.03, `GlareFade` 2.5.
+
+**Moon shade** (owner's picture: bright yellow-green pines on Silver Point's black cliff at night). Measured, not guessed (one change
+at a time, the same night frame): sky light off, trees still bright; moon off, trees dark; so they were moonlit. Near the camera the
+trees in the cliff's shade were dark; the moon's shadow maps reach only 120 m (200 m x `r.Shadow.DistanceScale` 0.6; 100 m MEDIUM,
+none on LOW). Past that the cliff, turned from the moon, was dark by its own angle while the pines on it, needles facing every way,
+took full moonlight through the mountain. Proof: the shadow reach x17 (`r.Shadow.DistanceScale 10`) took the ledge pines from 0.0286
+to 0.0181 and the rock from 0.0226 to 0.0177 (trees/rock 1.27 -> 1.02). Fix at the source: the moon never moves (`MoonDir`), so at load
+`ADayNight::BakeMoonShade` works out where the land hides it, a top-down map in 8 m cells (291x214; each cell's look toward the moon
+over `JeebTerrain::HeightAt` from 3 m up, out to 1.5 km, with a penumbra that widens with distance; about 0.1 s at load, 3.5% of the
+world in shade), and the moon's light function `M_MoonShade` (Tools/moonshade_material.py) multiplies the moonlight by it. Near the
+camera it hands over to the real shadow maps (60-85% of their reach); on LOW it is the only night shadow. After: ledge pines 0.0193,
+rock 0.0186 (1.04), the same as the long-shadow test. Every forest on a slope or in a valley the land hides from the moon is darker
+at any distance, smoothly with the moonlight through dusk; days untouched. `jeeb.Night.MoonShade` 0 compares (2 in test runs: the
+moonlight at a quarter everywhere, to see the light function work). Pictures: `look_moonshade_before_after.jpg` (two cliff views),
+`look_moonshade_dusk_night_dawn.jpg` (0.30, 0.38, 0.42, 0.62). Only the land hides the moon in the map (buildings and trees cast
+through the real shadow maps only, as before).
+
+**Frame cost** (one `uqueue.sh solo` window, editor build, 1920x1080 at 60% render scale, median GPU of about 700-1000 frames per
+setting, the sun creeping as in play; meadow west of Oak Hill looking into the sun at 15 degrees with 45% canopy over the camera, so
+the canopy shafts' occlusion pass is on). HIGH: all on 7.57 ms; shafts off 7.42; glare off 7.55; both off 7.39. So the existing
+shafts cost about **0.15-0.18 ms** (only while the sun is on or near the screen; MEDIUM and LOW draw none), the glare about **0.02 ms**
+(sun 40 degrees off the screen: 6.88 on, 6.87 off). LOW: all on 4.13, glare off 4.08 (about **0.03-0.05 ms**, at the noise), sun 40
+degrees off 3.58 / 3.54. Moon shade at night by the cliff: HIGH 6.25 on / 6.24 off, LOW 4.13 / 4.14 (**no measurable cost**; about
+0.1 s once at load). LOW keeps light functions on (`r.LightFunctionQuality 1`; `sg.ShadowQuality 0` set it to 0, which turns every
+light function off through the show flags) and the moon shade works there too (ledge pines 0.0152 -> 0.0118).

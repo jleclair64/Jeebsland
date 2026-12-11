@@ -728,7 +728,7 @@ bool AKnightCharacter::TickGroundSpeed(float Dt, float Speed, bool bFalling, boo
 	}
 	const bool bBackStep = bMounted && (GetWorld()->GetTimeSeconds() - LastBackTime < 0.15);
 	const bool bStance = bBlockHeld && !bMounted && !bRolling && !bSliding && !bClimbing && !InClimbMove() && !bSitting;
-	const bool bFaceCam = (bStance || BroomSprinting() || ((bStrafeMode || Bow == EBow::Drawing || Bow == EBow::Recover || Rock != ERock::None) && !ActiveNode.IsValid())) && !bMounted && !bRolling && !bSliding && !bClimbing && !InClimbMove() && !bSitting;   // strafe mode faces the camera too, at full speed (not while chopping or mining: he stays square on to it)
+	const bool bFaceCam = (bStance || BroomSprinting() || ((bStrafeMode || Bow == EBow::Drawing || Bow == EBow::Recover || Rock != ERock::None || Fish == 1) && !ActiveNode.IsValid())) && !bMounted && !bRolling && !bSliding && !bClimbing && !InClimbMove() && !bSitting;   // strafe mode faces the camera too, at full speed (not while chopping or mining: he stays square on to it)
 	if (bFaceCam && HasAuthority() && !IsLocallyControlled() && GetController())
 	{
 		// (the server doesn't get the player's keys: it reads the stance step from the way the knight is being pushed)
@@ -807,7 +807,7 @@ bool AKnightCharacter::TickGroundSpeed(float Dt, float Speed, bool bFalling, boo
 	if (!bSpecial && !bMounted && Smash == ESmash::Charging) Move->MaxWalkSpeed = 0.5f * Walk_ * Burden * AirSpeedMul;
 	else if (!bSpecial && !bMounted && (Bow == EBow::Drawing || Bow == EBow::Recover || (Bow == EBow::Reload && !bWantSprint))) Move->MaxWalkSpeed = BowWalkShare() * Walk_ * Burden * AirSpeedMul;   // drawing a bow: half the walking speed
 	else if (!bSpecial && !bMounted && bDrinking) Move->MaxWalkSpeed = JeebTune::V().DrinkWalk * Walk_ * Burden * AirSpeedMul;   // drinking: a slow walk
-	else if (!bSpecial && !bMounted && Smash == ESmash::EndLag) Move->MaxWalkSpeed = 0.f;
+	else if (!bSpecial && !bMounted && (Smash == ESmash::EndLag || Fish == 1 || (Fish >= 2 && FishCastT < 0.7f))) Move->MaxWalkSpeed = 0.f;   // (2026-12-09: nor while he winds up and whips a fishing cast: his feet are planted)
 	// No wind-up when starting to walk: on the ground and below walking speed the knight gets there at once; above it (walk
 	// to sprint) the usual acceleration keeps the sprint's ramp. Worked out from the velocity, so the server agrees.
 	// (2026-11-18 night: inside each move now, UKnightMovement::GetMaxAcceleration; the member below is only what this frame saw, for logs.)
@@ -818,7 +818,7 @@ bool AKnightCharacter::TickGroundSpeed(float Dt, float Speed, bool bFalling, boo
 	// MaxWalkSpeed set above, which follows states the server already decides.
 	if (KM)
 	{
-		const bool bOverride = Smash == ESmash::Charging || Smash == ESmash::EndLag || Bow == EBow::Drawing || Bow == EBow::Recover || (Bow == EBow::Reload && !bWantSprint) || bDrinking;
+		const bool bOverride = Fish == 1 || (Fish >= 2 && FishCastT < 0.7f) || Smash == ESmash::Charging || Smash == ESmash::EndLag || Bow == EBow::Drawing || Bow == EBow::Recover || (Bow == EBow::Reload && !bWantSprint) || bDrinking;
 		UKnightMovement::FSpeedRule& R = KM->SpeedRule;
 		R.bByMove = !bSpecial && !bMounted && !bBackStep && !bStance && !bCrouched && !bBlocking && !bOverride;
 		R.bStrafe = bFaceCam && !bStance;

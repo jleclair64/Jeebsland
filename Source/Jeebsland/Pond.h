@@ -19,7 +19,10 @@ public:
 		virtual void Tick(float DeltaSeconds) override;
 	virtual float ReachRadius() const override { return 520.f; }   // you can fish from the bank, or wade in
 	virtual float MinFacing() const override { return 0.25f; }
-	virtual FString PromptText() const override { return TEXT("Click to cast your line (needs a fishing pole)"); }
+	virtual FString PromptText() const override { return TEXT("Hold left click to cast at the ripples (needs a fishing pole)"); }
+	// (2026-12-09, the cast: KnightCharacterFish.cpp) (server) the knight's float landed at FloatPos, near enough to this spot: the cast begins. WaitMul: under 1 for a float close to the middle.
+	void CastAt(class AKnightCharacter* Knight, const FVector& FloatPos, float WaitMul);
+	virtual bool StillInReach(AActor* Gatherer) const override { return true; }   // (he fishes from wherever he cast: TickGatherReach's leash from there is the rule)
 
 	// (2026-11-26, the fishing redo: Docs/FishingPlan.md) The server waits for a bite (shorter at a higher Fishing level), then the
 	// player has FishReelWindow seconds to click (Reel) or it gets away. Trout, salmon and bass have sizes (JeebRecords.h).
@@ -49,6 +52,8 @@ private:
 	bool bBiting = false;
 	double BiteAt = 0.0;
 	float LastSize = 0.f;
+	float AimMul = 1.f;                 // (server) this cast's wait x this: the float's nearness to the ripples
+	FVector CatchFrom = FVector::ZeroVector;   // (players' machines) where the float was when the fish took it
 	void ScheduleBite();
 	// players' machines
 	double LocalBiteAt = -100.0;

@@ -132,3 +132,10 @@ change; the sharpening is the same pass at another strength). Tools: `Tools/room
 - If the owner wants it softer still: `r.Tonemapper.Sharpen 0` halves the grain again at the cost of crispness (try live); AO off removes a
   little more. Not judged live yet.
 - Oak Hill rooms with cream plaster are still the brightest (L* 43-54): cream walls; `jeeb.Interior.Exposure` lowers all rooms at once.
+
+## Silver Point walk-in doors (2026-12-11, agent banker)
+Pictures: `Docs/Polish/silver_doors.jpg` (per shop: walking in through the opened door, the doorway, inside looking out, the room). All 15 walk-in rooms tested with `-WalkInTour` (Docs/Interiors/WalkIn.md).
+- The store's collision stood 31 cm proud of its door: cleared 1 m out at body height in the solid copy.
+- The pet shop's white strip along the back wall and the glare discs on the plaster were the standard room's window light standing inside the small room's back wall: fill, corner and window lights now follow each room's own box, lumens scaled by floor area.
+- Still open: a pale band along the pet shop's back wall at the floor (`Docs/Polish/silver_doors_petstrip.jpg`, right with the sun off). Ruled out by measurement: the sun, the window light, the floor slab (a full 10 x 10 m slab, clean atlas UVs), the shell (no faces inside the room box), foreign actors (the room scan), any drawn piece with bounds 6 cm over the floor 25 cm from the wall. Next to try: hide the room's pieces one kind at a time (walls, floor, ceiling) in one picture run, and check whether Oak Hill's 5.45 m deep rooms show the same band behind their furniture.
+- Codex (eyes): rooms cosy and distinct; wood reads too orange, lamps a little hot, the smallest rooms crowded. Not changed here (the shared kit and the interiors agent's light values); for the owner to judge live.

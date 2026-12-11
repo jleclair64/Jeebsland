@@ -1,0 +1,51 @@
+Mesh,X,Y,Z,Yaw,Pitch,Roll,SX,SY,SZ,Solid,Shadow,Light,Radius,Mat
+# SP_W_Store: Mirabel Thistle's grocery, walk-in. Written by Tools/interior_walkin.py (edit there and run it again; no build needed). AHouseInterior::SpawnWalkIn, Docs/Interiors/WalkIn.md.
+# The walk-in room inside SilverStore's shell (Content/Data/InteriorFits.csv). Standard frame: door middle X 27, front wall's room face Y 230, +Y out; Z from the floor.
+# Room X -133..197, Y -350..230, 300 high; door 160 x 210.
+ROOM,-133,-350,0,,,,197,230,300
+# --- floor, ceiling
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-133,230,-7,0,0,0,0.33,0.58,1,1,1
+/Game/Medieval_Tavern/Meshes/Modular/SM_Floor_002,-133,-350,310,0,0,180,0.33,0.58,1,1,1
+# --- walls: front (the doorway 174 wide with its 7 cm jambs; the lintel over it), back, west, east
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-133,242.5,0,0,0,0,0.365,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,114,242.5,0,0,0,0,0.415,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-64,241.5,216,0,0,0,0.91,0.5,0.28,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,32,-362.5,0,180,0,0,0.825,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,197,-362.5,0,180,0,0,0.825,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-145.5,-350,0,90,0,0,0.9667,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-145.5,-156.667,0,90,0,0,0.9667,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,-145.5,36.6667,0,90,0,0,0.9667,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,209.5,-156.667,0,-90,0,0,0.9667,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,209.5,36.6667,0,-90,0,0,0.9667,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+/Game/Medieval_Tavern/Meshes/Modular/SM_Wall_001,209.5,230,0,-90,0,0,0.9667,0.5,1,1,1,,,0=/Game/Interior/Mats/MI_Int_Plaster_Teal
+# --- beams across the ceiling, corner posts
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_002,32,-350,288,90,-90,0,1,1,2.9,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-123,-340,0,0,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,187,-340,0,0,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,-123,220,0,0,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Modular/SM_Beam_001,187,220,0,0,0,0,1,1,1,0,0
+# --- Store: the counter and the keeper behind it, goods along the walls
+/Game/Medieval_Tavern/Meshes/Modular/SM_Bar_001,-77,-172,3,0,0,0,1,1,0.92,1,0
+KEEPER,23,-316,3,90
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_012,-52,-174,96.2,-26.3,0,0,1,1,1,0,0
+/Game/TownDecor/SM_ClayJug,-13.8,-173.4,96.2,-13.6,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_003,23,-174,96.2,32.3,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_010,57.6,-175.9,96.2,33.3,0,0,1,1,1,0,0
+/Game/TownDecor/SM_PotSmall,98.4,-174.2,96.2,-22.9,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Shelf_002,109.5,-350,181.7,0,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_005,59.5,-327.6,194.9,-29.5,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_006,92.8,-327.6,194.9,11.1,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_012,126.1,-327.6,194.9,10,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_004,159.5,-327.6,194.9,-24.7,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Shelf_002,-133,46.8,181.7,-90,0,0,1,1,1,0,0
+/Game/TownDecor/SM_PotSmall,-110.3,-3,194.9,29.8,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_013,-110.6,46.8,194.9,-23.4,0,0,1,1,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Props_007,-110.6,96.8,194.9,16.2,0,0,1,1,1,0,0
+/Game/TownDecor/SM_SackStack,161.5,-201.3,3,90,0,0,0.85,0.85,0.85,1,0
+/Game/TownDecor/SM_WheatSack,-107.5,34.4,3.1,-90,0,0,0.75,0.75,0.75,1,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Barrel_003,-102.3,112.5,3,-90,0,0,0.75,0.75,0.75,1,0
+/Game/TownDecor/SM_WheatSack,-104.2,-109.1,3.1,-90,0,0,0.85,0.85,0.85,1,0
+/Game/Interior/StarRug/SM_Int_StarRug,117,-187.6,3.3,0,0,0,0.6,0.6,1,0,0
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_001,32,-80,295,0,0,0,0.45,0.45,0.45,0,0,250,650
+/Game/Interior/Candlesticks/SM_Int_Candlesticks,51,-47,208,0,0,0,1,1,1,0,0,100,300
+/Game/Medieval_Tavern/Meshes/Props/SM_Lamp_002,-108,230,191.6,180,0,0,1,1,1,0,0,110,300

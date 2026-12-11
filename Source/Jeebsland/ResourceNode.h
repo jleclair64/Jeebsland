@@ -63,6 +63,8 @@ protected:
 	virtual int32 YieldSizeTenths(EItemType Item) { return 0; }
 	// (2026-11-26) a node that runs its own clock (fishing: wait for a bite, then a click): return true and call FinishGathering yourself
 	virtual bool BeginOwnGather(class AKnightCharacter* Knight) { return false; }
+	// (2026-12-09) FinishGathering's "wandered off" check: fishing overrides it (the float lands far from where he stands)
+	virtual bool StillInReach(AActor* Gatherer) const { return Gatherer && FVector::Dist2D(Gatherer->GetActorLocation(), GetActorLocation()) <= ReachRadius() + 150.f; }
 	int32 RequiredLevel() const;   // skill level needed (coal, diamond, pine and redwood need more than 1)
 
 protected:

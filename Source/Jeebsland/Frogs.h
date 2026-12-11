@@ -27,6 +27,11 @@ class AFrogs : public AActor
 public:
 	AFrogs();
 	virtual void Tick(float DeltaSeconds) override;
+	// (2026-12-09, agent fishing: the catch with E, Docs/FishingPlan.md; KnightCharacterFish.cpp asks the server, which decides) This machine's frogs,
+	// the nearest one a knight whose feet are at From could catch, and one that was caught: gone here until Seconds have passed.
+	static AFrogs* Get(const UWorld* World);
+	bool CatchTarget(const FVector& From, float Reach, FVector& OutHome, FVector& OutPos) const;
+	void MarkCaught(const FVector& Home, float Seconds);
 
 protected:
 	virtual void BeginPlay() override;
@@ -47,6 +52,7 @@ private:
 		float Seed = 0.f, Scale = 1.f;
 		float Idle = 3.f, TurnTo = 0.f, Croak = 0.f;
 		float Away = 0.f;                        // seconds the player has been far
+		float Wander = 8.f, Shown = 0.f;         // (2026-12-09) seconds until its next hop of its own; seconds since its mesh was last moved
 		UStaticMeshComponent* Comp = nullptr;
 	};
 	struct FPad { FVector Top; int64 Cell = 0; bool bTaken = false; };
@@ -69,7 +75,9 @@ private:
 	void Wake(FFrog& F);
 	void Sleep(FFrog& F);
 	void Place(FFrog& F, const FVector& Pl, float Dt);
-	void StartHop(FFrog& F, const FVector& Pl);
+	void StartHop(FFrog& F, const FVector& Pl, bool bIdle = false);   // (bIdle: a hop of its own, staying near its spot)
 	float GroundZ(float X, float Y, bool& bWet) const;
 	void PlayCroak(const FVector& At);
+	TArray<TPair<FVector, double>> Caught;   // (the catch: where each caught frog lives, and when it is back)
+	bool IsCaught(const FFrog& F) const;
 };

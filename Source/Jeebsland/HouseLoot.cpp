@@ -70,7 +70,7 @@ namespace JeebHouseLoot
 			float Total = 0.f;
 			for (const FLootRow& R : Table()) if (R.Tier == Tier && R.Weight > 0.f) { Pool.Add(&R); Total += R.Weight; }
 			if (Pool.Num() == 0) return;
-			const int32 Draws = Tier == 0 ? 1 : Tier >= 3 ? 3 : 2;
+			const int32 Draws = Tier == 0 ? 1 : Tier >= 4 ? 4 : Tier >= 3 ? 3 : 2;   // (tier 4: an outpost's hoard, 2026-12-09)
 			for (int32 d = 0; d < Draws; ++d)
 			{
 				float P = FMath::FRand() * Total;
@@ -141,8 +141,8 @@ namespace JeebHouseLoot
 			TArray<FInvSlot> Items;
 			int32 Ingots = 0;
 			Roll(B.Tier, Items, Ingots);
-			JeebGuards::NoteStolen(K, Items, Ingots);   // (a guard who catches him takes it back: Guards.h)
-			B.RefillAt = K->GetWorld()->GetTimeSeconds() + JeebTune::V().LootRefillSeconds;
+			if (!B.bSpoils) JeebGuards::NoteStolen(K, Items, Ingots);   // (a guard who catches him takes it back: Guards.h; not an outpost's hoard)
+			B.RefillAt = K->GetWorld()->GetTimeSeconds() + (B.RefillSecs > 0.f ? B.RefillSecs : JeebTune::V().LootRefillSeconds);
 			TArray<FString> Got, Left;
 			if (Ingots > 0) { Sk->AddIngots(Ingots); Got.Add(FString::Printf(TEXT("%d ingots"), Ingots)); }
 			for (const FInvSlot& S : Items)
@@ -167,7 +167,7 @@ namespace JeebHouseLoot
 
 	const TCHAR* KindName(EBoxKind K) { return K == EBoxKind::Chest ? TEXT("chest") : K == EBoxKind::Cupboard ? TEXT("cupboard") : TEXT("crate"); }
 
-	void AddBox(AActor* House, const FString& PlotId, int32 N, EBoxKind Kind, const FTransform& Xf, const FVector& RoomMid, float FloorWorldZ, int32 LockOverride)
+	void AddBox(AActor* House, const FString& PlotId, int32 N, EBoxKind Kind, const FTransform& Xf, const FVector& RoomMid, float FloorWorldZ, int32 LockOverride, int32 TierOverride, float RefillSecs)
 	{
 		FLootBox B;
 		B.House = House;
@@ -187,6 +187,7 @@ namespace JeebHouseLoot
 		}
 		if (LockOverride >= 0) B.Lock = LockOverride;   // (the caller's own lock, 0 open: playtest 2026-12-05, one Trollmaw chest)
 		B.Tier = B.Lock == 0 ? 0 : B.Lock < 10 ? 1 : B.Lock < 20 ? 2 : 3;
+		if (TierOverride >= 0) { B.Tier = TierOverride; B.RefillSecs = RefillSecs; B.bSpoils = true; }   // (an outpost's hoard, Outposts.h)
 		Boxes().Add(B);
 		UE_LOG(LogJeebLoot, Log, TEXT("JEEBLOOT box %s %s at %.0f %.0f %.0f: lock %d, tier %d"), *B.Key, KindName(Kind), B.At.X, B.At.Y, B.At.Z, B.Lock, B.Tier);
 	}
