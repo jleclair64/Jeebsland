@@ -1089,7 +1089,10 @@ void AStable::FindMeadows()
 	FRandomStream R(int32(GetTypeHash(Def.Key) % 10000u) + 4242);
 	for (int32 Try = 0; Try < 4000 && Meadows.Num() < Def.WildHerds; ++Try)
 	{
-		const FVector2D P(R.FRandRange(JeebWorld::MinX + 8000.f, JeebWorld::MaxX - 8000.f), R.FRandRange(JeebWorld::MinY + 8000.f, JeebWorld::MaxY - 8000.f));
+		// (2026-12-10, owner: the herds live in the stable town's own countryside, 300 to 800 m out, not at the far ends of the map)
+		const float Ang = R.FRandRange(0.f, 2.f * PI), Far = R.FRandRange(30000.f, 80000.f);
+		const FVector2D P = FVector2D(Def.Pos.X, Def.Pos.Y) + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * Far;
+		if (P.X < JeebWorld::MinX + 8000.f || P.X > JeebWorld::MaxX - 8000.f || P.Y < JeebWorld::MinY + 8000.f || P.Y > JeebWorld::MaxY - 8000.f) continue;
 		if (JeebWorld::MountainMask(P) > 0.2f || JeebWorld::RockMask(P) > 0.3f || IsInPvpZone(FVector(P.X, P.Y, 0.f))) continue;
 		bool bOk = JeebCanopy::Cover(P.X, P.Y) < 0.05f;
 		for (int32 a = 0; a < 6 && bOk; ++a) bOk = JeebCanopy::Cover(P.X + FMath::Cos(a * PI / 3.f) * 1200.f, P.Y + FMath::Sin(a * PI / 3.f) * 1200.f) < 0.05f;

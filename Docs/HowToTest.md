@@ -119,6 +119,15 @@ Blackrock, the walled village west of the river from Oak Hill, is out of the gam
 The old market (store, smithy and bank with Brindle, Hobb and Pell, south of the start) was cleared too (2026-11-22; Oak Hill and Steele Creek keep a store, smithy and bank each). Kept: the original square round it (the scattered huts, the cottage, the pond, the pig pen, the castle, the graveyard and the other seven villagers). Quests that mentioned Blackrock still work; their lines now speak of the pond and the pig pen over the river.
 - Look: from Oak Hill walk west over the stone bridge and down the road: empty grass where the walls stood. Fast travel and the map list no Blackrock.
 
+
+## The animals batch (2026-12-10; Docs/AnimalsPlan2.md "The animals batch")
+
+- **Where to look:** wolves in THE FROZEN NORTH and the northern pine woods (packs of 3-4), bears alone in the far south, moose by rivers and lakes, boar in the woods, foxes and rabbits anywhere, wild horses in three herds within 800 m of Oak Hill's stable, cats in every town and in The Deeps' lit rooms, frogs along every bank and on lily pads (never in the water), 20 eagles overhead.
+- **Fighting:** a wolf (40 health, 11 a bite) should be a fair fight at about level 10 and easy later; a pack is hard. A bear (90 health, 26 a hit) is the hardest. Run into a town and the animal gives up and walks home. Numbers: `Content/Data/Animals.csv`.
+- **Counts:** start a world server and read its log: one `JEEBDEER CHECK PASS / SHORT / FAIL` line per row of `AnimalHerds.csv`, then `JEEBDEER counts (animals in herds)` and `JEEBDEER CHECK placement PASS`. Also `JEEBHORSE wild meadow`, and `JEEBCAT N cats` in each player's log. After changing AnimalHerds.csv (columns Biome, Apart, Range, explained in the file) read these again.
+- **Eagle looks, live:** `jeeb.Eagle.BodyPitch` (-35: how level the body lies), `jeeb.Eagle.ClimbTilt` (0.4), `jeeb.Eagle.Bank` (1 = the true lean of the turn), `jeeb.Eagle.BankSign`, `jeeb.Eagle.Count` (server, read once).
+- Test runs (in a project copy, off screen): `bash Tools/wolf_net.sh` (a server and two players attacked by a pack; `KIND=Bear` for another animal; log JEEBDEERTEST PASS / FAIL, and what the server sent each player against what arrived). `bash Tools/eagle_lab.sh X Y stills|film` with `-EagleLog` (flight written ten times a second), `-EagleMoves=012345` (the order of moves: 0 thermal, 1 glide, 2 figure of eight, 3 swoop, 4 stoop, 5 contour), `-EagleStand` (the first bird drawn held in front of the camera), `-EagleStandStraight` (and flying dead level, for a side view). Then `powershell -ExecutionPolicy Bypass -File Tools\eagle_path.ps1 -Log Saved\Logs\eaglestills.log -Out Saved\Shots\eagle_path.png -Bird Eagle_0` draws the path and prints the share of time the wings beat.
+
 ## More animals: rabbit, fox, boar, wolf, moose (2026-11-24; Docs/AnimalsPlan2.md)
 
 - Rabbits and a fox live just outside Oak Hill (`jeeb.Test.GoDeer 20` and `21`; `22` onward are the wild groups: rabbits, foxes, boars, wolf packs, moose, in that order in AnimalHerds.csv).

@@ -1,7 +1,7 @@
 Key,Animal,Count,Where,North,East,Herds,Biome,Apart,Range
 # Where the herds live (2026-11-22, Docs/DeerPlan.md). The animals are in Animals.csv.
 # Animal: a Key from Animals.csv. Count: how many in each herd ("4" or "3-5").
-# Where: plaza = near the spot North / East metres from Oak Hill's plaza (negative: south / west). The server moves each herd to the nearest good ground within 80 m:
+# Where: plaza = near the spot North / East metres from Oak Hill's plaza (negative: south / west). The server moves each herd to the nearest good ground within 300 m:
 #   dry, fairly level, 15 m or more from a road, 70 m from any town (150 m for the animals that attack), 90 m from a bandit camp, clear of trees and rocks. It logs where (JEEBDEER herd).
 # Where: wild = Herds more herds spread over the open world by the same rules (North / East unused).
 # (2026-12-09, the placement fix: the old rule kept every herd 250 m from every other, which filled the map after the stags and left 0 wolves, bears, boar, moose and wild foxes.)

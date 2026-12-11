@@ -23,8 +23,8 @@ static TAutoConsoleVariable<int32> CVarEagles(TEXT("jeeb.Eagle.Count"), 20,
 	TEXT("(2026-12-09, owner: 20) How many eagles the server places over the herds when the world is built (0: none). Read once, on the server."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarEagleYaw(TEXT("jeeb.Eagle.MeshYaw"), 0.f,
 	TEXT("Degrees the eagle's two models are turned to face the way it flies (looks only)."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarEaglePitch(TEXT("jeeb.Eagle.BodyPitch"), -15.f,
-	TEXT("(2026-12-09, owner: body more parallel to the ground) degrees added to the flying body's pitch, negative lowers the head (looks only)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarEaglePitch(TEXT("jeeb.Eagle.BodyPitch"), -35.f,
+	TEXT("(2026-12-09, owner: body more parallel to the ground; 2026-12-10: -35, measured in a side picture of level flight, where 0 rears the body up about 40 degrees and -15 still about 25) degrees added to the flying body's pitch, negative lowers the head (looks only)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarEagleBank(TEXT("jeeb.Eagle.Bank"), 1.f,
 	TEXT("(2026-12-09) how much of a turn's true lean the flying body shows (1 all of it, 0 flat; looks only)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarEagleBankSign(TEXT("jeeb.Eagle.BankSign"), 1.f,
@@ -774,8 +774,8 @@ void AEagle::TickLook(float Dt)
 		if (S == EEagleState::Leave || S == EEagleState::Land) Want = 1.f;
 		else if (S == EEagleState::Fall) Want = 0.45f;
 		else { const float X = FMath::Frac(T / 6.5f); Want = 0.85f * (1.f - FMath::SmoothStep(0.72f, 0.77f, X) * (1.f - FMath::SmoothStep(0.95f, 1.f, X))); }   // (2026-12-09, owner: beating 75% of the time, gliding 25% in glides of a second or two: about 4.9 s of beats, then a 1.6 s glide)
-		// (2026-12-09, the new flight) a real climb beats all the way; a stoop is flown on held wings
-		if (S == EEagleState::Circle && Vel.Z > 140.f) Want = 1.f;
+		// (2026-12-10, owner: keep 75% beating, 25% gliding) a real climb beats harder but keeps the same glides; a stoop is flown on held wings
+		if (S == EEagleState::Circle && Vel.Z > 140.f) Want *= 1.f / 0.85f;
 		else if (S == EEagleState::Circle && Vel.Z < -480.f) Want = 0.f;
 #if !UE_BUILD_SHIPPING
 		{ static const bool bAlways = FParse::Param(FCommandLine::Get(), TEXT("EagleFlapAlways")); if (bAlways) Want = 1.f; }   // (test: every flying bird beats, for the smear film)

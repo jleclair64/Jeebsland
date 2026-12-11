@@ -19,7 +19,7 @@ A=$!
 MSYS_NO_PATHCONV=1 "$UE" "$P" -game -RenderOffScreen -unattended -Multiprocess -LiveCoding=false -ResX=1280 -ResY=720 -nosound -JeebAutoLogin=wolfrevb:testpw123:1:new -JeebWorldPort=7791 -JeebServer=127.0.0.1 $T "-abslog=$W/Saved/Logs/netB.log" >/dev/null 2>&1 &
 B=$!
 for i in $(seq 1 ${1:-100}); do grep -q "JEEBDEERTEST DONE\|JEEBDEERTEST STOPPED" Saved/Logs/netS.log 2>/dev/null && break; sleep 3; done
-sleep 4
+sleep ${AFTER:-4}   # (AFTER=100: keep the players long enough to finish building their world and log what reached them)
 kill $A $B $S 2>/dev/null; sleep 2
 # (anything of this copy's still running: only processes started from this folder)
 powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name like 'UnrealEditor%'\" | Where-Object { \$_.CommandLine -like ('*' + '$WW' + '\*') } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" 2>/dev/null
