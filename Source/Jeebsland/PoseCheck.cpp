@@ -38,9 +38,9 @@ namespace
 	const TCHAR* WhoName(uint8 W) { return W == WTroll ? TEXT("troll") : W == WWizard ? TEXT("wizard") : TEXT("knight"); }
 
 	// What the scenario holds and does
-	enum EDo : uint8 { DIdle, DWalk, DRun, DSprint, DJab1, DJab2, DBlock, DBowDraw, DChop, DMine, DFish, DDrink, DBroom, DBroomSprint, DTorch, DSit, DRockWind, DRockThrow, DSack, DCast, DSackRun, DSackSprint, DCount };
+	enum EDo : uint8 { DIdle, DWalk, DRun, DSprint, DJab1, DJab2, DBlock, DBowDraw, DChop, DMine, DFish, DDrink, DBroom, DBroomSprint, DTorch, DSit, DRockWind, DRockThrow, DSack, DCast, DSackRun, DSackSprint, DSmash, DCount };
 	const TCHAR* DoName[DCount] = { TEXT("idle"), TEXT("walk"), TEXT("run"), TEXT("sprint"), TEXT("jab1"), TEXT("jab2"), TEXT("block"), TEXT("bow draw"), TEXT("chop"), TEXT("mine"), TEXT("fish"),
-		TEXT("drink"), TEXT("broom"), TEXT("broom sprint"), TEXT("torch idle"), TEXT("sit"), TEXT("rock wind-up"), TEXT("rock throw"), TEXT("sack carry"), TEXT("cast"), TEXT("sack run"), TEXT("sack sprint") };
+		TEXT("drink"), TEXT("broom"), TEXT("broom sprint"), TEXT("torch idle"), TEXT("sit"), TEXT("rock wind-up"), TEXT("rock throw"), TEXT("sack carry"), TEXT("cast"), TEXT("sack run"), TEXT("sack sprint"), TEXT("charged smash") };
 	bool Standing(EDo D) { return D == DIdle || D == DBlock || D == DTorch || D == DSack; }
 
 	struct FGroup { int32 N = 0; float Worst = 0.f; int32 WorstFrame = 0; FString Unit; };
@@ -246,7 +246,10 @@ namespace
 		const FString WhoS = WhoName(Who), Scen = DoName[Do];
 		const FString Item = Do == DBroom || Do == DBroomSprint ? TEXT("broom") : Do == DRockWind || Do == DRockThrow ? TEXT("rock") : Do == DSack ? TEXT("sack")
 			: Do == DDrink ? TEXT("potion") : Kind >= 0 ? FString(JeebItems::KindName(Kind)) : TEXT("empty");
-		const float Dt = 1.f / 60.f, Dur = Do == DIdle || Do == DSit ? 4.f : 3.f, Warm = 0.7f;
+		static const bool bGaitLog = FParse::Param(FCommandLine::Get(), TEXT("TrollMotionLog"));
+		const bool bMeasure = bGaitLog && bTroll && Kind == K_Club;
+		const bool bMeasureStride = bMeasure && (Do == DWalk || Do == DRun || Do == DSprint);
+		const float Dt = 1.f / 60.f, Dur = bMeasureStride ? 9.f : Do == DIdle || Do == DSit ? 4.f : 3.f, Warm = 0.7f;
 		FVector Feet = FVector::ZeroVector;
 		float FootMin[2] = { 1e9f, 1e9f };
 		// (first pass: each foot's lowest height in this scenario, so "planted" means near its own floor)
@@ -272,6 +275,15 @@ namespace
 			{
 			case DJab1: In.Move = EMove::Jab1; In.MoveU = FMath::Fmod(T, 0.6f) / 0.6f; break;
 			case DJab2: In.Move = EMove::Jab2; In.MoveU = FMath::Fmod(T, 0.6f) / 0.6f; break;
+			case DSmash:
+			{
+				const float U = FMath::Fmod(T, 1.6f);
+				In.SmashCharge = FMath::Min(U, 1.f);
+				In.SmashSwingU = FMath::Clamp((U - 1.f) / 0.3f, 0.f, 1.f);
+				In.SmashEndU = FMath::Clamp((U - 1.3f) / 0.3f, 0.f, 1.f);
+				In.Move = U < 1.f ? EMove::SmashCharge : U < 1.3f ? EMove::SmashSwing : EMove::SmashEnd;
+				break;
+			}
 			case DBlock: In.BlockAlpha = 1.f; break;
 			case DBowDraw: In.BowMode = 1; In.BowT = FMath::Fmod(T, 1.5f); In.BowAimAlpha = 1.f; In.BowDrawFor = 1.f; break;
 			case DChop: case DMine: In.bSwinging = true; In.SwingU = FMath::Fmod(T, 1.2f) / 1.2f; break;
@@ -280,8 +292,8 @@ namespace
 			case DBroom: case DBroomSprint: In.bBroom = true; In.bMounted = true; In.bBroomSprint = Do == DBroomSprint; In.BroomPitch = 6.f; break;
 			case DTorch: In.bTorchHold = true; In.bWizHold = true; break;
 			case DSit: In.bSitting = true; break;
-			case DRockWind: In.RockMode = 1; In.RockU = FMath::Min(1.f, T / 1.5f); break;
-			case DRockThrow: In.RockMode = 2; In.RockT = FMath::Fmod(T, 1.f); In.RockU = 1.f; break;
+			case DRockWind: In.bRockSack = true; In.RockMode = 1; In.RockT = T; In.RockU = FMath::Min(1.f, T / FMath::Max(V.RockChargeTime, 0.05f)); break;
+			case DRockThrow: In.bRockSack = true; In.RockMode = 2; In.RockT = FMath::Fmod(T, 0.55f); In.RockU = 1.f; break;
 			case DSack: case DSackRun: case DSackSprint: In.bRockSack = true; break;
 			case DCast: In.Move = EMove::Cast; In.MoveU = FMath::Fmod(T, 0.8f) / 0.8f; break;
 			default: break;
@@ -295,9 +307,19 @@ namespace
 			if (!bMap) { MapMesh(A, L, bTroll, M, MB, BindT); bMap = true; RigVsDrawn(R, A, WhoS, Do, Kind, M, MB); }
 			auto JT = [&](int32 b) { return M && MB[b] != INDEX_NONE ? M->GetBoneTransform(MB[b]) : A.BoneWorld(b); };
 			auto J = [&](int32 b) { return JT(b).GetLocation(); };
+			if (bMeasure)
+			{
+				auto Pitch = [](const FVector& D) { return FMath::RadiansToDegrees(FMath::Atan2(D.X, D.Z)); };
+				const FVector Hip = J(Hips), NeckAt = J(Neck);
+				const FVector Left = J(LFoot) - Feet, Right = J(RFoot) - Feet;
+				const FVector LeftToe = J(LToe) - Feet, RightToe = J(RToe) - Feet;
+				UE_LOG(LogTemp, Display, TEXT("JEEBTROLLPOSE %s t %.3f pelvis %.2f trunk %.2f chest %.2f hipZ %.1f L %.2f %.2f R %.2f %.2f phase %.5f toes L %.2f %.2f R %.2f %.2f"),
+					*Scen, T, Pitch(J(Spine) - Hip), Pitch(NeckAt - Hip), Pitch(NeckAt - J(Spine2)), Hip.Z, Left.X, Left.Z, Right.X, Right.Z, A.Phase01(),
+					LeftToe.X, LeftToe.Z, RightToe.X, RightToe.Z);
+			}
 			// 1) fists on their grips
 			const bool bRightHolds = !In.Stowed() && !In.bSitting && !In.bDrinking && (IsWeaponKind(Kind) && !(IsDrawnBow(Kind) && In.BowMode != 1)) && Do != DRockWind && Do != DRockThrow && !In.bRockSack;
-			const bool bSackDo = Do == DSack || Do == DSackRun || Do == DSackSprint;
+			const bool bSackDo = In.bRockSack;
 			const bool bLeftHolds = Do == DTorch || bSackDo || IsDrawnBow(Kind) || Do == DBroom || Do == DBroomSprint;
 			auto HoleW = [&](int32 Side, FVector* Ax) { if (bTroll && M) { const FTransform F = Side == 0 ? A.TrollRightHoleWorld() : A.TrollLeftFistWorld(); if (Ax) *Ax = F.GetRotation().GetAxisX(); return F.GetLocation(); } FVector a; const FVector H = JeebGrip::HoleInHand(L, Side, &a); const FTransform B = JT(Side == 0 ? RHand : LHand); if (Ax) *Ax = B.TransformVectorNoScale(a).GetSafeNormal(); return B.TransformPosition(H); };
 			if (Do == DBroom || Do == DBroomSprint)
@@ -446,7 +468,7 @@ namespace
 		// (2026-12-06: the drawn mesh travels with Feet, so a planted foot should stand still; its sweep back under him, against the ground
 		// speed, is logged per gait as "footsweep ... ratio" (1 = keeps pace) for Tuning.ini TrollStrideFit*)
 		const float GroundV = Do == DWalk ? 200.f : Do == DRun || Do == DSackRun ? (bTroll ? V.TrollWalkSpeed : V.WalkSpeed) : Do == DSprint || Do == DSackSprint ? (bTroll ? V.TrollSprintSpeed : V.SprintSpeed) : 0.f;
-		float SweepSum = 0.f; int32 SweepN = 0;
+		float SweepSum = 0.f, SlideSum = 0.f, SlideMax = 0.f; int32 SweepN = 0;
 		for (int32 f = 1; f < Frames.Num(); ++f)
 			for (int32 s = 0; s < 2; ++s)
 			{
@@ -456,10 +478,11 @@ namespace
 				const FVector Vw = (P1 - P0) / Dt;   // (the drawn mesh travels with Feet, so this is the foot on the ground)
 				const float Sp = float(FVector(Vw.X, Vw.Y, 0.f).Size());
 				SweepSum -= float(P1.X - P0.X) / Dt; ++SweepN;
+				SlideSum += Sp; SlideMax = FMath::Max(SlideMax, Sp);
 				if (Sp > V.FootSlide) Fail(R, WhoS, Scen, Item, s ? TEXT("planted foot slides L") : TEXT("planted foot slides R"), int32(Warm * 60.f) + f, Sp, TEXT("cm/s"));
 			}
 		if (GroundV > 0.f && SweepN > 0)
-			UE_LOG(LogTemp, Log, TEXT("JEEBPOSE footsweep %s %s %s ground %.0f planted foot sweeps back %.0f cm/s ratio %.3f (%d foot-frames)"), *WhoS, *Scen, *Item, GroundV, GroundV + SweepSum / SweepN, 1.f + SweepSum / SweepN / GroundV, SweepN);
+			UE_LOG(LogTemp, Log, TEXT("JEEBPOSE footsweep %s %s %s ground %.0f planted foot sweeps back %.0f cm/s ratio %.3f (%d foot-frames), world slide mean %.2f max %.2f cm/s"), *WhoS, *Scen, *Item, GroundV, GroundV + SweepSum / SweepN, 1.f + SweepSum / SweepN / GroundV, SweepN, SlideSum / SweepN, SlideMax);
 	}
 
 	FString RunAll(const FString& Tag, AActor* Owner)
@@ -478,6 +501,7 @@ namespace
 		for (int32 K : { int32(K_Club), int32(K_BoneClub), int32(K_GoblinClub), int32(K_Broadsword) }) for (EDo D : Loco) S.Add({ D, K, WTroll });
 		S.Add({ DIdle, -1, WTroll }); S.Add({ DWalk, -1, WTroll }); S.Add({ DRun, -1, WTroll });
 		S.Add({ DRockWind, K_BoneClub, WTroll }); S.Add({ DRockThrow, K_BoneClub, WTroll }); S.Add({ DSack, K_BoneClub, WTroll }); S.Add({ DTorch, K_BoneClub, WTroll });
+		S.Add({ DSmash, K_Club, WTroll });
 		S.Add({ DSackRun, K_BoneClub, WTroll }); S.Add({ DSackSprint, K_BoneClub, WTroll });
 		for (const FScen& Sc : S) RunOne(R, Sc.Who, Sc.Do, Sc.Kind, Owner);
 		// fingers to the surface: the fist's inner radius against each grip's (no finger bones: knight_fist.py's fixed curl, or the troll's sculpted fist)

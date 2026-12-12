@@ -391,6 +391,8 @@ private:
 	void TrollClubCarry(const JeebAnim::FInput& In, FPose& B);   // at ease, the club carried on his right shoulder, head up (2026-11-29)
 	void TrollStandTall(FPose& B, float LeanDeg, float W);       // his trunk measured and turned upright: the swing's base (2026-11-29)
 	void TrollArmsClear(const JeebAnim::FInput& In, FPose& B);   // both arms kept outside his trunk, the club wrist kept from bending back (2026-12-05)
+	bool TrollFootLockOn() const;
+	void TrollGaitFeet(FPose& B, const FVector& Direction, float Speed, float Run, float Weight);
 	void TrollStride(FPose& B, float Mul, const FVector& DirM, float Speed, float Dt);   // his longer strides at a slower step rate (2026-12-02, KnightAnimatorTroll.cpp)
 	void TrollClubClear(FPose& B);   // the troll's right hand pushed out until the held club clears his belly (the knight's cuts on his body)
 	bool bTrollOldSwing = false;     // (test builds, -TrollOldSwing: the 2026-11-21 two-handed club blows)
@@ -414,6 +416,7 @@ private:
 	FVector TrollHoldStep = FVector::ZeroVector; float TrollHoldDrop = 0.f; uint64 TrollHoldFrame = 0;   // (the blows' step and lunge, held and eased back: jeeb.Troll.SwingWeight Hold, 2026-12-09)
 	FQuat TrollClubHandQ = FQuat::Identity, TrollClubHandTurn = FQuat::Identity; float TrollClubHandW = 0.f; uint64 TrollClubHandFrame = 0;   // (a weighted blow: the club hand's turn TrollArmsClear gives the body without the weight, 2026-12-09)
 	FVector TrollBind[JeebAnim::B_Count]; bool bTrollBind = false;   // his mesh's joints at the bind pose (TrollAt), measured once
+	void CacheTrollBind();
 	void TrollIdleTall(FPose& B, const FClip& Clip);   // the mutant idle stood up: hips raised, knees straightened, chest up (2026-12-05)   // cm his hips are sunk for the long stride (eased)
 	FVector TrollPlantPrev = FVector::ZeroVector; int32 TrollPlantFoot = -1; float TrollSlideSum = 0.f, TrollSlideT = 0.f; int32 TrollSlideN = 0;   // (the foot-slide log)
 	FVector TrollLockAt[2] = { FVector::ZeroVector, FVector::ZeroVector }; FVector TrollLiftOff[2] = { FVector::ZeroVector, FVector::ZeroVector }; bool TrollLocked[2] = { false, false }; float TrollLiftT[2] = { 9.f, 9.f }; float TrollContact[2] = { 0.f, 0.f }; float TrollCycleRate = 1.f;   // (the planted-foot lock, TrollStride, 2026-12-06)

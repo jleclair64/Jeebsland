@@ -94,6 +94,39 @@ const FClipLib& FClipLib::GetTroll()
 	return Lib;
 }
 
+// Transfer the neutral carriage, keeping the mutant clip's changes around it. Correct
+// the back joint by joint and take the arm carriage from the same reference so the
+// upright chest doesn't turn the mutant's low arm swing into a reach at shoulder height.
+static void MatchGaitCarriage(const FClipLib& L, FClip* Gait, const FClip* Reference)
+{
+	if (!Gait || !Reference) return;
+	const int32 N = L.Parents.Num();
+	auto Mean = [N](const FClip& C, int32 BoneIndex)
+	{
+		FQuat Sum(0, 0, 0, 0);
+		for (int32 Frame = 0; Frame < FMath::Max(1, C.NumFrames - 1); ++Frame)
+		{
+			const FQuat& Q = C.Rot[Frame * N + BoneIndex];
+			Sum += (Q | C.Rot[BoneIndex]) < 0.0 ? Q * -1.0 : Q;
+		}
+		return Sum.GetNormalized();
+	};
+	for (int32 Joint : { Hips, Spine, Spine1, Spine2, Neck, Head, LShoulder, LArm, LFore, RShoulder, RArm, RFore })
+	{
+		const int32 Index = L.Bone[Joint];
+		const FQuat Offset = Mean(*Reference, Index) * Mean(*Gait, Index).Inverse();
+		for (int32 Frame = 0; Frame < Gait->NumFrames; ++Frame)
+		{
+			FQuat* Pose = &Gait->Rot[Frame * N];
+			const FQuat Old = Pose[Index];
+			Pose[Index] = (Offset * Old).GetNormalized();
+			if (Joint == Hips)
+				for (int32 Thigh : { L.Bone[LUp], L.Bone[RUp] })
+					Pose[Thigh] = (Pose[Index].Inverse() * Old * Pose[Thigh]).GetNormalized();
+		}
+	}
+}
+
 FClipLib::FClipLib(const FClipLib& K, bool)
 {
 	bTroll = true;
@@ -205,6 +238,8 @@ FClipLib::FClipLib(const FClipLib& K, bool)
 		TrollClubFist = Q0.RotateVector(Cb);
 	}
 	Finalize();
+	MatchGaitCarriage(*this, Clips.FindRef(TEXT("TrollWalk")), Find(TEXT("Walking")));
+	MatchGaitCarriage(*this, Clips.FindRef(TEXT("TrollRun")), Find(TEXT("WeightedRun")));
 	bReady = Clips.Contains(TEXT("Rest"));
 	UE_LOG(LogTemp, Log, TEXT("JEEBTROLL rig: knight's Blender joints fit his own to %.2f cm; troll %.2fx the knight at the hips, hips %.0f cm up, head top %.0f cm; %d clips, ready %d"),
 		Miss, S, TP[HipB].Z, RestPos.Num() > 0 ? RestPos[Bone[Head] != INDEX_NONE ? Bone[Head] : 0].Z : 0.f, Clips.Num(), bReady ? 1 : 0);
@@ -969,9 +1004,12 @@ void FKnightAnimator::TrollSwingUpright(FPose& B, const FPose& Before, const FPo
 		{
 			const float Bq = float(FVector::DotProduct(D, Flat)), Cq = float(D.SizeSquared()) - Arm * Arm, Disc = Bq * Bq - Cq;
 			const float T = FMath::Clamp(Disc >= 0.f ? Bq - FMath::Sqrt(Disc) : Bq, 0.f, S.Step);
-			B.Hip += Flat * T;
-			StepV = Flat * T;
-			LogStep = T;
+			// After the last live hit frame the arm can fold back. Chasing its
+			// follow-through with the whole body made him lunge a second time.
+			const float ReachWeight = U < 0.f ? 1.f : 1.f - FMath::SmoothStep(To, 1.f, U);
+			StepV = Flat * (T * ReachWeight);
+			B.Hip += StepV;
+			LogStep = T * ReachWeight;
 		}
 	}
 	// ...and down as far as the further foot needs to stay on the floor (a lunge: the knees bend, the trunk stays up)
@@ -1110,6 +1148,9 @@ void FKnightAnimator::TrollSwingOneHand(const FInput& In, FPose& B, float& OutBl
 		{
 			FPose Old = B;
 			Old.Hip = Over.Hip;   // (the old pose stood on the sword guard's hips: with the guard gone from under him, they come from its clip)
+			// The authored arm path includes the clip's pelvis turn. The sword guard
+			// faced 54 degrees right, which displaced the drawn club off the hit line.
+			Old.Rot[Bone[Hips]] = P.Rot[Bone[Hips]];
 			TrollClubClear(Old);   // (the old club path as it was drawn and hit, kept clear of his head, belly and the floor by the old body, and the arm
 			TrollArmsClear(In, Old);   // out of the old trunk with the wrist capped, as the last pass did to it: the fist goes there)
 			B = In0;
@@ -1334,6 +1375,17 @@ static TAutoConsoleVariable<FString> CVarTrollIdleArm(TEXT("jeeb.Troll.IdleArm")
 static TAutoConsoleVariable<int32> CVarTrollLog(TEXT("jeeb.Test.TrollLog"), 0, TEXT("Test: 1 logs the troll's joints once a second (JEEBTROLLLINE: pose and drawn mesh, cm, ahead/up)."), ECVF_Default);
 bool JeebAnim::TrollLogOn() { return CVarTrollLog.GetValueOnAnyThread() != 0; }
 
+void FKnightAnimator::CacheTrollBind()
+{
+	if (!bTrollBind)
+	{
+		FPose R0;
+		R0.Rot = RefRot; R0.Hip = RefPos[Bone[Hips]];
+		for (int32 i = 0; i < B_Count; ++i) TrollBind[i] = TrollAt(R0, i);
+		bTrollBind = TrollPar.Num() > 0;
+	}
+}
+
 void FKnightAnimator::TrollIdleTall(FPose& B, const FClip& Clip)
 {
 	float Raise = 1.f, Lean = 0.f, W = 1.f;
@@ -1372,13 +1424,7 @@ void FKnightAnimator::TrollIdleTall(FPose& B, const FClip& Clip)
 	// (round 3: the legs are measured on his own mesh's joints (TrollAt), not on the rig file's, which sit up to 30 cm from them at the
 	// knees and ankles: reaching with the rig file's legs is what left his drawn feet 26 cm ahead of his hips. Each ankle goes where it is
 	// in his bind pose from its own hip joint, on the bind pose's floor, the sole flat.)
-	if (!bTrollBind)
-	{
-		FPose R0;
-		R0.Rot = RefRot; R0.Hip = RefPos[Bone[Hips]];
-		for (int32 i = 0; i < B_Count; ++i) TrollBind[i] = TrollAt(R0, i);
-		bTrollBind = TrollPar.Num() > 0;
-	}
+	CacheTrollBind();
 	const float FW = FMath::Clamp(FeetW, 0.f, 1.f);
 	if (FW > 0.01f)
 	{
@@ -1596,7 +1642,68 @@ void FKnightAnimator::TrollClubCarry(const FInput& In, FPose& B)
 // the leg's reach, his hips sink a little (at most TrollStrideDrop cm, eased) so it still bears his weight: the bounding run of a heavy
 // body. Looks only. Mesh space: +X his left, +Y ahead, +Z up; DirM the way he goes, flat and unit.
 static TAutoConsoleVariable<float> CVarTrollFootLock(TEXT("jeeb.Troll.FootLock"), 1.f,
-	TEXT("The troll's planted-foot lock from the clips' contact curves: 1 on, 0 off (or -TrollFootLock=0 on the command line)."), ECVF_Default);
+	TEXT("The troll's planted-foot placement: 1 on, 0 off (or -TrollFootLock=0 on the command line)."), ECVF_Default);
+
+bool FKnightAnimator::TrollFootLockOn() const
+{
+	static float CmdLock = -1.f;
+	static const bool bCmd = FParse::Value(FCommandLine::Get(), TEXT("TrollFootLock="), CmdLock);
+	return L.bTroll && (bCmd ? CmdLock : CVarTrollFootLock.GetValueOnAnyThread()) > 0.f;
+}
+
+// One cycle is the distance between successive contacts of the same foot. Give each
+// planted ankle a reachable segment of that distance and return it while it is lifted.
+void FKnightAnimator::TrollGaitFeet(FPose& B, const FVector& Direction, float Speed, float Run, float Weight)
+{
+	const float Cycle = Speed / FMath::Max(TrollCycleRate, 0.01f);
+	CacheTrollBind();
+	const float Leg = float(FVector::Dist(TrollBind[LUp], TrollBind[LLeg]) + FVector::Dist(TrollBind[LLeg], TrollBind[LFoot]));
+	const float Contact = FMath::Min(FMath::Lerp(0.52f, 0.36f, Run), 1.32f * Leg / FMath::Max(Cycle, 1.f));
+	const float Half = Cycle * Contact * 0.5f;
+	const int32 Thighs[] = { LUp, RUp }, Knees[] = { LLeg, RLeg }, Ankles[] = { LFoot, RFoot };
+	FVector Goals[2];
+	FQuat Soles[2];
+	float Drop = 0.f;
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const int32 Foot = Ankles[Side];
+		const float T = FMath::Frac(Phase + 0.5f * (Contact + Side));
+		float Along = Half - T * Cycle, Lift = 0.f;
+		if (T > Contact)
+		{
+			const float U = (T - Contact) / (1.f - Contact);
+			Lift = FMath::Sin(PI * U);
+			// Keep nearly the same speed as the ground as the sole leaves or meets it.
+			// A cubic return with a fast-decaying tangent was already sweeping forward
+			// while the boot was still within 2 cm of the floor.
+			const float Return = U * U * U * (10.f + U * (6.f * U - 15.f));
+			const float Back = U * (1.f - FMath::SmoothStep(0.025f, 0.14f, U));
+			const float Front = (1.f - U) * FMath::SmoothStep(0.86f, 0.975f, U);
+			Along = FMath::Lerp(-Half, Half, Return) + Cycle * (1.f - Contact) * (Front - Back);
+		}
+		const FVector Bind = TrollBind[Foot];
+		FVector Goal(Bind.X, L.RestPos[Bone[Hips]].Y, Bind.Z);
+		Goal += Direction * Along;
+		Goal.Z += Lift * Leg * FMath::Lerp(0.20f, 0.43f, Run);
+		FQuat ClipFoot;
+		BonePos(B, Foot, &ClipFoot);
+		const FVector FootAt = TrollAt(B, Foot);
+		Goals[Side] = FMath::Lerp(FootAt, Goal, Weight);
+		Soles[Side] = FQuat::Slerp(ClipFoot, L.RestRot[Bone[Foot]], Weight * (1.f - FMath::SmoothStep(0.04f, 0.65f, Lift)));
+		const FVector D = TrollAt(B, Thighs[Side]) - Goals[Side];
+		const float Reach = Leg * 0.985f;
+		const float Up = FMath::Sqrt(FMath::Max(1.f, Reach * Reach - float(D.SizeSquared2D())));
+		Drop = FMath::Max(Drop, float(D.Z) - Up);
+	}
+	B.Hip.Z -= FMath::Clamp(Drop, 0.f, FMath::Max(0.f, JeebTune::V().TrollStrideDrop)) * Weight;
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		TrollReach(B, Thighs[Side], Knees[Side], Ankles[Side], Goals[Side], FVector(Side ? -0.2f : 0.2f, 1.f, 0.f));
+		FQuat Turn;
+		BonePos(B, Ankles[Side], &Turn);
+		TurnInMesh(B, Ankles[Side], Soles[Side] * Turn.Inverse());
+	}
+}
 
 void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, float Speed, float Dt)
 {
@@ -1639,9 +1746,7 @@ void FKnightAnimator::TrollStride(FPose& B, float Mul, const FVector& DirM, floa
 	// offset from the clip's foot is kept and blended away over the first half of the swing (in the air), so the foot never snaps and is on the
 	// clip's own path again before it lands. jeeb.Troll.FootLock 0 (or -TrollFootLock=0) turns it off. Looks only, like the stride above.
 	{
-		static float CmdLock = -1.f;
-		static const bool bCmd = FParse::Value(FCommandLine::Get(), TEXT("TrollFootLock="), CmdLock);
-		const bool bOn = L.bTroll && (bCmd ? CmdLock : CVarTrollFootLock.GetValueOnAnyThread()) > 0.f;   // (the troll only: the knight's clips' contact curves dragged his feet far behind)
+		const bool bOn = TrollFootLockOn();   // (the troll only: the knight's clips' contact curves dragged his feet far behind)
 		const int32 FB[2] = { LFoot, RFoot }, UB[2] = { LUp, RUp }, MB[2] = { LLeg, RLeg };
 		const float SwingT = 0.5f / FMath::Max(TrollCycleRate, 0.2f);
 		for (int32 s = 0; s < 2; ++s)

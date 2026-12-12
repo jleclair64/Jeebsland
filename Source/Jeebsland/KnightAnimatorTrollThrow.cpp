@@ -376,6 +376,11 @@ void FKnightAnimator::WearTroll(int32 Piece, int32 Tier)
 		// 0.18 to 0.26, hardly metal). The chest's base is lifted to the shoulders' and most of its metal taken out (jeeb.Troll.ChestLook).
 		if (Piece == Piece_Chest)
 		{
+			// Both chest sections have the same textures. Let M_KnightSkin's per-pixel metal mask
+			// select the finish across the leather seams, including triangles spanning both surfaces.
+			const int32 SoftSlot = TrollSoftMat[Piece];
+			if (SoftSlot != INDEX_NONE && TrollArmourComp->GetMaterial(SoftSlot) != M)
+				TrollArmourComp->SetMaterial(SoftSlot, M);
 			float Gain = 2.6f, Metal = 0.4f; TArray<FString> Pr;
 			TrollChestLook = CVarTrollChestLook.GetValueOnGameThread();
 			if (TrollChestLook.ParseIntoArray(Pr, TEXT("_")) == 2) { Gain = FCString::Atof(*Pr[0]); Metal = FCString::Atof(*Pr[1]); }
