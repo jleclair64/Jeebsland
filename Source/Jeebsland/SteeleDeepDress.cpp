@@ -306,7 +306,7 @@ void ASteeleDeep::BuildThings(bool bServer)
 	}
 	for (int32 i = 0; i < GChests.Num(); ++i) JeebHouseLoot::AddBox(this, TEXT("Delve"), i, JeebHouseLoot::EBoxKind::Chest, GChests[i].Xf, GChests[i].RoomMid, GChests[i].Xf.GetLocation().Z);
 	TArray<FProp> Props = GProps;
-	for (const FChest& Ch : GChests) { FProp P; P.Mesh = TEXT("/Game/Interior/Chest/SM_Int_Chest.SM_Int_Chest"); P.Xf = Ch.Xf; P.bCollide = true; Props.Add(P); }
+	for (const FChest& Ch : GChests) { FProp P; P.Mesh = JeebHouseLoot::LootChestMesh(); P.Xf = JeebHouseLoot::LootChestXf(Ch.Xf); P.bCollide = true; Props.Add(P); }
 	UMaterialInterface* ColorBase = bServer ? nullptr : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
 	UStaticMesh* BeamM = LoadObject<UStaticMesh>(nullptr, BeamMesh);
 	// the beam mesh's own frame: its long side and its box, so a beam prop's scale (length, thick, thick) maps onto it

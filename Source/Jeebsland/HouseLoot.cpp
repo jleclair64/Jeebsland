@@ -159,7 +159,7 @@ namespace JeebHouseLoot
 	bool IsContainerMesh(const FString& Mesh, EBoxKind& OutKind)
 	{
 		const FString N = FPaths::GetBaseFilename(Mesh);
-		if (N == TEXT("SM_Int_Chest") || N == TEXT("SM_Chest_001")) { OutKind = EBoxKind::Chest; return true; }
+		if (N == TEXT("SM_Int_Chest") || N == TEXT("SM_Chest_001") || N == TEXT("SM_TreasureChest")) { OutKind = EBoxKind::Chest; return true; }
 		if (N == TEXT("SM_Closet_001")) { OutKind = EBoxKind::Cupboard; return true; }
 		if (N == TEXT("SM_Crate") || N == TEXT("SM_CrateNoLid") || N == TEXT("SM_CrateOpen") || N.StartsWith(TEXT("SM_Box_00")) || N == TEXT("SM_Int_PotionCrate")) { OutKind = EBoxKind::Crate; return true; }
 		return false;
@@ -281,7 +281,7 @@ namespace JeebHouseLoot
 			return N;
 		}
 		// The test's chest: the first locked container (the same on every machine); and one in a different house (the far one)
-		FLootBox* TestBox(const UWorld* W) { for (FLootBox& B : Boxes()) if (B.House.IsValid() && B.House->GetWorld() == W && B.Lock > 0) return &B; return nullptr; }
+		FLootBox* TestBox(const UWorld* W) { for (FLootBox& B : Boxes()) if (B.House.IsValid() && B.House->GetWorld() == W && B.Lock > 0 && B.House->IsA<AHouseInterior>()) return &B; return nullptr; }
 		FLootBox* FarBox(const UWorld* W, const FLootBox* Near)
 		{
 			for (FLootBox& B : Boxes()) if (B.House.IsValid() && B.House->GetWorld() == W && B.House != Near->House && FVector::Dist(B.At, Near->At) > 1000.f) return &B;

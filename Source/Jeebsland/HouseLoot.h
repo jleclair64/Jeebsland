@@ -19,6 +19,12 @@ namespace JeebHouseLoot
 {
 	enum class EBoxKind : uint8 { Chest, Cupboard, Crate };
 
+	// (2026-12-11) the one loot chest model everywhere: the community Ironbound Treasure Chest (110 x 75 x 90 cm, origin at the middle of its foot),
+	// drawn at 0.8 so it stands about as big as the old chests did (95 x 77 x 55). Houses, caves, the Deeps, the Delve and the outposts use these.
+	inline const TCHAR* LootChestMesh() { return TEXT("/Game/Community/TreasureChest/SM_TreasureChest.SM_TreasureChest"); }
+	constexpr float LootChestScale = 0.8f;
+	inline FTransform LootChestXf(const FTransform& Xf) { return FTransform(Xf.GetRotation(), Xf.GetLocation(), Xf.GetScale3D() * LootChestScale); }
+
 	struct FLootBox
 	{
 		TWeakObjectPtr<AActor> House;     // (its house; or the Deeps, DeepCaves.h, 2026-11-28)

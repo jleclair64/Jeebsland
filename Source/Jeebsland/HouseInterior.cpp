@@ -588,11 +588,13 @@ void AHouseInterior::BuildFrom(const FString& File, int32& NPieces, int32& Solid
 		int32 Hash0; if (Line.FindChar(TEXT('#'), Hash0)) Line.LeftInline(Hash0);
 		TArray<FString> C; Line.ParseIntoArray(C, TEXT(","), false);
 		if (C.Num() < 4 || C[0].TrimStartAndEnd().IsEmpty()) continue;
-		const FString Mesh = C[0].TrimStartAndEnd();
+		FString Mesh = C[0].TrimStartAndEnd();
+		float ChestK = 1.f;   // (2026-12-11) the old chest meshes in a room list are drawn as the treasure chest
+		{ const FString Bn = FPaths::GetBaseFilename(Mesh); if (Bn == TEXT("SM_Int_Chest") || Bn == TEXT("SM_Chest_001")) { Mesh = JeebHouseLoot::LootChestMesh(); ChestK = JeebHouseLoot::LootChestScale; } }
 		const FVector P(F(C, 1), F(C, 2), F(C, 3) + FloorZ);
 		const FRotator Rot(F(C, 5), F(C, 4), F(C, 6));
 		const float SX = F(C, 7, 1.f);
-		const FVector S(SX, F(C, 8, SX), F(C, 9, SX));
+		const FVector S(SX * ChestK, F(C, 8, SX) * ChestK, F(C, 9, SX) * ChestK);
 		const bool bSolid = F(C, 10) > 0.5f, bShadow = F(C, 11) > 0.5f;
 		const float Lm = F(C, 12), Rad = F(C, 13, 350.f);
 		if (Mesh == TEXT("ROOM")) { RoomLocal = FBox(P, FVector(S.X, S.Y, S.Z + FloorZ)); continue; }

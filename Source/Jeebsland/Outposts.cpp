@@ -46,7 +46,7 @@ namespace
 	const TCHAR* const TowerMesh = TEXT("/Game/TownLab/War/SM_TL_WatchtowerOpen");
 	const TCHAR* const FortMesh = TEXT("/Game/TownLab/War/SM_TL_Fort");
 	// The hoard chest's model: anything with its foot near its pivot's height works (its solid box and the prompt come from its bounds).
-	FString GChestMesh = TEXT("/Game/Interior/Chest/SM_Int_Chest");   // (Outposts.csv's ChestModel line names another)
+	FString GChestMesh = TEXT("/Game/Community/TreasureChest/SM_TreasureChest");   // (Outposts.csv's ChestModel line names another)
 	constexpr int32 HoardTier = 4;        // HouseLoot.csv
 	constexpr float PadYard = 300.f;      // level ground this far round the walls (before JeebTerrain::PadFlat)
 	constexpr float Apart = 9000.f;       // between outposts
@@ -351,7 +351,7 @@ void AOutposts::Build()
 	Rows();   // (reads the ChestModel line)
 	UStaticMesh* Chest = LoadMesh(GChestMesh);
 	if (!Chest) UE_LOG(LogTemp, Warning, TEXT("JEEBOUTPOST no chest model %s (Outposts.csv, ChestModel): the hoards are there but not drawn"), *GChestMesh);
-	const FBox ChestBox = Chest ? Chest->GetBoundingBox() : FBox(FVector(-45.f, -28.f, 0.f), FVector(45.f, 28.f, 60.f));
+	const FBox ChestBox = (Chest ? Chest->GetBoundingBox() : FBox(FVector(-55.f, -38.f, 0.f), FVector(55.f, 38.f, 90.f)));
 	const float Refill = JeebTune::V().OutpostChestRefillSeconds;
 	int32 NChests = 0, Missing = 0;
 	const TArray<FSite>& All = JeebOutposts::Sites();
@@ -405,13 +405,13 @@ void AOutposts::Build()
 		// the hoard: chests the server fills (HouseLoot.csv tier 4), never locked
 		auto AddChest = [&](const FVector& At, float Yaw, const FVector& Mid)
 		{
-			const FTransform Cx(FRotator(0.f, Yaw, 0.f), At - FVector(0.f, 0.f, ChestBox.Min.Z));
+			const FTransform Cx(FQuat(FRotator(0.f, Yaw, 0.f)), At - FVector(0.f, 0.f, ChestBox.Min.Z * JeebHouseLoot::LootChestScale), FVector(JeebHouseLoot::LootChestScale));
 			JeebHouseLoot::AddBox(this, S.Key.ToString(), NChests, JeebHouseLoot::EBoxKind::Chest, FTransform(FRotator(0.f, Yaw, 0.f), At), Mid, At.Z, 0, HoardTier, Refill);
 			HashIn(At.X); HashIn(At.Y); HashIn(At.Z);
 			++NChests;
 			UBoxComponent* Bx = NewObject<UBoxComponent>(this);
 			Bx->SetupAttachment(RootComponent);
-			Bx->SetBoxExtent(ChestBox.GetExtent());
+			Bx->SetBoxExtent(ChestBox.GetExtent() * JeebHouseLoot::LootChestScale);
 			Bx->SetWorldTransform(FTransform(Cx.GetRotation(), Cx.TransformPosition(ChestBox.GetCenter())));
 			Bx->SetCollisionProfileName(TEXT("BlockAll"));
 			Bx->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
