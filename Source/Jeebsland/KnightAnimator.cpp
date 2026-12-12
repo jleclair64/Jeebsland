@@ -529,7 +529,8 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 
 	// (ahead he walks upright and runs on WeightedRun: arms bent in at the ribs, feet close but not in one line, owner 2026-11-05; the sword-and-shield clips only for going sideways and backing up)
 	const TCHAR* Names[9] = { TEXT("Walking"), TEXT("WalkR_SS"), TEXT("WalkBack_SS"), TEXT("WalkL_SS"), TEXT("WeightedRun"), TEXT("RunR_SS"), TEXT("RunBack_SS"), TEXT("RunL_SS"), TEXT("Sprint") };
-	if (L.bTroll && TrollClipsOn() && Get(TEXT("TrollRun")) && Get(TEXT("TrollWalk")))   // (2026-12-05: the troll's own Mixamo walk and run, Mutant Walking and Mutant Run; the run is his sprint too)
+	const bool bTrollGait = L.bTroll && TrollClipsOn() && Get(TEXT("TrollRun")) && Get(TEXT("TrollWalk"));
+	if (bTrollGait)   // (the troll's Mixamo walk and run; the run is his sprint too)
 	{ Names[0] = TEXT("TrollWalk"); Names[4] = TEXT("TrollRun"); Names[8] = TEXT("TrollRun"); }
 	float W[9];
 	for (int32 i = 0; i < 4; ++i) { W[i] = WD[i] * (1.f - URun) * (1.f - USprint); W[i + 4] = WD[i] * URun * (1.f - USprint); }
@@ -572,6 +573,7 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 	// The troll's step rate (owner 2026-12-02: "at full sprint I want the troll to take slower steps by about 50% (and everything in between),
 	// his legs move too fast"): from the clips' own rate standing, to TrollStepAtRun at his running speed, to TrollStepAtSprint at the rush's
 	// top. The ground speed is the same, so his strides are lengthened by as much as it takes for the planted foot to keep pace (TrollStride).
+	const float ForwardGait = W[0] + W[4] + W[8];
 	float TrollMul = 1.f;
 	if (L.bTroll)
 	{
@@ -579,6 +581,8 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 		const float Walk = FMath::Max(Tn.TrollWalkSpeed, 50.f), Top = FMath::Max(Tn.TrollSprintSpeed, Walk + 1.f);
 		const float Step = Speed <= Walk ? FMath::Lerp(1.f, Tn.TrollStepAtRun, Speed / Walk) : FMath::Lerp(Tn.TrollStepAtRun, Tn.TrollStepAtSprint, FMath::Clamp((Speed - Walk) / (Top - Walk), 0.f, 1.f));
 		Rate *= FMath::Clamp(Step, 0.3f, 1.f);
+		if (bTrollGait && !In.bFalling)
+			Rate /= FMath::Lerp(1.f, FMath::Max(1.f, Tn.TrollStrideLength), ForwardGait * (1.f - USprint));
 		TrollMul = FMath::Clamp((Speed / FMath::Max(Stride, 1.f)) / FMath::Max(Rate, 0.01f), 1.f, 2.6f);   // (what the cycle now covers against the ground)
 	}
 	// (2026-12-06 polish, agent creatures) the knight's and wizard's run: the run clip's stride is a jog's (163 cm a cycle at 0.87 s), so at
@@ -622,7 +626,17 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 			Accum(Scratch, W[i], Out, SumW);
 		}
 	Finish(Out, SumW);
-	if ((L.bTroll || bKnightStride) && !In.bFalling) TrollStride(Out, TrollMul, Speed > 1.f ? FVector(-LV.Y, LV.X, 0.f) / Speed : FVector(0.f, 1.f, 0.f), Speed, Dt);
+	if (bTrollGait && !In.bFalling && ForwardGait > 0.01f && TrollFootLockOn())
+	{
+		// The hips turn by LegYaw after the feet are placed. Solve in that frame
+		// so a diagonal step still sweeps along the actual ground velocity.
+		const FVector Direction = FVector(-LV.Y, LV.X, 0.f).GetSafeNormal().RotateAngleAxis(-LegYaw, FVector::UpVector);
+		TrollGaitFeet(Out, Direction, Speed, FMath::Max(URun, USprint), ForwardGait);
+		TrollLocked[0] = TrollLocked[1] = false;
+		TrollLiftT[0] = TrollLiftT[1] = 9.f;
+		TrollStrideDrop = FMath::FInterpTo(TrollStrideDrop, 0.f, Dt, 8.f);
+	}
+	else if ((L.bTroll || bKnightStride) && !In.bFalling) TrollStride(Out, TrollMul, Speed > 1.f ? FVector(-LV.Y, LV.X, 0.f) / Speed : FVector(0.f, 1.f, 0.f), Speed, Dt);
 	else if (!L.bTroll) { TrollLocked[0] = TrollLocked[1] = false; TrollLiftT[0] = TrollLiftT[1] = 9.f; TrollStrideDrop = FMath::FInterpTo(TrollStrideDrop, 0.f, Dt, 8.f); }   // (no stale foot lock when the knight's stride comes back)
 	else TrollStrideDrop = FMath::FInterpTo(TrollStrideDrop, 0.f, Dt, 8.f);
 	// (the hand differs most between his own walk and the sword-and-shield clips, and a mix of them swings it fast at the halfway point, with a blade in it: it
@@ -914,6 +928,7 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 	FootIK(In, Dt);   // (2026-12-08: boots on slopes and stairs; players' machines only)
 	const int32 N = Parents.Num();
 
+	if (L.bTroll) TrollPose(In, Dt, TrollComp && (TrollComp->WasRecentlyRendered(0.25f) || In.bShotLog));   // (the sums on every machine; into his mesh only when he is seen)
 	// Into the mesh (when it can be seen: the pose above is what the game reads)
 	if (Comp)
 	{
@@ -934,7 +949,6 @@ void FKnightAnimator::Update(float Dt, const FInput& In, const FVector& Feet, fl
 			const bool bInset = !L.bTroll && Inset && Inset->GetInt() != 0;   // (live, see MakeMesh)
 			if (Comp->bCastInsetShadow != bInset) { Comp->SetCastInsetShadow(bInset); Comp->bLightAttachmentsAsGroup = bInset; Comp->MarkRenderStateDirty(); }
 		}
-		if (TrollComp && (TrollComp->WasRecentlyRendered(0.25f) || In.bShotLog)) TrollPose();
 		if (TrollComp && L.bTroll && JeebAnim::TrollLogOn()) TrollLogLine(In);
 		static const bool bHunchLog = FParse::Param(FCommandLine::Get(), TEXT("JeebShot"));
 		if (L.bTroll && bHunchLog) TrollHunchLog(In);   // (2026-12-08, test runs: the blows' hunch in numbers, JEEBHUNCH)
@@ -1402,11 +1416,36 @@ static void PlaceToolInFist(FTransform& G, float Roll, float Slide)
 	G.SetRotation((Q * G.GetRotation()).GetNormalized());
 }
 
+FVector FKnightAnimator::MeshToWorld(const FVector& P) const { return ToWorld.TransformPosition(FRotator(0.f, MeshYawDeg, 0.f).RotateVector(P)); }
+
+FTransform FKnightAnimator::RightGripRigWorld() const
+{
+	FTransform G = L.RightGrip * BoneWorld(JeebAnim::RHand);
+	if (L.bTroll && TrollCarryW > 0.005f) G.AddToTranslation(G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal() * (JeebAnim::TrollCarrySlide() * TrollCarryW));
+	if (TwoHandW > 0.005f) PlaceToolInFist(G, ToolRoll, ToolSlide(ToolKind) * FMath::SmoothStep(0.f, 1.f, TwoHandW));
+	return G;
+}
+
 FTransform FKnightAnimator::RightGripWorld() const
 {
 	FTransform G = L.RightGrip * BoneWorld(JeebAnim::RHand);
-	if (L.bTroll && TrollCarryW > 0.005f) G.AddToTranslation(G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal() * (JeebAnim::TrollCarrySlide() * TrollCarryW));   // (carried at ease: the club slid head-ward so his fist holds near its end)
+	// (2026-12-09, owner, a repeat: "club handle still not in the troll's hand") The club's grip point goes to the pocket of his DRAWN fingers
+	// (TrollPose's fit), wherever the rig file's fist is; the club keeps the rig's direction. The carry's slide may not take the fist off the
+	// end of the handle: the club has only Back x its scale behind the grip (17.5 x 1.4 cm) and the slide was 30.
+	const bool bFit = L.bTroll && TrollGrip[0].bOk && TrollGrip[0].Type == 1;
+	if (bFit)
+	{
+		const FVector Grip0 = G.TransformPosition(KnightDesign::GripPos(false) - KnightDesign::PivotPos(KnightDesign::P_WristR));
+		G.AddToTranslation(TrollGripWorld(0) - Grip0);
+	}
+	if (L.bTroll && TrollCarryW > 0.005f)
+	{
+		float Slide = JeebAnim::TrollCarrySlide();
+		if (bFit) { const JeebGrip::FGrip* Gr = JeebGrip::ForKind(TrollHeldKind, true); if (Gr) Slide = FMath::Min(Slide, FMath::Max(0.f, Gr->Back * TrollHeldScale - 10.f)); }
+		G.AddToTranslation(G.TransformVectorNoScale(KnightDesign::BladeDir(1)).GetSafeNormal() * (Slide * TrollCarryW));   // (carried at ease: the club slid head-ward so his fist holds near its end)
+	}
 	if (TwoHandW > 0.005f) PlaceToolInFist(G, ToolRoll, ToolSlide(ToolKind) * FMath::SmoothStep(0.f, 1.f, TwoHandW));
+	if (bFit) return G;
 	if (L.bTroll && TrollComp && JeebGrip::Auto())   // (2026-12-05, jeeb.Grip.Auto: the held item moved from the rig file's fist to his DRAWN fist, which sits up to 40 cm elsewhere: GripSolver.h, Docs/PoseCheck.md)
 		G.AddToTranslation(TrollFistWorld(false, 0.f).GetLocation() - BoneWorld(JeebAnim::RHand).TransformPosition(JeebGrip::HoleInHand(L, 0)));
 	return G;
@@ -1890,6 +1929,8 @@ int32 FKnightAnimator::ChooseAction(float Dt, const FInput& In, FPose& B, float&
 	case 32: case 37:
 	{
 		const bool bGreat = In.Kind == JeebItems::K_Broadsword && !L.bTroll;
+		const FClip* TrollRest = L.bTroll && JeebItems::IsClubKind(In.Kind) && !bTrollOldSwing && !bTrollKnightSwing
+			&& TrollClipsOn() && TrollUprightGuard() ? Get(TEXT("TrollIdle")) : nullptr;
 		const TCHAR* SmashRow = bGreat ? TEXT("Great_Smash") : TEXT("Smash");
 		if (const FMove* M = Moves.Find(SmashRow))
 		{
@@ -1929,6 +1970,20 @@ int32 FKnightAnimator::ChooseAction(float Dt, const FInput& In, FPose& B, float&
 				PlayKeepOffArm = bGreat ? 0.f : 0.7f;   // (the clip lays the shield out flat like a tray: it stays mostly where the stance has it)
 				PlayAt(SmashRow, T, Speed, B, &OutBlend);
 				OutBlend = FMath::Lerp(0.2f, 0.05f, In.SmashCharge);   // (from the held wind-up into the swing: let go early and he is still nearer the small pull-back, and has further to come)
+			}
+			if (TrollRest)
+			{
+				// SlashDown supplies the charged club's forward arc. Build the body on
+				// the troll's own stance and reach for that arc from an upright spine.
+				const FPose Charged = B;
+				const float KeepArm = TrollRestArmWant;
+				Sample(*TrollRest, IdleT, B, true);
+				TrollIdleTall(B, *TrollRest);
+				TrollRestArmWant = KeepArm;
+				const float End = 1.f + Tn.Jab1Pause / FMath::Max(Tn.Jab1Share, 0.05f);
+				const float U = In.Move == EMove::SmashCharge ? FMath::Lerp(ChargeApexU, Tn.Jab1From, In.SmashCharge)
+					: In.Move == EMove::SmashSwing ? FMath::Lerp(Tn.Jab1From, Tn.Jab1To, In.SmashSwingU) : FMath::Lerp(Tn.Jab1To, End, In.SmashEndU);
+				TrollSwingUpright(B, Charged, Charged, U, Tn.Jab1From, Tn.Jab1To, End);
 			}
 		}
 		break;
