@@ -56,6 +56,7 @@ void AKnightCharacter::BuildKnight()
 	if (bIsWizard) Anim->SetWizard();   // (the wizard: the knight's animator and bones as they are, his own body drawn on them, KnightAnimatorWizard.cpp)
 	//   // (the troll: the same animator with the troll's bones, KnightAnimatorTroll.cpp)
 	if (!IsNetMode(NM_DedicatedServer)) Anim->MakeMesh(this, GetRootComponent());
+	else if (bIsTroll) Anim->MakeTrollRig();   // (2026-12-10: no mesh, but his drawn joints: the server's club and hit boxes are where players see them)
 	// The only parts still modelled in code: the shield (arrows stick in its parts, so the server has them too). The pose places them.
 	TArray<KnightDesign::FDef> Defs;
 	KnightDesign::Build(Defs);

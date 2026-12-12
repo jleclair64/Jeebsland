@@ -177,3 +177,21 @@ Picture: `motion_troll_impact.jpg` (side and three-quarter around the impact; le
 - **Checks:** JEEBHUNCH weight off -> on: lean max 8.3 -> 8.5 degrees (mean 2.2 -> 2.3), head over shoulders min 7.5 -> 7.5 cm, hips at the
   impact 105 -> 96 cm. 120 fps HIGH film with a moving camera: crisp, no ghost copies. No motion-reviewer round (the owner judges it live).
 - **Still:** the backhand's first wind-up frames sit 8 cm further out (reach 111 vs 103 at its start; max reach unchanged).
+
+## 2026-12-11 playable troll
+
+The held club attack started with the troll's first blow, then switched to the knight's full-body `SlashDown`. The drawn pelvis, trunk and upper chest reached 36.6°, 43.6° and 49.6° forward, compared with 0.8°, 8.4° and 17.7° on the original regular first blow. The charged attack now reaches for its original arm arc from the troll's own upright stance. It peaks at 0.7°, 9.5° and 19.4°. The combo takes the pelvis turn from its attack clips. It had inherited the sword guard's 54° turn to the right, which sent the drawn club sideways. The hips ease off their reach step after the active part of a blow.
+
+The leading hit sphere reached 184 cm forward on the first blow and 146 cm on the backhand, from 68 and 91 cm. In MoveLab the charged hit dealt 50 damage at a starting distance of 200 cm and missed at 280 cm. Both combo blows hit for 15 each at 125 cm. The first blow dealt 14 at 160 cm, where the backhand missed after the first blow pushed the knight back.
+
+The run lean was also visible on an unobstructed MoveLab lane. In the pose test, peak hips-to-neck and upper-chest lean went from 51.0° and 79.3° to 16.2° and 22.7°. The weighted-run reference reached 16.6° and 21.6°. The gait clips take their average pelvis, spine and arm rotations from the upright reference and keep their movement around those averages.
+
+At 200 and 500 cm/s, distance between contacts of the same foot went from 255.0 to 433.6 cm walking and 384.4 to 653.6 cm running, both up 70%. With the soles at floor height, forward drift of the drawn ankles and toes averaged 0.27 cm/s and never exceeded 0.4 cm/s at the log's precision. The broader 2 cm window includes the first and last airborne frames. It measured mean ankle drift of 1.44 cm/s walking and 0.82 cm/s running, with brief peaks of 67 and 74 cm/s as the boots lifted or landed. The long walk has short airborne intervals between contacts.
+
+The chest had 4,301 of 22,832 triangles sampling both sides of its metal mask. Its two sections now share the same material instance, so the texture controls the finish across their edges. In the same front chevron crop, pixels below 12/255 mean RGB fell from 262 to 15. The visible triangular breaks cleared on the front, shoulder straps and back. [Three views in MoveLab light](troll_chest_seams.jpg)
+
+At the final defaults `JEEBFIST` measured 0.0 cm between the server's club hit volumes and the drawn club. The rock wrapped at least 0.72 with 0.0 cm gap. The rounded proxy still measured 6.3 cm of palm penetration against the 5 cm check. Sack wrap was 1.00 with 0.0 cm gap and 3.2 cm penetration through carry, wind-up, release, run and rush. The 0.05 s and 1.25 s throws launched at 4,230 and 4,800 cm/s, both at the configured 3° lift from the reticle line. The release still pops from the raised fist to the fixed spawn position near the shoulder, about 49 cm lower on the held throw.
+
+[Walk and run frames](troll_gait_comparison.jpg) · [Club and rock frames](troll_club_and_throw.jpg)
+
+The 700-frame HIGH film covered the run, club combo, rock throw and charged hit at 120 fps with a moving camera and TSR. Adjacent-frame crops showed single silhouettes on the moving boots, arms, club and rock. The swing ribbon stays visible behind the club. [HIGH film](troll_motion_120fps.mp4)
