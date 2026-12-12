@@ -833,6 +833,279 @@ def hip_patch(ob, gname):
     preview_pic(m, "T_Wiz_Patch_Base")
     print("WIZ hip patch: %d faces, %d old cloth faces gone, %d texels" % (len(newf), len(gone), len(xs)))
 
+# ---- (2026-12-11, agent wizrobe; owner: "a hole or a sharp corner" in the robe at his side just above the belt, the THIRD time the side and hip
+# came back after the hip liner, the cut hand-to-thigh bridges and torso_off_forearms; and the armpit: "Rebuild the cloth".) Measured cause: Meshy
+# fused the sleeves to the torso, so the torso's own side wall from just above the belt to the armpit (z 1.05-1.35, a third of the way round each
+# side) carries 40-90% upper-arm weight, while the belt and the cloth just under it carry none: when the arm comes forward onto the staff the side
+# above the belt is dragged with the arm and creases against the still belt. Patching that cloth was tried three times, so it is replaced instead:
+# side_panel rebuilds each side of the robe from the hem's trim (0.56 m) to just under the armpit as ONE regular grid of even rings (3 degrees by
+# 1.5 cm), passing under the belt, laid on the old cloth's broad shape (rays from inside the sleeve's reach, so the sleeve is not taken), the old
+# cloth in it deleted (the arm-weighted side wall, the hand-rest holes and shards, the gold sliver), weighted by place, not by Meshy: the skirt by
+# the thighs it covers, the belt band rigid on the hips, the side above by the spine joint it lies between, and only the top rings toward the
+# armpit a little of the upper arm; within its border rings the weights ease to the cloth it overlaps, so the edges move together. Its picture is
+# carried from the robe's own outward cloth onto its own UVs (T_Wiz_Patch_*, slot Wiz_RobePatch, as the 2026-12-09 hip patch it replaces).
+PANEL_ON = os.environ.get("WIZ_OLDPATCH") != "1"           # (WIZ_OLDPATCH=1: the 2026-12-09 hip patch instead)
+PANEL_TOP = float(os.environ.get("WIZ_PANELTOP", "1.34"))  # (m) the top ring: up in the armpit (measured 1.22-1.36 with the sleeve kept: the higher, the less stretch; 7 cm under the shoulder joint)
+PANEL_W = (62.0, float(os.environ.get("WIZ_PANELW", "56")))  # (degrees either side of each side) below the belt; above it (clear of the front's trim)
+
+
+PANEL_RIN = 0.27       # (m) above the belt the rays start this far out: inside the sleeve (>= 0.28 out), outside the side wall and the belt
+PANEL_KEEP = (2, 5)    # (rings) the border: weights as the cloth it overlaps up to the first, place weights from the second
+PANEL_OUT = (0.045, 0.012)  # (m) old cloth this far outside the new surface goes (the belt band: only this little, so the belt stays over it)
+PANEL_FREE = 0.012     # (m) above the belt's top the weights are smoothed (below: skirt and belt, as placed)
+PANEL_ITERS = 3000
+PANEL_BITS = 40       # (faces) floating old cloth this small over the panels goes
+PANEL_SLEEVE = float(os.environ.get("WIZ_PANELSLEEVE", "0.10"))   # (m) cloth this near an arm's bones is the sleeve: never taken by the panel, nor aimed at
+def side_panel(ob, gname):
+    import bmesh, numpy as np
+    from mathutils import geometry
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
+    dl = bm.verts.layers.deform.verify(); uvl = bm.loops.layers.uv.active
+    idx = {}
+    for g in ob.vertex_groups: idx.setdefault(gname[g.index], g.index)
+    fore = lambda v, d: sum(w for g, w in v[d].items() if gname.get(g, "").endswith(("ForeArm", "Hand"))) > 0.3
+    def seg_d(p, a, b):
+        d = b - a; t = max(0.0, min(1.0, (p - a).dot(d) / max(d.dot(d), 1e-9))); return (p - (a + d * t)).length
+    def arm_d(p):   # (m) from the nearer arm's bones (shoulder joint, elbow, wrist): the sleeve lies within PANEL_SLEEVE of them
+        return min(min(seg_d(p, K[s + "Arm"], K[s + "ForeArm"]), seg_d(p, K[s + "ForeArm"], K[s + "Hand"])) for s in ("Left", "Right"))
+    sleeve = lambda f: arm_d(f.calc_center_median()) < PANEL_SLEEVE or min(arm_d(v.co) for v in f.verts) < PANEL_SLEEVE - 0.01
+    cy = K["Hips"].y
+    zlo, zhi = PATCH_Z[0], PANEL_TOP
+    blo, bhi = BELT.get("Robe", (0.93, 1.01))
+    nz = int(round((zhi - zlo) / PATCH_DZ)) + 1
+    na = int(round(2 * PANEL_W[0] / PATCH_DA)) + 1
+    Z = [zlo + j * (zhi - zlo) / (nz - 1) for j in range(nz)]
+    def sstep(t): t = max(0.0, min(1.0, t)); return t * t * (3 - 2 * t)
+    def half_w(z): return PANEL_W[0] + (PANEL_W[1] - PANEL_W[0]) * sstep((z - blo) / max(bhi + 0.05 - blo, 1e-3))
+    def ang(a0, z, fi): w = half_w(z); return a0 - w + fi * 2 * w / (na - 1)
+    # the torso's cloth for the rays: no forearm or hand (the sleeves' lower half and the hands rest against it)
+    bq = bm.copy(); dq = bq.verts.layers.deform.verify()
+    bmesh.ops.delete(bq, geom=[f for f in bq.faces if f.material_index != 0 or any(fore(v, dq) for v in f.verts) or sleeve(f)], context="FACES")
+    bvh = BVHTree.FromBMesh(bq); bq.free()
+    sides = []
+    for sd, a0 in (("Right", 180.0), ("Left", 0.0)):
+        R = [[None] * na for _ in Z]
+        for j, z in enumerate(Z):
+            r0 = 1.0 if z < blo - 0.01 else PANEL_RIN
+            for i in range(na):
+                a = math.radians(ang(a0, z, i)); d = Vector((math.cos(a), math.sin(a), 0)); c = Vector((0, cy, z))
+                hit = bvh.ray_cast(c + d * r0, -d, r0)
+                if hit[0] is not None: R[j][i] = (hit[0] - c).length
+        # the belt stands out from the cloth: under it the surface runs straight from the ring below it to the ring above
+        jb = [j for j, z in enumerate(Z) if blo - 0.012 <= z <= bhi + 0.012]
+        if jb:
+            j0, j1 = max(0, jb[0] - 1), min(nz - 1, jb[-1] + 1)
+            for i in range(na):
+                for j in jb: R[j][i] = None
+                for _ in range(2):   # (the rings either side of it, if a ray missed there, from the next ones out)
+                    if R[j0][i] is None and j0 > 0: R[j0][i] = R[j0 - 1][i]
+                    if R[j1][i] is None and j1 < nz - 1: R[j1][i] = R[j1 + 1][i]
+                if R[j0][i] and R[j1][i]:
+                    for j in jb: t = (Z[j] - Z[j0]) / (Z[j1] - Z[j0]); R[j][i] = R[j0][i] * (1 - t) + R[j1][i] * t
+        for _ in range(6):   # (through a hole the ray reaches something deeper, or nothing: such points take their neighbours' depth)
+            for j in range(nz):
+                for i in range(na):
+                    nb = sorted(R[jj][ii] for jj in range(j - 2, j + 3) for ii in range(i - 2, i + 3) if 0 <= jj < nz and 0 <= ii < na and R[jj][ii])
+                    if not nb: continue
+                    med = nb[len(nb) // 2]
+                    if R[j][i] is None or abs(R[j][i] - med) > 0.02: R[j][i] = med
+        miss = sum(1 for row in R for x in row if x is None)
+        if miss: print("WIZ side panel", sd, "points with no cloth found:", miss)
+        for _ in range(3):   # (a light smoothing: the panel is the cloth's broad shape, its folds stay in the picture)
+            R = [[(sum(R[jj][ii] for jj in (j - 1, j, j + 1) for ii in (i - 1, i, i + 1) if 0 <= jj < nz and 0 <= ii < na) /
+                   sum(1 for jj in (j - 1, j, j + 1) for ii in (i - 1, i, i + 1) if 0 <= jj < nz and 0 <= ii < na)) for i in range(na)] for j in range(nz)]
+        sides.append((sd, a0, R))
+    def cell(co):
+        """(side index, fractional ring-point index, fractional ring index, depth there) of a point, or None outside both panels."""
+        a = math.degrees(math.atan2(co.y - cy, co.x)); fj = (co.z - zlo) / (Z[1] - Z[0])
+        if not -0.5 <= fj <= nz - 0.5: return None
+        for k, (sd, a0, R) in enumerate(sides):
+            w = half_w(co.z); da = (a - a0 + 180.0) % 360.0 - 180.0
+            fi = (da + w) / (2 * w / (na - 1))
+            if -0.5 <= fi <= na - 0.5:
+                return k, fi, fj, R[min(nz - 1, max(0, int(round(fj))))][min(na - 1, max(0, int(round(fi))))]
+        return None
+    def radial(co): return math.hypot(co.x, co.y - cy)
+    def in_belt(z): return blo - 0.005 <= z <= bhi + 0.005
+    # what the new cloth copies (picture, and weights at its border): the outer cloth round the panel, facing out, not the forearm or hand,
+    # not the sleeve hanging outside it, not what lies deeper (Meshy's skirt has an inner layer a few mm in, painted with other parts of the picture)
+    def faces_out(f): c = f.calc_center_median(); return f.normal.dot(Vector((c.x, c.y - cy, 0)).normalized()) > 0.2
+    def near_src(f):
+        c = f.calc_center_median(); k = cell(c)
+        return k is not None and k[3] - 0.02 < radial(c) < k[3] + 0.07
+    keep_src = lambda f, d, u: f.material_index == 0 and faces_out(f) and not any(fore(v, d) for v in f.verts) and near_src(f)
+    sbm, sbvh = src_tris(ob, keep_src)
+    sdl = sbm.verts.layers.deform.verify()
+    # the old cloth inside the panels (two rings in from their borders) goes
+    gone = []
+    for f in bm.faces:
+        if f.material_index != 0: continue
+        c = f.calc_center_median(); k = cell(c)
+        if k is None or not (PANEL_KEEP[0] <= k[1] <= na - 1 - PANEL_KEEP[0] and PANEL_KEEP[0] <= k[2] <= nz - 1 - PANEL_KEEP[0]): continue
+        if k[3] - 0.03 < radial(c) < k[3] + PANEL_OUT[1 if in_belt(c.z) else 0] and not sleeve(f): gone.append(f)
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    # small pieces of old cloth the deletion left floating over the panels (cut off from the rest: Meshy's shards and cuff slivers) go too
+    def on_panel(f):
+        c = f.calc_center_median(); k = cell(c); return k is not None and k[3] - 0.03 < radial(c) < k[3] + 0.06
+    seen = set(); bits = []
+    for f0 in bm.faces:
+        if f0 in seen or f0.material_index != 0: continue
+        comp = []; stack = [f0]; seen.add(f0)
+        while stack:
+            f = stack.pop(); comp.append(f)
+            for e in f.edges:
+                for g2 in e.link_faces:
+                    if g2 not in seen and g2.material_index == 0: seen.add(g2); stack.append(g2)
+        if len(comp) <= PANEL_BITS and all(on_panel(f) and not sleeve(f) for f in comp): bits += comp
+    bmesh.ops.delete(bm, geom=bits, context="FACES")
+    gone += bits
+    # the belt's points over the panel: all on the hips (and a little spine), as rigid_belt does where no sleeve hangs
+    belt_w = {"Hips": BELT_HIPS, "Spine": 1.0 - BELT_HIPS}
+    nb_ = 0
+    for v in bm.verts:
+        if not (blo - 0.003 <= v.co.z <= bhi + 0.003) or not v.link_faces or v.link_faces[0].material_index != 0: continue
+        k = cell(v.co)
+        if k is None or radial(v.co) > k[3] + 0.08 or fore(v, dl): continue
+        for g in list(v[dl].keys()): del v[dl][g]
+        for b, x in belt_w.items(): v[dl][idx[b]] = x
+        nb_ += 1
+    # the new cloth
+    joints = [(b, K[b].z) for b in ("Hips", "Spine", "Spine1", "Spine2")]
+    def spine_w(z):
+        if z <= joints[0][1]: return {"Hips": 1.0}
+        for (b0, z0), (b1, z1) in zip(joints, joints[1:]):
+            if z <= z1: t = (z - z0) / (z1 - z0); return {b0: 1 - t, b1: t}
+        return {"Spine2": 1.0}
+    def mix(a, b, t):
+        out = {k: x * (1 - t) for k, x in a.items()}
+        for k, x in b.items(): out[k] = out.get(k, 0.0) + x * t
+        return out
+    TOP = {}; z_arm = bhi + BELT_EASE[1]
+    def place_w(z, col, sd, under):
+        """frac: 0 at the side's middle, 1 at the panel's front or back edge."""
+        kb = 1.0 if blo <= z <= bhi else sstep(1.0 - (blo - z) / BELT_EASE[0]) if z < blo else sstep(1.0 - (z - bhi) / BELT_EASE[1])
+        if z < blo:
+            sk = {b: x for b, x in under.items() if not b.endswith(("Arm", "Hand", "Shoulder"))}
+            tot = sum(sk.values())
+            sk = {b: x / tot for b, x in sk.items()} if tot > 1e-3 else {"Hips": 1.0}
+            w = mix(sk, belt_w, kb)
+        else:
+            w = mix(spine_w(z), belt_w, kb)
+            top = TOP[sd][col]
+            a = top[0] * max(0.0, min(1.0, (z - z_arm) / max(zhi - z_arm, 1e-3)))
+            if a > 1e-4: w = mix(w, top[1], a)
+        return w
+    slot = len(ob.data.materials)
+    newf = []; keep_n = 0
+    for k, (sd, a0, R) in enumerate(sides):
+        grid = [[None] * na for _ in Z]
+        P = [[None] * na for _ in Z]
+        for j, z in enumerate(Z):
+            for i in range(na):
+                a = math.radians(ang(a0, z, i)); d = Vector((math.cos(a), math.sin(a), 0))
+                P[j][i] = Vector((0, cy, z)) + d * (R[j][i] - PATCH_IN)
+        flat = [P[j][i] for j in range(nz) for i in range(na)]
+        _, fcs = sample_at(sbm, sbvh, flat, [])
+        U = [[{} for _ in range(na)] for _ in Z]
+        for j in range(nz):
+            for i in range(na):
+                f = fcs[j * na + i]
+                if f is None: continue   # (the cloth under it: its triangle's three points, by where it lies in it)
+                loc = sbvh.find_nearest(P[j][i])[0]
+                a_, b_, c_ = (v.co for v in f.verts)
+                bw = geometry.barycentric_transform(loc, a_, b_, c_, Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
+                under = {}
+                for v, ww in zip(f.verts, (bw.x, bw.y, bw.z)):
+                    for g, x in v[sdl].items():
+                        nm = gname.get(g)
+                        if nm: under[nm] = under.get(nm, 0.0) + x * max(ww, 0.0)
+                tot = sum(under.values()) or 1.0
+                U[j][i] = {b: x / tot for b, x in under.items()}
+        # the arm's share at the top (under the armpit) is the old cloth's there, column by column (averaged over 5), and it falls evenly to
+        # nothing just above the belt: the turn from cloth that follows the arm to cloth that follows the body is spread over the whole side
+        # (Meshy's was a step at the belt), and the top ring meets the armpit cloth above it with the same weights
+        jt = nz - 1 - PANEL_KEEP[0]; arms = ("Shoulder", "Arm", "ForeArm", "Hand")
+        raw = []
+        for i in range(na):
+            u = U[jt][i]; a = sum(x for b, x in u.items() if b.endswith(arms))
+            comp = {}
+            for b, x in u.items():
+                if b.endswith(arms):
+                    b2 = sd + ("Shoulder" if b.endswith("Shoulder") else "Arm"); comp[b2] = comp.get(b2, 0.0) + x / max(a, 1e-6)
+            raw.append((a, comp or {sd + "Arm": 1.0}))
+        TOP[sd] = []
+        for i in range(na):
+            nb = raw[max(0, i - 2):i + 3]
+            comp = {}
+            for _, c in nb:
+                for b, x in c.items(): comp[b] = comp.get(b, 0.0) + x / len(nb)
+            TOP[sd].append((sum(a for a, _ in nb) / len(nb), comp))
+        print("WIZ side panel %s arm share at the top ring, back to front: %s" % (sd, " ".join("%.2f" % a for a, _ in TOP[sd][::4])))
+        Wg = [[None] * na for _ in Z]
+        for j in range(nz):
+            for i in range(na):
+                under = U[j][i]
+                e = min(i, na - 1 - i, j, nz - 1 - j)
+                t = sstep((e - PANEL_KEEP[0] + 1) / float(PANEL_KEEP[1] - PANEL_KEEP[0] + 1)) if under else 1.0
+                Wg[j][i] = mix(under, place_w(Z[j], i, sd, under), t)
+                if t < 1: keep_n += 1
+        # above the belt the weights are then made as smooth as they can be (harmonic: each point the mean of its neighbours, by distance), held
+        # at the border rings (the cloth round it) and at the belt's top: no step or corner anywhere between the armpit, the belt and the edges
+        bones = sorted({b for row in Wg for w in row for b in w})
+        A = np.array([[[w.get(b, 0.0) for b in bones] for w in row] for row in Wg])   # (nz, na, bones)
+        free = np.zeros((nz, na), dtype=bool)
+        for j in range(nz):
+            for i in range(na):
+                free[j, i] = min(i, na - 1 - i, j, nz - 1 - j) >= PANEL_KEEP[0] and Z[j] > bhi + PANEL_FREE
+        hx = np.array([R[j][na // 2] * math.radians(2 * half_w(Z[j]) / (na - 1)) for j in range(nz)])   # (m) across, per ring
+        hz = Z[1] - Z[0]
+        cx = (1.0 / hx ** 2)[:, None, None]; cz = 1.0 / hz ** 2
+        for _ in range(PANEL_ITERS):
+            S = A.copy()
+            nb = (np.roll(A, 1, 1) + np.roll(A, -1, 1)) * cx + (np.roll(A, 1, 0) + np.roll(A, -1, 0)) * cz
+            S = nb / (2 * cx + 2 * cz)
+            A = np.where(free[:, :, None], S, A)
+        print("WIZ side panel %s: %d points of %d smoothed above the belt" % (sd, free.sum(), nz * na))
+        for j in range(nz):
+            for i in range(na):
+                nv = bm.verts.new(P[j][i])
+                w = {b: float(A[j, i, k]) for k, b in enumerate(bones) if A[j, i, k] > 1e-4}
+                tot = sum(w.values()) or 1.0
+                for b, x in w.items():
+                    if x / tot > 1e-4: nv[dl][idx[b]] = x / tot
+                grid[j][i] = nv
+        for j in range(nz - 1):
+            for i in range(na - 1):
+                q = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]
+                f = bm.faces.new(q if sd == "Left" else list(reversed(q)))
+                f.material_index = slot
+                for l in f.loops:   # (its own UVs: round the side across, height up; the right side in the picture's left half)
+                    for jj in (j, j + 1):
+                        for ii in (i, i + 1):
+                            if l.vert is grid[jj][ii]: l[uvl].uv = ((k + (ii + 0.5) / na) / 2.0, (jj + 0.5) / nz)
+                newf.append(f)
+    bm.normal_update()
+    for f in newf:
+        c = f.calc_center_median(); out = Vector((c.x, c.y - cy, 0))
+        if f.normal.dot(out) < 0: f.normal_flip()
+    bm.to_mesh(ob.data); ob.data.update()
+    m = ob.data.materials[0].copy(); m.name = "Wiz_RobePatch"; ob.data.materials.append(m)
+    W, H = PATCH_TEX
+    pb = bmesh.new(); pb.from_mesh(ob.data)
+    bmesh.ops.delete(pb, geom=[f for f in pb.faces if f.material_index != slot], context="FACES")
+    bmesh.ops.triangulate(pb, faces=pb.faces[:])
+    xs, ys, ps = raster(pb, W, H); pb.free(); bm.free()
+    (base, mr), _ = sample_at(sbm, sbvh, [Vector(p) for p in ps], [SRC["Robe"]["Base"], SRC["Robe"]["MR"]])
+    for name, src in (("Base", base), ("MR", mr)):
+        arr = np.zeros((H, W, 4), dtype=np.float32); filled = np.zeros((H, W), dtype=bool)
+        arr[ys, xs] = src; filled[ys, xs] = True
+        write_pic(arr, filled, "T_Wiz_Patch_" + name)
+    sbm.free()
+    preview_pic(m, "T_Wiz_Patch_Base")
+    print("WIZ side panel: floating bits %d faces" % len(bits)); print("WIZ side panel: %d faces (%d rings of %d, %.2f-%.2f m), %d old cloth faces gone, %d belt points on the hips, %d border points eased, %d texels"
+          % (len(newf), nz, na, zlo, zhi, len(gone), nb_, keep_n, len(xs)))
+
 HANDS_SWAP = os.environ.get("WIZ_OLDHANDS") != "1"
 HAND_KEEP_IN = 0.03     # (m) the knight's hand is kept this far up the forearm from the wrist: inside the sleeve's cuff, so no gap shows at the join
 HAND_CUT_IN = 0.03      # (m) the wizard's own hand goes from this far up the forearm
@@ -1056,7 +1329,7 @@ def body(tag):
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=(0, 0, zc), plane_no=(0, 0, 1))
     bm.to_mesh(ob.data); bm.free(); ob.data.update()
     split_slots(ob, mat, ["Wiz_%sUpper" % tag, "Wiz_%sFeet" % tag], lambda p: 1 if p.center.z < zc else 0)
-    if tag == "Robe" and PATCH_ON: hip_patch(ob, gname)
+    if tag == "Robe" and PATCH_ON: (side_panel if PANEL_ON else hip_patch)(ob, gname)
     if FIX2 and os.environ.get("WIZ_PITKEYS") == "1": pit_keys(ob, gname, tag)   # (off: measured no clear gain, see pit_keys)
     ob.name = "Wiz" + tag
     return ob
