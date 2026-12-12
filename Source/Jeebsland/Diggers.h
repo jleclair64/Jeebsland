@@ -147,7 +147,7 @@ public:
 	float FloorAt(float X, float Y) const;
 	bool Walkable(float X, float Y) const;
 	// the hiding spot farthest from Threat that is not past it
-	FVector2D CrawlAway(const FVector2D& From, const FVector2D& Threat) const;
+	FVector2D CrawlAway(const FVector2D& From, const FVector2D& Threat, const ADigger* Self) const;
 	bool PlayerNear(const FVector& P, float Range) const;   // an alive player underground this close
 protected:
 	virtual void BeginPlay() override;

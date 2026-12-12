@@ -173,18 +173,20 @@ bool ADiggerBand::PlayerNear(const FVector& P, float Range) const
 	return false;
 }
 
-FVector2D ADiggerBand::CrawlAway(const FVector2D& From, const FVector2D& Threat) const
+FVector2D ADiggerBand::CrawlAway(const FVector2D& From, const FVector2D& Threat, const ADigger* Self) const
 {
 	FVector2D Best = From; float Bs = -1.0e9f;
 	for (const FVector& Cw : Crawls)
 	{
 		const FVector2D P(Cw);
-		// far from the threat; not across it (the way there passes no nearer than 3 m)
+		// far from the threat; not across it (the way there passes no nearer than 3 m); not where another runner already went
 		const FVector2D AB = P - From;
 		const float L2 = AB.SizeSquared();
 		const float t = L2 > 1.f ? FMath::Clamp(FVector2D::DotProduct(Threat - From, AB) / L2, 0.f, 1.f) : 0.f;
 		const float Pass = FVector2D::Distance(From + AB * t, Threat);
-		const float S = FVector2D::Distance(P, Threat) - 0.35f * FMath::Sqrt(L2) - (Pass < 300.f ? 4000.f : 0.f);
+		float S = FVector2D::Distance(P, Threat) - 0.35f * FMath::Sqrt(L2) - (Pass < 300.f ? 4000.f : 0.f);
+		for (const TWeakObjectPtr<ADigger>& W : Diggers)
+			if (const ADigger* O = W.Get()) if (O != Self && (O->StateNow() == EDigState::Flee || O->StateNow() == EDigState::Hide) && FVector2D::Distance(O->Goal, P) < 110.f) S -= 1500.f;
 		if (S > Bs) { Bs = S; Best = P; }
 	}
 	return Best;
@@ -198,19 +200,25 @@ void ADiggerBand::Build()
 	Rmax = FMath::Max(Rm->Rx, Rm->Ry);
 	FloorZ = JeebDelve::FloorAt(Rm->C + FVector(0.f, 0.f, 150.f));
 	BuildGrid();
-	// hiding spots: along each passage out of the warren, 3.5 m and 8 m past the room's edge
+	// hiding spots: along each passage out of the warren, every 1.2 m from where it leaves the room to 12 m past the room's far edge
+	const float Rmin = FMath::Min(Rm->Rx, Rm->Ry);
 	for (const JeebDelve::FTunnel& Tn : JeebDelve::Tunnels())
 	{
 		if (Tn.P.Num() < 2 || (Tn.A != Rm->Node && Tn.B != Rm->Node)) continue;
 		TArray<FVector> P = Tn.P;
 		if (FVector::Dist2D(P.Last(), Rm->C) < FVector::Dist2D(P[0], Rm->C)) Algo::Reverse(P);
-		for (const float Want : { Rmax + 350.f, Rmax + 800.f })
+		for (float Want = Rmin + 150.f; Want < Rmax + 1200.f; Want += 120.f)
 			for (int32 i = 0; i + 1 < P.Num(); ++i)
 			{
 				const float Da = FVector::Dist2D(P[i], Rm->C), Db = FVector::Dist2D(P[i + 1], Rm->C);
 				if (Da > Want || Db < Want) continue;
 				const FVector Q = FMath::Lerp(P[i], P[i + 1], (Want - Da) / FMath::Max(1.f, Db - Da));
-				if (Walkable(Q.X, Q.Y)) Crawls.Add(FVector(Q.X, Q.Y, FloorAt(Q.X, Q.Y)));
+				// (inside the room's own ellipse it is no hiding place; off the line, the nearest open cell within 1 m)
+				const FVector2D Lq = (FVector2D(Q) - C).GetRotated(-FMath::RadiansToDegrees(Rm->Yaw));
+				if (FMath::Square(Lq.X / Rm->Rx) + FMath::Square(Lq.Y / Rm->Ry) < 1.f) break;
+				FVector2D Got(Q); bool bOk = Walkable(Q.X, Q.Y);
+				for (int32 r = 1; r <= 2 && !bOk; ++r) for (int32 a = 0; a < 8 && !bOk; ++a) { const FVector2D T2 = FVector2D(Q) + Dir2(a * 45.f) * (50.f * r); if (Walkable(T2.X, T2.Y)) { Got = T2; bOk = true; } }
+				if (bOk) Crawls.Add(FVector(Got.X, Got.Y, FloorAt(Got.X, Got.Y)));
 				break;
 			}
 	}
@@ -547,7 +555,7 @@ void ADigger::Hurt(AActor* From)
 	if (bRunner)
 	{
 		if (S == EDigState::Dig) RepShoutAt = float(Now());
-		if (ADiggerBand* B = Band.Get()) Goal = B->CrawlAway(FVector2D(GetActorLocation()), ThreatAt);
+		if (ADiggerBand* B = Band.Get()) Goal = B->CrawlAway(FVector2D(GetActorLocation()), ThreatAt, this);
 		SetState(EDigState::Flee, TEXT("hit"));
 	}
 	else if (K && (S == EDigState::Dig || S == EDigState::Return || S == EDigState::Hide))
@@ -682,7 +690,7 @@ void ADigger::TickMind(float Dt)
 		if (StateT - Dt < 0.f || RepShoutAt < float(Now()) - 3.f) RepShoutAt = float(Now());
 		if (K) Face(FVector2D(K->GetActorLocation()), Dt);
 		if (StateT < 0.7f) break;
-		if (bRunner) { ThreatAt = K ? FVector2D(K->GetActorLocation()) : Me; Goal = B ? B->CrawlAway(Me, ThreatAt) : Me; SetState(EDigState::Flee, TEXT("into the crawls")); }
+		if (bRunner) { ThreatAt = K ? FVector2D(K->GetActorLocation()) : Me; Goal = B ? B->CrawlAway(Me, ThreatAt, this) : Me; SetState(EDigState::Flee, TEXT("into the crawls")); }
 		else { CoolT = Rand.FRandRange(0.2f, 1.f); SetState(EDigState::Throw, TEXT("rocks")); }
 		break;
 	case EDigState::Flee:   // to the hiding spot in a passage
@@ -692,7 +700,7 @@ void ADigger::TickMind(float Dt)
 	{
 		Speed = 0.f;
 		AKnightCharacter* N = Nearest(450.f);
-		if (N) { ThreatAt = FVector2D(N->GetActorLocation()); Goal = B ? B->CrawlAway(Me, ThreatAt) : Me; if (FVector2D::Distance(Goal, Me) > 200.f) { SetState(EDigState::Flee, TEXT("found in the crawl")); break; } }
+		if (N) { ThreatAt = FVector2D(N->GetActorLocation()); Goal = B ? B->CrawlAway(Me, ThreatAt, this) : Me; if (FVector2D::Distance(Goal, Me) > 200.f) { SetState(EDigState::Flee, TEXT("found in the crawl")); break; } }
 		if (StateT > T().DiggerHideSeconds && !Nearest(Sight())) SetState(EDigState::Return, TEXT("all clear"));
 		break;
 	}
