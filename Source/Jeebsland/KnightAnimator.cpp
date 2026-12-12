@@ -626,6 +626,14 @@ void FKnightAnimator::Locomotion(float Dt, const FInput& In, FPose& Out)
 			Accum(Scratch, W[i], Out, SumW);
 		}
 	Finish(Out, SumW);
+	if (bTrollGait && W[4] + W[8] > 0.001f)
+	{
+		// Pitch the run's spine over the planted legs, and keep the clip's head carriage.
+		const float Lean = FMath::DegreesToRadians(FMath::Clamp(JeebTune::V().TrollRunLean, 0.f, 35.f) * (W[4] + W[8]));
+		TurnInMesh(Out, Spine, FQuat(FVector::XAxisVector, -Lean * 0.85f));
+		TurnInMesh(Out, Spine2, FQuat(FVector::XAxisVector, -Lean * 0.15f));
+		TurnInMesh(Out, Neck, FQuat(FVector::XAxisVector, Lean));
+	}
 	if (bTrollGait && !In.bFalling && ForwardGait > 0.01f && TrollFootLockOn())
 	{
 		// The hips turn by LegYaw after the feet are placed. Solve in that frame

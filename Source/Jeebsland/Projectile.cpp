@@ -120,7 +120,7 @@ void AProjectile::ApplyLaunch()
 	SetActorRotation(Velocity.Rotation());
 	if (L.Seq > 0) bSpent = true;   // (relaunched: it glanced off a shield)
 	const bool bRock = JeebItems::IsRock(L.ArrowId);   // (the troll's thrown rock, 2026-11-22: KnightCharacterRock.cpp)
-	if (!L.bBolt) SetActorScale3D(FVector(bRock ? 1.15f : FlyScale));
+	if (!L.bBolt) SetActorScale3D(FVector(bRock ? FMath::Clamp(JeebTune::V().RockHandScale, 0.3f, 4.f) : FlyScale));
 	if (!bFirst || IsNetMode(NM_DedicatedServer)) return;
 	if (bRock)
 	{

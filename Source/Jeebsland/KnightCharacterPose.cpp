@@ -167,14 +167,14 @@ void AKnightCharacter::TickPose(float Dt, const FVector& Vel, float Speed, bool 
 	TickSuitTests(Dt);
 	if (Anim && Anim->IsReady())
 	{
-		// (nobody is looking at the server's knights: a pose ten times a second serves their hurt boxes, every frame only while a blade is out.
+		// (a pose ten times a second serves server hurt boxes; update every frame through a swing or a rock wind-up for release.
 		// Other players' knights off screen likewise. The gear follows the capsule in between.)
 		FVector SnowFeetAt = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 		SnowFeet(Dt, SnowFeetAt);
 		Anim->MoveTo(SnowFeetAt, GetActorRotation().Yaw);   // (the boxes stay on him between poses)
 		AnimAccum += Dt;
 		float Every = 0.f;
-		if (IsNetMode(NM_DedicatedServer)) Every = bAttacking ? 0.f : 0.1f;
+		if (IsNetMode(NM_DedicatedServer)) Every = bAttacking || Rock == ERock::Charging ? 0.f : 0.1f;
 		else if (!IsLocallyControlled() && Anim->Mesh() && !Anim->Mesh()->WasRecentlyRendered(0.25f)) Every = 0.2f;
 		if (AnimAccum >= Every)
 		{

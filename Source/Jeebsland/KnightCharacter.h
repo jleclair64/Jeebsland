@@ -1221,16 +1221,16 @@ private:
 	void RockRelease();
 	void SetRockPhase(ERock P);
 	void TickRock(float Dt);
-	void ThrowRock(const FVector& Dir, float Charge, const FVector& From);   // (server)
-	FVector RockStart() const;      // where a rock leaves from (the same on every machine): high over his right shoulder
-	FVector RockAimDir(float Charge, FVector* OutTarget = nullptr) const;   // the player's machine: the launch to land on what is under the reticle, as far as the charge reaches
+	void ThrowRock(const FVector& Target, float Charge);   // (server) aims and launches from the fitted grip
+	FVector RockAimTarget(const FVector& Start) const;   // what is under the player's reticle
+	FVector RockAimDir(float Charge, const FVector& Start, const FVector& Target) const;
 	void UpdateRockSack();          // the sack in his left fist and the rock in his right while he winds up (players' machines)
 	bool TrollRockTest(const FString& Do);   // (test pictures and online tests: -SuitDo=rock<hundredths> / -TrollNetDo=rock<hundredths>)
 	float RockSpeedFor(float Charge) const;
 	float RockSagFor(float Charge) const;
 	UFUNCTION(Server, Reliable) void ServerRockMode(bool bOn);
 	UFUNCTION(Server, Reliable) void ServerRockCharge();
-	UFUNCTION(Server, Reliable) void ServerRockThrow(FVector_NetQuantizeNormal Dir, float Charge, FVector_NetQuantize10 From);
+	UFUNCTION(Server, Reliable) void ServerRockThrow(FVector_NetQuantize10 Target, float Charge);
 	UFUNCTION(Server, Reliable) void ServerRockCancel();
 	UFUNCTION(NetMulticast, Reliable) void MulticastRock(uint8 Phase, float Charge);
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RockSack;     // the sack of rocks in his left fist

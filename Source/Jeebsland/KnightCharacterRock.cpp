@@ -5,11 +5,8 @@
 // Key 2 (the bow's slot on the bar) takes the rocks in hand: the club goes on his back and the sack of rocks hangs from his left fist. Either
 // mouse button held winds up (he turns to the camera, the reticle shows and closes in as the charge fills over RockChargeTime); letting go
 // throws a rock overarm toward what is under the reticle. The charge sets how fast the rock leaves (so how far it can reach) and how hard it
-// hits: a quick flick is a short lob, a full wind-up reaches across a field. The rock is launched on the arc that lands on the reticle's point
-// when it can reach it; beyond its reach it goes at its farthest angle and falls short.
-// Online: the player's machine decides the throw from the button and asks the server (ServerRockThrow), which checks the rocks in his pack,
-// the charge against its own clock (never more than it saw held, plus a little), the direction (ahead of him) and the start (near his
-// shoulder, nothing solid between), then throws: an AProjectile carrying the rock's look; damage and pick-up are the server's.
+// hits: a quick flick drops sooner, a full wind-up reaches across a field. The server launches from the same fitted grip used to draw the
+// held rock. The client sends its reticle target and charge; the server checks inventory, charge and direction, and owns damage and pick-up.
 // The pose: FKnightAnimator::TrollThrow (KnightAnimatorTrollThrow.cpp). Numbers: Content/Data/Tuning.ini [TrollRocks].
 #include "KnightCharacter.h"
 #include "KnightAnimator.h"
@@ -122,21 +119,19 @@ void AKnightCharacter::RockRelease()
 {
 	if (Rock != ERock::Charging) return;
 	const float C = RockCharge;
-	FVector Target = FVector::ZeroVector;
-	const FVector Dir = RockAimDir(C, &Target);
-	const FVector From = RockStart();
+	const FVector Fist = Anim && Anim->IsReady() ? Anim->TrollRightFistWorld().GetLocation() : GetActorLocation();
+	const FVector Target = RockAimTarget(Fist);
 	if (RockLog())
 	{
-		const FVector ToT = Target - From;
-		const float LinePitch = FMath::RadiansToDegrees(FMath::Atan2(float(ToT.Z), float(FVector2D(ToT.X, ToT.Y).Size()))), DirPitch = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(float(Dir.Z), -1.f, 1.f)));
-		UE_LOG(LogTemp, Log, TEXT("JEEBROCK %s throw: charge %.2f held %.2f s from %s dir %s target %s (%.0f cm away); launch pitch %.2f deg, line to the reticle's target %.2f deg, lift %.2f deg; speed %.0f sag %.0f"), HasAuthority() ? TEXT("server") : TEXT("client"), C, RockT,
-			*From.ToCompactString(), *Dir.ToCompactString(), *Target.ToCompactString(), float(ToT.Size()), DirPitch, LinePitch, DirPitch - LinePitch, RockSpeedFor(C), RockSagFor(C));
+		const double DrawnGap = RockInHand && RockInHand->IsVisible() ? FVector::Dist(Fist, RockInHand->GetComponentLocation()) : -1.0;
+		UE_LOG(LogTemp, Log, TEXT("JEEBROCK %s released: charge %.2f held %.2f s local grip %s drawn gap %.2f cm"),
+			HasAuthority() ? TEXT("server") : TEXT("client"), C, RockT, *GetActorTransform().InverseTransformPosition(Fist).ToCompactString(), DrawnGap);
 	}
 	SetRockPhase(ERock::Throw);
 	RockThrowCharge = C;
 	RockCooldown = JeebTune::V().RockCooldown;
-	if (HasAuthority()) { ThrowRock(Dir, C, From); if (GetNetMode() != NM_Standalone) MulticastRock(2, C); }
-	else ServerRockThrow(Dir, C, From);
+	if (HasAuthority()) { ThrowRock(Target, C); if (GetNetMode() != NM_Standalone) MulticastRock(2, C); }
+	else ServerRockThrow(Target, C);
 }
 
 void AKnightCharacter::ServerRockCharge_Implementation()
@@ -146,7 +141,7 @@ void AKnightCharacter::ServerRockCharge_Implementation()
 	RockPress();
 }
 
-void AKnightCharacter::ServerRockThrow_Implementation(FVector_NetQuantizeNormal Dir, float Charge, FVector_NetQuantize10 From)
+void AKnightCharacter::ServerRockThrow_Implementation(FVector_NetQuantize10 Target, float Charge)
 {
 	if (Rock != ERock::Charging || !InRockMode())
 	{
@@ -155,17 +150,10 @@ void AKnightCharacter::ServerRockThrow_Implementation(FVector_NetQuantizeNormal 
 	}
 	const float SawFull = RockT / FMath::Max(JeebTune::V().RockChargeTime, 0.05f) + 0.15f;   // (never more charge than we saw held)
 	const float C = FMath::Clamp(FMath::Min(Charge, SawFull), 0.f, 1.f);
-	FVector D = FVector(Dir).GetSafeNormal();
-	if (FVector::DotProduct(D.GetSafeNormal2D(), GetActorForwardVector()) < 0.2f || D.Z > 0.9f) D = GetBaseAimRotation().Vector();   // (only ahead of him, never straight up)
-	FVector S = From;
-	const FVector Own = RockStart();
-	FHitResult Hit;
-	FCollisionQueryParams Q(SCENE_QUERY_STAT(RockStart), false, this);
-	if (FVector::Dist(S, Own) > 200.f || GetWorld()->LineTraceSingleByChannel(Hit, Own, S, ECC_Visibility, Q)) S = Own;
 	SetRockPhase(ERock::Throw);
 	RockThrowCharge = C;
 	RockCooldown = JeebTune::V().RockCooldown;
-	ThrowRock(D, C, S);
+	ThrowRock(Target, C);
 	MulticastRock(2, C);
 }
 
@@ -182,12 +170,23 @@ void AKnightCharacter::MulticastRock_Implementation(uint8 Phase, float Charge)
 }
 
 // (server) One rock out of the pack, thrown
-void AKnightCharacter::ThrowRock(const FVector& Dir, float Charge, const FVector& From)
+void AKnightCharacter::ThrowRock(const FVector& Target, float Charge)
 {
 	EndInvisible(TEXT("threw a rock"));
 	if (!Skills || !HasAuthority()) return;
 	if (Skills->CountItem(JeebItems::IdRocks) <= 0 && !UnlimitedRocks()) { Skills->Say(2.f, FColor::Orange, TEXT("You have no rocks to throw.")); return; }
 	if (!UnlimitedRocks()) Skills->RemoveItems(JeebItems::IdRocks, 1);
+	// The pose still describes the hand at button-up. The next pose starts the follow-through.
+	const FVector Fist = Anim && Anim->IsReady() ? Anim->TrollRightFistWorld().GetLocation() : GetActorLocation();
+	FVector From = Fist;
+	FHitResult Hit;
+	const FVector Body = GetActorLocation();
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(RockStart), false, this);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Body, Fist, ECC_Visibility, Q))
+		From = Hit.ImpactPoint - (Fist - Body).GetSafeNormal() * FMath::Min(1.0, double(Hit.Distance));
+	FVector Dir = RockAimDir(Charge, From, Target);
+	if (!IsLocallyControlled() && (FVector::DotProduct(Dir.GetSafeNormal2D(), GetActorForwardVector()) < 0.2f || Dir.Z > 0.9f))
+		Dir = GetBaseAimRotation().Vector();
 	const auto& T = JeebTune::V();
 	const float C = FMath::Clamp(Charge, 0.f, 1.f);
 	const int32 Level = Skills->GetLevel(ESkillType::Archery);
@@ -196,21 +195,24 @@ void AKnightCharacter::ThrowRock(const FVector& Dir, float Charge, const FVector
 	FActorSpawnParameters SP;
 	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (AProjectile* P = GetWorld()->SpawnActor<AProjectile>(AProjectile::StaticClass(), From, Dir.Rotation(), SP))
+	{
+		if (RockLog())
+		{
+			const FVector ToTarget = Target - From;
+			const double Lift = FMath::FindDeltaAngleDegrees(ToTarget.Rotation().Pitch, Dir.Rotation().Pitch);
+			UE_LOG(LogTemp, Log, TEXT("JEEBROCK server start: %s local grip %s start-to-grip %.2f cm blocked %d lift %.2f deg"),
+				*P->GetActorLocation().ToCompactString(), *GetActorTransform().InverseTransformPosition(Fist).ToCompactString(),
+				FVector::Dist(P->GetActorLocation(), Fist), Hit.bBlockingHit ? 1 : 0, Lift);
+		}
 		P->Launch(this, Dir, RockSpeedFor(C), 0.f, Dmg, false, ESkillType::Archery, false, 0, JeebItems::IdRocks, RockSagFor(C), 0.f);
+	}
 	UE_LOG(LogTemp, Log, TEXT("JEEBROCK server threw: charge %.2f speed %.0f sag %.0f damage %d, %d rocks left"), C, RockSpeedFor(C), RockSagFor(C), Dmg, Skills->CountItem(JeebItems::IdRocks));
 }
 
 // ---------------- Aiming ----------------
 
-FVector AKnightCharacter::RockStart() const
+FVector AKnightCharacter::RockAimTarget(const FVector& Start) const
 {
-	// high over his right shoulder, a little ahead, where the throwing hand passes as it lets go (the same on every machine)
-	return GetActorTransform().TransformPosition(FVector(35.f, 38.f, 95.f));
-}
-
-FVector AKnightCharacter::RockAimDir(float Charge, FVector* OutTarget) const
-{
-	const FVector Start = RockStart();
 	FVector Target = Start + GetBaseAimRotation().Vector() * 3000.f;
 	if (IsLocallyControlled() && !ShotSideOn())
 		if (const APlayerController* PC = Cast<APlayerController>(GetController()))
@@ -228,7 +230,11 @@ FVector AKnightCharacter::RockAimDir(float Charge, FVector* OutTarget) const
 				if (Body <= 1.f) Target = From + (Target - From) * Body;
 			}
 	if (ShotSideOn() || !IsLocallyControlled()) Target = Start + GetActorForwardVector() * 1500.f;
-	if (OutTarget) *OutTarget = Target;
+	return Target;
+}
+
+FVector AKnightCharacter::RockAimDir(float Charge, const FVector& Start, const FVector& Target) const
+{
 	// (2026-12-09, owner, a repeat: rocks that "shoot up steeply" on a quick click; "I don't ever want the rocks to arc like this. Just change it
 	// to be more like the arrows".) The cause was here, not in the numbers: the launch was the ballistic arc that lands on the target, and when
 	// the target was out of the throw's reach (anything past 37 m at a quick click's old speed, or the sky) it fell back to "the farthest-reaching

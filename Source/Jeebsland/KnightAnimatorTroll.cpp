@@ -502,7 +502,7 @@ namespace
 	}
 }
 
-static TAutoConsoleVariable<FString> CVarTrollPocketOut(TEXT("jeeb.Troll.PocketOut"), TEXT("0_5_0"),
+static TAutoConsoleVariable<FString> CVarTrollPocketOut(TEXT("jeeb.Troll.PocketOut"), TEXT("0_10_0"),
 	TEXT("The troll's held things moved out of the middle of his fingers' pocket straight off his palm: Handle_Ball_Neck (cm)."), ECVF_Default);
 
 void FKnightAnimator::TrollPose(const FInput& In, float Dt, bool bDraw)

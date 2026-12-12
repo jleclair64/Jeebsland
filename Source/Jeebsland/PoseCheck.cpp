@@ -263,7 +263,8 @@ namespace
 		if (bTroll && M && !Skin.bOk) Skin.Build(M);
 		struct FAcc { int32 N = 0; float WrapMin = 1.f, WrapSum = 0.f, GapMax = 0.f, SinkMax = 0.f, OffMax = 0.f, TurnMax = 0.f, RigMax = 0.f, BendMax = 0.f, RollMax = 0.f; int32 DeepV = -1, NDeep = 0; int32 Verts = 0; } Acc[2];
 		TArray<FVector> SkinV;
-		int32 Frame = 0;
+		int32 Frame = 0, RockSamples = 0;
+		double RockGripError = 0.0;
 		for (float T = 0.f; T < Dur; T += Dt, ++Frame)
 		{
 			FInput In;
@@ -307,15 +308,21 @@ namespace
 			if (!bMap) { MapMesh(A, L, bTroll, M, MB, BindT); bMap = true; RigVsDrawn(R, A, WhoS, Do, Kind, M, MB); }
 			auto JT = [&](int32 b) { return M && MB[b] != INDEX_NONE ? M->GetBoneTransform(MB[b]) : A.BoneWorld(b); };
 			auto J = [&](int32 b) { return JT(b).GetLocation(); };
+			if (bGaitLog && Do == DRockWind && Srv.TrollGripOf(0).bOk && A.TrollGripOf(0).bOk)
+			{
+				++RockSamples;
+				RockGripError = FMath::Max(RockGripError, FVector::Dist(Srv.TrollRightFistWorld().GetLocation(), A.TrollRightFistWorld().GetLocation()));
+			}
 			if (bMeasure)
 			{
 				auto Pitch = [](const FVector& D) { return FMath::RadiansToDegrees(FMath::Atan2(D.X, D.Z)); };
 				const FVector Hip = J(Hips), NeckAt = J(Neck);
 				const FVector Left = J(LFoot) - Feet, Right = J(RFoot) - Feet;
 				const FVector LeftToe = J(LToe) - Feet, RightToe = J(RToe) - Feet;
-				UE_LOG(LogTemp, Display, TEXT("JEEBTROLLPOSE %s t %.3f pelvis %.2f trunk %.2f chest %.2f hipZ %.1f L %.2f %.2f R %.2f %.2f phase %.5f toes L %.2f %.2f R %.2f %.2f"),
+				const FVector Face = (JT(Head).GetRotation() * BindT[Head].GetRotation().Inverse()).RotateVector(FVector::ForwardVector);
+				UE_LOG(LogTemp, Display, TEXT("JEEBTROLLPOSE %s t %.3f pelvis %.2f trunk %.2f chest %.2f hipZ %.1f L %.2f %.2f R %.2f %.2f phase %.5f toes L %.2f %.2f R %.2f %.2f gaze %.2f"),
 					*Scen, T, Pitch(J(Spine) - Hip), Pitch(NeckAt - Hip), Pitch(NeckAt - J(Spine2)), Hip.Z, Left.X, Left.Z, Right.X, Right.Z, A.Phase01(),
-					LeftToe.X, LeftToe.Z, RightToe.X, RightToe.Z);
+					LeftToe.X, LeftToe.Z, RightToe.X, RightToe.Z, Face.Rotation().Pitch);
 			}
 			// 1) fists on their grips
 			const bool bRightHolds = !In.Stowed() && !In.bSitting && !In.bDrinking && (IsWeaponKind(Kind) && !(IsDrawnBow(Kind) && In.BowMode != 1)) && Do != DRockWind && Do != DRockThrow && !In.bRockSack;
@@ -456,6 +463,8 @@ namespace
 			Frames.Add({ { J(LFoot), J(RFoot) } });
 			for (int32 s = 0; s < 2; ++s) FootMin[s] = FMath::Min(FootMin[s], float(Frames.Last().Foot[s].Z));
 		}
+		if (RockSamples > 0)
+			UE_LOG(LogTemp, Display, TEXT("JEEBROCK pose check: server grip vs drawn rig %.3f cm (%d frames)"), RockGripError, RockSamples);
 		for (int32 h = 0; h < 2; ++h)
 			if (Acc[h].N > 0 && Acc[h].NDeep > 0 && Skin.V[h].IsValidIndex(Acc[h].DeepV) && M && M->GetSkinnedAsset())   // (which part of the hand is inside the thing: measured, not guessed)
 				UE_LOG(LogTemp, Display, TEXT("JEEBFIST %s | %s | %s | %s hand: %d skin points over 2 cm inside; the deepest belongs to %s"), *WhoS, *Scen, *Item, h ? TEXT("left") : TEXT("right"), Acc[h].NDeep,
