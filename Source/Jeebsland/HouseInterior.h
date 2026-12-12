@@ -87,6 +87,7 @@ public:
 	bool bWalkIn = false;   // (SpawnWalkIn: a room fitted in a building's shell, InteriorFits.csv; the Oak Hill house's is false too, it was built round its room)
 	FVector PortalOuter = FVector::ZeroVector;   // the street spot in front of the shell's door (ground height)
 	float PortalOutYaw = 0.f;                    // yaw from the shell's door out to the street
+	float WalkFaceY = 0.f, WalkDoorW = 0.f;      // (walk-in rooms: the shell door's outer face in the room's frame (Y) and its width: BuildStepRamp)
 	static constexpr float PortalLift = 60000.f;
 	FVector OuterHandle() const { return PortalOuter + FVector(0.f, 0.f, 105.f); }
 	// Which door this knight is at: true for the street door of a portal room
@@ -130,6 +131,7 @@ private:
 	void Build();
 	void BuildFrom(const FString& File, int32& Pieces, int32& Solids, int32& Missing);
 	void TestTick(float Dt);
+	void BuildStepRamp();   // (2026-12-11, agent doorsteps: a hidden ramp over a walk-in door's outside steps, from the drawn shell and ground)
 	static void WalkInTour(UWorld* World, class APlayerController* Pc, APawn* Me);   // (-WalkInTour: test builds, Docs/Interiors/WalkIn.md)
 	void NetTestTick(float Dt);
 	void LoadRoom();

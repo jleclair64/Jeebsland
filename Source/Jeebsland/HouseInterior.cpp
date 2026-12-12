@@ -97,6 +97,8 @@ void AHouseInterior::BeginPlay()
 	GRooms.Add(this);
 	Build();
 	BuildDoor();
+	// (2026-12-11, agent doorsteps: next frame, once the building's own solid is in the scene, a ramp over its outside steps)
+	if (bWalkIn && WalkFaceY > 0.f) GetWorldTimerManager().SetTimerForNextTick(this, &AHouseInterior::BuildStepRamp);
 	if (RoomLocal.IsValid && !bPortal)   // (a portal room floats high above its shell: nothing on the ground to clear)
 	{
 		// (no grass, flowers or leaves on the room's floor: JeebOakHill::OnBuilding asks this)
@@ -233,6 +235,115 @@ void AHouseInterior::SetDoorSize(float W, float H)
 	ClearZone = FBox(FVector(27.f - W * 0.5f - 58.f, FMath::Min(40.f, 228.f - W - 50.f), -60.f), FVector(27.f + W * 0.5f + 54.f, 420.f, H + 44.f));
 }
 
+// (2026-12-11, agent doorsteps) The steps up to a walk-in door. Silver Point's wizard home has five 21 cm steps, each about 30 cm deep, up
+// to its door; walking straight at them the knight's step-up failed now and then (the same spot passed in one run and stuck in the next;
+// 14 of 56 doors in one full tour, 1 in another), always at the second riser. So the steps get what most games give a stair: a smooth
+// ramp for the body (pawns only; hidden; the drawn steps and every trace, foot and camera still see the real treads), laid over the
+// steps' noses from the door's landing to where the ground flattens out. It is measured, not hand-placed: the building's own solid
+// (the owner's components only) and the drawn ground (JeebTerrain::DrawnHeight), down three lines across the doorway every 5 cm, then
+// the upper hull of that profile, one box per hull edge. Both are the same on every machine, so the server's ramp is the client's.
+// Doors with no step over 12 cm (most) get none. -NoStepRamp (test builds): as before.
+void AHouseInterior::BuildStepRamp()
+{
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("NoStepRamp"))) return;
+#endif
+	UWorld* World = GetWorld();
+	const AActor* Shell = GetOwner();
+	if (!World || !Shell) return;
+	const FTransform Xf = GetActorTransform();
+	constexpr float Dy = 5.f;
+	constexpr int32 N = 80;   // (4 m out from the face)
+	TArray<FVector2D> P; P.SetNum(N);
+	for (int32 i = 0; i < N; ++i)
+	{
+		const float Y = WalkFaceY + 5.f + i * Dy;
+		float Top = -1.0e9f;
+		for (const float X : { 27.f - 30.f, 27.f, 27.f + 30.f })
+		{
+			const FVector A = Xf.TransformPosition(FVector(X, Y, 60.f)), B = Xf.TransformPosition(FVector(X, Y, -400.f));
+			TArray<FHitResult> Hits;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(JeebStepRamp), true, this);
+			World->LineTraceMultiByObjectType(Hits, A, B, FCollisionObjectQueryParams(ECC_WorldStatic), Q);
+			for (const FHitResult& H : Hits)
+				if (!H.bStartPenetrating && H.GetActor() == Shell) { Top = FMath::Max(Top, float(Xf.InverseTransformPosition(H.ImpactPoint).Z)); break; }
+			const FVector W = Xf.TransformPosition(FVector(X, Y, 0.f));
+			Top = FMath::Max(Top, float(JeebTerrain::DrawnHeight(W.X, W.Y) - Xf.GetLocation().Z));
+		}
+		P[i] = FVector2D(Y, Top);
+	}
+	// the landing: from the face out while within 6 cm of the threshold; the foot: the first 60 cm run lower down that stays within 8 cm
+	int32 I0 = 0;
+	while (I0 + 1 < N && P[I0 + 1].Y >= P[0].Y - 6.f) ++I0;
+	int32 IF = -1;
+	for (int32 i = I0 + 1; i + 12 < N && IF < 0; ++i)
+	{
+		float Lo = 1.0e9f, Hi = -1.0e9f;
+		for (int32 k = i; k <= i + 12; ++k) { Lo = FMath::Min(Lo, float(P[k].Y)); Hi = FMath::Max(Hi, float(P[k].Y)); }
+		if (Hi - Lo < 8.f && P[i].Y < P[I0].Y - 25.f) IF = i;
+	}
+	float Riser = 0.f;
+	for (int32 i = I0; i < (IF < 0 ? N - 1 : IF); ++i) Riser = FMath::Max(Riser, float(P[i].Y - P[i + 1].Y));
+	if (IF < 0 || Riser < 12.f)
+	{
+		UE_LOG(LogTemp, Log, TEXT("JEEBSTEPRAMP %s: none (biggest step %.0f cm%s)"), *PlotId, Riser, IF < 0 ? TEXT(", no level ground within 4 m") : TEXT(""));
+		return;
+	}
+	if (Riser > 45.f)   // (a drop no one steps down: the way in is not straight out from the door, so no ramp; the Great Hall's porch edge)
+	{
+		UE_LOG(LogTemp, Log, TEXT("JEEBSTEPRAMP %s: none (a %.0f cm drop in front of the door)"), *PlotId, Riser);
+		return;
+	}
+	// The ramp: from the landing's edge, never under the profile and never falling faster than 32 degrees, i.e. a line laid over the steps'
+	// noses (a tread longer than the stair's pitch is followed level, then left at 32 degrees), out until it meets the ground past the foot.
+	// (2026-12-11: the upper hull was tried first: from the landing straight to the far ground it left the middle treads up to 35 cm under it)
+	const float K = FMath::Tan(FMath::DegreesToRadians(32.f));
+	TArray<FVector2D> G;
+	float Z = P[I0].Y;
+	int32 IE = N - 1;
+	for (int32 i = I0; i < N; ++i)
+	{
+		if (i > I0) Z = FMath::Max(float(P[i].Y), Z - K * Dy);
+		G.Add(FVector2D(P[i].X, Z));
+		if (i > IF && Z - P[i].Y < 0.5f) { IE = i; break; }
+	}
+	// pieces: a new one wherever the slope turns by more than 3 degrees
+	TArray<FVector2D> Pts; Pts.Add(G[0]);
+	for (int32 i = 1; i + 1 < G.Num(); ++i)
+	{
+		const float S0 = (G[i].Y - Pts.Last().Y) / FMath::Max(G[i].X - Pts.Last().X, 1.f), S1 = (G[i + 1].Y - G[i].Y) / Dy;
+		if (FMath::Abs(FMath::Atan(S1) - FMath::Atan(S0)) > FMath::DegreesToRadians(3.f)) Pts.Add(G[i]);
+	}
+	Pts.Add(G.Last());
+	const float W = FMath::Clamp(WalkDoorW, 95.f, 200.f);
+	float Steepest = 0.f, Gap = 0.f;
+	for (int32 i = 0; i < G.Num(); ++i) Gap = FMath::Max(Gap, float(G[i].Y - P[I0 + i].Y));   // (how far the real treads lie under the ramp: the feet's float at worst)
+	for (int32 k = 0; k + 1 < Pts.Num(); ++k)
+	{
+		const FVector A(27.f, Pts[k].X, Pts[k].Y), B(27.f, Pts[k + 1].X, Pts[k + 1].Y);
+		const FVector D = (B - A).GetSafeNormal();
+		const float Len = FVector::Dist(A, B);
+		if (Len < 1.f) continue;
+		Steepest = FMath::Max(Steepest, FMath::RadiansToDegrees(FMath::Atan2(-D.Z, D.Y)));
+		const FVector Nrm = FVector::CrossProduct(FVector(1.f, 0.f, 0.f), D);   // (up and out)
+		const FQuat Rot(FMatrix(FVector(1.f, 0.f, 0.f), D, Nrm, FVector::ZeroVector));
+		UBoxComponent* Ramp = NewObject<UBoxComponent>(this);
+		Ramp->SetupAttachment(RootComponent);
+		Ramp->SetBoxExtent(FVector(W * 0.5f, Len * 0.5f + 1.f, 15.f));
+		Ramp->SetRelativeTransform(FTransform(Rot, (A + B) * 0.5f - Nrm * 15.f));
+		Ramp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		Ramp->SetCollisionObjectType(ECC_WorldStatic);
+		Ramp->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Ramp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		Ramp->SetCanEverAffectNavigation(false);
+		Ramp->ComponentTags.Add(FName(TEXT("JeebNoMantle")));   // (JeebClimb::NoMantleTag: never a ledge to climb)
+		Ramp->ComponentTags.Add(FName(TEXT("JeebStepRamp")));
+		Ramp->RegisterComponent();
+	}
+	UE_LOG(LogTemp, Log, TEXT("JEEBSTEPRAMP %s: %d pieces from %.0f to %.0f cm out, %.0f cm down, biggest step %.0f cm, steepest %.0f deg, treads up to %.0f cm under it"),
+		*PlotId, Pts.Num() - 1, P[I0].X - WalkFaceY, P[IE].X - WalkFaceY, P[I0].Y - P[IE].Y, Riser, Steepest, Gap);
+}
+
 AHouseInterior* AHouseInterior::SpawnWalkIn(AActor* Owner, const FString& Id, const FString& File, const TCHAR* Model, const FTransform& MeshXf)
 {
 	UWorld* World = Owner ? Owner->GetWorld() : nullptr;
@@ -262,6 +373,7 @@ AHouseInterior* AHouseInterior::SpawnWalkIn(AActor* Owner, const FString& Id, co
 	// (the street spot outside its door: the shell's door face plus 80 cm, for PortalNear's counters; walk-in rooms never move anyone there)
 	Room->PortalOuter = RoomXf.TransformPosition(FVector(27.f, 230.f + (Ft->FaceY - Ft->Room.Max.Y) + 80.f, 3.f));
 	Room->PortalOutYaw = FRotator::NormalizeAxis(RoomXf.Rotator().Yaw + 90.f);
+	Room->WalkFaceY = 230.f + (Ft->FaceY - Ft->Room.Max.Y); Room->WalkDoorW = Ft->DoorW;
 	Room->FinishSpawning(RoomXf);
 	UE_LOG(LogTemp, Log, TEXT("JEEBINT WALK-IN ROOM %s (%s, %s): room at %s yaw %.0f, door %.0f x %.0f, key %s"), *Id, *Use, Model, *RoomXf.GetLocation().ToCompactString(),
 		RoomXf.Rotator().Yaw, Ft->DoorW, Ft->DoorH, *Room->DoorKey().ToCompactString());
@@ -1154,6 +1266,29 @@ void AHouseInterior::WalkInTour(UWorld* World, APlayerController* Pc, APawn* Me)
 			}
 		}
 		UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: room scan, %d foreign hits over the planks"), *R->PlotId, Foreign);
+		// (2026-12-11, agent doorsteps: the walk up to the door, what he stands on every 10 cm out from the threshold: the top solid's height
+		// over the planks and whose it is (O the open world's solids, F a foundation, R this room, G the ground, ? other), then the drawn ground)
+		{
+			FString Prof, Gnd;
+			for (int32 k = 0; k <= 40; ++k)
+			{
+				const float Y = Out - 30.f + k * 10.f;
+				FHitResult H; FCollisionQueryParams Q(SCENE_QUERY_STAT(TourStepProfile), true, Me);
+				const FVector PA = Xf.TransformPosition(FVector(27.f, Y, 160.f)), PB = Xf.TransformPosition(FVector(27.f, Y, -250.f));
+				if (World->LineTraceSingleByChannel(H, PA, PB, ECC_Pawn, Q))
+				{
+					const UPrimitiveComponent* C = H.GetComponent();
+					const TCHAR* Who = H.GetActor() == R ? TEXT("R") : C && C->ComponentHasTag(FName(TEXT("JeebFoundation"))) ? TEXT("F") : H.GetActor() && H.GetActor()->GetName().StartsWith(TEXT("OpenWorld")) ? TEXT("O")
+						: H.GetActor() && (H.GetActor()->GetName().Contains(TEXT("Terrain")) || H.GetActor()->GetName().Contains(TEXT("Grass"))) ? TEXT("G") : TEXT("?");
+					Prof += FString::Printf(TEXT("%.0f%s "), Xf.InverseTransformPosition(H.ImpactPoint).Z - 3.f, Who);
+				}
+				else Prof += TEXT("- ");
+				const FVector W = Xf.TransformPosition(FVector(27.f, Y, 0.f));
+				Gnd += FString::Printf(TEXT("%.0f "), JeebTerrain::DrawnHeight(W.X, W.Y) - Xf.GetLocation().Z - 3.f);
+			}
+			UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: step profile from Y %.0f by 10 cm: %s"), *R->PlotId, Out - 30.f, *Prof);
+			UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: drawn ground from Y %.0f by 10 cm: %s"), *R->PlotId, Out - 30.f, *Gnd);
+		}
 
 	}
 	if (T > 1.f && Once(1)) { Ask(); UE_LOG(LogTemp, Log, TEXT("JEEBTOUR %s: E at the door from outside; door in reach %d"), *R->PlotId, DoorInReach(Me, true) == R ? 1 : 0); }
