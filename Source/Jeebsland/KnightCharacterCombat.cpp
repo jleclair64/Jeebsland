@@ -1359,6 +1359,8 @@ void AKnightCharacter::TickHitboxes(float Dt)
 	else { React.Stun = StunJab1; React.Push = PushJab1; }
 	if ((bSword || bKick) && T >= From && T <= To && (Smash == ESmash::None || Smash == ESmash::Swing))
 	{
+		// (2026-12-10, owner: "the club's hit boxes must follow the drawn club") WristR is the club as drawn, in the pocket of his drawn fingers, on
+		// every machine: the server works his drawn joints out too (FKnightAnimator::MakeTrollRig), so the boxes ride the club players see
 		const FTransform W = bKick ? FTransform::Identity : WristR->GetComponentTransform();
 		for (int32 i = 0; i < NumBoxes; ++i)
 		{

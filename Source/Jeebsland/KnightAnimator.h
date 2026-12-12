@@ -343,6 +343,8 @@ private:
 	// The troll (2026-11-19): Comp is the knight's mesh, hidden, still carrying the pose; TrollComp is the troll's own mesh, under Comp,
 	// each bone turned by as much as ours has turned from the bind pose (TrollPose)
 	UPoseableMeshComponent* TrollComp = nullptr;
+	TArray<FTransform> TrollRefP;   // the troll mesh's own skeleton, kept on every machine (MakeTrollRig): each bone's bind place under its parent
+	TArray<int32> TrollPar;         // ... and its parent
 	TArray<int32> TrollFrom;        // per troll mesh bone: our bone it follows (INDEX_NONE: rides on its parent)
 	TArray<FQuat> TrollRestK;       // per troll mesh bone: its bind turn, in our mesh's space
 	TArray<FVector> TrollCurlAxis;  // per troll mesh bone: a finger or thumb bone's curl axis in its own frame (zero: not one; 2026-12-06, Tools/troll_fingers.py)
@@ -350,6 +352,22 @@ private:
 	FQuat TrollQ = FQuat::Identity; // the troll mesh's space in ours
 	bool bTrollMirror = false;     // ... seen in a mirror (imported mirrored)
 	FTransform TrollRel;           // the troll mesh's place on the knight's (unseen) mesh
+	// (2026-12-09, owner, a repeat: club, rock and sack "not in his hand") What each hand holds is fitted to his real finger bones as they
+	// are drawn (TrollPose, jeeb.Troll.GripFit): the fingers curl until the circle through their three joints is the held thing's own
+	// radius plus the finger's thickness, the hand turns so the fingers' curl axis lies along the handle, and the thing's grip point is put
+	// at that circle's middle (the pocket). Mesh space. Type: 0 nothing fitted, 1 a handle, 2 a ball (the rock), 3 a neck (the sack).
+	struct FTrollGrip { bool bOk = false; uint8 Type = 0; FVector C = FVector::ZeroVector, Axis = FVector::UpVector, Wrist = FVector::ZeroVector; float R = 0.f, Want = 0.f, Curl = 0.f, Turn = 0.f, Bend = 0.f, Roll = 0.f; };
+	FTrollGrip TrollGrip[2];
+	int32 TrollHeldKind = -1; float TrollHeldScale = 1.f;   // (what the right hand's fit was made for)
+	int32 TrollHandM[2] = { INDEX_NONE, INDEX_NONE }, TrollFingM[2][3] = { { INDEX_NONE, INDEX_NONE, INDEX_NONE }, { INDEX_NONE, INDEX_NONE, INDEX_NONE } }, TrollThumbM[2][3] = { { INDEX_NONE, INDEX_NONE, INDEX_NONE }, { INDEX_NONE, INDEX_NONE, INDEX_NONE } };
+	float TrollFitW[2] = { 0.f, 0.f }, TrollFitKey[2] = { -1.f, -1.f }, TrollFitDeg[2] = { 0.f, 0.f }, TrollFitThumb[2] = { 0.f, 0.f }; uint8 TrollFitType[2] = { 0, 0 };
+	FVector MeshToWorld(const FVector& P) const;
+public:
+	const FTrollGrip& TrollGripOf(int32 Side) const { return TrollGrip[Side & 1]; }   // (the pose check reads it)
+	FVector TrollGripWorld(int32 Side) const { return MeshToWorld(TrollGrip[Side & 1].C); }
+	FTransform RightGripRigWorld() const;   // WristR as the rig file has it (the pose check's before number; nothing in the game rides it now)
+	void MakeTrollRig();   // the troll mesh's skeleton with no mesh: every machine, the server too (his drawn joints, the club's grip and its hit boxes)
+private:
 	void MakeTrollMesh(AActor* Owner);
 	// The wizard (2026-11-21, KnightAnimatorWizard.cpp): the knight's bones and clips as they are. Comp carries the pose with every section hidden;
 	// WizComp (/Game/Wizard/SK_Wizard, on the suit's skeleton) follows it and shows the slots of what he wears (Tools/wizard_export.py).
@@ -368,13 +386,15 @@ public:
 	void SetWizardBook(bool bOn) { if (bWizBook != bOn) { bWizBook = bOn; RefreshWizard(); } }
 	class USkeletalMeshComponent* WizardMesh() const { return WizComp; }
 private:
-	void TrollPose();
+	void TrollPose(const JeebAnim::FInput& In, float Dt, bool bDraw);
 	void TrollPunch(const JeebAnim::FInput& In, FPose& B, float& OutBlend);
 	void TrollBareGuard(const JeebAnim::FInput& In, FPose& B);   // block with the bare left forearm raised (no shield)
 	float TrollClubSwing(const JeebAnim::FInput& In, FPose& B, float& OutBlend, bool b2);   // the troll's club blows; returns 1 (the left hand holds the haft)
 	void TrollClubCarry(const JeebAnim::FInput& In, FPose& B);   // at ease, the club carried on his right shoulder, head up (2026-11-29)
 	void TrollStandTall(FPose& B, float LeanDeg, float W);       // his trunk measured and turned upright: the swing's base (2026-11-29)
 	void TrollArmsClear(const JeebAnim::FInput& In, FPose& B);   // both arms kept outside his trunk, the club wrist kept from bending back (2026-12-05)
+	bool TrollFootLockOn() const;
+	void TrollGaitFeet(FPose& B, const FVector& Direction, float Speed, float Run, float Weight);
 	void TrollStride(FPose& B, float Mul, const FVector& DirM, float Speed, float Dt);   // his longer strides at a slower step rate (2026-12-02, KnightAnimatorTroll.cpp)
 	void TrollClubClear(FPose& B);   // the troll's right hand pushed out until the held club clears his belly (the knight's cuts on his body)
 	bool bTrollOldSwing = false;     // (test builds, -TrollOldSwing: the 2026-11-21 two-handed club blows)
@@ -400,12 +420,14 @@ private:
 	FVector TrollHoldStep = FVector::ZeroVector; float TrollHoldDrop = 0.f; uint64 TrollHoldFrame = 0;   // (the blows' step and lunge, held and eased back: jeeb.Troll.SwingWeight Hold, 2026-12-09)
 	FQuat TrollClubHandQ = FQuat::Identity, TrollClubHandTurn = FQuat::Identity; float TrollClubHandW = 0.f; uint64 TrollClubHandFrame = 0;   // (a weighted blow: the club hand's turn TrollArmsClear gives the body without the weight, 2026-12-09)
 	FVector TrollBind[JeebAnim::B_Count]; bool bTrollBind = false;   // his mesh's joints at the bind pose (TrollAt), measured once
+	void CacheTrollBind();
 	void TrollIdleTall(FPose& B, const FClip& Clip);   // the mutant idle stood up: hips raised, knees straightened, chest up (2026-12-05)   // cm his hips are sunk for the long stride (eased)
 	FVector TrollPlantPrev = FVector::ZeroVector; int32 TrollPlantFoot = -1; float TrollSlideSum = 0.f, TrollSlideT = 0.f; int32 TrollSlideN = 0;   // (the foot-slide log)
 	FVector TrollLockAt[2] = { FVector::ZeroVector, FVector::ZeroVector }; FVector TrollLiftOff[2] = { FVector::ZeroVector, FVector::ZeroVector }; bool TrollLocked[2] = { false, false }; float TrollLiftT[2] = { 9.f, 9.f }; float TrollContact[2] = { 0.f, 0.f }; float TrollCycleRate = 1.f;   // (the planted-foot lock, TrollStride, 2026-12-06)
 	uint8 TrollThrowMode = 0; float TrollThrowT = 0.f, TrollThrowC = 0.f;   // the wind-up or throw being shown, kept while its pose fades out (2026-11-24)
 	FTransform TrollFistWorld(bool bLeft, float AlongBlade) const;   // the hole of his drawn fist, from his own mesh's hand bone
 	void WearTroll(int32 Piece, int32 Tier);
+	FString TrollChestLook; bool TrollChestLookChanged() const;   // (jeeb.Troll.ChestLook as last applied to the chest plate's iron)
 	class USkeletalMeshComponent* TrollArmourComp = nullptr;   // /Game/TrollKit/SK_TrollArmour: follows TrollComp's bones, one section per piece
 	int32 TrollArmourMat[JeebAnim::Piece_Count] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };   // each piece's iron slot
 	int32 TrollSoftMat[JeebAnim::Piece_Count] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };    // ... and its leather and fur slot

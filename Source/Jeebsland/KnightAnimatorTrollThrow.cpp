@@ -11,6 +11,8 @@
 // and "<Piece>_Soft" (leather and fur: as painted).
 #include "KnightAnimator.h"
 #include "Inventory.h"
+#include "GripSolver.h"
+#include "JeebTuning.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -37,6 +39,9 @@ namespace
 	}
 }
 
+static TAutoConsoleVariable<FString> CVarTrollSackLow(TEXT("jeeb.Troll.SackLow"), TEXT("0.16_0.2_16"),
+	TEXT("The troll's rock sack carried low by his side: Side_Ahead (of the left shoulder, arm lengths) _Clear (cm the sack's hem hangs over the ground)."), ECVF_Default);
+
 void FKnightAnimator::TrollSackHand(const FInput& In, FPose& B)
 {
 	// (2026-11-24, owner: the bag "not in his hand, and too small".) The sack is bigger now and hangs from the hole of his left fist, which is
@@ -44,6 +49,26 @@ void FKnightAnimator::TrollSackHand(const FInput& In, FPose& B)
 	// forward and a little out, the fist about hip high ahead of his left thigh (from the left shoulder, in arm lengths). Eased in and out.
 	const float W = FMath::SmoothStep(0.f, 1.f, TrollSackW);
 	if (W < 0.005f) return;
+	// (2026-12-09, owner: the bag "held closer to the ground while running; now it's up by the left shoulder") The old reach below works on the
+	// rig file's joints and kept that wrist 1.26 m over his feet; his drawn arm is elsewhere and he leans as he runs, so the sack rode high.
+	// Now his DRAWN arm hangs by his side and the pocket of his fingers (last frame's fit, TrollPose) is put where the sack's hem clears the
+	// ground by jeeb.Troll.SackClear, a little out from his thigh and ahead: the sack keeps one height over the ground however he bobs.
+	if (TrollGrip[1].bOk || (TrollHandM[1] != INDEX_NONE && TrollFitW[1] > 0.f))
+	{
+		static const JeebGrip::FGrip* Sack = JeebGrip::Find(TEXT("RockSack"));
+		const float Hang = (Sack ? Sack->Len : 39.f) * FMath::Clamp(JeebTune::V().RockSackScale, 0.3f, 4.f);
+		float Side = 0.16f, Fwd = 0.2f, Clear = 16.f;
+		TArray<FString> Pr;
+		if (CVarTrollSackLow.GetValueOnAnyThread().ParseIntoArray(Pr, TEXT("_")) == 3) { Side = FCString::Atof(*Pr[0]); Fwd = FCString::Atof(*Pr[1]); Clear = FCString::Atof(*Pr[2]); }
+		const FVector Sh = TrollAt(B, LArm), El = TrollAt(B, LFore), Wr = TrollAt(B, LHand);
+		const float ArmD = float(FVector::Dist(Sh, El) + FVector::Dist(El, Wr));
+		const FVector D = TrollGrip[1].bOk ? TrollGrip[1].C - TrollGrip[1].Wrist : FVector(0.f, 10.f, -20.f);   // (wrist to pocket, as he was drawn last frame)
+		FVector Pocket = Sh + FVector(Side * ArmD, Fwd * ArmD, 0.f);
+		Pocket.Z = FMath::Min(TrollAt(B, LToe).Z, TrollAt(B, RToe).Z) + Hang + Clear;
+		Pocket.Z = FMath::Min(Pocket.Z, Sh.Z - 0.35f * ArmD);   // (never up by the shoulder, whatever the ground does)
+		TrollReach(B, LArm, LFore, LHand, FMath::Lerp(Wr, Pocket - D, W), FVector(0.6f, -1.f, 0.f));   // (the elbow out and back)
+		return;
+	}
 	const float Arm = float(RefPos[Bone[LFore]].Size() + RefPos[Bone[LHand]].Size());
 	const FVector Sh = BonePos(B, LArm), Now = BonePos(B, LHand);
 	// (first film: running, he leans his shoulders down and forward and the sack dragged along the floor: the wrist never comes lower than
@@ -239,6 +264,9 @@ static TAutoConsoleVariable<float> CVarTrollRockOut(TEXT("jeeb.Troll.RockOut"), 
 FTransform FKnightAnimator::TrollFistWorld(bool bLeft, float AlongBlade) const
 {
 	const int32 HandB = Bone[bLeft ? LHand : RHand];
+	// (2026-12-09, a repeat: "the rock isn't in the troll's hand") With the grip fit on, a fist is the pocket of his drawn fingers, curled to
+	// what they hold (TrollPose): no offset to tune. Below: the old fixed offsets (jeeb.Troll.GripFit 0, or a hand the fit doesn't cover).
+	if (TrollGrip[bLeft ? 1 : 0].bOk) return FTransform(BoneWorld(bLeft ? LHand : RHand).GetRotation(), TrollGripWorld(bLeft ? 1 : 0));
 	// (2026-12-05, owner: "the rock and sack aren't in his hands at rest or while throwing", the sack floating beside him.) The old hole
 	// (TrollFistR) lies 37 cm from the shut fist the club's grip was proved on that day (TrollClubFist); the rock and sack now use that point.
 	// jeeb.Troll.FistAt 0: the old hole (before/after pictures).
@@ -274,6 +302,10 @@ FTransform FKnightAnimator::TrollLeftFistWorld() const { return TrollFistWorld(t
 FTransform FKnightAnimator::TrollRightFistWorld() const { return TrollFistWorld(false, CVarTrollRockOut.GetValueOnAnyThread()); }
 
 // ---------------- The troll's armour ----------------
+
+static TAutoConsoleVariable<FString> CVarTrollChestLook(TEXT("jeeb.Troll.ChestLook"), TEXT("2.6_0.4"),
+	TEXT("The troll's chest plate against his shoulder armour: Gain_Metal (its iron's colour times Gain, its metal times Metal). 1_1: as painted (near black). Live."), ECVF_Default);
+bool FKnightAnimator::TrollChestLookChanged() const { return TrollChestLook != CVarTrollChestLook.GetValueOnGameThread(); }
 
 void FKnightAnimator::WearTroll(int32 Piece, int32 Tier)
 {
@@ -339,5 +371,22 @@ void FKnightAnimator::WearTroll(int32 Piece, int32 Tier)
 		M->SetScalarParameterValue(TEXT("Desat"), S);
 		M->SetScalarParameterValue(TEXT("TierRough"), JeebItems::TierRough(Tier));
 		M->SetScalarParameterValue(TEXT("MetalScale"), JeebItems::TierIsMetal(Tier) ? 0.9f : 0.6f);
+		// (2026-12-09, owner: the chest plate "too dark: recolour to match his shoulder armour") Measured on the kit's pictures: the chest is 92%
+		// full metal with a near-black base (0.08), so it mirrored the dark ground and sky and read black; the shoulders are painted steel (base
+		// 0.18 to 0.26, hardly metal). The chest's base is lifted to the shoulders' and most of its metal taken out (jeeb.Troll.ChestLook).
+		if (Piece == Piece_Chest)
+		{
+			// Both chest sections have the same textures. Let M_KnightSkin's per-pixel metal mask
+			// select the finish across the leather seams, including triangles spanning both surfaces.
+			const int32 SoftSlot = TrollSoftMat[Piece];
+			if (SoftSlot != INDEX_NONE && TrollArmourComp->GetMaterial(SoftSlot) != M)
+				TrollArmourComp->SetMaterial(SoftSlot, M);
+			float Gain = 2.6f, Metal = 0.4f; TArray<FString> Pr;
+			TrollChestLook = CVarTrollChestLook.GetValueOnGameThread();
+			if (TrollChestLook.ParseIntoArray(Pr, TEXT("_")) == 2) { Gain = FCString::Atof(*Pr[0]); Metal = FCString::Atof(*Pr[1]); }
+			const FLinearColor T = M->K2_GetVectorParameterValue(TEXT("Tint"));
+			M->SetVectorParameterValue(TEXT("Tint"), FLinearColor(T.R * Gain, T.G * Gain, T.B * Gain, 1.f));
+			M->SetScalarParameterValue(TEXT("MetalScale"), (JeebItems::TierIsMetal(Tier) ? 0.9f : 0.6f) * Metal);
+		}
 	}
 }
