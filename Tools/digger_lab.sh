@@ -17,15 +17,15 @@ run() {   # NAME SECONDS QUEUE ARGS...
   [ "$Q" = none ] || bash Tools/uqueue.sh $Q $N >/dev/null
   MSYS_NO_PATHCONV=1 powershell -NoProfile -ExecutionPolicy Bypass -File Tools/deer_run.ps1 -Name $N -ArgLine "/Game/Field -game -JeebShot -RenderOffScreen $*" -Seconds $S
   [ "$Q" = none ] || bash Tools/uqueue.sh release $N >/dev/null
-  grep -aE "JEEBEYE |JEEBDIGGER (band|grid|lab|[0-9]+ throws)|Error: |Fatal|Ensure condition" Saved/Logs/$N.log | cut -c30-300 | head -${LINES_MAX:-24}
+  grep -aE "JEEBEYE |JEEBDIGGER (band|grid|lab|[0-9]+ throws|lab runner)|Error: |Fatal|Ensure condition" Saved/Logs/$N.log | cut -c30-300 | head -${LINES_MAX:-24}
 }
 case "$MODE" in
   stills)
     EYES="$(e -1100 0 220 0 -8)+$(e 0 -1000 260 90 -10)+$(e 900 600 300 -150 -14)"
     run diggerstills 260 run "-ShotName=diggerstills -ShotEyes=$EYES+$EYES -ShotEyesStart=30 -ShotEyesGap=4 -ResX=1280 -ResY=720 -ShotNoHud $*" ;;
   film)
-    EYES="$(e -1000 -300 380 15 -18)"
-    run diggerfilm 300 run "-DiggerLab -ShotName=diggerfilm -ShotEyes=$EYES -ShotEyesStart=30 -ShotEyesGap=12 -ShotEyesMove=10_60_0 -ShotEyesFilm=3_300 -ShotEyesNoPics -benchmark -fps=120 -ResX=1280 -ResY=720 -ShotNoHud $*" ;;
+    EYES="$(e -1500 -250 260 5 -12)"
+    run diggerfilm 300 run "-DiggerLab -ShotName=diggerfilm -ShotEyes=$EYES -ShotEyesStart=30 -ShotEyesGap=12 -ShotEyesMove=10_60_0 -ShotEyesFilm=3_300 -ShotEyesNoPics -ShotEyesSet=0:jeeb.Test.Light=1 -benchmark -fps=120 -ResX=1280 -ResY=720 -ShotNoHud $*" ;;
   cost)
     EYES="$(e -1100 0 200 0 -6)+$(e 900 600 220 -150 -8)"
     bash Tools/uqueue.sh solo diggercost >/dev/null

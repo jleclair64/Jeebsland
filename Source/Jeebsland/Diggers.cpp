@@ -755,6 +755,7 @@ void ADigger::Tick(float DeltaSeconds)
 		if (LabRole == 0)   // (lab) runs laps between A and B
 		{
 			if (Step(LabB, RunSpeed(), Dt)) Swap(LabA, LabB);
+			static double LabLog = 0.0; if (Now() > LabLog + 1.0) { LabLog = Now(); UE_LOG(LogJeebDigger, Log, TEXT("JEEBDIGGER lab runner at %.0f %.0f %.0f speed %.0f blocked %.1f"), GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z, Speed, BlockedT); }
 			RepState = uint8(EDigState::Flee);
 		}
 		else if (LabRole == 1)   // (lab) throws toward LabB every CoolMin s
