@@ -107,3 +107,8 @@ and the old clips. Keep gameplay numbers (speeds, leap, cooldowns). Later, optio
 
 Not asked yet: Codex was at its usage limit when this plan was written (19:26; it is free again at 10:13 PM). Ask it then with
 `bash Tools/AskCodex.sh --quick "read Docs/TrollRebuildPlan.md; what would you change; agree with (a)?"`, and add its answer here before stage 1 starts.
+
+## Owner's answers (2026-12-11 evening)
+1. Style: "whatever will have the least problems adding, so probably whatever is closest to the knight or fits the mixamo movements the best" -> upright heavy humanoid set (Mixamo's standard heavy/brute humanoid clips), not the stooped Mutant set, unless the stage 0 preview shows the Mutant rig fits his body clearly better.
+2. Mixamo: "Yes, upload it" (main session in Chrome, the owner's account).
+3. Timing: "Yes, own timing" (slower, heavier swings and reach from his own clips).
