@@ -74,6 +74,14 @@ COMM = {
     "RecurveBow":    dict(file="RecurveBow_Gadus.glb", mode="bake", size=("long", 150.0), reduce=8000, hulls=None, paint=[rust(), wood(), steel()]),
     "Sled":          dict(file="Sled_trixitys.glb", mode="keep", size=("long", 150.0), reduce=300000, nanite=False, paint=[wood(), steel()]),
     "FurRug":        dict(file="FurRug_anteryasa.glb", mode="keep", size=("long", 200.0), reduce=300000, nanite=False, hulls=None, paint=[clean(fine=0.8, slow=0.8)]),
+    # --- mining rocks (2026-12-11, agent minerocks; Docs/Polish/MineRocks.md): our own Meshy models (Art/MineRocks/Originals), shared bodies
+    # coloured by ore in the game (M_OreRock, M_OreAccent; Tools/minerock_material.py), so only cleaned here
+    "MineBodyA":     dict(file="bodyA.glb", mode="bake", size=("h", 92.0), reduce=6000, paint=[clean(fine=0.7, slow=0.8)]),
+    "MineBodyB":     dict(file="bodyB.glb", mode="bake", size=("h", 128.0), reduce=6000, paint=[clean(fine=0.7, slow=0.8)]),
+    "MineBodyC":     dict(file="bodyC.glb", mode="bake", size=("h", 68.0), reduce=6000, paint=[clean(fine=0.7, slow=0.8)]),
+    "MineSeam":      dict(file="seam.glb", mode="bake", size=("h", 210.0), reduce=6000, paint=[clean(fine=0.7, slow=0.8)]),
+    "MineNugget":    dict(file="nugget.glb", mode="bake", size=("h", 24.0), reduce=1500, hulls=None, paint=[clean(fine=0.7, slow=0.8)]),
+    "MineCrystal":   dict(file="crystal.glb", mode="bake", size=("h", 50.0), reduce=1200, hulls=None, paint=[clean(fine=0.7, slow=0.8)]),
 }
 names = a[2:] or list(COMM)
 IDX = {"X": 0, "Y": 1, "Z": 2}

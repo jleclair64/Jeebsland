@@ -1,79 +1,47 @@
 #include "MiningRock.h"
 #include "Inventory.h"
-#include "GemMesh.h"
+#include "RockSnow.h"
+#include "Terrain.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Math/RotationMatrix.h"
-#include "UObject/ConstructorHelpers.h"
 
+// The new looks (2026-12-11, agent minerocks; Docs/Polish/MineRocks.md). Models: Tools/BuildMineRocks.ps1 (Meshy bodies, nugget and
+// crystal in Art/MineRocks; materials Tools/minerock_material.py). Custom primitive data, read by M_OreRock and M_OreAccent:
+//   0 snow   1 ore amount (0 bare)   2 metal   3 style (0 pockets .. 1 veins)   4-7 ore colour   8 glow   9 ore roughness
 namespace
 {
-	struct FRockMesh { TArray<FVector> V, N; TArray<int32> I; };
+	const TCHAR* const BodyPaths[3] = {
+		TEXT("/Game/MineRocks/MineBodyA/SM_MineBodyA.SM_MineBodyA"),   // a broad faceted boulder, waist high
+		TEXT("/Game/MineRocks/MineBodyB/SM_MineBodyB.SM_MineBodyB"),   // two leaning crags, chest high
+		TEXT("/Game/MineRocks/MineBodyC/SM_MineBodyC.SM_MineBodyC"),   // a low boulder with two stones grown into its sides
+	};
+	const TCHAR* const SeamPath = TEXT("/Game/MineRocks/MineSeam/SM_MineSeam.SM_MineSeam");
+	const TCHAR* const NuggetPath = TEXT("/Game/MineRocks/MineNugget/SM_MineNugget.SM_MineNugget");
+	const TCHAR* const CrystalPath = TEXT("/Game/MineRocks/MineCrystal/SM_MineCrystal.SM_MineCrystal");
+	constexpr int32 MaxBits = 5;
 
-	float Hash3(const FVector& P, float Seed)
+	// How each ore looks (looks only: which ore, its XP and drops are RollOre's table)
+	struct FOreLook { EItemType T; FLinearColor C; float Metal, Style, Glow, Rough; int32 Bits; };
+	const FOreLook Looks[] = {
+		{ EItemType::CopperOre, FLinearColor(0.72f, 0.27f, 0.08f),   0.85f, 0.45f, 0.0f,  0.32f, 3 },   // warm orange metal, pockets and veins
+		{ EItemType::TinOre,    FLinearColor(0.50f, 0.78f, 0.84f),   0.55f, 0.15f, 0.0f,  0.30f, 3 },   // pale aqua-grey pockets (plain pale grey vanished on the stone)
+		{ EItemType::Coal,      FLinearColor(0.016f, 0.016f, 0.02f), 0.0f,  0.05f, 0.0f,  0.16f, 4 },   // glossy black lumps
+		{ EItemType::IronOre,   FLinearColor(0.20f, 0.045f, 0.035f), 0.55f, 0.30f, 0.0f,  0.40f, 3 },   // dark maroon red-brown (lighter read as copper)
+		{ EItemType::SilverOre, FLinearColor(0.85f, 0.88f, 0.95f),   0.9f,  0.90f, 0.25f, 0.18f, 3 },   // bright white veins
+		{ EItemType::GoldOre,   FLinearColor(1.0f, 0.62f, 0.12f),    0.75f, 0.85f, 0.35f, 0.28f, 3 },   // gold veins (warmer: the world grade turned the first olive)
+		{ EItemType::Emerald,   FLinearColor(0.04f, 0.75f, 0.28f),   0.0f,  0.4f,  1.2f,  0.12f, 5 },   // green crystals
+		{ EItemType::Diamond,   FLinearColor(0.55f, 0.88f, 1.0f),    0.0f,  0.4f,  1.2f,  0.10f, 5 },   // pale blue-white crystals
+	};
+	const FOreLook& LookFor(EItemType T)
 	{
-		const float S = FMath::Sin(P.X * 12.9898f + P.Y * 78.233f + P.Z * 37.719f + Seed * 11.13f) * 43758.5453f;
-		return S - FMath::FloorToFloat(S);
+		for (const FOreLook& L : Looks) if (L.T == T) return L;
+		static FOreLook Other; Other = { T, JeebItems::OreColor(T), 0.5f, 0.5f, JeebItems::IsGem(T) ? 1.2f : 0.f, 0.3f, JeebItems::IsGem(T) ? 5 : 3 };
+		return Other;
 	}
-
-	// A lumpy, faceted stone: a twice-subdivided icosahedron whose points are pushed in and out, flat-shaded.
-	// The bottom is flattened so it sits on the ground at z = 0 around (Cx, Cy).
-	void AppendRock(FRockMesh& M, float Cx, float Cy, FVector Radii, float Seed, float Rough, int32 Subdiv, float Flat)
-	{
-		const float T = (1.f + FMath::Sqrt(5.f)) * 0.5f;
-		TArray<FVector> Pts = { {-1,T,0},{1,T,0},{-1,-T,0},{1,-T,0},{0,-1,T},{0,1,T},{0,-1,-T},{0,1,-T},{T,0,-1},{T,0,1},{-T,0,-1},{-T,0,1} };
-		for (FVector& P : Pts) P.Normalize();
-		TArray<int32> F = { 0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11, 1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
-			3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9, 4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1 };
-		for (int32 s = 0; s < Subdiv; ++s)
-		{
-			TMap<uint64, int32> Mid;
-			auto MidPt = [&](int32 A, int32 B)
-			{
-				const uint64 Key = (uint64)FMath::Min(A, B) << 32 | (uint64)FMath::Max(A, B);
-				if (const int32* Found = Mid.Find(Key)) return *Found;
-				Pts.Add(((Pts[A] + Pts[B]) * 0.5f).GetSafeNormal());
-				Mid.Add(Key, Pts.Num() - 1);
-				return Pts.Num() - 1;
-			};
-			TArray<int32> NF;
-			for (int32 i = 0; i < F.Num(); i += 3)
-			{
-				const int32 A = F[i], B = F[i + 1], C = F[i + 2];
-				const int32 AB = MidPt(A, B), BC = MidPt(B, C), CA = MidPt(C, A);
-				NF.Append({ A, AB, CA,  B, BC, AB,  C, CA, BC,  AB, BC, CA });
-			}
-			F = NF;
-		}
-		// Push every point in or out: coarse bumps plus per-point jitter
-		TArray<FVector> World;
-		const float Floor = Flat > 0.f ? -Flat * Radii.Z : -100000.f; // Flat = 0: no flattening, centred on the point
-		for (const FVector& D : Pts)
-		{
-			const float Coarse = FMath::Sin(D.X * 3.1f + Seed) * FMath::Sin(D.Y * 2.7f + Seed * 1.7f) * 0.5f + FMath::Sin(D.Z * 4.3f + Seed * 0.6f) * 0.25f;
-			const float Jit = Hash3(D, Seed) - 0.5f;
-			const float Disp = 1.f + Rough * (Coarse * 0.9f + Jit * 1.2f);
-			FVector P = FVector(D.X * Radii.X, D.Y * Radii.Y, D.Z * Radii.Z) * Disp;
-			P.Z = FMath::Max(P.Z, Floor);
-			P += FVector(Cx, Cy, Flat > 0.f ? -Floor - 2.f : 0.f);
-			World.Add(P);
-		}
-		for (int32 i = 0; i < F.Num(); i += 3)
-		{
-			const FVector A = World[F[i]], B = World[F[i + 1]], C = World[F[i + 2]];
-			FVector Nrm = FVector::CrossProduct(B - A, C - A).GetSafeNormal();
-			const FVector Centre = (A + B + C) / 3.f;
-			if (FVector::DotProduct(Nrm, Centre - FVector(Cx, Cy, Radii.Z * 0.2f)) < 0.f) Nrm = -Nrm; // always point outward
-			const int32 Base = M.V.Num();
-			M.V.Add(A); M.V.Add(B); M.V.Add(C);
-			M.N.Add(Nrm); M.N.Add(Nrm); M.N.Add(Nrm);
-			// both windings, so it shows from outside whichever way the engine treats as front
-			M.I.Append({ Base, Base + 1, Base + 2,  Base, Base + 2, Base + 1 });
-		}
-	}
-
-	void Commit(UProceduralMeshComponent* C, const FRockMesh& M, bool bCollide)
-	{
-		C->CreateMeshSection_LinearColor(0, M.V, M.I, M.N, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), bCollide);
-	}
+	uint32 SpotSeed(const FVector& L) { return uint32(FMath::RoundToInt(L.X)) * 73856093u ^ uint32(FMath::RoundToInt(L.Y)) * 19349663u; }
 }
 
 AMiningRock::AMiningRock()
@@ -89,113 +57,169 @@ AMiningRock::AMiningRock()
 	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
 
-	Main = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Main"));
-	Main->SetupAttachment(Root);
-	Main->bUseComplexAsSimpleCollision = true;
-
-	// Chunky ore lumps sitting on the rock's surface (position, tilt)
-	struct FLump { FVector Loc; FRotator Rot; };
-	const FLump Lumps[4] = {
-		{ FVector(40.f, -14.f, 60.f),  FRotator(10.f, 20.f, 0.f) },
-		{ FVector(-28.f, -26.f, 64.f), FRotator(-15.f, 140.f, 10.f) },
-		{ FVector(10.f, 26.f, 68.f),   FRotator(5.f, 250.f, -10.f) },
-		{ FVector(-44.f, 20.f, 56.f),  FRotator(20.f, 300.f, 0.f) },
-	};
-	for (int32 i = 0; i < 4; ++i)
+	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
+	Body->SetupAttachment(Root);
+	for (int32 i = 0; i < MaxBits; ++i)
 	{
-		UProceduralMeshComponent* L = CreateDefaultSubobject<UProceduralMeshComponent>(*FString::Printf(TEXT("OreLump%d"), i));
-		L->SetupAttachment(Root);
-		L->SetRelativeLocationAndRotation(Lumps[i].Loc, Lumps[i].Rot);
-		L->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Ore.Add(L);
-		OreBaseScale.Add(FVector(1.f));
+		UStaticMeshComponent* B = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Bit%d"), i));
+		B->SetupAttachment(Root);
+		B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		B->SetVisibility(false);
+		Bits.Add(B);
 	}
-
-	// Diamond crystals: attached to the root (not the squashed body) so they keep their sharp shape,
-	// and tilted to stick out of the rock's surface
-	auto AddGem = [&](const TCHAR* Name, FVector Loc, FVector Dir, FVector Scale)
-	{
-		UProceduralMeshComponent* G = CreateDefaultSubobject<UProceduralMeshComponent>(Name);
-		G->SetupAttachment(Root);
-		G->SetRelativeLocation(Loc);
-		G->SetRelativeRotation(FRotationMatrix::MakeFromZ(Dir.GetSafeNormal()).Rotator());
-		G->SetRelativeScale3D(Scale);
-		G->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		G->SetVisibility(false);
-		return G;
-	};
-	GemA = AddGem(TEXT("GemA"), FVector(44.f, -10.f, 61.f),  FVector(0.52f, -0.16f, 0.80f), FVector(0.34f, 0.34f, 0.42f));
-	GemB = AddGem(TEXT("GemB"), FVector(-30.f, -30.f, 62.f), FVector(-0.31f, -0.43f, 0.85f), FVector(0.30f, 0.30f, 0.38f));
-	GemC = AddGem(TEXT("GemC"), FVector(5.f, 15.f, 71.f),    FVector(0.05f, 0.12f, 0.99f),  FVector(0.40f, 0.40f, 0.52f));
-	GemScaleA = GemA->GetRelativeScale3D();
-	GemScaleB = GemB->GetRelativeScale3D();
-	GemScaleC = GemC->GetRelativeScale3D();
 }
 
 void AMiningRock::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Build the stones. Each rock looks a little different (seeded by where it stands).
-	const float Seed = FMath::Frac(GetActorLocation().X * 0.0137f + GetActorLocation().Y * 0.0291f) * 40.f;
+	// The body, its size and turn from the rock's own spot (the same on every machine: it is what players bump into)
+	FRandomStream R(int32(SpotSeed(GetActorLocation()) ^ 0x2c1b3c6d));
+	int32 Kind = R.RandRange(0, 2);
+	if (TestKind >= 0) { Kind = TestKind % 3; bSeam = TestKind == 3; }
+	BodyKey = bSeam ? FName(TEXT("MineSeam")) : FName(*FString::Printf(TEXT("MineBody%c"), TCHAR('A' + Kind)));
+	UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, bSeam ? SeamPath : BodyPaths[Kind]);
+	if (!M) UE_LOG(LogTemp, Warning, TEXT("JEEBMINE %s is missing: run Tools/BuildMineRocks.ps1"), bSeam ? SeamPath : BodyPaths[Kind]);
+	Body->SetStaticMesh(M);
+	if (bSeam)
 	{
-		FRockMesh M;
-		AppendRock(M, 0.f, 0.f, FVector(64.f, 54.f, 46.f), Seed, 0.22f, 2, 0.72f);
-		AppendRock(M, 52.f, 40.f, FVector(26.f, 22.f, 20.f), Seed + 3.f, 0.28f, 1, 0.6f);
-		AppendRock(M, -58.f, 30.f, FVector(22.f, 19.f, 17.f), Seed + 7.f, 0.3f, 1, 0.6f);
-		AppendRock(M, -8.f, -58.f, FVector(24.f, 20.f, 15.f), Seed + 11.f, 0.3f, 1, 0.6f);
-		Commit(Main, M, true);
+		// Its face (+Y in the model) toward the room (-X here), its back run into the wall about 1.7 m behind the spot (SteeleDeepDress AddSeam)
+		const FBox Bx = M ? M->GetBoundingBox() : FBox(FVector(-80.f), FVector(80.f));
+		const float Deep = FMath::Max(Bx.GetSize().Y, 20.f);
+		const float Stretch = FMath::Clamp(240.f / Deep, 1.f, 3.f);
+		Body->SetRelativeRotation(FRotator(0.f, 90.f, 0.f));
+		Body->SetRelativeScale3D(FVector(R.FRandRange(0.9f, 1.1f), Stretch, R.FRandRange(0.9f, 1.05f)));
+		Body->SetRelativeLocation(FVector(-45.f + Bx.Max.Y * Stretch, 0.f, 0.f));   // (the face 45 cm before the spot, the back about 1.95 m behind it)
 	}
-	for (int32 i = 0; i < Ore.Num(); ++i)
+	else
 	{
-		FRockMesh M;
-		AppendRock(M, 0.f, 0.f, FVector(20.f, 17.f, 15.f), Seed + 20.f + i * 5.f, 0.38f, 1, 0.0f);
-		Commit(Ore[i], M, false);
+		const float S = R.FRandRange(0.92f, 1.1f);
+		Body->SetRelativeScale3D(FVector(S * R.FRandRange(0.94f, 1.06f), S * R.FRandRange(0.94f, 1.06f), S * R.FRandRange(0.92f, 1.08f)));
 	}
 
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Color.M_Color"));
-	auto Tint = [&](UPrimitiveComponent* C, const FLinearColor& Color) -> UMaterialInstanceDynamic*
-	{
-		UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0, Base);
-		if (M)
-		{
-			M->SetVectorParameterValue(TEXT("Color"), Color);
-		}
-		return M;
-	};
-	Tint(Main, FLinearColor(0.27f, 0.26f, 0.26f));
-	for (UProceduralMeshComponent* L : Ore) OreMats.Add(Tint(L, FLinearColor(0.80f, 0.40f, 0.12f)));
-
-	// Build the crystal shapes (a mesh section must exist before it can have a material)
-	for (UProceduralMeshComponent* G : { GemA, GemB, GemC })
-	{
-		JeebGem::Build(G);
-		GemMats.Add(Tint(G, FLinearColor(0.45f, 0.92f, 1.0f)));
-	}
+	const bool bClient = GetNetMode() != NM_DedicatedServer;
+	if (bClient)
+		Body->SetCustomPrimitiveDataFloat(0, JeebRockSnow::At(GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z));
 
 	RollOre();
+	PlaceBits();
 	UpdateVisuals(MaxCharges, MaxCharges);
+	if (TestFill >= 0.f) UpdateVisuals(FMath::RoundToInt(TestFill * MaxCharges), MaxCharges);
+	static int32 Logged = 0;
+	if (Logged++ < 12) UE_LOG(LogTemp, Log, TEXT("JEEBMINE rock %s %s body %d%s bits %d (misses %d)"), *GetName(), *UEnum::GetValueAsString(ItemType), Kind, bSeam ? TEXT(" seam") : TEXT(""), Bits.FilterByPredicate([](const UStaticMeshComponent* B) { return B->GetStaticMesh() != nullptr; }).Num(), BitMisses);
+}
+
+void AMiningRock::SpawnLineup(UWorld* World, float X, float Y)
+{
+#if !UE_BUILD_SHIPPING
+	// rows 3 m apart along +Y: each ore on bodies A, B, C (rows 0-2), the seams (row 3, faces toward -X), emptied and half-mined rocks (row 4)
+	const EItemType Ores[8] = { EItemType::CopperOre, EItemType::TinOre, EItemType::IronOre, EItemType::Coal, EItemType::SilverOre, EItemType::GoldOre, EItemType::Emerald, EItemType::Diamond };
+	int32 N = 0;
+	auto One = [&](float Px, float Py, int32 Kind, EItemType Ore, float Fill, float Yaw)
+	{
+		const FTransform Xf(FRotator(0.f, Yaw, 0.f), FVector(Px, Py, JeebTerrain::HeightAt(Px, Py) - 8.f));
+		if (AMiningRock* Rk = World->SpawnActorDeferred<AMiningRock>(AMiningRock::StaticClass(), Xf))
+		{
+			Rk->SetOre(Ore); Rk->TestKind = Kind; Rk->TestFill = Fill;
+			Rk->FinishSpawning(Xf); ++N;
+		}
+	};
+	for (int32 Row = 0; Row < 4; ++Row)
+		for (int32 i = 0; i < 8; ++i) One(X + i * 300.f, Y + Row * 320.f, Row, Ores[i], -1.f, Row == 3 ? 90.f : 30.f * i + 15.f * Row);
+	for (int32 i = 0; i < 4; ++i) One(X + i * 300.f, Y + 4 * 320.f, i, EItemType::CopperOre, 0.f, 20.f * i);
+	for (int32 i = 0; i < 4; ++i) One(X + (i + 4) * 300.f, Y + 4 * 320.f, i % 3, i < 2 ? EItemType::GoldOre : EItemType::Emerald, 0.4f, 20.f * i);
+	UE_LOG(LogTemp, Log, TEXT("JEEBMINE lineup: %d rocks at %.0f %.0f (rows along +Y: bodies A, B, C, seams, emptied and 40%% full)"), N, X, Y);
+#endif
+}
+
+namespace
+{
+	// Where nuggets and crystals may sit on each body, in the body's own space (Content/Data/MineRockAnchors.csv, written by
+	// Tools/minerock_material.py from the meshes: outward, upward faces spread over the stone; the first is the highest)
+	struct FAnchor { FVector P, N; };
+	const TArray<FAnchor>& AnchorsFor(FName Body)
+	{
+		static TMap<FName, TArray<FAnchor>> All;
+		static bool bLoaded = false;
+		if (!bLoaded)
+		{
+			bLoaded = true;
+			TArray<FString> Lines;
+			if (!FFileHelper::LoadFileToStringArray(Lines, *(FPaths::ProjectContentDir() / TEXT("Data/MineRockAnchors.csv")))) UE_LOG(LogTemp, Warning, TEXT("JEEBMINE Content/Data/MineRockAnchors.csv is missing: no nuggets"));
+			for (int32 i = 1; i < Lines.Num(); ++i)
+			{
+				TArray<FString> F; Lines[i].ParseIntoArray(F, TEXT(","));
+				if (F.Num() < 7) continue;
+				All.FindOrAdd(FName(*F[0])).Add({ FVector(FCString::Atof(*F[1]), FCString::Atof(*F[2]), FCString::Atof(*F[3])), FVector(FCString::Atof(*F[4]), FCString::Atof(*F[5]), FCString::Atof(*F[6])).GetSafeNormal() });
+			}
+		}
+		static const TArray<FAnchor> None;
+		const TArray<FAnchor>* A = All.Find(Body);
+		return A ? *A : None;
+	}
+}
+
+void AMiningRock::PlaceBits()
+{
+	// Nuggets or crystals on the stone: on spots picked from its anchors by the rock's own seed (every machine the same), set into it
+	// along the surface's facing. Placed on every machine (SurfaceAlong counts them, as it did the old lumps).
+	UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, bGem ? CrystalPath : NuggetPath);
+	const FOreLook& L = LookFor(ItemType);
+	const TArray<FAnchor>& As = AnchorsFor(BodyKey);
+	const int32 N = M && As.Num() > 0 ? FMath::Clamp(L.Bits, 0, MaxBits) : 0;
+	FRandomStream R(int32(SpotSeed(GetActorLocation()) ^ 0x6a09e667));
+	TArray<int32> Order;
+	for (int32 i = 0; i < As.Num(); ++i) Order.Add(i);
+	for (int32 i = Order.Num() - 1; i > 0; --i) Order.Swap(i, R.RandRange(0, i));
+	if (bGem && As.Num() > 0) { Order.Remove(0); Order.Insert(0, 0); }   // (a gem rock's big crystal on its top)
+	const FTransform Xf = Body->GetComponentTransform();
+	TArray<FVector> Used;
+	BitScale.Reset(); BitRadius.Reset();
+	int32 Next = 0;
+	for (int32 i = 0; i < MaxBits; ++i)
+	{
+		UStaticMeshComponent* B = Bits[i];
+		B->SetStaticMesh(i < N ? M : nullptr);
+		BitScale.Add(FVector::ZeroVector); BitRadius.Add(0.f);
+		while (i < N && Next < Order.Num())
+		{
+			const FAnchor& A = As[Order[Next++]];
+			const FVector P = Xf.TransformPosition(A.P);
+			const FVector Nw = Xf.TransformVectorNoScale(A.N / Xf.GetScale3D().ComponentMax(FVector(0.01f))).GetSafeNormal();   // (the normal under the body's uneven scale)
+			bool bNear = false; for (const FVector& U : Used) bNear |= FVector::DistSquared(U, P) < FMath::Square(bGem ? 24.f : 30.f);
+			if (bNear) { ++BitMisses; continue; }
+			const float S = bGem ? (i == 0 ? 1.3f : R.FRandRange(0.6f, 1.0f)) : R.FRandRange(0.85f, 1.3f);
+			const FVector Up = (Nw * (bGem ? 0.55f : 0.8f) + FVector::UpVector * (bGem ? 0.45f : 0.2f)).GetSafeNormal();
+			const FVector Side = FVector::CrossProduct(Up, FVector(R.FRandRange(-1.f, 1.f), R.FRandRange(-1.f, 1.f), 0.1f)).GetSafeNormal();
+			B->SetWorldLocationAndRotation(P - Up * (bGem ? 9.f : 7.f) * S, FRotationMatrix::MakeFromZX(Up, Side.IsNearlyZero() ? FVector::ForwardVector : Side).Rotator());
+			BitScale[i] = FVector(S);
+			BitRadius[i] = (bGem ? 12.f : 14.f) * S;
+			Used.Add(P);
+			break;
+		}
+		if (BitScale[i].IsNearlyZero()) B->SetStaticMesh(nullptr);
+	}
 }
 
 float AMiningRock::SurfaceAlong(const FVector& From, float Z) const
 {
-	// The stone itself, lumps and all, and the ore that sits on it (which has no collision of its own), on a level line toward its middle
+	// The stone itself and the nuggets or crystals on it (which have no collision of their own), on a level line toward its middle
 	const FVector Mid = GetActorLocation() + FVector(0.f, 0.f, Z);
 	const FVector Start = Mid + From * 400.f;
 	float Far = 0.f;
 	FHitResult Hit;
 	FCollisionQueryParams Q;
 	Q.bTraceComplex = true;
-	if (Main && Main->LineTraceComponent(Hit, Start, Mid, Q)) Far = float(FVector::Dist(Hit.Location, Mid));
-	if (!bDiamond)
-		for (const UProceduralMeshComponent* L : Ore)
-		{
-			if (!L || !L->IsVisible()) continue;
-			const float R = 17.f * float(L->GetComponentScale().X);   // (a lump's size: BeginPlay)
-			const FVector C = L->GetComponentLocation() - Mid;
-			const FVector Across = C - From * FVector::DotProduct(C, From);
-			if (Across.SizeSquared() < R * R) Far = FMath::Max(Far, float(FVector::DotProduct(C, From)) + FMath::Sqrt(R * R - float(Across.SizeSquared())));
-		}
+	if (Body && Body->LineTraceComponent(Hit, Start, Mid, Q)) Far = float(FVector::Dist(Hit.Location, Mid));
+	for (int32 i = 0; i < Bits.Num(); ++i)
+	{
+		const UStaticMeshComponent* L = Bits[i];
+		if (!L || !L->IsVisible() || !BitRadius.IsValidIndex(i)) continue;
+		const float Rr = BitRadius[i] * float(L->GetComponentScale().X) / FMath::Max(float(BitScale[i].X), 0.01f);
+		const FVector C = L->GetComponentLocation() - Mid;
+		const FVector Across = C - From * FVector::DotProduct(C, From);
+		if (Across.SizeSquared() < Rr * Rr) Far = FMath::Max(Far, float(FVector::DotProduct(C, From)) + FMath::Sqrt(Rr * Rr - float(Across.SizeSquared())));
+	}
 	return Far > 0.f ? Far : SurfaceRadius(Z);
 }
 
@@ -226,29 +250,34 @@ void AMiningRock::RollOre()
 	ItemType = Pick->T;
 	XPReward = Pick->XP;
 	SuccessText = Pick->Text;
-	bDiamond = JeebItems::IsGem(ItemType);
-	const FLinearColor Color = JeebItems::OreColor(ItemType);
-	if (bDiamond) { for (UMaterialInstanceDynamic* M : GemMats) if (M) M->SetVectorParameterValue(TEXT("Color"), Color); }
-	else { for (UMaterialInstanceDynamic* M : OreMats) if (M) M->SetVectorParameterValue(TEXT("Color"), Color); }
+	bGem = JeebItems::IsGem(ItemType);
+
+	// the ore's look on the stone and its nuggets (looks only; nothing is drawn on a world server)
+	if (GetNetMode() == NM_DedicatedServer) return;
+	const FOreLook& K = LookFor(ItemType);
+	TArray<UStaticMeshComponent*> All = Bits; All.Add(Body);
+	for (UStaticMeshComponent* C : All)
+	{
+		C->SetCustomPrimitiveDataFloat(2, K.Metal);
+		C->SetCustomPrimitiveDataFloat(3, K.Style);
+		C->SetCustomPrimitiveDataVector4(4, FVector4(K.C.R, K.C.G, K.C.B, 1.f));
+		C->SetCustomPrimitiveDataFloat(8, K.Glow);
+		C->SetCustomPrimitiveDataFloat(9, K.Rough);
+	}
 }
+
 void AMiningRock::UpdateVisuals(int32 Remaining, int32 Max)
 {
-	// The chunks shrink with each mining and vanish when the rock is empty
+	// The ore thins and the nuggets shrink with each mining; an empty rock is bare stone
 	const float Fraction = Max > 0 ? float(Remaining) / float(Max) : 0.f;
 	const bool bHasOre = Remaining > 0;
-
-	for (int32 i = 0; i < Ore.Num(); ++i)
+	for (int32 i = 0; i < Bits.Num(); ++i)
 	{
-		Ore[i]->SetRelativeScale3D(OreBaseScale[i] * Fraction);
-		Ore[i]->SetVisibility(bHasOre && !bDiamond);
+		const bool bOn = bHasOre && BitScale.IsValidIndex(i) && !BitScale[i].IsNearlyZero();
+		if (bOn) Bits[i]->SetRelativeScale3D(BitScale[i] * (0.35f + 0.65f * Fraction));
+		Bits[i]->SetVisibility(bOn);
 	}
-
-	GemA->SetRelativeScale3D(GemScaleA * Fraction);
-	GemB->SetRelativeScale3D(GemScaleB * Fraction);
-	GemC->SetRelativeScale3D(GemScaleC * Fraction);
-	GemA->SetVisibility(bHasOre && bDiamond);
-	GemB->SetVisibility(bHasOre && bDiamond);
-	GemC->SetVisibility(bHasOre && bDiamond);
+	if (GetNetMode() != NM_DedicatedServer) Body->SetCustomPrimitiveDataFloat(1, bHasOre ? (0.45f + 0.55f * Fraction) * (bGem ? 0.6f : 1.f) : 0.f);   // (gems: the crystals carry the look, a little colour in the stone)
 }
 
 void AMiningRock::OnChargesChanged(int32 Remaining, int32 Max)

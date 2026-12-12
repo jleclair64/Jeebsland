@@ -9,6 +9,13 @@
 | The full game: starting screen, accounts, both worlds | Close the editor. `Tools\HostWorlds.bat`, wait for "Jeebsland world up", then `Tools\RunClient.bat` (twice for 2 players). Address `127.0.0.1`. Account names use only letters, numbers and spaces. |
 | See exactly what friends get | Same as above, but open `Packaged\Windows\Jeebsland.exe` instead of RunClient (only right after repackaging). |
 
+## Mining rocks: a look per ore (2026-12-11, agent `minerocks`; Docs/Polish/MineRocks.md)
+
+- Field, Play: the tin and copper rocks by the start, Steele Creek's quarry (east of the town: iron, silver, gold, gems, coal) and the Delve's seams. Each ore should read at a glance: copper orange nuggets and pockets, tin pale blue-grey, iron deep red-brown, coal glossy black lumps, silver white veins, gold gold veins and nuggets, emerald and diamond crystal clusters. Mine one: the nuggets shrink and the ore thins each time; empty, it is bare stone; it refills in 5 minutes.
+- In the Delve the seams are slabs against the wall with the ore on their face (not boulders in the room).
+- Pictures: `-MineLineup=-87600_7200` (not Shipping) lays every ore on every body, the seams and emptied rocks in rows there.
+- Rebuild the models or the material: `Tools\BuildMineRocks.ps1` (editor closed; `-MaterialOnly`).
+
 ## Joining a world: the loading screen (2026-12-11, agent `worldload`)
 
 - Join a world (RunClient or a packaged client): after logging in, a dark screen with "Entering World N..." and a gold bar fills while your machine builds the world in pieces, a few each frame, so the connection never goes quiet. Then the world appears and you can move. The starting screen shows "Building the world... N%" the same way. The server still builds everything at once, as before.

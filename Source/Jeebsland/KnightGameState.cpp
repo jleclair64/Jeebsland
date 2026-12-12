@@ -289,6 +289,16 @@ void AKnightGameState::BuildWorld()
 	Step(TEXT("GroundFinish"), [Terrain] { if (AWorldTerrain* T = Terrain->Get()) T->FinishSteps(); });
 	Step(TEXT("Caves"), [World] { World->SpawnActor<ACaves>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the caves' crystals and lights, and this machine's camera inside one (Caves.h; the shells are the terrain's)
 	Step(TEXT("SteeleDeep"), [World] { World->SpawnActor<ASteeleDeep>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the Delve under Steele Creek: its rock, mounds, torches, seams and miners (SteeleDeep.h)
+#if !UE_BUILD_SHIPPING
+	{   // (test pictures of the mining rocks: -MineLineup=X_Y, MiningRock.cpp)
+		FString V; TArray<FString> P;
+		if (FParse::Value(FCommandLine::Get(), TEXT("MineLineup="), V) && V.ParseIntoArray(P, TEXT("_")) >= 2)
+		{
+			const float Lx = FCString::Atof(*P[0]), Ly = FCString::Atof(*P[1]);
+			Step(TEXT("MineLineup"), [World, Lx, Ly] { AMiningRock::SpawnLineup(World, Lx, Ly); });
+		}
+	}
+#endif
 	Step(TEXT("DeepCaves"), [World] { World->SpawnActor<ADeepCaves>(FVector::ZeroVector, FRotator::ZeroRotator); });   // the Deeps' rock, torches, rooms and chests (DeepCaves.h)
 	Step(TEXT("OakHillTown"), [World]
 	{

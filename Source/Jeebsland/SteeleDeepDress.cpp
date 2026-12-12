@@ -455,6 +455,8 @@ void ASteeleDeep::SpawnSeams()
 		if (AMiningRock* Mr = World->SpawnActorDeferred<AMiningRock>(AMiningRock::StaticClass(), Xf))
 		{
 			Mr->SetOre(Ores[FMath::Clamp(S.Ore, 0, 5)]);
+			Mr->SetSeam();   // (a seam in the wall, not a boulder: MiningRock.cpp)
+			UE_LOG(LogTemp, Log, TEXT("JEEBMINE seam %d ore %d at %.0f %.0f %.0f yaw %.0f"), N, S.Ore, S.At.X, S.At.Y, S.At.Z, S.Yaw);
 			Mr->FinishSpawning(Xf);
 			TInlineComponentArray<UPrimitiveComponent*> Parts(Mr);
 			for (UPrimitiveComponent* P : Parts) P->SetLightingChannels(false, true, false);
