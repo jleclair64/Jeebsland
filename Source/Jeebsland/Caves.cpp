@@ -1494,7 +1494,7 @@ void ACaves::BuildBossDress(bool bServer)
 		const FTransform& Xf = C->Chests[i];
 		const FVector Room = C->Rooms.IsValidIndex(i) ? C->Rooms[i] : Xf.GetLocation();
 		JeebHouseLoot::AddBox(this, TEXT("Trollmaw"), i, JeebHouseLoot::EBoxKind::Chest, Xf, Room, Xf.GetLocation().Z, i == 0 ? 0 : -1);   // (playtest 2026-12-05: the first passage chest is always open)
-		if (UInstancedStaticMeshComponent* I = SetFor(TEXT("/Game/Interior/Chest/SM_Int_Chest.SM_Int_Chest"), true)) I->AddInstance(Xf, true);
+		if (UInstancedStaticMeshComponent* I = SetFor(JeebHouseLoot::LootChestMesh(), true)) I->AddInstance(JeebHouseLoot::LootChestXf(Xf), true);
 	}
 	FBoneMesh Bones;
 	FRandomStream Rs(5150);

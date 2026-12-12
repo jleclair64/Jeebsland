@@ -2529,13 +2529,13 @@ void ADeepCaves::MakeRock(FDeepRockBuild& B, bool bServer)
 void ADeepCaves::BuildThings(bool bServer)
 {
 	// the chests (server and players alike: HouseLoot names them by their spot)
-	UStaticMesh* ChestMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Interior/Chest/SM_Int_Chest.SM_Int_Chest"));
+	UStaticMesh* ChestMesh = LoadObject<UStaticMesh>(nullptr, JeebHouseLoot::LootChestMesh());
 	TArray<FProp> Props = GProps;
 	for (int32 i = 0; i < GChests.Num(); ++i)
 	{
 		const FChest& Ch = GChests[i];
 		JeebHouseLoot::AddBox(this, TEXT("Deeps"), i, JeebHouseLoot::EBoxKind::Chest, Ch.Xf, Ch.RoomMid, Ch.Xf.GetLocation().Z);
-		FProp P; P.Mesh = TEXT("/Game/Interior/Chest/SM_Int_Chest.SM_Int_Chest"); P.Xf = Ch.Xf; P.bCollide = true; Props.Add(P);
+		FProp P; P.Mesh = JeebHouseLoot::LootChestMesh(); P.Xf = JeebHouseLoot::LootChestXf(Ch.Xf); P.bCollide = true; Props.Add(P);
 	}
 	(void)ChestMesh;
 	// the props, one instanced set per mesh and look

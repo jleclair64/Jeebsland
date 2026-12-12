@@ -7,7 +7,7 @@ Key,Name,Kind,North,East,Face,Foes,Chests
 # Chests: hoard chests (HouseLoot.csv tier 4, never locked; refill after [Outposts] OutpostChestRefillSeconds in Tuning.ini). A fort's stand under the plank walk at the back, a tower's on its balcony.
 # ChestModel line: the model every hoard chest is drawn with (any model with its foot at its own floor; its solid box comes from its size).
 # Every machine builds them from this file and the server places the tollmen and fills the chests, so change it, then restart the game and the world servers. New rows change the ground there (a level pad).
-ChestModel,/Game/Interior/Chest/SM_Int_Chest
+ChestModel,/Game/Community/TreasureChest/SM_TreasureChest
 TollgateFort,Tollgate Fort,fort,-450,700,0,TollCaptain;Tollman x4,2
 LedgerFort,Ledger Fort,fort,-600,870,-90,TollCaptain;Tollman x4,2
 QuarrelWatch,Quarrel Watch,tower,-300,1000,180,Tollman x2,1

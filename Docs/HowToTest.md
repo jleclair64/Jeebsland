@@ -766,3 +766,5 @@ Go to Steele Creek and watch a runt (Snig, Pokk...) cross the camp: he should sc
 - **Switches (test builds):** `-OldRoadSnap` (cut banks snapped like cliff walls), `-OldRoadBench` (old bench order), `-OldLadderFit` (old ladder spots).
 =======
 **Community models (2026-12-11, `Docs/Community.md`):** 25 Meshy community models in `/Game/Community`, not placed yet. To look at them all in game light: Field with `-FillData=<a folder holding only a FillKinds.csv listing them> -FillGallery` floats each 20 m up (the log's `JEEBFILL GALLERY` lines give an eye per strip); or open `/Game/Community/<Name>/SM_<Name>` in the editor. Check: brown wood (not orange), dark steel, no cracks or see-through specks close up.
+
+- **Loot chest model (2026-12-11, Docs/Polish/LootChest.md):** every loot chest (houses, Trollmaw, the Deeps, the Delve, outpost hoards) is the Ironbound Treasure Chest at 0.8. Look at one in a house, a fort and a cave: it should stand on the floor, front to the room, no lid movement (chests have no open state yet).
