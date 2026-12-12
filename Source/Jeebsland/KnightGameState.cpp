@@ -491,6 +491,7 @@ void AKnightGameState::BuildWorld()
 		}
 		// (2026-12-11) -RoadCheck: side slopes, ground drawn over the road ribbons, grass on the roads (RoadCheck.h), after -RoadCheckDelay= s
 		// (default 0 on a world server, 25 on a player's machine, so the meadow round him is built); -RoadCheckQuit quits afterwards
+		if (FParse::Param(FCommandLine::Get(), TEXT("ValleyCheck"))) JeebOpen::ValleyCheck();   // (2026-12-11, agent landforms: river valley cross-sections)
 		if (FParse::Param(FCommandLine::Get(), TEXT("RoadCheck")))
 		{
 			float Delay = bServerOnly ? 0.1f : 25.f;

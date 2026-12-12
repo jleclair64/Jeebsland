@@ -149,6 +149,10 @@ namespace JeebGround
 				const float Sheer = JeebWorld::Smooth(0.45f, 0.35f, Up);   // past about 65 degrees it is stone whatever the ribs say
 				M.Rock = FMath::Lerp(M.Rock, SteepM * FMath::Max(Ribs, Sheer) * JeebWorld::Smooth(900.f, 3000.f + 800.f * N1, JeebTerrain::PathClearance(X, Y)), Wm);
 			}
+			// (2026-12-11, agent landforms) the scree under a rock band's face (OpenWorld.cpp Bands): its stone carried a short way downhill,
+			// ragged at two sizes so the apron breaks into fans and grassy tongues, never one even skirt
+			if (const float Sc = JeebOpen::CliffScree(X, Y); Sc > 0.f)
+				M.Rock = FMath::Max(M.Rock, JeebWorld::Smooth(0.35f, 0.75f, Sc * (0.55f + 0.3f * N1 + 0.35f * N2)) * 0.9f);
 		}
 		// Mud: the river beds (under the water) and a wet, ragged strip along their banks; the pond's edge
 		{

@@ -30,6 +30,8 @@ namespace JeebOpen
 
 	// cm added to the land at a point (from the grid, laid flat across the world mesh's triangles so it adds nothing the 8 m ground can't draw)
 	float Offset(float X, float Y);
+	// (2026-12-11, agent landforms) 0 .. 1: the scree apron under one of the range's rock bands (OpenWorld.cpp Bands; GroundMask.h paints it stone)
+	float CliffScree(float X, float Y);
 	// Builds the grid and the roads now (BuildWorld calls it on the game thread, after JeebHills::Prepare) and logs JEEBOPEN
 	void Prepare();
 	// Logs the finished ground's heights and slopes and each road's length and steepest climb; after the world's ground exists
@@ -94,4 +96,7 @@ namespace JeebOpen
 	// The summit's own weather, one schedule from the shared clock so every machine agrees: fog and snowfall each come and go, never
 	// together, with clear spells between (0 .. 1 each)
 	void SilverWeather(double ServerSeconds, float& OutFog, float& OutSnow);
+	// (2026-12-11, agent landforms) -ValleyCheck (test builds): cross-sections through the six tightest free bends (JEEBVALLEYX lines:
+	// crossing depth, each side's meadow width, bank-exit and climb grades) and camera spots for pictures (JEEBVALLEYEYE)
+	void ValleyCheck();
 }

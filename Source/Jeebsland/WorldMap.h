@@ -3,7 +3,11 @@
 #include "CoreMinimal.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Crc.h"
 #include "MapRework.h"
+
+// (2026-12-11, agent landforms) the land a river valley is carved from, and how free the valley is to change shape there (OpenWorld.cpp)
+namespace JeebOpen { float ValleyLand(float X, float Y, float& OutFree); }
 
 // The whole world (2026-10-30), traced from the owner's hand-drawn map (Docs/MapSketch.jpg, with the old village (Blackrock until 2026-11-22) and Oak Hill
 // swapped: the village WEST of the river, Oak Hill east of it). Blank for now: the land's shape only (mountains, the river and
@@ -451,7 +455,8 @@ namespace JeebWorld
 	// (2026-12-11) Half is that bank's own half width (FRiver OffL / OffR, and a little ragged noise); Base the river's usual half width there
 	// (Halfs: the rapids read it); BankK how far the bank above the water runs (1 as before, under 1 a steeper cut bank on a bend's
 	// outside, over 1 a gentle point bar on its inside); Bar 0..1 how far onto a gravel bar the point is
-	struct FWaterNear { float Dr = 1.0e9f; float Half = 600.f; float Shoal = 0.f; FVector2D Flow = FVector2D::ZeroVector; float Base = 600.f; float BankK = 1.f; float Bar = 0.f; };
+	// (2026-12-11, agent landforms) Seg, SegT: a river's nearest stretch (its point index, how far on to the next); bLeft: on the river's left
+	struct FWaterNear { float Dr = 1.0e9f; float Half = 600.f; float Shoal = 0.f; FVector2D Flow = FVector2D::ZeroVector; float Base = 600.f; float BankK = 1.f; float Bar = 0.f; int32 Seg = -1; float SegT = 0.f; bool bLeft = false; };
 	constexpr int32 LakeBody = MaxRivers;   // (the lake is the last body)
 	// Every body's nearest point (rivers 0..3, then the lake), cached per thread for the last point asked (HeightAt asks several times)
 	inline const FWaterNear* NearWater(float X, float Y)
@@ -490,6 +495,7 @@ namespace JeebWorld
 				const float Bend = FMath::Lerp(Rv.Bends[s], Rv.Bends[s + 1], T);
 				const float SideOf = AB.X * (Y - Rv.Pts[s].Y) - AB.Y * (X - Rv.Pts[s].X);   // > 0 on its left
 				N.Shoal = (Bend * SideOf > 0.f) ? FMath::Abs(Bend) : 0.f;
+				N.Seg = s; N.SegT = T; N.bLeft = SideOf > 0.f;
 				const float Kp = Rv.Keeps.Num() ? FMath::Lerp(Rv.Keeps[s], Rv.Keeps[s + 1], T) : 0.f;
 				if (Kp > 0.f)
 				{
@@ -740,6 +746,135 @@ namespace JeebWorld
 		return FMath::Min(H, C) - Hh * Hh * K * 0.25f;
 	}
 
+	// ------------------------------------------------------------------ the valleys' two sides (2026-12-11, agent landforms)
+	// (Codex's terrain review, item 2: every reach eased down to the same floor over the same 46.7 m on both sides.) Real valleys are
+	// lopsided where the river bends: on the inside the point bar's meadow runs broad and nearly level, on the outside the river cuts into
+	// the valley side and the ground climbs soon and steeper. Per river point and side: W, how far past the bank's top the valley reaches
+	// (cm), and F, the share of it that is level meadow before the climb. From the bend at valley size (turning over 30 m either way: a
+	// 300 m radius gives nothing, 70 m the most; inside up to twice as broad with 45% meadow, outside down to half) and from the land the
+	// valley is carved out of (JeebOpen::ValleyLand, sampled 15 to 95 m out): the climb's steepest (1.5 x rise / run) is kept under
+	// ValleyClimb (inside ValleyClimbIn), widening the valley when the side is high, however short the bend wants it. Smoothed along the river
+	// over about 100 m, and faded back to the old 46.7 m wherever the shape must stay (ValleyLand's Free: towns, Oak Hill, Steele Creek, the
+	// square, the stone bridge, both waterfalls, Silver Point's mountain, the rivers' ends), where the ground is then exactly as before.
+	// Worked out once, from fixed numbers: the same on every machine. -OldValleys (test builds): 46.7 m everywhere (every machine the same).
+	constexpr float ValleyOld = 4667.f, ValleyMax = 9500.f, ValleyClimb = 0.7f, ValleyClimbIn = 0.4f;
+	inline bool OldValleys()
+	{
+#if UE_BUILD_SHIPPING
+		return false;
+#else
+		static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OldValleys"));
+		return b;
+#endif
+	}
+	struct FValley { TArray<float> WL, FL, WR, FR, Bend; };
+	inline const TArray<FValley>& Valleys()
+	{
+		static const TArray<FValley> V = []()
+		{
+			TArray<FValley> Out;
+			const TArray<FRiver>& Rs = Rivers();
+			static constexpr int32 NS = 6;
+			static constexpr float Ds[NS] = { 1500.f, 3000.f, 4500.f, 6000.f, 7500.f, 9500.f };
+			for (int32 r = 0; r < Rs.Num(); ++r)
+			{
+				const FRiver& Rv = Rs[r];
+				const int32 N = Rv.Pts.Num();
+				FValley Va; Va.WL.Init(ValleyOld, N); Va.WR.Init(ValleyOld, N); Va.FL.Init(0.f, N); Va.FR.Init(0.f, N);
+				Va.Bend.Init(0.f, N);
+				if (N < 40 || Rv.OffL.Num() != N) { Out.Add(MoveTemp(Va)); continue; }
+				// the bend at valley size (+ turning left: its inside on the left), smoothed over 50 m either way
+				TArray<float> B0, Bv; B0.SetNumZeroed(N); Bv.SetNumZeroed(N);
+				for (int32 i = 6; i + 6 < N; ++i)
+				{
+					const FVector2D T0 = (Rv.Pts[i] - Rv.Pts[i - 6]).GetSafeNormal(), T1 = (Rv.Pts[i + 6] - Rv.Pts[i]).GetSafeNormal();
+					const float Turn = FMath::Atan2(T0.X * T1.Y - T0.Y * T1.X, FVector2D::DotProduct(T0, T1));
+					const float Kappa = Turn / FMath::Max(1.f, float(FVector2D::Distance(Rv.Pts[i - 6], Rv.Pts[i + 6])));
+					B0[i] = FMath::Sign(Kappa) * Smooth01(1.f / 30000.f, 1.f / 7000.f, FMath::Abs(Kappa));
+				}
+				for (int32 i = 0; i < N; ++i) { float S = 0.f; int32 C = 0; for (int32 k = FMath::Max(0, i - 6); k <= FMath::Min(N - 1, i + 6); ++k) { S += B0[k]; ++C; } Bv[i] = S / C; }
+				TArray<float> W[2], F[2], Free0, Free;
+				for (int32 sd = 0; sd < 2; ++sd) { W[sd].SetNumZeroed(N); F[sd].SetNumZeroed(N); }
+				Free0.SetNumZeroed(N); Free.SetNumZeroed(N);
+				for (int32 i = 0; i < N; ++i)
+				{
+					const FVector2D T = (Rv.Pts[FMath::Min(i + 1, N - 1)] - Rv.Pts[FMath::Max(i - 1, 0)]).GetSafeNormal();
+					const FVector2D Left(-T.Y, T.X);
+					float Fr = 0.f;
+					JeebOpen::ValleyLand(Rv.Pts[i].X, Rv.Pts[i].Y, Fr);
+					Free0[i] = Fr * Smooth01(0.f, 6000.f, FMath::Min(Rv.Arc[i], Rv.Arc.Last() - Rv.Arc[i]));   // (and none at a river's ends: the fork, the split's ends, the mouths)
+					for (int32 sd = 0; sd < 2; ++sd)
+					{
+						const float Sg = sd == 0 ? 1.f : -1.f;
+						const float Top = BankTop(Rv.Halfs[i] + (sd == 0 ? Rv.OffL[i] : Rv.OffR[i]));
+						float Rise[NS];
+						for (int32 k = 0; k < NS; ++k)
+						{
+							const FVector2D Q = Rv.Pts[i] + Left * (Sg * (Top + Ds[k]));
+							float Fq = 0.f;
+							Rise[k] = FMath::Max(0.f, JeebOpen::ValleyLand(Q.X, Q.Y, Fq) - (RiverLevel + RiverFloorUp));
+						}
+						auto RiseAt = [&](float D) { if (D <= Ds[0]) return Rise[0] * D / Ds[0]; for (int32 k = 1; k < NS; ++k) if (D <= Ds[k]) return FMath::Lerp(Rise[k - 1], Rise[k], (D - Ds[k - 1]) / (Ds[k] - Ds[k - 1])); return Rise[NS - 1]; };
+						const float In = FMath::Min(1.f, FMath::Max(0.f, Sg * Bv[i]) / 0.45f), Ou = FMath::Min(1.f, FMath::Max(0.f, -Sg * Bv[i]) / 0.45f);   // (full at a bend of 0.45: the winding rarely bends harder)
+						float Wv = ValleyOld * (1.f + 1.0f * In) * (1.f - 0.5f * Ou);
+						const float Fv = 0.45f * In;
+						const float Climb = FMath::Lerp(ValleyClimb, ValleyClimbIn, In);
+						for (int32 It = 0; It < 5; ++It)
+						{
+							const float Need = 1.5f * RiseAt(Wv) / Climb / (1.f - Fv);
+							if (Need <= Wv + 1.f) break;
+							Wv = FMath::Min(Need, ValleyMax);
+						}
+						W[sd][i] = FMath::Clamp(Wv, 1500.f, ValleyMax); F[sd][i] = Fv;
+					}
+				}
+				// Free: the least within 80 m either way (so a kept reach stays kept all through the smoothing), then smoothed
+				for (int32 i = 0; i < N; ++i) { float M = 1.f; for (int32 k = FMath::Max(0, i - 16); k <= FMath::Min(N - 1, i + 16); ++k) M = FMath::Min(M, Free0[k]); Free[i] = M; }
+				auto Blur = [N](TArray<float>& A, int32 R) { TArray<float> B = A; for (int32 i = 0; i < N; ++i) { float S = 0.f; int32 C = 0; for (int32 k = FMath::Max(0, i - R); k <= FMath::Min(N - 1, i + R); ++k) { S += B[k]; ++C; } A[i] = S / C; } };
+				for (int32 sd = 0; sd < 2; ++sd) { Blur(W[sd], 6); Blur(W[sd], 6); Blur(F[sd], 6); }
+				{ TArray<float> Fm = Free; for (int32 i = 0; i < N; ++i) { float S = 0.f; int32 C = 0; for (int32 k = FMath::Max(0, i - 8); k <= FMath::Min(N - 1, i + 8); ++k) { S += Fm[k]; ++C; } Free[i] = FMath::Min(Fm[i] > 0.f ? 1.f : 0.f, S / C); } }
+				for (int32 i = 0; i < N; ++i)
+				{
+					Va.Bend[i] = Bv[i] * Free[i];   // (the -ValleyCheck picks its bends by this, the same with -OldValleys)
+					if (OldValleys()) continue;
+					Va.WL[i] = FMath::Lerp(ValleyOld, W[0][i], Free[i]); Va.FL[i] = F[0][i] * Free[i];
+					Va.WR[i] = FMath::Lerp(ValleyOld, W[1][i], Free[i]); Va.FR[i] = F[1][i] * Free[i];
+				}
+				{
+					float Lo = 1.0e9f, Hi = 0.f; int32 Meadow = 0, Changed = 0; uint32 Hh = 0;
+					for (int32 i = 0; i < N; ++i)
+					{
+						Lo = FMath::Min3(Lo, Va.WL[i], Va.WR[i]); Hi = FMath::Max3(Hi, Va.WL[i], Va.WR[i]);
+						Meadow += (Va.FL[i] > 0.15f) + (Va.FR[i] > 0.15f); Changed += Free[i] > 0.f;
+						Hh = FCrc::MemCrc32(&Va.WL[i], 4, Hh); Hh = FCrc::MemCrc32(&Va.WR[i], 4, Hh);
+					}
+					UE_LOG(LogTemp, Log, TEXT("JEEBVALLEY river %d: %d of %d points free, sides %.1f to %.1f m past the bank, %d meadow sides, hash=%08x"), r, Changed, N, Lo / 100.f, Hi / 100.f, Meadow, Hh);
+				}
+				Out.Add(MoveTemp(Va));
+			}
+			return Out;
+		}();
+		return V;
+	}
+	// A water body's valley there: W cm past the bank's top, F its level share; and a meadow's gentle rise and swales over the floor (cm, >= 0)
+	inline void ValleyAt(int32 b, const FWaterNear& N, float Top, float& OutW, float& OutF, float& OutLift)
+	{
+		OutW = ValleyOld; OutF = 0.f; OutLift = 0.f;
+		if (OldValleys() || b >= MaxRivers || N.Seg < 0) return;
+		const TArray<FValley>& Vs = Valleys();
+		if (b >= Vs.Num() || N.Seg + 1 >= Vs[b].WL.Num()) return;
+		const FValley& Va = Vs[b];
+		const int32 s = N.Seg; const float T = N.SegT;
+		OutW = N.bLeft ? FMath::Lerp(Va.WL[s], Va.WL[s + 1], T) : FMath::Lerp(Va.WR[s], Va.WR[s + 1], T);
+		OutF = N.bLeft ? FMath::Lerp(Va.FL[s], Va.FL[s + 1], T) : FMath::Lerp(Va.FR[s], Va.FR[s + 1], T);
+		if (OutF > 0.01f)
+		{
+			// (a point bar's meadow is never a table: it rises gently toward the valley side, about 1 in 60, with low swales between)
+			const float X = N.Dr - Top;
+			OutLift = (OutF / 0.45f) * Smooth01(400.f, 1500.f, X) * (0.016f * FMath::Max(0.f, X - 400.f) + 22.f * (1.f + FMath::PerlinNoise1D(X / 1700.f + 0.37f * s / 40.f)));
+		}
+	}
+
 	// ------------------------------------------------------------------ the sea cliffs (2026-11-25, MapRework.h)
 	// cm the cliff wall's line wanders at a spot (positive: the wall stands further inland)
 	// (second pass, owner: "fewer obvious straight lines that make it look zig zaggy": the line used to wander by under 5 m, so the wall
@@ -791,6 +926,7 @@ namespace JeebWorld
 	inline float SeaAndRivers(float X, float Y, float H, float* OutRiverD = nullptr, float* OutRiverHalf = nullptr)
 	{
 		const FVector2D P(X, Y);
+		if (!OldValleys()) (void)Valleys();   // (first: working the valleys out reads NearWater, whose per-thread cache SeaAndRivers holds on to below)
 		// The coast: the land eases down to a beach at the shoreline; past it the sea floor drops away
 		H += JeebRework::HeadlandRise(X, Y);   // (2026-11-25: the headlands of Anchorage's bay)
 		if (JeebRework::NearNeedles(X, Y, 0.f))   // (2026-11-25: the Needles, pillars of rock standing on the land as it is)
@@ -861,7 +997,7 @@ namespace JeebWorld
 		const float Dr = RiverDistance(X, Y, Half);
 		if (OutRiverD) *OutRiverD = Dr;
 		if (OutRiverHalf) *OutRiverHalf = Half;
-		if (Dr - Half > 6000.f) return H;
+		if (Dr - Half > (OldBanks() ? 6000.f : 11000.f)) return H;   // (2026-12-11: a valley's side reaches up to ValleyMax past the bank's top)
 		const float Floor = RiverLevel + RiverFloorUp;
 		if (OldBanks())
 		{
@@ -880,7 +1016,7 @@ namespace JeebWorld
 		// middle); the channel and its bank are one curve (BankHeight). Every water near counts: the most valley and the lowest bank win,
 		// so where two meet (the fork, the split's ends, the lake's inlet and outlet) the ground has no seam
 		const FWaterNear* N = NearWater(X, Y);
-		float Valley = 0.f, Bank = 1.0e9f;
+		float Valley = 0.f, Bank = 1.0e9f, Lift = 0.f;
 		// (2026-12-11) where a river runs into the sea its sheet eases down to the sea's level over its last 25 m (BuildWater): its banks
 		// and bed come down with it, so the water keeps its width to the shore instead of shrinking into a channel of wet bank
 		const float SeaDrop = (JeebRework::On() && !StraightBanks()) ? (SeaLevel + 2.f - RiverLevel) * Smooth(-2500.f, 300.f, D) : 0.f;
@@ -888,10 +1024,14 @@ namespace JeebWorld
 		{
 			if (N[b].Dr >= 1.0e8f) continue;
 			const float Top = BankTop(N[b].Half, N[b].BankK);
-			Valley = FMath::Max(Valley, Smooth(Top + 4667.f, Top, N[b].Dr));
+			// (2026-12-11, agent landforms) each side's own valley: broad meadow inside a bend, a short climb outside (ValleyAt)
+			float Vw, Vf, Vl;
+			ValleyAt(b, N[b], Top, Vw, Vf, Vl);
+			const float Vb = Smooth(Top + Vw, Top + Vf * Vw, N[b].Dr);
+			if (Vb > Valley) { Valley = Vb; Lift = Vl; }
 			if (N[b].Dr < Top) Bank = FMath::Min(Bank, BankHeight(N[b].Dr, N[b].Half, N[b].Shoal, N[b].BankK) + (b < MaxRivers ? SeaDrop : 0.f));
 		}
-		H = FMath::Lerp(H, FMath::Min(H, Floor), Valley);
+		H = FMath::Lerp(H, FMath::Min(H, Lift > 0.f ? Floor + Lift : Floor), Valley);
 		H = FMath::Min(H, Bank);
 		// (2026-12-11) a gravel bar: a long low lens out of the river's bed, its crest about 25 cm over the water
 		for (int32 b = 0; b < MaxRivers; ++b)

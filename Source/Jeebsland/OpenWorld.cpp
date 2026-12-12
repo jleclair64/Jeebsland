@@ -101,10 +101,149 @@ namespace
 		return CliffStep * (Fl + 0.25f * FMath::Min(F / (1.f - CliffRiser), 1.f) + 0.75f * R * R * (3.f - 2.f * R));
 	}
 
-	// cm to add to the land at a point, before the slope cut, the rounding and the roads; OutCliff 0 .. 1 where a rock band stands
-	float Raw(float X, float Y, float& OutCliff)
+	// The northern range's height before its rock bands (cm; Raw multiplies it by North), and its U and foothill Band for Raw
+	float RangeShape(const FVector2D& P, const FVector2D& Q, float We, float Shore, float& OutU, float& OutBand)
+	{
+		const float Y = P.Y;
+		const float Foot = RangeFoot + RangeFootWander * Perlin(FVector2D(Y, 0.f), 42000.f, 3.7f, 1.1f);
+		const float U = (Q.X - Foot) / RangeRun;
+		const float Env = Smooth(0.f, 1.f, U);
+		// (summits where a slow noise says, and always a second massif east of the river, so the range stands on both sides of the valley)
+		const float Summit = FMath::Max(Smooth(-0.35f, 0.45f, Perlin(Q, 34000.f, 6.2f, -1.4f)), Smooth(30000.f, 9000.f, float(FVector2D::Distance(P, FVector2D(90000.f, 64000.f)))));
+		// (ridges: a rounded ridged noise gives the range distinct ridge lines with valleys between, not one dome)
+		// (2026-12-05, jagged edges: ridge and spur crests use a soft |n| so they round over instead of meeting in a knife edge)
+		const float Ridge = Smooth(0.f, 1.f, 1.f - (FMath::Sqrt(FMath::Square(Perlin(Q, 24000.f, 2.4f, 6.6f)) + 0.0036f) - 0.06f));
+		float H = FMath::Pow(Env, 1.3f) * (RangeBase + RangeSummit * Summit) * (0.86f + 0.14f * Perlin(Q, 15000.f, -3.1f, 8.4f)) * (0.6f + 0.4f * Ridge);
+		const float Spur = FMath::Square(FMath::Max(0.f, 1.f - 1.9f * (FMath::Sqrt(FMath::Square(Perlin(Q, 11000.f, -6.4f, 3.3f)) + 0.0036f) - 0.06f)));
+		H += SpurH * Spur * Env * (0.4f + 0.6f * Summit);
+		const float Gully = FMath::Max(0.f, 1.f - 3.5f * FMath::Abs(Perlin(P + 0.35f * (Q - P), 6500.f, 2.9f, -7.1f)));
+		H -= GullyH * Gully * Gully * Smooth(0.15f, 0.6f, Env);
+		H += 280.f * Perlin(Q, 3600.f, 1.9f, 4.4f) * Env;
+		// the foothills: a band of 15-30 m hills in front of the range
+		const float Band = Smooth(Foot - 16000.f, Foot - 5000.f, Q.X) * (1.f - Smooth(0.2f, 0.7f, U));
+		H += Band * (Foothill * Smooth(-0.15f, 0.5f, Perlin(Q, 13000.f, 9.3f, -2.2f)) + 500.f * (0.5f + 0.5f * Perlin(Q, 5200.f, -1.1f, 6.6f)));
+		// the wall along the map's west edge, as the old land had it
+		const float EdgeW = Smooth(11000.f, 0.f, Y - JeebWorld::MinY);
+		if (EdgeW > 0.f) H = FMath::Max(H, FMath::Pow(EdgeW, 1.6f) * (JeebWorld::MountainBase + JeebWorld::MountainRise * JeebWorld::Ridged(P)));
+		H = FMath::Max(H, 0.f);
+		H *= Smooth(1500.f, 15000.f + 4000.f * Perlin(P, 30000.f, 4.4f, 4.4f), We) * Smooth(3500.f, 16000.f, Shore);
+		OutU = U; OutBand = Band;
+		return H;
+	}
+	float RangeAt(const FVector2D& P) { float U, B; return RangeShape(P, Warp(P), JeebWorld::WaterEdge(P.X, P.Y), JeebWorld::CoastY(P.X) - P.Y, U, B); }
+
+	// ------------------------------------------------------------------ the rock bands (2026-12-11, agent landforms)
+	// (Codex's terrain review, item 4: Terrace stepped the whole masked range every 22 m of height, so every slope there read as the same
+	// stair of level ledges, endlessly.) Now a few rock beds, each with a beginning, a face and a foot: a band laid across the slope (along
+	// the contour at its middle), 90 to 220 m long, its face 9 to 22 m high, its bed tilted 3 to 9 degrees along its length (so the face
+	// line drifts down the hill and neighbouring bands stagger, never lining up as contours), a little wavy. Across the band the height is
+	// remapped once, as one period of the old terrace: a gentle foot (the scree apron) and then the steep face up to its lip; along it the
+	// remap fades out over the last 30% (raggedly), so each face tapers away into turf. Below each face a short scree apron (Scree) carries
+	// its stone colour downhill (GroundMask.h, JeebOpen::CliffScree). Placed on a jittered 75 m lattice over the range (more often in rocky country), from fixed hashes,
+	// in a fixed order: the same on every machine. Never by the rivers, on Silver Point's mountain or within 180 m of either waterfall,
+	// where the old terrace stays exactly as it was (the falls' set pieces are fitted to that ground); the roads' clearing, Silver Point's
+	// ladders and the caves' clearances act on the result as before. -OldCliffs (test builds): the old terrace (every machine the same).
+	bool OldCliffs()
+	{
+#if UE_BUILD_SHIPPING
+		return false;
+#else
+		static const bool b = FParse::Param(FCommandLine::Get(), TEXT("OldCliffs"));
+		return b;
+#endif
+	}
+	struct FBand { FVector2D C, A; float Z0, Tilt, Half, Wid, Hf, Ph; };
+	constexpr float BandFoot = 0.68f, BandFootRise = 0.22f;   // the foot's share of the band's run and of its rise (the face takes the rest)
+	const FVector2D SideFallAt(57900.f, 20000.f);   // (Waterfalls.cpp SideFallNear)
+	float FallKeep(const FVector2D& P)   // 1 where the old terrace stays (within 180 m of a waterfall), 0 from 260 m
+	{
+		return FMath::Max(Smooth(26000.f, 18000.f, float(FVector2D::Distance(P, JeebWorld::FirstFallAt()))), Smooth(26000.f, 18000.f, float(FVector2D::Distance(P, SideFallAt))));
+	}
+	const TArray<FBand>& Bands()
+	{
+		static const TArray<FBand> B = []()
+		{
+			TArray<FBand> Out;
+			FVector2D Silver(1.0e9f, 1.0e9f);
+			for (const JeebWorld::FTown& T : JeebWorld::Towns()) if (FCString::Strcmp(T.Name, TEXT("Silver Point")) == 0) Silver = SiteMid(T.Pos);
+			constexpr float Cell = 7500.f;
+			int32 Rj[6] = { 0, 0, 0, 0, 0, 0 };   // (rejected: picked out, map edge, kept or by water, by Silver Point or a fall, low, too gentle or steep)
+			const int32 NI = FMath::CeilToInt((JeebWorld::MaxX - NorthTo) / Cell), NJ = FMath::CeilToInt((JeebWorld::MaxY - JeebWorld::MinY) / Cell);
+			uint32 Hash = 0;
+			for (int32 i = 0; i < NI; ++i)
+				for (int32 j = 0; j < NJ; ++j)
+				{
+					uint32 H = uint32(i * 73856093) ^ uint32(j * 19349663) ^ 0x5bd1e995u;
+					auto Next = [&H]() { H ^= H << 13; H ^= H >> 17; H ^= H << 5; return float(H % 100000u) / 100000.f; };
+					Next(); Next();
+					const float Pick = Next(), Jx = Next(), Jy = Next(), F1 = Next(), F2 = Next(), F3 = Next(), F4 = Next(), F5 = Next();
+					const float Half = 4500.f + 6500.f * F1;
+					const FVector2D C(NorthTo + (i + 0.5f + 0.7f * (Jx - 0.5f)) * Cell, JeebWorld::MinY + (j + 0.5f + 0.7f * (Jy - 0.5f)) * Cell);
+					// (more of them in rocky country, as the old bands' mask had it)
+					if (Pick > 0.5f + 0.4f * Smooth(-0.3f, 0.3f, Perlin(C, 17000.f, 9.1f, 1.3f))) { ++Rj[0]; continue; }
+					if (C.X > JeebWorld::MaxX - 6000.f || C.Y < JeebWorld::MinY + 14000.f || C.Y > JeebWorld::MaxY - 6000.f) { ++Rj[1]; continue; }
+					if (KeepAt(C.X, C.Y) < 0.6f || JeebWorld::WaterEdge(C.X, C.Y) < 5000.f) { ++Rj[2]; continue; }
+					if (FVector2D::Distance(C, Silver) < JeebOpen::SilverReach + Half || FVector2D::Distance(C, JeebWorld::FirstFallAt()) < 26000.f + Half || FVector2D::Distance(C, SideFallAt) < 26000.f + Half) { ++Rj[3]; continue; }
+					const float Hc = RangeAt(C);
+					if (Hc < 1500.f) { ++Rj[4]; continue; }
+					const FVector2D G((RangeAt(C + FVector2D(600.f, 0.f)) - RangeAt(C - FVector2D(600.f, 0.f))) / 1200.f, (RangeAt(C + FVector2D(0.f, 600.f)) - RangeAt(C - FVector2D(0.f, 600.f))) / 1200.f);
+					const float Gr = G.Size();
+					if (Gr < 0.22f || Gr > 1.3f) { ++Rj[5]; continue; }
+					FBand Bd;
+					Bd.C = C;
+					Bd.A = FVector2D(-G.Y, G.X) / Gr;   // (along the contour)
+					Bd.Half = Half;
+					Bd.Hf = 900.f + 1300.f * F2;
+					Bd.Tilt = (F3 < 0.5f ? -1.f : 1.f) * (0.05f + 0.22f * FMath::Abs(F3 - 0.5f) * 2.f * 0.5f);
+					Bd.Wid = FMath::Clamp(0.9f * Bd.Hf / Gr + 1500.f, 2500.f, 7000.f);
+					Bd.Z0 = Hc + (F4 - 0.5f) * 0.3f * Bd.Hf;
+					Bd.Ph = 100.f * F5;
+					Out.Add(Bd);
+					Hash = FCrc::MemCrc32(&Bd, sizeof(FBand), Hash);
+					UE_LOG(LogTemp, Log, TEXT("JEEBCLIFF band %d at %.0f %.0f, along %.2f %.2f, %.0f m long, face %.1f m, tilt %.2f, grade %.2f, %.1f m up"), Out.Num() - 1, C.X, C.Y, Bd.A.X, Bd.A.Y, Bd.Half / 50.f, Bd.Hf / 100.f, Bd.Tilt, Gr, Hc / 100.f);
+				}
+			UE_LOG(LogTemp, Log, TEXT("JEEBCLIFF bands %d%s (left out: %d picked, %d edge, %d kept or water, %d Silver Point or falls, %d low, %d slope), hash=%08x"), Out.Num(), OldCliffs() ? TEXT(" (not used: -OldCliffs)") : TEXT(""), Rj[0], Rj[1], Rj[2], Rj[3], Rj[4], Rj[5], Hash);
+			return Out;
+		}();
+		return B;
+	}
+	// the range's height H through every band near P, in order; OutW 0 .. 1 how much of a band's face and foot the point is (the cut and
+	// the rounding leave it steep), OutScree 0 .. 1 the apron under a face
+	float ApplyBands(const FVector2D& P, float H, float& OutW, float& OutScree)
+	{
+		OutW = 0.f; OutScree = 0.f;
+		for (const FBand& Bd : Bands())
+		{
+			const FVector2D D = P - Bd.C;
+			const float S = FVector2D::DotProduct(D, Bd.A);
+			if (FMath::Abs(S) > Bd.Half + 1000.f) continue;
+			const float Ac = FMath::Abs(D.X * Bd.A.Y - D.Y * Bd.A.X);
+			if (Ac > Bd.Wid) continue;
+			const float W = Smooth(Bd.Half, Bd.Half * 0.4f, FMath::Abs(S) + 900.f * FMath::PerlinNoise1D(S / 2500.f + Bd.Ph)) * Smooth(Bd.Wid, Bd.Wid * 0.55f, Ac);
+			if (W <= 0.f) continue;
+			const float Zb = Bd.Z0 + Bd.Tilt * S + 120.f * FMath::PerlinNoise1D(S / 1800.f + 1.3f * Bd.Ph);
+			const float U = (H - Zb) / Bd.Hf + 0.5f;
+			if (U > -0.45f && U < BandFoot + 0.1f)
+			{
+				const float Sc = Smooth(-0.45f, BandFoot * 0.85f, U) * Smooth(BandFoot + 0.1f, BandFoot - 0.02f, U);
+				OutScree = FMath::Max(OutScree, W * Sc * (0.6f + 0.4f * FMath::PerlinNoise1D(S / 650.f + 2.1f * Bd.Ph)));
+			}
+			OutW = FMath::Max(OutW, W * Smooth(-0.3f, 0.1f, U) * Smooth(1.25f, 0.95f, U));
+			if (U <= 0.f || U >= 1.f) continue;
+			float T;
+			if (U < BandFoot) T = BandFootRise * U / BandFoot;
+			else { const float R = (U - BandFoot) / (1.f - BandFoot); T = BandFootRise + (1.f - BandFootRise) * R * R * (3.f - 2.f * R); }
+			H += (Zb - 0.5f * Bd.Hf + Bd.Hf * T - H) * W;
+		}
+		return H;
+	}
+
+	// cm to add to the land at a point, before the slope cut, the rounding and the roads; OutCliff 0 .. 1 where a rock band stands,
+	// OutScree 0 .. 1 a band's scree apron
+	float Raw(float X, float Y, float& OutCliff, float* OutScree = nullptr)
 	{
 		OutCliff = 0.f;
+		if (OutScree) *OutScree = 0.f;
 		const float Keep = KeepAt(X, Y);
 		if (Keep <= 0.f) return 0.f;
 		const FVector2D P(X, Y);
@@ -115,34 +254,26 @@ namespace
 		const float North = Smooth(NorthFrom, NorthTo, X);
 		if (North > 0.f)
 		{
-			const float Foot = RangeFoot + RangeFootWander * Perlin(FVector2D(Y, 0.f), 42000.f, 3.7f, 1.1f);
-			const float U = (Q.X - Foot) / RangeRun;
-			const float Env = Smooth(0.f, 1.f, U);
-			// (summits where a slow noise says, and always a second massif east of the river, so the range stands on both sides of the valley)
-			const float Summit = FMath::Max(Smooth(-0.35f, 0.45f, Perlin(Q, 34000.f, 6.2f, -1.4f)), Smooth(30000.f, 9000.f, float(FVector2D::Distance(P, FVector2D(90000.f, 64000.f)))));
-			// (ridges: a rounded ridged noise gives the range distinct ridge lines with valleys between, not one dome)
-			// (2026-12-05, jagged edges: ridge and spur crests use a soft |n| so they round over instead of meeting in a knife edge)
-			const float Ridge = Smooth(0.f, 1.f, 1.f - (FMath::Sqrt(FMath::Square(Perlin(Q, 24000.f, 2.4f, 6.6f)) + 0.0036f) - 0.06f));
-			float H = FMath::Pow(Env, 1.3f) * (RangeBase + RangeSummit * Summit) * (0.86f + 0.14f * Perlin(Q, 15000.f, -3.1f, 8.4f)) * (0.6f + 0.4f * Ridge);
-			const float Spur = FMath::Square(FMath::Max(0.f, 1.f - 1.9f * (FMath::Sqrt(FMath::Square(Perlin(Q, 11000.f, -6.4f, 3.3f)) + 0.0036f) - 0.06f)));
-			H += SpurH * Spur * Env * (0.4f + 0.6f * Summit);
-			const float Gully = FMath::Max(0.f, 1.f - 3.5f * FMath::Abs(Perlin(P + 0.35f * (Q - P), 6500.f, 2.9f, -7.1f)));
-			H -= GullyH * Gully * Gully * Smooth(0.15f, 0.6f, Env);
-			H += 280.f * Perlin(Q, 3600.f, 1.9f, 4.4f) * Env;
-			// the foothills: a band of 15-30 m hills in front of the range
-			const float Band = Smooth(Foot - 16000.f, Foot - 5000.f, Q.X) * (1.f - Smooth(0.2f, 0.7f, U));
-			H += Band * (Foothill * Smooth(-0.15f, 0.5f, Perlin(Q, 13000.f, 9.3f, -2.2f)) + 500.f * (0.5f + 0.5f * Perlin(Q, 5200.f, -1.1f, 6.6f)));
-			// the wall along the map's west edge, as the old land had it
-			const float EdgeW = Smooth(11000.f, 0.f, Y - JeebWorld::MinY);
-			if (EdgeW > 0.f) H = FMath::Max(H, FMath::Pow(EdgeW, 1.6f) * (JeebWorld::MountainBase + JeebWorld::MountainRise * JeebWorld::Ridged(P)));
-			H = FMath::Max(H, 0.f);
-			H *= Smooth(1500.f, 15000.f + 4000.f * Perlin(P, 30000.f, 4.4f, 4.4f), We) * Smooth(3500.f, 16000.f, Shore);
+			float U, Band;
+			float H = RangeShape(P, Q, We, Shore, U, Band);
 			const float Cm = Smooth(0.12f, 0.38f, Perlin(P, 17000.f, 9.1f, 1.3f)) * Smooth(1800.f, 4000.f, H) * North;
-			if (Cm > 0.f)
+			const float Old = OldCliffs() ? 1.f : FallKeep(P);
+			float Hold = H, CliffOld = 0.f;
+			if (Old > 0.f && Cm > 0.f)
 			{
 				const float Shift = 500.f * Perlin(Q, 9000.f, -3.3f, -1.1f);
-				H = FMath::Lerp(H, FMath::Max(0.f, Terrace(H + Shift) - Shift), Cm);
-				OutCliff = Cm * Smooth(0.5f, 1.f, Keep);
+				Hold = FMath::Lerp(H, FMath::Max(0.f, Terrace(H + Shift) - Shift), Cm);
+				CliffOld = Cm * Smooth(0.5f, 1.f, Keep);
+			}
+			if (Old >= 1.f) { H = Hold; OutCliff = CliffOld; }
+			else
+			{
+				float Wb = 0.f, Sc = 0.f;
+				const float Hb = North > 0.5f ? ApplyBands(P, H, Wb, Sc) : H;
+				Wb *= Smooth(0.5f, 1.f, Keep);
+				H = Old > 0.f ? FMath::Lerp(Hb, Hold, Old) : Hb;
+				OutCliff = Old > 0.f ? FMath::Lerp(Wb, CliffOld, Old) : Wb;
+				if (OutScree) *OutScree = Sc * (1.f - Old) * Smooth(0.5f, 1.f, Keep);
 			}
 			V += North * (H - OldRange(P));
 			InRange = North * FMath::Max(Smooth(0.f, 0.3f, U), Band);
@@ -181,6 +312,7 @@ namespace
 		int32 NI = 0, NJ = 0;
 		TArray<float> V;       // the offset
 		TArray<float> T;       // the finished ground on the grid points (away from the towns)
+		TArray<float> S;       // (2026-12-11) the rock bands' scree aprons, 0 .. 1 (JeebOpen::CliffScree)
 		TArray<FRoad> Roads;
 		uint32 Hash = 0, RoadHash = 0;
 		double Ms = 0.0;
@@ -366,7 +498,7 @@ namespace
 		TArray<float> L0, Cliff, Allow, Keep;
 		TArray<uint8> Fixed;
 		L0.SetNumUninitialized(Num); Cliff.SetNumZeroed(Num); Allow.SetNumUninitialized(Num); Keep.SetNumUninitialized(Num); Fixed.SetNumZeroed(Num);
-		G.V.SetNumZeroed(Num); G.T.SetNumUninitialized(Num);
+		G.V.SetNumZeroed(Num); G.T.SetNumUninitialized(Num); G.S.SetNumZeroed(Num);
 		for (int32 i = 0; i < NI; ++i)
 			for (int32 j = 0; j < N; ++j)
 			{
@@ -374,7 +506,7 @@ namespace
 				const float X = G.GX(i), Y = G.GY(j);
 				L0[k] = JeebTerrain::LandBeforeWater(X, Y);
 				Keep[k] = KeepAt(X, Y);
-				G.V[k] = Raw(X, Y, Cliff[k]);
+				G.V[k] = Raw(X, Y, Cliff[k], &G.S[k]);
 				Fixed[k] = Keep[k] < 0.01f ? 1 : 0;
 				if (Fixed[k]) G.V[k] = 0.f;
 				// (a town site is a level disc of the land, but Oak Hill's hills are laid on afterwards and Birch Grove lies in their rim:
@@ -559,7 +691,7 @@ namespace
 					RoadW[k] = Wmax;
 					if (Wmax > 0.f) Fixed[k] = 0;   // (a road's corridor is shaped even through the rim of Oak Hill's hills)
 					Allow[k] = FMath::Lerp(1.f, Allow[k], Clear);   // (no steep rock by a road)
-					Cliff[k] *= Clear;
+					Cliff[k] *= Clear; G.S[k] *= Clear;
 
 				}
 			Cut(1);
@@ -589,7 +721,7 @@ namespace
 					}
 			}
 		}
-		for (int32 k = 0; k < Num; ++k) if (Fixed[k]) G.V[k] = 0.f;
+		for (int32 k = 0; k < Num; ++k) if (Fixed[k]) { G.V[k] = 0.f; G.S[k] = 0.f; }
 		Finished();
 		G.Hash = FCrc::MemCrc32(G.V.GetData(), G.V.Num() * sizeof(float));
 		for (const FRoad& R : G.Roads) G.RoadHash = FCrc::MemCrc32(R.Line.GetData(), R.Line.Num() * sizeof(FVector2D), G.RoadHash);
@@ -609,6 +741,12 @@ float JeebOpen::Offset(float X, float Y)
 	if (X < JeebWorld::MinX || Y < JeebWorld::MinY || X > JeebWorld::MaxX || Y > JeebWorld::MaxY) return 0.f;   // (the edge points themselves take the grid: the map's rim keeps its height)
 	const FGrid& G = Grid();
 	return G.Tri(G.V, X, Y);
+}
+float JeebOpen::CliffScree(float X, float Y)
+{
+	if (OldCliffs() || X < NorthFrom || X < JeebWorld::MinX || Y < JeebWorld::MinY || X > JeebWorld::MaxX || Y > JeebWorld::MaxY) return 0.f;
+	const FGrid& G = Grid();
+	return G.S.Num() ? FMath::Clamp(G.Tri(G.S, X, Y), 0.f, 1.f) : 0.f;
 }
 
 // ------------------------------------------------------------------ Silver Point's mountain (2026-11-27, agent mountain; OpenWorld.h)
@@ -1271,6 +1409,90 @@ namespace
 }
 
 FVector2D JeebOpen::SilverMid() { return SM::Mid(); }
+// (2026-12-11, agent landforms; WorldMap.h Valleys) the land a river valley is carved from: the world's land and this grid's raw shape
+// (before the slope cut, the rounding and the roads, none of which reads the valleys' widths, so there is no loop), and Free 0 .. 1: how
+// far the valley there may leave its old 46.7 m. None within about 100 m of a town, of Oak Hill's and Steele Creek's own ground (the forest roads round them
+// follow the new valleys), of the original square, the stone bridge, both waterfalls (set pieces fitted to the
+// ground) or on Silver Point's mountain (its sculpt and road are fitted to the ground round its foot).
+float JeebOpen::ValleyLand(float X, float Y, float& OutFree)
+{
+	const FVector2D P(X, Y);
+	float Cl = 0.f;
+	const float L = JeebWorld::LandHeight(X, Y) + Raw(X, Y, Cl);
+	float F = 1.f;
+	for (const JeebWorld::FTown& T : JeebWorld::Towns())
+	{
+		const float R = FMath::Max(T.Fade, 8000.f);
+		F = FMath::Min(F, Smooth(R + 5000.f, R + 12000.f, float(FVector2D::Distance(P, T.Pos))));
+	}
+	const float Doak = FVector2D(FMath::Max3(JeebOakHill::BoxX0 - X, 0.f, X - JeebOakHill::BoxX1), FMath::Max3(JeebOakHill::BoxY0 - Y, 0.f, Y - JeebOakHill::BoxY1)).Size();
+	F = FMath::Min(F, Smooth(15000.f, 25000.f, Doak));
+	F = FMath::Min(F, Smooth(12000.f, 22000.f, FMath::Max(FMath::Abs(X - JeebSteele::PosX), FMath::Abs(Y - JeebSteele::PosY)) - JeebSteele::BoxHalf));
+	F = FMath::Min(F, Smooth(15000.f, 30000.f, FMath::Max(FMath::Abs(X), FMath::Abs(Y)) - JeebTerrain::GroundHalf));
+	F = FMath::Min(F, Smooth(12000.f, 22000.f, float(FVector2D::Distance(P, JeebWorld::BridgeAt()))));
+	F = FMath::Min(F, Smooth(18000.f, 26000.f, float(FVector2D::Distance(P, JeebWorld::FirstFallAt()))));
+	F = FMath::Min(F, Smooth(18000.f, 26000.f, float(FVector2D::Distance(P, FVector2D(57900.f, 20000.f)))));   // (the second fall: Waterfalls.cpp SideFallNear)
+	F = FMath::Min(F, Smooth(JeebOpen::SilverReach + 2000.f, JeebOpen::SilverReach + 10000.f, float(FVector2D::Distance(P, SM::Mid()))));
+	OutFree = FMath::Clamp(F, 0.f, 1.f);
+	return L;
+}
+void JeebOpen::ValleyCheck()
+{
+#if !UE_BUILD_SHIPPING
+	const TArray<JeebWorld::FRiver>& Rs = JeebWorld::Rivers();
+	const TArray<JeebWorld::FValley>& Vs = JeebWorld::Valleys();
+	struct FPick { int32 r, i; float B; };
+	TArray<FPick> All;
+	for (int32 r = 0; r < FMath::Min(3, Vs.Num()); ++r) for (int32 i = 0; i < Vs[r].Bend.Num(); ++i) if (FMath::Abs(Vs[r].Bend[i]) > 0.1f) All.Add({ r, i, FMath::Abs(Vs[r].Bend[i]) });
+	All.Sort([](const FPick& A, const FPick& B) { return A.B > B.B || (A.B == B.B && (A.r < B.r || (A.r == B.r && A.i < B.i))); });
+	TArray<FPick> Picks;
+	for (const FPick& Pk : All)
+	{
+		bool bFar = true;
+		for (const FPick& Q : Picks) if (FVector2D::Distance(Rs[Pk.r].Pts[Pk.i], Rs[Q.r].Pts[Q.i]) < 20000.f) bFar = false;
+		if (bFar) Picks.Add(Pk);
+		if (Picks.Num() >= 6) break;
+	}
+	const float Floor = JeebWorld::RiverLevel + JeebWorld::RiverFloorUp;
+	for (int32 n = 0; n < Picks.Num(); ++n)
+	{
+		const JeebWorld::FRiver& Rv = Rs[Picks[n].r];
+		const int32 i = Picks[n].i, Np = Rv.Pts.Num();
+		const FVector2D C = Rv.Pts[i], T = (Rv.Pts[FMath::Min(i + 1, Np - 1)] - Rv.Pts[FMath::Max(i - 1, 0)]).GetSafeNormal(), Left(-T.Y, T.X);
+		const float Bd = Vs[Picks[n].r].Bend[i];
+		float Depth = 0.f;
+		FString Side[2], Prof;
+		for (int32 sd = 0; sd < 2; ++sd)
+		{
+			const float Sg = sd == 0 ? 1.f : -1.f;
+			float Prev = JeebTerrain::HeightAt(C.X, C.Y), TopD = -1.f, MeadowEnd = -1.f, Exit = 0.f, Climb = 0.f;
+			for (float D = 200.f; D <= 11000.f; D += 200.f)
+			{
+				const FVector2D Q = C + Left * (Sg * D);
+				const float Z = JeebTerrain::HeightAt(Q.X, Q.Y);
+				Depth = FMath::Max(Depth, JeebWorld::RiverLevel - Z);
+				const float Deg = FMath::RadiansToDegrees(FMath::Atan(FMath::Abs(Z - Prev) / 200.f));
+				if (TopD < 0.f && Z >= Floor - 15.f) TopD = D;
+				else if (TopD >= 0.f)
+				{
+					if (D - TopD <= 1500.f) Exit = FMath::Max(Exit, Deg);
+					Climb = FMath::Max(Climb, Deg);
+					if (MeadowEnd < 0.f && Z > Floor + 150.f) MeadowEnd = D - TopD;
+				}
+				if (sd == 0 && FMath::RoundToInt(D) % 1000 == 0) Prof += FString::Printf(TEXT(" %.1f"), (Z - JeebWorld::RiverLevel) / 100.f);
+				Prev = Z;
+			}
+			Side[sd] = FString::Printf(TEXT("%s bank top %.0f m, floor %.0f m wide, exit %.0f deg, climb %.0f deg"), (Sg * Bd > 0.f) ? TEXT("inside") : TEXT("outside"), TopD / 100.f, MeadowEnd < 0.f ? 999.f : MeadowEnd / 100.f, Exit, Climb);
+		}
+		UE_LOG(LogTemp, Log, TEXT("JEEBVALLEYX %d river %d at %.0f %.0f (bend %.2f%s): deepest %.2f m; left %s; right %s; left profile m over the water every 10 m:%s"), n, Picks[n].r, C.X, C.Y, Bd, JeebWorld::OldValleys() ? TEXT(", old valleys") : TEXT(""), Depth / 100.f, *Side[0], *Side[1], *Prof);
+		// eyes: on the outside's climb 40 m up from the middle looking back across to the inside meadow, and a far one 140 m up the valley
+		const FVector2D Out = Left * (Bd > 0.f ? -1.f : 1.f);
+		const FVector2D E1 = C + Out * 4000.f, E2 = C + T * 14000.f + Out * 3000.f;
+		const float Y1 = FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)), Y2 = FMath::RadiansToDegrees(FMath::Atan2((C - E2).Y, (C - E2).X));
+		UE_LOG(LogTemp, Log, TEXT("JEEBVALLEYEYE %d near %.0f_%.0f_350_%.0f_-12  far %.0f_%.0f_1500_%.0f_-10"), n, E1.X, E1.Y, Y1, E2.X, E2.Y, Y2);
+	}
+#endif
+}
 // (2026-12-08) the cliff stone's relief on the mountain (WorldTerrain.cpp's wall points): JeebRework::WallRough's horizontal beds, 4.3 m
 // apart, drew every wall as stacked stair-step bands; here they give way (WallBed) to upright joints and buttresses (WallJoint): a noise
 // stretched four times taller than wide, so the stone reads as granite ribs running down the face. Off the mountain, the sea cliffs' own.
